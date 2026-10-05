@@ -5,10 +5,14 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+build/
+dist/
 
-# Data, footage, runs and weights never enter the repository.
-data/
-runs/
+# Data, footage, runs and weights never enter the repository. The leading slash anchors these to
+# the top level, so code folders that happen to be named data (parallax/pipelines/data,
+# configs/data) are still committed.
+/data/
+/runs/
 artifacts/*
 !artifacts/.gitkeep
 *.onnx

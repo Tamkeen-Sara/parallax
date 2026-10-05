@@ -1,0 +1,114 @@
+# Catalogue of the public datasets Parallax evaluates or trains on, with their terms.
+#
+# Every entry passes through the same consent and licence gate as campus footage. A dataset that
+# needs a signed agreement or gated access is refused until agreement_on_file is set to true,
+# which should only be done once the agreement has actually been accepted. The licences below
+# are summaries for planning; the dataset's own terms are authoritative.
+#
+# Datasets are registered by a fingerprint of their file listing. Video datasets (Avenue, Le2i,
+# UR Fall) are also listed under videos so their files go through quality scoring and clipping.
+name: parallax-public
+description: Public benchmarks used by Modules 1, 2 and 3, registered with their access terms.
+purpose: research
+timezone: "+00:00"
+holdout_sites: []
+
+datasets:
+  - name: cuhk_avenue
+    root: data/avenue
+    modality: video, frame-level anomaly labels
+    used_by: [anomaly]
+    licence: "Research use only; cite Lu, Shi and Jia, ICCV 2013"
+    allowed_uses: [research]
+    access: "Public download from the CUHK project page."
+    url: https://www.cse.cuhk.edu.hk/leojia/projects/detectabnormal/dataset.html
+    fetch: python scripts/fetch_avenue.py
+
+  - name: chirla
+    root: data/chirla
+    modality: long-term multi-camera video and Re-ID crops, seven sessions over seven months
+    used_by: [reid]
+    licence: "CC BY 4.0"
+    allowed_uses: [research, training]
+    gated: true
+    agreement_on_file: true      # conditions accepted on Hugging Face by the project account, October 2026
+    access: "Hugging Face dataset bdager/CHIRLA is gated: log in, accept its conditions, then use an HF_TOKEN."
+    url: https://huggingface.co/datasets/bdager/CHIRLA
+    fetch: python scripts/fetch_chirla.py
+
+  - name: market1501
+    root: data/market1501
+    modality: person crops, 1,501 identities, 6 cameras
+    used_by: [reid]
+    licence: "Research use only (Zheng et al., ICCV 2015)"
+    allowed_uses: [research, training]
+    access: "Distributed by the authors for research; no redistribution."
+
+  - name: celeb_reid
+    root: data/celebreid
+    modality: person crops with clothing changes
+    used_by: [reid]
+    licence: "Research use only (Huang et al., 2019)"
+    allowed_uses: [research, training]
+    access: "Request from the authors."
+
+  - name: prcc
+    root: data/prcc
+    modality: person crops, clothing change across cameras A, B and C
+    used_by: [reid]
+    licence: "Research use under a signed agreement (Yang et al., TPAMI 2019)"
+    allowed_uses: [research]
+    requires_agreement: true
+    agreement_on_file: false
+    access: "Email the authors with the signed release agreement."
+
+  - name: le2i_fall
+    root: data/le2i
+    modality: video, fall and non-fall activities
+    used_by: [anomaly]
+    licence: "Research use; cite Charfi et al., 2013"
+    allowed_uses: [research]
+    access: "Mirrors exist; the original host is often unavailable. Record which mirror was used."
+
+  - name: ur_fall
+    root: data/urfall
+    modality: RGB and depth video, falls and activities of daily living
+    used_by: [anomaly]
+    licence: "Research use; cite Kwolek and Kepski, 2014"
+    allowed_uses: [research]
+    access: "Public download from the University of Rzeszow project page."
+    url: http://fenix.ur.edu.pl/~mkepski/ds/uf.html
+
+  - name: rstpreid
+    root: data/rstpreid
+    modality: person images with two natural-language captions each
+    used_by: [search]
+    licence: "Research use (Zhu et al., ACM MM 2021); images derive from MSMT17, whose terms also apply"
+    allowed_uses: [research]
+    requires_agreement: true
+    agreement_on_file: false     # MSMT17 requires an agreement with its authors
+    access: "Captions are on GitHub; the images come from MSMT17, released under agreement."
+
+videos:
+  - path: data/avenue/testing_videos/*.avi
+    dataset: cuhk_avenue
+    site: avenue
+    camera_id: avenue_cam
+    consent: public_dataset
+    licence: "Research use only; cite Lu, Shi and Jia, ICCV 2013"
+    allowed_uses: [research]
+    start_time: "2013-01-01T00:00:00+00:00"
+  - path: data/urfall/**/*.mp4
+    dataset: ur_fall
+    site: urfall
+    camera_id: "{stem}"
+    consent: public_dataset
+    licence: "Research use; cite Kwolek and Kepski, 2014"
+    allowed_uses: [research]
+    start_time: "2014-01-01T00:00:00+00:00"
+
+segment:
+  clip_seconds: 10
+  min_clip_seconds: 2
+annotate:
+  annotator: motion
