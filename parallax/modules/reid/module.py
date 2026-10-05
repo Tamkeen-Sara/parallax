@@ -52,7 +52,7 @@ class ReIDModule(Module):
         self.embedder = build_embedder(cfg.embedder, app_bundle)
         self.gait = build_gait(gait_bundle)
         calibration = dict(self.embedder.calibration)
-        self.calibration_source = "embedder default" if calibration else "config"
+        self.calibration_source = ("bundle" if self.embedder.name.startswith("onnx:") else "embedder default") if calibration else "config"
         if cfg.site_calibration and Path(cfg.site_calibration).exists():
             site_cal = json.loads(Path(cfg.site_calibration).read_text())
             if site_cal.get("embedder") in (None, self.embedder.name):
