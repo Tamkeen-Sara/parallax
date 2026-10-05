@@ -68,6 +68,7 @@ class _Segment:
     best_crop: Optional[np.ndarray] = None
     tentative: Optional[dict] = None
     last_label_ts: float = 0.0
+    prev_tracklet: Optional[str] = None  # the chunk this one continues, when a long stay was cut
 
     @property
     def tracklet_id(self) -> str:
@@ -88,10 +89,10 @@ class TrackletBuilder:
         self.active: dict[tuple[str, int], _Segment] = {}
         self.seg_counter: Counter = Counter()
 
-    def _new_segment(self, o: Observation) -> _Segment:
+    def _new_segment(self, o: Observation, prev_tracklet: Optional[str] = None) -> _Segment:
         key = (o.camera_id, o.local_track_id)
         self.seg_counter[key] += 1
-        return _Segment(o.camera_id, o.local_track_id, self.seg_counter[key], o.frame_idx, o.ts, o.ts)
+        return _Segment(o.camera_id, o.local_track_id, self.seg_counter[key], o.frame_idx, o.ts, o.ts, prev_tracklet=prev_tracklet)
 
     def update(self, obs: list[Observation], crops: list[np.ndarray], embs: np.ndarray) -> list[_Segment]:
         """Add one frame's observations. Returns segments that the purity check just closed."""
@@ -102,6 +103,12 @@ class TrackletBuilder:
             seg = self.active.get(key)
             if seg is None:
                 seg = self._new_segment(o)
+                self.active[key] = seg
+            elif self.cfg.max_tracklet_seconds > 0 and o.ts - seg.start_ts >= self.cfg.max_tracklet_seconds and seg.clean_n >= self.min_clean:
+                # A long stay is cut into chunks so that a seated person still receives an id. The
+                # next chunk remembers this one, so the live label can carry the decided id forward.
+                closed.append(seg)
+                seg = self._new_segment(o, prev_tracklet=seg.tracklet_id)
                 self.active[key] = seg
             e = embs[i]
             clean = occ[i] < 0.25

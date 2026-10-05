@@ -45,6 +45,14 @@ class ReIDConfig(BaseModel):
     gait_min_keypoint_conf: float = 0.35
     gait_weight_max: float = 0.7
     assignment_window_seconds: float = 4.0
+    max_tracklet_seconds: float = Field(
+        default=0.0,
+        description=(
+            "A stay in one camera longer than this is cut into chunks, so a person who sits in view still gets an id. "
+            "0 turns chunking off. Chunks are decided on less evidence than a whole stay, which cost identity precision on the "
+            "walking-only synthetic demo, so enable it per site where people stay in view for minutes"
+        ),
+    )
     provisional_merge_sim: float = 0.86
     live_label_interval_seconds: float = 1.0
     site_calibration: Optional[str] = Field(

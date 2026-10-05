@@ -3,8 +3,10 @@
 One pseudonymous global id per person, across cameras and days. Per frame, every person crop is
 embedded once. Per camera, tracks are cleaned into pure tracklets. When a tracklet closes it
 joins a short assignment window; the window is then assigned jointly, each tracklet receives a
-verdict (known, unknown, ambiguous) and the gallery is updated. While a person is still in view,
-a tentative appearance-only label is shown so the operator sees ids live.
+verdict (known, unknown, ambiguous) and the gallery is updated. A long stay in one camera (more
+than ``max_tracklet_seconds``) is cut into chunks, so a person who sits in view still gets an id
+and later chunks show that id outright. Before the first chunk is decided, a tentative
+appearance-only label is shown so the operator sees ids live.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
-from parallax.core.schemas import IdentityVerdictKind
+from parallax.core.schemas import IdentityVerdict, IdentityVerdictKind
 from parallax.modules.base import FrameContext, Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import build_embedder
 from parallax.modules.reid.gait import build_gait
@@ -66,6 +68,8 @@ class ReIDModule(Module):
         self.stats = {"tracklets": 0, "known": 0, "unknown": 0, "ambiguous": 0, "purity_splits": 0, "merges": 0, "embed_ms": 0.0}
         self.live_labels: dict[tuple[str, int], dict[str, Any]] = {}
         self.track_to_gid: dict[tuple[str, int], str] = {}
+        self.tracklet_gid: dict[str, str] = {}
+        self._chunk_parent: dict[str, str] = {}
         self.last_segment: dict[tuple[str, int], str] = {}
         ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}})
 
@@ -97,6 +101,8 @@ class ReIDModule(Module):
 
     def _close(self, seg, now: float) -> None:
         self.last_segment[(seg.camera_id, seg.local_track_id)] = seg.tracklet_id
+        if seg.prev_tracklet:
+            self._chunk_parent[seg.tracklet_id] = seg.prev_tracklet
         t = self.builder.finalize(seg)
         if t is None:
             return
@@ -111,7 +117,19 @@ class ReIDModule(Module):
             return
         batch = [(t, app) for t, app, _ in self.pending]
         self.pending = []
-        verdicts = self.gallery.assign(batch)
+        # A chunk that continues a decided chunk of the same stay is the same person on the same
+        # track (a track swap is caught earlier by the purity check), so it inherits that id
+        # rather than being matched against the gallery again, which could relabel one person.
+        inherited = {i: self._inherited_gid(t.record.tracklet_id) for i, (t, _) in enumerate(batch)}
+        fresh = [i for i, gid in inherited.items() if not gid or gid not in self.gallery.ids]
+        fresh_verdicts = iter(self.gallery.assign([batch[i] for i in fresh]) if fresh else [])
+        verdicts = []
+        for i, (t, _) in enumerate(batch):
+            if i in fresh:
+                verdicts.append(next(fresh_verdicts))
+            else:
+                parent = self._chunk_parent[t.record.tracklet_id]
+                verdicts.append(IdentityVerdict(tracklet_id=t.record.tracklet_id, verdict=IdentityVerdictKind.known, global_id=inherited[i], score=1.0, reason=f"continues {parent} in the same camera"))
         for (t, app), v in zip(batch, verdicts):
             r = t.record
             thumb_ref = None
@@ -134,7 +152,16 @@ class ReIDModule(Module):
             self.stats[v.verdict.value] += 1
             if v.global_id:
                 self.track_to_gid[(r.camera_id, r.local_track_id)] = v.global_id
+                self.tracklet_gid[r.tracklet_id] = v.global_id
             self.ctx.store.put("tracklet", r.tracklet_id, r, camera_id=r.camera_id, ts=r.start_ts, global_id=r.global_id, status=r.verdict.value)
+            # The box of every sampled frame, so a footage clip can later draw who was where.
+            self.ctx.store.put(
+                "track_boxes",
+                r.tracklet_id,
+                {"tracklet_id": r.tracklet_id, "camera_id": r.camera_id, "ts": [round(x, 3) for x in t.timestamps], "boxes": [[round(v, 1) for v in b] for b in t.boxes]},
+                camera_id=r.camera_id,
+                ts=r.start_ts,
+            )
             if app is not None:
                 self.ctx.store.add_vector("reid_tracklet", r.tracklet_id, app, owner=r.global_id, camera_id=r.camera_id, ts=r.start_ts)
             self.ctx.log.append(
@@ -155,6 +182,9 @@ class ReIDModule(Module):
             for k, gid in list(self.track_to_gid.items()):
                 if gid == gone:
                     self.track_to_gid[k] = keep
+            for k, gid in list(self.tracklet_gid.items()):
+                if gid == gone:
+                    self.tracklet_gid[k] = keep
             self.ctx.log.append("reid_merge", "reid", {"kept": keep, "absorbed": gone, "similarity": sim})
         for ident in self.gallery.ids.values():
             doc = ident.to_doc()
@@ -168,7 +198,11 @@ class ReIDModule(Module):
             key = (o.camera_id, o.local_track_id)
             seg = self.builder.active.get(key)
             label: dict[str, Any] = {"global_id": None, "label": "...", "verdict": None, "tentative": True}
-            if seg is not None:
+            decided = self._decided_gid(seg) if seg is not None else None
+            if decided:
+                # An earlier chunk of this same stay already has a verdict; show that id outright.
+                label = {"global_id": decided, "label": decided, "verdict": "known", "tentative": False}
+            elif seg is not None:
                 if seg.tentative is not None and fc.ts - seg.last_label_ts < self.cfg.live_label_interval_seconds:
                     label = seg.tentative
                 else:
@@ -182,6 +216,23 @@ class ReIDModule(Module):
                             label = {"global_id": None, "label": "new?", "verdict": "unknown", "tentative": True}
                     seg.tentative, seg.last_label_ts = label, fc.ts
             fc.track_labels[o.local_track_id] = label
+
+    def _inherited_gid(self, tracklet_id: str) -> Optional[str]:
+        prev = self._chunk_parent.get(tracklet_id)
+        while prev:
+            if prev in self.tracklet_gid:
+                return self.tracklet_gid[prev]
+            prev = self._chunk_parent.get(prev)
+        return None
+
+    def _decided_gid(self, seg) -> Optional[str]:
+        """The id of the closest earlier chunk of this stay that has been assigned, if any."""
+        prev = seg.prev_tracklet
+        while prev:
+            if prev in self.tracklet_gid:
+                return self.tracklet_gid[prev]
+            prev = self._chunk_parent.get(prev)
+        return None
 
     def flush(self, now: float) -> None:
         for seg in self.builder.flush():
