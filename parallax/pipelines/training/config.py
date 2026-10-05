@@ -70,6 +70,13 @@ class KaggleSpec(BaseModel):
     machine_shape: Optional[str] = Field(default=None, description="For example NvidiaTeslaT4; only sent when set")
     repo_url: str = "https://github.com/Tamkeen-Sara/parallax"
     repo_ref: str = "main"
+    code_dataset: str = Field(
+        default="",
+        description=(
+            "Private Kaggle dataset (owner/name) that receives a wheel of the local code before each push and is "
+            "attached to the kernel, so Kaggle runs exactly the workstation's code even when the repository is private"
+        ),
+    )
 
 
 class CalibrationSpec(BaseModel):

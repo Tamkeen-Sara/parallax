@@ -74,3 +74,7 @@ kaggle:
   enable_internet: true         # needed to pip install from GitHub and to fetch CLIP weights
   repo_url: https://github.com/Tamkeen-Sara/parallax
   repo_ref: main
+  # The GitHub repository is private, so each push first uploads a wheel of the local code to this
+  # private Kaggle dataset and attaches it; the notebook installs that wheel. The owner part of
+  # this and of slug above must be your Kaggle username.
+  code_dataset: tamkeensara/parallax-code

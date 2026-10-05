@@ -159,6 +159,91 @@ def build_metadata(
     return meta
 
 
+DATASET_SLUG_RE = re.compile(r"^[A-Za-z0-9_\-]+/[a-z0-9][a-z0-9\-]{4,49}$")
+
+
+def _build_wheel(out_dir: Path, repo_root: Path) -> Path:
+    import sys
+
+    proc = subprocess.run([sys.executable, "-m", "pip", "wheel", str(repo_root), "--no-deps", "-q", "-w", str(out_dir)], capture_output=True, text=True)
+    wheels = sorted(out_dir.glob("parallax-*.whl"))
+    if proc.returncode != 0 or not wheels:
+        raise KaggleError(f"could not build the parallax wheel: {(proc.stderr or proc.stdout).strip()[:600]}")
+    return wheels[-1]
+
+
+def _git_state(repo_root: Path) -> dict[str, Any]:
+    def git(*args: str) -> str:
+        try:
+            return subprocess.run(["git", "-C", str(repo_root), *args], capture_output=True, text=True, timeout=30).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    return {"commit": git("rev-parse", "HEAD") or None, "uncommitted_changes": bool(git("status", "--porcelain"))}
+
+
+def publish_code(
+    dataset_slug: str,
+    cli: Optional[KaggleCLI] = None,
+    repo_root: str | Path = ".",
+    work_dir: Optional[str | Path] = None,
+    builder: Optional[Callable[[Path, Path], Path]] = None,
+    wait_ready: bool = True,
+    poll_seconds: float = 10.0,
+    timeout: float = 900.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Upload a wheel of the local code as a new version of a private Kaggle dataset.
+
+    The kernel attaches this dataset and installs the wheel, so a run on Kaggle uses exactly the
+    code on this machine, committed or not, and the repository can stay private. ``BUILD.json``
+    beside the wheel records the commit and whether there were uncommitted changes, and the
+    notebook prints it, so every training log says which code produced the bundle. The dataset is
+    created private on first use. Pushing waits until Kaggle has processed the new version, since
+    a kernel started earlier would attach the previous one.
+    """
+    if not DATASET_SLUG_RE.match(dataset_slug or ""):
+        raise KaggleError(f"invalid code dataset slug '{dataset_slug}'. Use owner/name with a lowercase name of 5 to 50 letters, digits and hyphens, for example tamkeensara/parallax-code.")
+    cli = cli or KaggleCLI()
+    root = Path(repo_root).resolve()
+    folder = Path(work_dir) if work_dir else Path("runs/kaggle/code") / dataset_slug.replace("/", "__")
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    wheel = (builder or _build_wheel)(folder, root)
+    build = {"wheel": wheel.name, "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **_git_state(root)}
+    (folder / "BUILD.json").write_text(json.dumps(build, indent=2))
+    name = dataset_slug.split("/", 1)[1]
+    (folder / "dataset-metadata.json").write_text(json.dumps({"title": name, "id": dataset_slug, "licenses": [{"name": "other"}]}, indent=2))
+    message = f"code {build['commit'][:10] if build['commit'] else 'unknown'}{' plus uncommitted changes' if build['uncommitted_changes'] else ''}"
+    # Kaggle answers a status request for a dataset that does not exist yet with 403, not 404,
+    # so both mean "create it". A real permission problem then surfaces from the create call.
+    try:
+        cli.run("datasets", "status", dataset_slug)
+        exists = True
+    except KaggleError as e:
+        text = str(e).lower()
+        if not any(s in text for s in ("404", "not found", "403", "forbidden")):
+            raise
+        exists = False
+    if exists:
+        out = cli.run("datasets", "version", "-p", str(folder), "-m", message)
+    else:
+        out = cli.run("datasets", "create", "-p", str(folder))
+    if wait_ready:
+        start = time.monotonic()
+        while True:
+            st = cli.run("datasets", "status", dataset_slug).strip().lower()
+            if "ready" in st:
+                break
+            if "error" in st:
+                raise KaggleError(f"Kaggle could not process the code dataset {dataset_slug}: {st}")
+            if time.monotonic() - start > timeout:
+                raise KaggleError(f"the code dataset {dataset_slug} was still '{st}' after {timeout:.0f} seconds")
+            sleep(poll_seconds)
+    return {"dataset": dataset_slug, "created": not exists, "folder": str(folder), "build": build, "output": out.strip()}
+
+
 def push(
     config_path: str | Path,
     kernel_slug: str,
@@ -192,9 +277,12 @@ def push(
         text = f"# Generated from {config_path.name} with overrides: {listed}\n" + yaml.safe_dump(data, sort_keys=False)
     cfg = load_config_text(text)
     ks = cfg.kaggle
+    sources = list(ks.dataset_sources if dataset_sources is None else dataset_sources)
+    if ks.code_dataset and ks.code_dataset not in sources:
+        sources.append(ks.code_dataset)
     meta = build_metadata(
         kernel_slug,
-        dataset_sources=ks.dataset_sources if dataset_sources is None else dataset_sources,
+        dataset_sources=sources,
         competition_sources=ks.competition_sources if competition_sources is None else competition_sources,
         enable_gpu=enable_gpu,
         enable_internet=enable_internet,
@@ -333,10 +421,13 @@ def run_remote(
     on_status: Optional[Callable[[str, float], None]] = None,
     hf_repo: str = "",
     overrides: Optional[dict[str, Any]] = None,
+    sync_code: bool = True,
+    code_builder: Optional[Callable[[Path, Path], Path]] = None,
 ) -> dict[str, Any]:
-    """Push, wait, download, find the bundle and import it into the registry."""
+    """Publish the code (when kaggle.code_dataset is set), push, wait, download, find the bundle and import it."""
     cli = cli or KaggleCLI()
     base = Path(out_dir) if out_dir else Path("runs/kaggle") / kernel_slug.replace("/", "__")
+    code = sync_code_for(config_path, cli, log, sleep=sleep, builder=code_builder) if sync_code else None
     pushed = push(
         config_path, kernel_slug, dataset_sources, competition_sources, enable_gpu, enable_internet,
         work_dir=base / "push", cli=cli, hf_repo=hf_repo, overrides=overrides,
@@ -353,4 +444,23 @@ def run_remote(
             pass
         raise
     pulled = pull(kernel_slug, base / "output", registry, log, cli)
-    return {"push": pushed, "status": final, **pulled}
+    return {"code": code, "push": pushed, "status": final, **pulled}
+
+
+def sync_code_for(
+    config_path: str | Path,
+    cli: KaggleCLI,
+    log=None,
+    sleep: Callable[[float], None] = time.sleep,
+    builder: Optional[Callable[[Path, Path], Path]] = None,
+) -> Optional[dict[str, Any]]:
+    """Publish the code dataset named in the config's kaggle section; None when it names none."""
+    from parallax.pipelines.training.config import load_config
+
+    ds = load_config(config_path).kaggle.code_dataset
+    if not ds:
+        return None
+    code = publish_code(ds, cli, sleep=sleep, builder=builder)
+    if log is not None:
+        log.append("kaggle_code_published", actor="kaggle", payload={"dataset": ds, **code["build"]})
+    return code

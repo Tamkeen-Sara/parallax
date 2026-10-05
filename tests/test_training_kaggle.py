@@ -41,11 +41,22 @@ class FakeKaggle:
         self.status_format = status_format
         self.push_out = push_out
         self.pushed_folder: Path | None = None
+        self.dataset_exists = False
+        self.code_folder: Path | None = None
 
     def __call__(self, args, timeout):
         args = list(args)
         self.calls.append(args)
         sub = args[1:3]
+        if sub == ["datasets", "status"]:
+            if not self.dataset_exists:
+                # What Kaggle really answers for a dataset that does not exist yet.
+                return subprocess.CompletedProcess(args, 1, "", "403 Client Error: Forbidden for url: https://api.kaggle.com/v1/datasets.DatasetApiService/GetDatasetStatus")
+            return subprocess.CompletedProcess(args, 0, "ready", "")
+        if sub in (["datasets", "create"], ["datasets", "version"]):
+            self.dataset_exists = True
+            self.code_folder = Path(args[args.index("-p") + 1])
+            return subprocess.CompletedProcess(args, 0, "Dataset version is being created.", "")
         if sub == ["kernels", "push"]:
             self.pushed_folder = Path(args[args.index("-p") + 1])
             return subprocess.CompletedProcess(args, 0, self.push_out, "")
@@ -75,7 +86,8 @@ def test_push_writes_valid_metadata_and_notebook(tmp_path):
     assert meta["id"] == SLUG and meta["title"] == "parallax-reid-train"
     assert meta["code_file"] == "parallax_reid_train.ipynb" and meta["kernel_type"] == "notebook"
     assert meta["enable_gpu"] is True and meta["enable_internet"] is True and meta["is_private"] is True
-    assert meta["dataset_sources"] == load_config(CLIP_CFG).kaggle.dataset_sources
+    ks = load_config(CLIP_CFG).kaggle
+    assert meta["dataset_sources"] == ks.dataset_sources + [ks.code_dataset]
     nb = json.loads((tmp_path / "push" / meta["code_file"]).read_text())
     assert nb["nbformat"] == 4
     cfg_cell = next(c for c in nb["cells"] if CONFIG_TAG in c["metadata"].get("tags", []))
@@ -89,7 +101,8 @@ def test_push_arguments_override_config(tmp_path):
     fake = FakeKaggle()
     res = kg.push(CLIP_CFG, SLUG, ["me/other-data"], ["some-comp"], enable_gpu=False, enable_internet=False, work_dir=tmp_path / "p", cli=_cli(fake), overrides={"epochs": 2})
     meta = res["metadata"]
-    assert meta["dataset_sources"] == ["me/other-data"] and meta["competition_sources"] == ["some-comp"]
+    # The code dataset is always attached, since the notebook installs the code from it.
+    assert meta["dataset_sources"] == ["me/other-data", "tamkeensara/parallax-code"] and meta["competition_sources"] == ["some-comp"]
     assert meta["enable_gpu"] is False and meta["enable_internet"] is False
     assert res["config_hash"] == load_config(CLIP_CFG, {"epochs": 2}).config_hash
 
@@ -163,17 +176,43 @@ def test_run_remote_full_round_trip(tmp_path):
     fake = FakeKaggle(bundle_zip=bundle)
     reg = Registry(tmp_path / "artifacts")
     log = EventLog(tmp_path / "log.jsonl")
-    out = kg.run_remote(CLIP_CFG, SLUG, registry=reg, log=log, out_dir=tmp_path / "k", poll_seconds=0, cli=_cli(fake), sleep=lambda s: None)
+    out = kg.run_remote(CLIP_CFG, SLUG, registry=reg, log=log, out_dir=tmp_path / "k", poll_seconds=0, cli=_cli(fake), sleep=lambda s: None, code_builder=_fake_wheel)
     assert out["status"] == "complete" and out["imported"]["key"] == "anomaly/fall"
     kinds = [r["kind"] for r in log.records()]
-    assert kinds == ["kaggle_push", "bundle_imported"]
-    assert [c[2] for c in fake.calls] == ["push", "status", "status", "status", "output"]
+    assert kinds == ["kaggle_code_published", "kaggle_push", "bundle_imported"]
+    assert [c[1:3] for c in fake.calls] == [
+        ["datasets", "status"], ["datasets", "create"], ["datasets", "status"],
+        ["kernels", "push"], ["kernels", "status"], ["kernels", "status"], ["kernels", "status"], ["kernels", "output"],
+    ]
+    meta = json.loads((fake.pushed_folder / "kernel-metadata.json").read_text())
+    assert "tamkeensara/parallax-code" in meta["dataset_sources"]
+    assert out["code"]["created"] is True
+
+
+def _fake_wheel(out_dir: Path, repo_root: Path) -> Path:
+    w = out_dir / "parallax-0.1.0-py3-none-any.whl"
+    w.write_bytes(b"wheel")
+    return w
+
+
+def test_code_publish_creates_then_versions_a_private_dataset(tmp_path):
+    fake = FakeKaggle()
+    first = kg.publish_code("tamkeensara/parallax-code", _cli(fake), repo_root=REPO, work_dir=tmp_path / "c1", builder=_fake_wheel, sleep=lambda s: None)
+    second = kg.publish_code("tamkeensara/parallax-code", _cli(fake), repo_root=REPO, work_dir=tmp_path / "c2", builder=_fake_wheel, sleep=lambda s: None)
+    assert first["created"] is True and second["created"] is False
+    assert ["datasets", "version"] == fake.calls[-2][1:3]
+    meta = json.loads((tmp_path / "c2" / "dataset-metadata.json").read_text())
+    assert meta["id"] == "tamkeensara/parallax-code"
+    build = json.loads((tmp_path / "c2" / "BUILD.json").read_text())
+    assert build["wheel"] == "parallax-0.1.0-py3-none-any.whl" and "uncommitted_changes" in build
+    with pytest.raises(kg.KaggleError, match="invalid code dataset slug"):
+        kg.publish_code("Bad Slug", _cli(fake), builder=_fake_wheel)
 
 
 def test_run_remote_downloads_log_on_failure(tmp_path):
     fake = FakeKaggle(statuses=["running", "error"])
     with pytest.raises(kg.KaggleError):
-        kg.run_remote(CLIP_CFG, SLUG, out_dir=tmp_path / "k", cli=_cli(fake), sleep=lambda s: None)
+        kg.run_remote(CLIP_CFG, SLUG, out_dir=tmp_path / "k", cli=_cli(fake), sleep=lambda s: None, sync_code=False)
     assert (tmp_path / "k" / "output" / "parallax-reid-train.log").exists()
 
 

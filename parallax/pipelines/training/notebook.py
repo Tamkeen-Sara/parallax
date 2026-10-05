@@ -65,10 +65,13 @@ To bring the result into the platform, run on the workstation:
 `parallax train kaggle-pull --slug <user>/<kernel> --import`, or download `bundle.zip` and run
 `parallax bundle import bundle.zip`."""
 
-_INSTALL = """# Install the parallax package. With Internet on, it comes straight from GitHub. With Internet
-# off, it falls back to a wheel or source zip inside an attached Kaggle dataset, installed
-# without dependencies, which relies on the packages already in the Kaggle image.
+_INSTALL = """# Install the parallax package. A wheel in an attached Kaggle dataset comes first: that is the
+# exact code on the workstation that pushed this run (`parallax train run --backend kaggle` uploads
+# it when kaggle.code_dataset is set), and it works while the GitHub repository is private. With
+# Internet on it is installed with its training dependencies; with Internet off, without them,
+# relying on the packages already in the Kaggle image. GitHub is the fallback.
 import glob
+import json
 import subprocess
 import sys
 
@@ -77,11 +80,18 @@ def pip_install(*args):
     return subprocess.run([sys.executable, "-m", "pip", "install", "-q", *args]).returncode == 0
 
 
-installed = pip_install(f"parallax[train] @ git+{REPO_URL}@{REPO_REF}")
+installed = False
+for wheel in sorted(glob.glob("/kaggle/input/**/parallax-*.whl", recursive=True)):
+    if pip_install(f"{wheel}[train]") or pip_install("--no-deps", wheel):
+        installed = True
+        print("installed parallax from", wheel)
+        for info in glob.glob(wheel.rsplit("/", 1)[0] + "/BUILD.json"):
+            print("code build:", json.load(open(info)))
+        break
 if not installed:
-    candidates = sorted(glob.glob("/kaggle/input/**/parallax-*.whl", recursive=True))
-    candidates += sorted(glob.glob("/kaggle/input/**/parallax*.zip", recursive=True))
-    for candidate in candidates:
+    installed = pip_install(f"parallax[train] @ git+{REPO_URL}@{REPO_REF}")
+if not installed:
+    for candidate in sorted(glob.glob("/kaggle/input/**/parallax*.zip", recursive=True)):
         if pip_install("--no-deps", candidate):
             installed = True
             print("installed parallax from", candidate)

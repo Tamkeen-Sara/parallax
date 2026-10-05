@@ -45,6 +45,7 @@ def run_cmd(
     poll_seconds: float = typer.Option(60.0, "--poll-seconds"),
     timeout_hours: float = typer.Option(12.0, "--timeout-hours"),
     site: str = typer.Option(DEFAULT_SITE, "--site"),
+    sync_code: bool = typer.Option(True, "--sync-code/--no-sync-code", help="Kaggle backend: upload the local code to kaggle.code_dataset first"),
 ) -> None:
     """Train with the given config and (by default) stage the bundle in the registry."""
     overrides = _overrides(sets, smoke)
@@ -88,6 +89,7 @@ def run_cmd(
             timeout=timeout_hours * 3600,
             on_status=_print_status,
             overrides=overrides,
+            sync_code=sync_code,
         )
     except kg.KaggleError as e:
         _kaggle_error(e)
@@ -106,11 +108,16 @@ def kaggle_push_cmd(
     sets: Optional[list[str]] = typer.Option(None, "--set"),
     hf_repo: str = typer.Option("", "--hf-repo", help="Optional Hugging Face repo the notebook uploads the bundle to"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Write the kernel folder but do not push"),
+    sync_code: bool = typer.Option(True, "--sync-code/--no-sync-code", help="Upload the local code to kaggle.code_dataset first"),
 ) -> None:
     """Push the training notebook with the config embedded."""
     from parallax.pipelines.training import kaggle as kg
 
     try:
+        if sync_code and not dry_run:
+            code = kg.sync_code_for(config, kg.KaggleCLI())
+            if code:
+                typer.echo(f"code: {code['build']['wheel']} from commit {code['build']['commit']} to {code['dataset']}")
         res = kg.push(config, slug, datasets or None, competitions or None, gpu, internet, hf_repo=hf_repo, dry_run=dry_run, overrides=_overrides(sets, smoke))
     except kg.KaggleError as e:
         _kaggle_error(e)
