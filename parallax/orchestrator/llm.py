@@ -111,13 +111,20 @@ class AnthropicClient(LLMClient):
 class OpenAICompatClient(LLMClient):
     name = "openai_compatible"
 
+    # After a refused connection the local server is treated as down for this long, so each case
+    # falls back at once instead of waiting seconds on the same failed connection every time.
+    down_cooldown_s = 300.0
+
     def __init__(self, model: str, base_url: str, api_key_env: Optional[str] = None, timeout: float = 90.0):
         self.model = model
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.key = os.environ.get(api_key_env or "", "") if api_key_env else os.environ.get("OPENAI_API_KEY", "none")
         self.timeout = timeout
+        self._down_until = 0.0
 
     def complete(self, system: str, user: str, tools: list[dict[str, Any]], state=None) -> LLMResponse:
+        if time.monotonic() < self._down_until:
+            raise LLMError(f"{self.url} refused a connection recently; not retrying for {self.down_cooldown_s:.0f} s")
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -128,6 +135,9 @@ class OpenAICompatClient(LLMClient):
         t0 = time.perf_counter()
         try:
             r = httpx.post(self.url, json=body, timeout=self.timeout, headers={"Authorization": f"Bearer {self.key}"})
+        except httpx.ConnectError as e:
+            self._down_until = time.monotonic() + self.down_cooldown_s
+            raise LLMError(f"cannot reach {self.url}: {e}") from e
         except httpx.HTTPError as e:
             raise LLMError(f"cannot reach {self.url}: {e}") from e
         if r.status_code >= 400:
