@@ -111,7 +111,7 @@ function StatusBar({ theme, toggleTheme }: { theme: Theme; toggleTheme: () => vo
       <div className="status-lights">
         <span className={`light ${apiUp ? (h?.running ? "on" : "idle") : "off"}`}>
           <span className="light-dot" aria-hidden="true" />
-          {apiUp ? (h?.running ? "Pipeline running" : "Pipeline paused") : "API offline"}
+          {apiUp ? (h?.running ? "Pipeline running" : h?.finished ? "Footage finished" : "Pipeline paused") : "API offline"}
         </span>
         <span className={`light ${connected ? "on" : "off"}`}>
           <span className="light-dot" aria-hidden="true" />

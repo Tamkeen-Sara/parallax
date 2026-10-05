@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type ParallaxEvent } from "../api";
 import { useSite } from "../cameras";
-import { AsyncBlock, Empty, EventStatusBadge, KeyValue, Lightbox, PageHeader, SeverityBadge, Thumb } from "../components/ui";
+import { AsyncBlock, ClipButton, ClipPlayer, Empty, EventStatusBadge, KeyValue, Lightbox, PageHeader, SeverityBadge, Thumb } from "../components/ui";
 import { useLiveTopic } from "../useLive";
 import { fmtDateTime, fmtDuration, fmtPct, humanize, useAsync } from "../util";
 import { isAcked } from "./LiveWall";
@@ -12,6 +12,7 @@ export default function EventPage() {
   const state = useAsync(() => api.event(id), [id]);
   const { cameraName, cameraLocation } = useSite();
   const [box, setBox] = useState<string | null>(null);
+  const [watching, setWatching] = useState(false);
   const [acking, setAcking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -66,6 +67,7 @@ export default function EventPage() {
                   ) : (
                     <span className="muted small">No case was opened for this event.</span>
                   )}
+                  <ClipButton small={false} onClick={() => setWatching(true)} />
                   {acked ? (
                     <span className="acked-by">Acknowledged by {acked}</span>
                   ) : (
@@ -107,6 +109,9 @@ export default function EventPage() {
                 ) : null}
               </section>
               {box ? <Lightbox refId={box} caption={`${humanize(e.kind)} on ${cameraName(e.camera_id)}`} onClose={() => setBox(null)} /> : null}
+              {watching ? (
+                <ClipPlayer subject={{ event_id: e.event_id }} caption={`${humanize(e.kind)} on ${cameraName(e.camera_id)}, ${fmtDateTime(e.ts_start)}`} onClose={() => setWatching(false)} />
+              ) : null}
             </div>
           );
         }}

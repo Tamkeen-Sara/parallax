@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, streamUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
 import { useSite } from "../cameras";
@@ -110,7 +110,7 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
             <span className="muted small">Retrying the stream</span>
           </div>
         ) : (
-          <img src={`${streamUrl(cam.camera_id)}${attempt ? `?r=${attempt}` : ""}`} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
+          <StreamImage key={attempt} src={`${streamUrl(cam.camera_id)}${attempt ? `?r=${attempt}` : ""}`} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
         )}
         <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
           {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}
@@ -125,6 +125,18 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
       </figcaption>
     </figure>
   );
+}
+
+// A browser keeps an MJPEG stream open after its img element leaves the page, and each stream
+// holds one of the six connections a browser allows per host. Removing the source on unmount
+// closes the stream, so leaving the live wall does not stall every other screen.
+function StreamImage({ src, alt, onError }: { src: string; alt: string; onError: () => void }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const img = ref.current;
+    return () => img?.removeAttribute("src");
+  }, []);
+  return <img ref={ref} src={src} alt={alt} onError={onError} />;
 }
 
 function InViewStrip({ cameras, tracks }: { cameras: CameraInfo[]; tracks: Record<string, TracksMessage> }) {

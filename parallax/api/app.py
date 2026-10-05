@@ -76,21 +76,27 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         if camera_id not in rt.cameras:
             raise HTTPException(404, "unknown camera")
 
+        # Every pass through the loop lasts about a second at most and ends in a yield, because a
+        # worker thread inside this generator cannot see that the browser has gone away until it
+        # yields. The stream ends once playback has finished, after sending the final frame.
         def gen():
-            last = None
-            idle = 0
-            while idle < 600:
+            last, sent_at, waited = None, 0.0, 0
+            while True:
                 with rt.frame_cond:
                     rt.frame_cond.wait(timeout=1.0)
                     jpg = rt.latest_jpeg.get(camera_id)
-                if jpg is None or jpg is last:
-                    idle += 1
-                    if jpg is None:
-                        continue
-                else:
-                    idle = 0
-                last = jpg
-                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
+                done = rt.finished or rt.stop_flag.is_set()
+                if jpg is None:
+                    waited += 1
+                    if done or waited > 30:
+                        return
+                    continue
+                now = time.monotonic()
+                if jpg is not last or now - sent_at >= 1.0:
+                    yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
+                    last, sent_at = jpg, now
+                if done:
+                    return
 
         return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
 
@@ -222,6 +228,18 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             raise HTTPException(404, "no such evidence")
         audit("footage_viewed", "operator", {"ref": ref})
         return FileResponse(p, media_type="image/jpeg")
+
+    @app.get("/api/clip")
+    def clip(ref: Optional[str] = None, event_id: Optional[str] = None, tracklet_id: Optional[str] = None) -> FileResponse:
+        from parallax.live.clips import ClipError, make_clip, resolve_window
+
+        try:
+            w = resolve_window(ctx, ref=ref, event_id=event_id, tracklet_id=tracklet_id)
+            clip_ref = make_clip(ctx, w["camera_id"], w["ts_from"], w["ts_to"], w.get("highlight"))
+        except ClipError as e:
+            raise HTTPException(e.status, str(e))
+        audit("footage_viewed", "operator", {"ref": clip_ref, "subject": w["subject"], "camera_id": w["camera_id"]})
+        return FileResponse(ctx.store.evidence_path(clip_ref), media_type="video/webm")
 
     # Admin.
     @app.get("/api/registry")

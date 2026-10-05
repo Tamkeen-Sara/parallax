@@ -20,6 +20,7 @@ export interface Health {
   cameras: number;
   uptime_s: number;
   running: boolean;
+  finished?: boolean;
   sim_time: number | null;
 }
 
@@ -346,6 +347,10 @@ export const api = {
 export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;
 export const snapshotUrl = (cameraId: string) => `/api/snapshot/${enc(cameraId)}`;
 export const evidenceUrl = (ref: string) => `/api/evidence/${enc(ref)}`;
+
+// A clip is named by one of an evidence reference, an event id or a tracklet id.
+export type ClipSubject = { ref: string } | { event_id: string } | { tracklet_id: string };
+export const clipUrl = (s: ClipSubject) => `/api/clip${qs(s)}`;
 
 // Explanation sentences may name their citations under a few keys.
 export function sentenceCites(s: ExplanationSentence | string): string[] {

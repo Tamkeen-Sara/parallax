@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { evidenceUrl, type ClaimStatus, type EventStatus, type IdentityVerdictKind, type Severity, type Verdict } from "../api";
+import { clipUrl, evidenceUrl, type ClipSubject, type ClaimStatus, type EventStatus, type IdentityVerdictKind, type Severity, type Verdict } from "../api";
 import { humanize } from "../util";
 
 export function PageHeader({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
@@ -191,6 +191,65 @@ export function KeyValue({ items }: { items: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+// Plays the seconds of original footage around an event or a sighting. The server cuts the clip
+// on first request, which can take a moment, so the player says so until the video can play.
+export function ClipPlayer({ subject, caption, onClose }: { subject: ClipSubject; caption?: string; onClose: () => void }) {
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [message, setMessage] = useState("");
+  const url = clipUrl(subject);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // A video element reports no reason for a failure, so the reason is read from the API instead.
+  const onError = async () => {
+    setState("error");
+    try {
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      const body = await res.json();
+      setMessage(typeof body?.detail === "string" ? body.detail : `The clip could not be loaded (${res.status}).`);
+    } catch {
+      setMessage("The clip could not be loaded. Check that the backend is running.");
+    }
+  };
+
+  return (
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={caption ?? "Footage clip"} onClick={onClose}>
+      <figure onClick={(e) => e.stopPropagation()}>
+        {state === "error" ? (
+          <ErrorNote message={message || "Loading the reason for the failure."} />
+        ) : (
+          <>
+            {state === "loading" ? <Loading label="Cutting the clip from the recording" /> : null}
+            <video className="clip-video" src={url} controls autoPlay muted playsInline onCanPlay={() => setState("ready")} onError={onError} hidden={state !== "ready"} />
+          </>
+        )}
+        <figcaption>
+          <span>{caption ?? "Footage clip"}</span>
+          <button type="button" className="btn btn-quiet" onClick={onClose} autoFocus>
+            Close
+          </button>
+        </figcaption>
+      </figure>
+    </div>
+  );
+}
+
+export function ClipButton({ onClick, label = "Watch clip", small = true }: { onClick: () => void; label?: string; small?: boolean }) {
+  return (
+    <button type="button" className={`btn clip-btn${small ? " btn-small" : ""}`} onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="clip-icon">
+        <path d="M8 5.5v13l10.5-6.5z" />
+      </svg>
+      {label}
+    </button>
   );
 }
 

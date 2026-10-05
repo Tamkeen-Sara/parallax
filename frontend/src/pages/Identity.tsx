@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type Tracklet } from "../api";
 import { useSite } from "../cameras";
-import { AsyncBlock, Empty, GidChip, IdVerdictDot, Lightbox, PageHeader, Thumb } from "../components/ui";
+import { AsyncBlock, ClipButton, ClipPlayer, Empty, GidChip, IdVerdictDot, Lightbox, PageHeader, Thumb } from "../components/ui";
 import { dayKey, fmtDateTime, fmtDay, fmtDuration, fmtPct, fmtShortTime, fmtTime, humanize, useAsync } from "../util";
 import { dayCount, outfitCount } from "./People";
 
@@ -138,6 +138,7 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
   const { cameraName, cameraLocation, cameras } = useSite();
   const [hover, setHover] = useState<string | null>(null);
   const [box, setBox] = useState<Tracklet | null>(null);
+  const [clip, setClip] = useState<Tracklet | null>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
 
   const days = useMemo(() => buildDays(traj), [traj]);
@@ -280,6 +281,7 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
                 <th className="col-num">Detection</th>
                 <th className="col-num">Visibility</th>
                 <th>Attributes</th>
+                <th>Footage</th>
               </tr>
             </thead>
             <tbody>
@@ -328,6 +330,9 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
                         ))}
                     </div>
                   </td>
+                  <td>
+                    <ClipButton label="Watch" onClick={() => setClip(t)} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -336,6 +341,9 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
       </section>
       {box?.thumb_ref ? (
         <Lightbox refId={box.thumb_ref} caption={`${cameraName(box.camera_id)}, ${fmtDateTime(box.start_ts)}`} onClose={() => setBox(null)} />
+      ) : null}
+      {clip ? (
+        <ClipPlayer subject={{ tracklet_id: clip.tracklet_id }} caption={`${cameraName(clip.camera_id)}, ${fmtDateTime(clip.start_ts)} for ${fmtDuration(clip.end_ts - clip.start_ts)}`} onClose={() => setClip(null)} />
       ) : null}
     </>
   );

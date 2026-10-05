@@ -2,7 +2,12 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, sentenceCites, sentenceText, type Case, type Claim, type LogRecord, type ReplayResult, type Verdict } from "../api";
 import { fmtDateTime, fmtDuration, fmtPct, fmtUsd, humanize } from "../util";
-import { ClaimStatusBadge, Empty, Lightbox, Thumb, VerdictBadge } from "./ui";
+import { ClaimStatusBadge, ClipButton, ClipPlayer, Empty, Lightbox, Thumb, VerdictBadge } from "./ui";
+
+// The clip for a claim: the event it rests on if there is one, otherwise its first sighting.
+function clipRef(refs: string[]): string | undefined {
+  return refs.find((r) => r.startsWith("events/")) ?? refs[0];
+}
 
 const VERDICTS: Verdict[] = ["normal", "abnormal", "insufficient", "unknown_kind", "answer"];
 
@@ -17,6 +22,7 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
   const [active, setActive] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ ref: string; caption: string } | null>(null);
+  const [clip, setClip] = useState<{ ref: string; caption: string } | null>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const lit = hover ?? active;
 
@@ -176,12 +182,19 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
                       <ClaimStatusBadge status={c.status} />
                     </td>
                     <td>
-                      <div className="thumb-row">
-                        {c.evidence_refs.length === 0 ? <span className="muted small">None</span> : null}
-                        {c.evidence_refs.slice(0, 4).map((r) => (
-                          <Thumb key={r} refId={r} alt={`Evidence for ${labels.get(c.claim_id)}`} className="thumb-sm" onClick={() => setLightbox({ ref: r, caption: `${labels.get(c.claim_id)}: ${c.text}` })} />
-                        ))}
-                        {c.evidence_refs.length > 4 ? <span className="muted small">+{c.evidence_refs.length - 4}</span> : null}
+                      <div className="evidence-cell">
+                        <div className="thumb-row">
+                          {c.evidence_refs.length === 0 ? <span className="muted small">None</span> : null}
+                          {c.evidence_refs.slice(0, 4).map((r) => (
+                            <Thumb key={r} refId={r} alt={`Evidence for ${labels.get(c.claim_id)}`} className="thumb-sm" onClick={() => setLightbox({ ref: r, caption: `${labels.get(c.claim_id)}: ${c.text}` })} />
+                          ))}
+                          {c.evidence_refs.length > 4 ? <span className="muted small">+{c.evidence_refs.length - 4}</span> : null}
+                        </div>
+                        {clipRef(c.evidence_refs) ? (
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <ClipButton onClick={() => setClip({ ref: clipRef(c.evidence_refs) as string, caption: `${labels.get(c.claim_id)}: ${c.text}` })} />
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -197,6 +210,7 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
       {log ? <CaseLog records={log} head={data.log_head} /> : null}
 
       {lightbox ? <Lightbox refId={lightbox.ref} caption={lightbox.caption} onClose={() => setLightbox(null)} /> : null}
+      {clip ? <ClipPlayer subject={{ ref: clip.ref }} caption={clip.caption} onClose={() => setClip(null)} /> : null}
     </article>
   );
 }

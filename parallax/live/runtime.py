@@ -174,7 +174,10 @@ class Runtime:
             m["fps"][fr.camera_id] = round(0.9 * m["fps"].get(fr.camera_id, inst) + 0.1 * inst, 2)
         self._fps_t[fr.camera_id] = now
         m["sim_time"] = fr.ts
-        if fr.frame_idx % 2 == 0:
+        # Tracks go to the browser on every second processed frame of each camera. Counting
+        # processed frames, not source frame numbers, matters: with a 30 fps source sampled every
+        # sixth frame, every source frame number is odd and a parity test would never send.
+        if m["frames"][fr.camera_id] % 2 == 1:
             self.ctx.bus.publish(
                 "tracks",
                 {

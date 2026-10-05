@@ -68,7 +68,7 @@ export default function SystemPage() {
                 ["Status", humanize(h.status)],
                 ["Site", h.site],
                 ["Cameras", String(h.cameras)],
-                ["Pipeline", h.running ? "Running" : "Paused"],
+                ["Pipeline", h.running ? "Running" : h.finished ? "Footage finished" : "Paused"],
                 ["Uptime", fmtDuration(h.uptime_s)],
                 ["Footage time", h.sim_time ? fmtDateTime(h.sim_time) : "Live"],
               ]}
