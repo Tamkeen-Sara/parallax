@@ -1,0 +1,25 @@
+# Long-term Re-ID on CHIRLA (22 identities, seven real sessions over seven months, clothing
+# changes between sessions, CC BY 4.0, gated on Hugging Face as bdager/CHIRLA).
+#
+# This is a research suite, not a gate: it measures the problem the project is about, and the
+# recorded run showed both channels near 0.2 top-1 on the longer gaps. It reads a
+# Market-style export (file names "<pid>_c<camera>_<anything>.png") with sessions as cameras,
+# so the same-camera rule removes same-session matches and only cross-session retrieval counts.
+# Produce it with scripts/fetch_chirla.py --export-market.
+name: reid-chirla-longterm
+description: Cross-session (long-term, clothing-change) retrieval on CHIRLA.
+module: reid
+component: appearance
+evaluator: parallax.pipelines.evaluation.evaluators.reid_retrieval
+data:
+  format: generic
+  root: data/chirla/reid_market_format
+  query_dir: data/chirla/reid_market_format/query
+  gallery_dir: data/chirla/reid_market_format/gallery
+  batch_size: 64
+  fetch: "python scripts/fetch_chirla.py --export-market (needs HF_TOKEN and accepted conditions)"
+metrics: [rank1, rank5, mAP, far, frr]
+pass_marks: {}
+gate: false
+regression_tolerance: 0.02
+tags: [reid, public, long_term, research]

@@ -1,0 +1,24 @@
+# Text-to-person retrieval on the RSTPReid test split (captions describing a person, matched
+# against person crops or tracklets).
+#
+# For the gate to count this suite, data.search_fn must point at a function
+# fn(ctx, query, k, bundle_dir=None) that ranks with the given bundle. Until Module 3 exposes
+# one, a precomputed results file still produces numbers for research, but a search bundle
+# will stay staged with status insufficient_evidence or no_evidence.
+name: search-rstpreid
+description: Recall at k and MRR for natural-language person search on RSTPReid.
+module: search
+component: text_image
+evaluator: parallax.pipelines.evaluation.evaluators.search_recall
+data:
+  queries: data/rstpreid/test_queries.jsonl
+  results: runs/search/rstpreid_results.jsonl
+  # search_fn: parallax.modules.search.<module>.<function>
+  k: 10
+metrics: [recall_at_1, recall_at_5, recall_at_10, mrr]
+pass_marks:
+  recall_at_1: ">=0.45"
+  recall_at_10: ">=0.80"
+gate: true
+regression_tolerance: 0.01
+tags: [search, public]

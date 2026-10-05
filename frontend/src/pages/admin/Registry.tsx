@@ -1,0 +1,138 @@
+import { api, type RegistryIndex, type RegistryVersion } from "../../api";
+import { AsyncBlock, Empty, PageHeader } from "../../components/ui";
+import { fmtNumber, humanize, useAsync } from "../../util";
+
+interface Row extends RegistryVersion {
+  version: string;
+  isProduction: boolean;
+}
+
+interface Group {
+  key: string;
+  production: string | null;
+  rows: Row[];
+}
+
+// Accepts Registry.list() (a dict keyed by "module/component") or a flat list of versions.
+function normalise(data: RegistryIndex | unknown[]): Group[] {
+  if (Array.isArray(data)) {
+    const m = new Map<string, Group>();
+    for (const raw of data as Record<string, unknown>[]) {
+      const key = String(raw.key ?? `${raw.module ?? "unknown"}/${raw.component ?? "unknown"}`);
+      const g = m.get(key) ?? { key, production: null, rows: [] };
+      const row = { ...(raw as unknown as RegistryVersion), version: String(raw.version ?? ""), isProduction: raw.status === "production" };
+      if (row.isProduction) g.production = row.version;
+      g.rows.push(row);
+      m.set(key, g);
+    }
+    return [...m.values()];
+  }
+  return Object.entries(data ?? {}).map(([key, e]) => ({
+    key,
+    production: e.production,
+    rows: Object.entries(e.versions ?? {})
+      .map(([version, v]) => ({ ...v, version, isProduction: e.production === version }))
+      .sort((a, b) => String(b.imported_at).localeCompare(String(a.imported_at))),
+  }));
+}
+
+// Flattens nested metrics such as {market1501: {rank1: 0.89}} into "market1501 rank1".
+export function flatMetrics(m: Record<string, unknown> | null | undefined, prefix = ""): [string, unknown][] {
+  const out: [string, unknown][] = [];
+  for (const [k, v] of Object.entries(m ?? {})) {
+    const name = prefix ? `${prefix} ${k}` : k;
+    if (v && typeof v === "object" && !Array.isArray(v)) out.push(...flatMetrics(v as Record<string, unknown>, name));
+    else out.push([name, v]);
+  }
+  return out;
+}
+
+function gateSummary(g: Record<string, unknown> | null): { label: string; cls: string } {
+  if (!g) return { label: "Not run", cls: "gate-none" };
+  const passed = g.passed ?? g.ok ?? g.pass;
+  if (passed === true) return { label: "Passed", cls: "gate-pass" };
+  if (passed === false) return { label: "Failed", cls: "gate-fail" };
+  return { label: "Recorded", cls: "gate-none" };
+}
+
+function fmtImported(s: string): string {
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s : d.toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+export default function RegistryPage() {
+  const state = useAsync(() => api.registry(), []);
+  return (
+    <div className="page">
+      <PageHeader title="Model registry" sub="Every imported model bundle by module and component. Modules load the version marked production." />
+      <AsyncBlock
+        state={state}
+        isEmpty={(d) => normalise(d).length === 0}
+        empty={<Empty title="No bundles have been imported.">Import a bundle with the registry command line, then run the evaluation gate to promote it.</Empty>}
+      >
+        {(d) => (
+          <div className="registry">
+            {normalise(d).map((g) => (
+              <section key={g.key} className="panel">
+                <div className="panel-title-row">
+                  <h2 className="panel-title mono-title">{g.key}</h2>
+                  <span className="muted small">{g.production ? `Production: ${g.production}` : "No production version"}</span>
+                </div>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Version</th>
+                        <th>Status</th>
+                        <th>Name</th>
+                        <th>Imported</th>
+                        <th>Key metrics</th>
+                        <th>Gate</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {g.rows.map((r) => {
+                        const gate = gateSummary(r.gate);
+                        return (
+                          <tr key={r.version} className={r.isProduction ? "row-prod" : undefined}>
+                            <td className="mono nowrap">{r.version}</td>
+                            <td>
+                              <span className={`badge reg reg-${r.status}`}>{humanize(r.status)}</span>
+                            </td>
+                            <td>
+                              {r.name}
+                              {r.framework ? <span className="row-sub">{r.framework}</span> : null}
+                              {r.note ? <span className="row-sub">{r.note}</span> : null}
+                            </td>
+                            <td className="num nowrap">{fmtImported(r.imported_at)}</td>
+                            <td>
+                              <div className="metric-list">
+                                {flatMetrics(r.metrics)
+                                  .slice(0, 6)
+                                  .map(([k, v]) => (
+                                    <span key={k} className="metric">
+                                      <span className="muted">{k}</span> <span className="num">{fmtNumber(v, 3)}</span>
+                                    </span>
+                                  ))}
+                                {flatMetrics(r.metrics).length === 0 ? <span className="muted small">None reported</span> : null}
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`gate ${gate.cls}`} title={r.gate ? JSON.stringify(r.gate) : "The evaluation gate has not run for this version."}>
+                                {gate.label}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </AsyncBlock>
+    </div>
+  );
+}

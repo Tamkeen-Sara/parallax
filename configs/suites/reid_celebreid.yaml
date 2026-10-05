@@ -1,0 +1,25 @@
+# Clothing-change Re-ID on Celeb-reID. Every query identity appears in the gallery mostly in
+# different clothes, so colour and texture shortcuts fail.
+#
+# Pass marks: the recorded cloth-change working set (95 identities, reduced gallery) reached
+# rank-1 0.80 and mAP 0.54. The full Celeb-reID protocol is much harder and published methods
+# report far lower mAP, so these marks are deliberately conservative and provisional. Replace
+# them with the first full-protocol result minus a small margin, so the gate guards against
+# regressions rather than restating a hope.
+name: reid-retrieval-celebreid
+description: Cross-clothes retrieval on the Celeb-reID query and gallery split.
+module: reid
+component: appearance
+evaluator: parallax.pipelines.evaluation.evaluators.reid_retrieval
+data:
+  format: celebreid
+  root: data/celebreid
+  batch_size: 64
+  fetch: "request Celeb-reID from its authors (research use) and unzip to data/celebreid with query/ and gallery/"
+metrics: [rank1, rank5, mAP, far, frr]
+pass_marks:
+  rank1: ">=0.55"
+  mAP: ">=0.20"
+gate: true
+regression_tolerance: 0.015
+tags: [reid, public, cross_clothes]

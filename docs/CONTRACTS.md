@@ -1,0 +1,102 @@
+# Interface contracts
+
+This file fixes the interfaces between parts that are built by different people. Change it
+only deliberately, and update every side of a contract in the same commit.
+
+## 1. Shared spine (`parallax/core`)
+
+- `schemas.py` holds every record type. The **tracklet id** (`<camera_id>:<local_track_id>:<start_frame>`) is
+  the join key between modules.
+- `store.py` is the shared store: `put/get/query` for JSON documents by `kind`, and
+  `add_vector/search` for vectors by `collection`.
+  Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`.
+  Vector collections in use: `reid_tracklet` (Module 2 aggregated appearance per tracklet), `search_tracklet` (Module 3 text-searchable vector per tracklet).
+- `eventlog.py` is the hash-chained append-only log. Every pipeline writes its significant steps here.
+- `bundle.py` is the model bundle contract and the artifact registry (standard library only).
+- `context.py` bundles settings, store, log, registry and bus into one `Context` object.
+
+## 2. Model bundles
+
+A bundle is a folder or zip with `manifest.json`, weight files, `eval.json`, `calibration.json`.
+`export_bundle()` writes one; `Registry.import_bundle()` validates and stages one;
+the evaluation gate promotes it to production; modules load the production version through
+`Context.bundle_dir(module, component)`.
+
+Accepted `(module, component)` pairs and frameworks are listed in `KNOWN_COMPONENTS` in
+`parallax/core/bundle.py`. What each runtime adapter expects:
+
+| Key | Framework | Expected `io` | Expected `preprocess` | Calibration keys used |
+|---|---|---|---|---|
+| `reid/appearance` | onnx | `input` (name), `output` (name), `embedding_dim` | `input_size` [H, W], `mean`, `std`, `color` | `tau_accept`, `tau_reject`, `margin_ambiguous`, `camera_norm_lambda` |
+| `reid/gait` | onnx or numpy | `input`, `output`, `embedding_dim`, `sequence_length`, `keypoint_format` (coco17) | none | `gait_tau` |
+| `search/text_image` | onnx | `image_model` file, `text_model` file, `tokenizer` file, `embedding_dim` | image `input_size`, `mean`, `std` | `min_score` |
+| `anomaly/fall` | onnx or sklearn | `features` (name of the feature recipe), `window_seconds` | none | `threshold`, `persistence_windows` |
+| `anomaly/aggression` | onnx or sklearn | `features`, `window_seconds` | none | `threshold`, `persistence_windows` |
+
+ONNX appearance models take `float32[N, 3, H, W]` normalised images and return `float32[N, D]`
+embeddings; the runtime L2-normalises them.
+
+## 3. Module interface (`parallax/modules/base.py`)
+
+```python
+class Module:
+    name: str
+    def load(self, ctx) -> None
+    def on_frame(self, frame: FrameContext) -> list[Event]       # Tier 1, every sampled frame
+    def on_tracklet_closed(self, tracklet: TrackletData) -> None  # when a person leaves a camera
+    def tools(self) -> list[ToolSpec]                             # functions the orchestrator may call
+    def status(self) -> dict                                      # shown in the admin registry view
+```
+
+## 4. Evaluation suites
+
+A suite is a YAML file in `configs/suites/`. The runner loads every suite, calls the evaluator
+named in `evaluator` (a dotted path to a function `fn(ctx, suite: dict, bundle_dir: Path | None) -> dict`),
+compares each metric to `pass_marks`, and writes an `eval_run` document plus a Markdown and
+JSON report in `runs/eval/<run_id>/`.
+
+```yaml
+name: reid-retrieval-market1501
+module: reid
+component: appearance
+evaluator: parallax.pipelines.evaluation.evaluators.reid_retrieval
+data: {format: market1501, root: data/market1501}
+metrics: [rank1, mAP]
+pass_marks: {rank1: ">=0.80", mAP: ">=0.65"}
+gate: true            # counts toward promotion of a new bundle
+regression_tolerance: 0.01
+```
+
+## 5. HTTP API (FastAPI, prefix `/api`)
+
+| Method and path | Returns |
+|---|---|
+| `GET /api/health` | `{status, site, cameras, uptime_s, running, sim_time}` |
+| `GET /api/cameras` | `[{camera_id, name, location, site, fps, frames, running}]` |
+| `GET /api/stream/{camera_id}` | MJPEG stream of annotated frames (boxes, global ids) |
+| `GET /api/snapshot/{camera_id}` | latest annotated JPEG |
+| `GET /api/events?status=&camera_id=&limit=` | `[Event]` newest first |
+| `GET /api/events/{event_id}` | `Event` |
+| `POST /api/events/{event_id}/ack` body `{operator}` | `Event` |
+| `GET /api/cases?limit=` | `[Case]` |
+| `GET /api/cases/{case_id}` | `{case: Case, log: [records]}` |
+| `POST /api/cases/{case_id}/correct` body `{verdict, note, operator}` | `Correction` |
+| `GET /api/cases/{case_id}/replay` | `{ok, original_verdict, replayed_verdict, records_checked}` |
+| `POST /api/ask` body `{question}` | `Case` (the agent's answer to an operator question) |
+| `GET /api/identities?limit=` | `[{global_id, provisional, sightings, cameras, first_seen, last_seen, thumb_ref, outfits, days}]` |
+| `GET /api/identities/{global_id}` | `{identity, trajectory: [Tracklet]}` |
+| `GET /api/tracklets?camera_id=&global_id=&limit=` | `[Tracklet]` |
+| `POST /api/search` body `{query, camera_id?, ts_from?, ts_to?, k?}` | `{parsed, results: [{tracklet_id, global_id, camera_id, ts, score, thumb_ref, matched}]}` |
+| `GET /api/activity?camera_id=&limit=` | `[ActivitySummary]` |
+| `GET /api/evidence/{ref}` | JPEG evidence image |
+| `GET /api/registry` | registry entries |
+| `GET /api/eval/runs` and `GET /api/eval/runs/{run_id}` | evaluation runs |
+| `GET /api/log/verify` | `{ok, records, broken_at}` |
+| `GET /api/metrics/live` | `{fps, frames, tier_counts, escalation_rate, latency_ms, api_cost_usd, queue}` |
+| `GET /metrics` | Prometheus text format |
+
+WebSocket `GET /ws` pushes `{topic, data}` messages. Topics: `tracks`, `event`, `event_update`,
+`alert`, `case`, `identity`, `activity`, `metrics`.
+
+`tracks` data: `{camera_id, ts, frame_idx, tracks: [{local_track_id, bbox: [x1,y1,x2,y2], global_id, label, verdict, tentative}]}`.
+`alert` data: `{event_id, kind, severity, camera_id, location, ts}` (text only, never images or faces).

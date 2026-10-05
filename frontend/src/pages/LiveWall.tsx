@@ -1,0 +1,286 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, streamUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
+import { useSite } from "../cameras";
+import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, SeverityBadge } from "../components/ui";
+import { useLive, useLiveTopic, type AlertMessage, type TracksMessage } from "../useLive";
+import { fmtDateTime, humanize } from "../util";
+
+interface QueueItem {
+  event_id: string;
+  kind: string;
+  severity: Severity;
+  camera_id: string;
+  ts: number;
+  status: EventStatus | "alert";
+  case_id?: string;
+  acked_by?: string;
+  fresh?: boolean;
+}
+
+const QUEUE_LIMIT = 80;
+
+export function isAcked(e: ParallaxEvent): string | undefined {
+  const p = e.payload ?? {};
+  const by = p.acked_by ?? p.ack_by ?? (p.acked ? "operator" : undefined);
+  return typeof by === "string" ? by : undefined;
+}
+
+function fromEvent(e: ParallaxEvent): QueueItem {
+  return {
+    event_id: e.event_id,
+    kind: e.kind,
+    severity: e.severity,
+    camera_id: e.camera_id,
+    ts: e.ts_start,
+    status: e.status,
+    case_id: typeof e.payload?.case_id === "string" ? e.payload.case_id : undefined,
+    acked_by: isAcked(e),
+  };
+}
+
+function upsert(list: QueueItem[], item: Partial<QueueItem> & { event_id: string }, fresh: boolean): QueueItem[] {
+  const i = list.findIndex((x) => x.event_id === item.event_id);
+  if (i >= 0) {
+    const merged = { ...list[i], ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined)) } as QueueItem;
+    const next = list.slice();
+    next[i] = merged;
+    return next;
+  }
+  if (!item.kind) return list;
+  return [{ ...(item as QueueItem), fresh }, ...list].sort((a, b) => b.ts - a.ts).slice(0, QUEUE_LIMIT);
+}
+
+export default function LiveWall() {
+  const { cameras } = useSite();
+  const { tracks, latest } = useLive();
+  const metrics = latest.metrics?.data as LiveMetrics | undefined;
+
+  return (
+    <div className="live">
+      <div className="live-main">
+        <div className="live-head">
+          <h1>Live wall</h1>
+          <span className="muted small">Boxes and identity tags are drawn by the server on each stream.</span>
+        </div>
+        {cameras.data === undefined ? (
+          cameras.error ? (
+            <ErrorNote message={cameras.error} onRetry={cameras.reload} />
+          ) : (
+            <Loading label="Loading cameras" />
+          )
+        ) : cameras.data.length === 0 ? (
+          <Empty title="No cameras are configured for this site.">Add cameras to the site configuration in configs/sites, then restart the backend.</Empty>
+        ) : (
+          <div className={`wall wall-${Math.min(cameras.data.length, 4)}`}>
+            {cameras.data.map((c) => (
+              <CameraTile key={c.camera_id} cam={c} live={tracks[c.camera_id]} fps={metrics?.fps?.[c.camera_id]} />
+            ))}
+          </div>
+        )}
+        <InViewStrip cameras={cameras.data ?? []} tracks={tracks} />
+      </div>
+      <AlertQueue />
+    </div>
+  );
+}
+
+function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage; fps?: number }) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const people = live?.tracks.length ?? 0;
+  const shownFps = typeof fps === "number" ? fps : cam.fps;
+
+  // Retry a dropped stream every few seconds.
+  useEffect(() => {
+    if (!failed) return;
+    const id = window.setTimeout(() => {
+      setFailed(false);
+      setAttempt((a) => a + 1);
+    }, 5000);
+    return () => window.clearTimeout(id);
+  }, [failed]);
+
+  return (
+    <figure className="tile">
+      <div className="tile-frame">
+        {failed ? (
+          <div className="tile-nosignal">
+            <span>No signal</span>
+            <span className="muted small">Retrying the stream</span>
+          </div>
+        ) : (
+          <img src={`${streamUrl(cam.camera_id)}${attempt ? `?r=${attempt}` : ""}`} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
+        )}
+        <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
+          {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}
+        </span>
+      </div>
+      <figcaption>
+        <span className="tile-name">{cam.name}</span>
+        <span className="tile-loc">{cam.location || cam.camera_id}</span>
+        <span className="tile-count" title="People tracked in the latest frame">
+          {people} in view
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function InViewStrip({ cameras, tracks }: { cameras: CameraInfo[]; tracks: Record<string, TracksMessage> }) {
+  const ids = cameras.length ? cameras.map((c) => c.camera_id) : Object.keys(tracks);
+  const name = (id: string) => cameras.find((c) => c.camera_id === id)?.name ?? id;
+  const total = ids.reduce((n, id) => n + (tracks[id]?.tracks.length ?? 0), 0);
+  return (
+    <section className="inview" aria-label="People in view now">
+      <div className="inview-head">
+        <h2>People in view now</h2>
+        <span className="muted small">
+          {total} tracked across {ids.length} {ids.length === 1 ? "camera" : "cameras"}. A question mark means the match is tentative.
+        </span>
+      </div>
+      {ids.length === 0 ? (
+        <p className="muted small">Nobody is being tracked yet.</p>
+      ) : (
+        <div className="inview-rows">
+          {ids.map((id) => {
+            const t = tracks[id]?.tracks ?? [];
+            const named = t.filter((x) => x.global_id);
+            const unassigned = t.length - named.length;
+            return (
+              <div key={id} className="inview-row">
+                <span className="inview-cam">{name(id)}</span>
+                <div className="chips">
+                  {named.map((x) => (
+                    <GidChip key={x.local_track_id} gid={x.global_id} verdict={x.verdict} tentative={x.tentative} />
+                  ))}
+                  {unassigned > 0 ? <span className="chip-plain">{unassigned} not yet identified</span> : null}
+                  {t.length === 0 ? <span className="muted small">Nobody in view</span> : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AlertQueue() {
+  const navigate = useNavigate();
+  const { cameraName } = useSite();
+  const [items, setItems] = useState<QueueItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"open" | "all">("open");
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [ackErr, setAckErr] = useState<string | null>(null);
+
+  const load = () => {
+    api
+      .events({ limit: 60 })
+      .then((evs) => {
+        setItems((prev) => {
+          let list = evs.map(fromEvent).sort((a, b) => b.ts - a.ts);
+          // Keep any live items that arrived before the list loaded.
+          for (const p of prev ?? []) list = upsert(list, p, !!p.fresh);
+          return list;
+        });
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : String(e));
+        setItems((prev) => prev ?? []);
+      });
+  };
+  useEffect(load, []);
+
+  useLiveTopic<AlertMessage>("alert", (a) =>
+    setItems((prev) => upsert(prev ?? [], { event_id: a.event_id, kind: a.kind, severity: a.severity, camera_id: a.camera_id, ts: a.ts, status: "confirmed" }, true)),
+  );
+  useLiveTopic<ParallaxEvent>("event", (e) => setItems((prev) => upsert(prev ?? [], fromEvent(e), true)));
+  useLiveTopic<ParallaxEvent>("event_update", (e) => setItems((prev) => upsert(prev ?? [], fromEvent(e), false)));
+  useLiveTopic<Case>("case", (c) => {
+    if (!c?.event_id) return;
+    setItems((prev) => upsert(prev ?? [], { event_id: c.event_id as string, case_id: c.case_id }, false));
+  });
+
+  const ack = async (id: string) => {
+    setBusy((b) => new Set(b).add(id));
+    setAckErr(null);
+    try {
+      const e = await api.ack(id);
+      setItems((prev) => upsert(prev ?? [], { ...fromEvent(e), acked_by: isAcked(e) ?? "operator", fresh: false }, false));
+    } catch (err) {
+      setAckErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy((b) => {
+        const n = new Set(b);
+        n.delete(id);
+        return n;
+      });
+    }
+  };
+
+  const shown = useMemo(() => {
+    const list = items ?? [];
+    return filter === "open" ? list.filter((i) => !i.acked_by && i.status !== "closed_normal") : list;
+  }, [items, filter]);
+  const openCount = (items ?? []).filter((i) => !i.acked_by && i.status !== "closed_normal").length;
+
+  const open = (i: QueueItem) => navigate(i.case_id ? `/cases/${encodeURIComponent(i.case_id)}` : `/events/${encodeURIComponent(i.event_id)}`);
+
+  return (
+    <aside className="queue" aria-label="Alert queue">
+      <div className="queue-head">
+        <h2>
+          Alerts <span className={`queue-count num${openCount === 0 ? " zero" : ""}`}>{openCount}</span>
+        </h2>
+        <div className="seg" role="group" aria-label="Filter alerts">
+          <button type="button" aria-pressed={filter === "open"} onClick={() => setFilter("open")}>
+            Needs attention
+          </button>
+          <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
+            All
+          </button>
+        </div>
+      </div>
+      {error ? <ErrorNote message={error} onRetry={load} /> : null}
+      {ackErr ? <p className="form-error">{ackErr}</p> : null}
+      {items === null ? (
+        <Loading label="Loading events" />
+      ) : shown.length === 0 && error ? null : shown.length === 0 ? (
+        <Empty title={filter === "open" ? "Nothing needs attention." : "No events yet."}>New alerts appear here as soon as the server raises them.</Empty>
+      ) : (
+        <ol className="queue-list">
+          {shown.map((i) => (
+            <li key={i.event_id} className={`qi sevline-${i.severity}${i.fresh ? " fresh" : ""}${i.acked_by ? " acked" : ""}`}>
+              <button type="button" className="qi-body" onClick={() => open(i)}>
+                <span className="qi-top">
+                  <span className="qi-kind">{humanize(i.kind)}</span>
+                  <SeverityBadge severity={i.severity} />
+                </span>
+                <span className="qi-meta">
+                  <span>{cameraName(i.camera_id)}</span>
+                  <span className="num">{fmtDateTime(i.ts)}</span>
+                </span>
+                <span className="qi-status">
+                  {i.status === "alert" ? null : <EventStatusBadge status={i.status} />}
+                  {i.case_id ? <span className="muted small">Case {i.case_id}</span> : null}
+                </span>
+              </button>
+              <div className="qi-actions">
+                {i.acked_by ? (
+                  <span className="acked-by">Acknowledged by {i.acked_by}</span>
+                ) : (
+                  <button type="button" className="btn btn-small" disabled={busy.has(i.event_id)} onClick={() => ack(i.event_id)}>
+                    {busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </aside>
+  );
+}

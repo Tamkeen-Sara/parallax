@@ -1,0 +1,30 @@
+# Development stack. The platform runs with SQLite by default; the postgres service is ready
+# for the move to PostgreSQL with pgvector (set PARALLAX__STORE__URL to the commented value).
+services:
+  parallax:
+    build: .
+    ports: ["8000:8000"]
+    volumes:
+      - ./data:/app/data
+      - ./runs:/app/runs
+      - ./artifacts:/app/artifacts
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      # - PARALLAX__STORE__URL=postgresql+psycopg://parallax:parallax@postgres:5432/parallax
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: parallax
+      POSTGRES_PASSWORD: parallax
+      POSTGRES_DB: parallax
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    profiles: [postgres]
+  prometheus:
+    image: prom/prometheus:latest
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes: [./configs/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    ports: ["9090:9090"]
+    profiles: [monitoring]
+volumes:
+  pgdata:

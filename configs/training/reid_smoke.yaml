@@ -1,0 +1,39 @@
+# Smoke test for the Module 2 appearance pipeline. Runs on CPU in well under two minutes with
+# no downloads: a tiny random CNN trained on a generated Market-1501-format dataset. It
+# exercises every stage (train, evaluate, calibrate, ONNX export with parity, bundle) and is
+# what the unit tests run. The numbers it produces say nothing about real Re-ID quality.
+module: reid
+component: appearance
+name: tiny-test-smoke
+backbone: tiny-test
+embedding_dim: 512
+input_size: [64, 32]
+
+datasets:
+  - name: synthetic
+    format: synthetic
+    use: both
+    synthetic:
+      n_train_ids: 16
+      n_test_ids: 8
+      n_cams: 3
+      images_per_cam: 4
+      seed: 0
+
+seed: 1
+epochs: 8
+warmup_epochs: 1
+P: 4
+K: 4
+lr: 0.001
+head_lr_mult: 1.0
+weight_decay: 0.0005
+num_workers: 0
+eval_batch_size: 64
+smoke: true
+
+calibration:
+  val_identity_fraction: 0.25
+  min_val_identities: 4
+
+notebook: local-smoke

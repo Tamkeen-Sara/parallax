@@ -1,0 +1,298 @@
+"""Module 3 runtime: natural-language person search keyed by Module 2 identities.
+
+Module 3 does not repeat re-identification. Each closed tracklet gets a text-searchable
+representation keyed by its Module 2 global id; a query ranks tracklets, and results are grouped
+by person so the operator sees each person once with their sightings.
+
+Two backends:
+- ``search/text_image`` bundle (the IRRA-style matcher tuned on local clothing terms, exported to
+  ONNX with its tokenizer): image and text towers in one embedding space.
+- Attribute baseline (no weights): dominant colours of the upper and lower body from a foreground
+  mask, matched against colour and garment words parsed from the query, including local garment
+  terms such as kameez, shalwar, dupatta and abaya. It is transparent and weak, and exists so the
+  search path works before the bundle is trained.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import re
+from pathlib import Path
+from typing import Any, Optional
+
+import cv2
+import numpy as np
+
+from parallax.modules.base import Module, ToolSpec, TrackletData
+from parallax.modules.reid.embedders import HistogramEmbedder
+
+# Reference colours in HSV-friendly BGR, named the way operators describe clothing.
+COLOUR_BGR = {
+    "black": (25, 25, 25),
+    "white": (230, 230, 230),
+    "grey": (128, 128, 128),
+    "red": (40, 40, 200),
+    "maroon": (40, 20, 120),
+    "orange": (30, 120, 240),
+    "yellow": (40, 200, 230),
+    "green": (60, 150, 50),
+    "blue": (200, 120, 40),
+    "navy": (110, 40, 20),
+    "sky blue": (220, 170, 90),
+    "brown": (40, 70, 120),
+    "beige": (150, 190, 215),
+    "pink": (180, 130, 230),
+    "purple": (140, 50, 120),
+}
+SYNONYMS = {
+    "gray": "grey",
+    "dark blue": "navy",
+    "light blue": "sky blue",
+    "sky": "sky blue",
+    "cream": "beige",
+    "khaki": "beige",
+    "dark red": "maroon",
+    "burgundy": "maroon",
+    "violet": "purple",
+}
+UPPER = {"shirt", "top", "t-shirt", "tshirt", "kameez", "kurta", "jacket", "hoodie", "sweater", "coat", "blouse", "dupatta", "upper"}
+LOWER = {"trousers", "trouser", "pants", "jeans", "shalwar", "skirt", "shorts", "lower", "bottoms"}
+FULL = {"abaya", "burqa", "gown", "dress"}
+
+
+def _lab(bgr) -> np.ndarray:
+    return cv2.cvtColor(np.uint8([[list(bgr)]]), cv2.COLOR_BGR2LAB)[0, 0].astype(np.float32)
+
+
+COLOUR_LAB = {k: _lab(v) for k, v in COLOUR_BGR.items()}
+
+
+def dominant_colours(crop: np.ndarray, top: int = 2) -> list[tuple[str, float]]:
+    """Name the dominant colours of a crop region by nearest reference colour in Lab space."""
+    if crop.size == 0:
+        return []
+    mask = HistogramEmbedder.foreground_mask(crop).astype(bool)
+    px = crop[mask] if mask.sum() > 10 else crop.reshape(-1, 3)
+    lab = cv2.cvtColor(px.reshape(-1, 1, 3).astype(np.uint8), cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)
+    names = list(COLOUR_LAB)
+    refs = np.stack([COLOUR_LAB[n] for n in names])
+    d = np.linalg.norm(lab[:, None, :] - refs[None], axis=2)
+    votes = np.bincount(d.argmin(1), minlength=len(names)).astype(np.float32)
+    votes /= votes.sum() + 1e-6
+    order = np.argsort(-votes)[:top]
+    return [(names[i], round(float(votes[i]), 3)) for i in order if votes[i] > 0.12]
+
+
+def describe(crops: list[np.ndarray]) -> dict[str, Any]:
+    ups, lows = {}, {}
+    for c in crops[:4]:
+        h = c.shape[0]
+        for name, w in dominant_colours(c[int(h * 0.18): int(h * 0.55)]):
+            ups[name] = ups.get(name, 0) + w
+        for name, w in dominant_colours(c[int(h * 0.55): int(h * 0.95)]):
+            lows[name] = lows.get(name, 0) + w
+    norm = lambda d: sorted(((k, round(v / max(1, len(crops[:4])), 3)) for k, v in d.items()), key=lambda x: -x[1])[:2]
+    return {"upper": norm(ups), "lower": norm(lows)}
+
+
+def parse_query(q: str) -> dict[str, Any]:
+    text = q.lower()
+    for a, b in SYNONYMS.items():
+        text = re.sub(rf"\b{a}\b", b, text)
+    parsed: dict[str, Any] = {"upper": [], "lower": [], "any": [], "camera_id": None, "day": None, "after_hour": None, "before_hour": None}
+    names = sorted(COLOUR_BGR, key=len, reverse=True)
+    tokens = re.findall(r"[a-z\-]+|\d+", text)
+    joined = " ".join(tokens)
+    for name in names:
+        for m in re.finditer(rf"\b{name}\b", joined):
+            after = joined[m.end(): m.end() + 40].split()[:4]
+            garment = next((w for w in after if w in UPPER | LOWER | FULL), None)
+            slot = "upper" if garment in UPPER else "lower" if garment in LOWER else "any"
+            if garment in FULL:
+                parsed["upper"].append(name)
+                parsed["lower"].append(name)
+            elif name not in parsed[slot]:
+                parsed[slot].append(name)
+        joined = re.sub(rf"\b{name}\b", " ", joined)
+    cam = re.search(r"\b(?:camera|cam)\s*0?(\d+)", text)
+    if cam:
+        parsed["camera_id"] = f"cam{int(cam.group(1)):02d}"
+    day = re.search(r"\bday\s*(\d+)", text)
+    if day:
+        parsed["day"] = int(day.group(1))
+    after = re.search(r"after\s+(\d{1,2})\s*(am|pm)?", text)
+    if after:
+        h = int(after.group(1)) + (12 if after.group(2) == "pm" and int(after.group(1)) < 12 else 0)
+        parsed["after_hour"] = h
+    before = re.search(r"before\s+(\d{1,2})\s*(am|pm)?", text)
+    if before:
+        parsed["before_hour"] = int(before.group(1)) + (12 if before.group(2) == "pm" and int(before.group(1)) < 12 else 0)
+    return parsed
+
+
+class SearchModule(Module):
+    name = "search"
+
+    def load(self, ctx) -> None:
+        self.ctx = ctx
+        self.bundle = ctx.bundle_dir("search", "text_image")
+        self.backend = "attribute-baseline"
+        self.text_image = None
+        if self.bundle is not None:
+            try:
+                self.text_image = OnnxTextImage(self.bundle)
+                self.backend = self.text_image.name
+            except Exception as e:  # pragma: no cover
+                ctx.log.append("module_warning", "search", {"error": str(e), "fallback": "attribute-baseline"})
+        self.indexed = 0
+        ctx.log.append("module_loaded", "search", {"backend": self.backend})
+
+    def on_tracklet_closed(self, t: TrackletData) -> None:
+        r = t.record
+        attrs = describe(t.crops) if t.crops else {"upper": [], "lower": []}
+        doc = self.ctx.store.get("tracklet", r.tracklet_id) or r.model_dump(mode="json")
+        doc.setdefault("attributes", {})["appearance_terms"] = attrs
+        self.ctx.store.put("tracklet", r.tracklet_id, doc, camera_id=r.camera_id, ts=r.start_ts, global_id=doc.get("global_id"), status=doc.get("verdict"))
+        if self.text_image is not None and t.crops:
+            v = self.text_image.embed_images(t.crops[:3]).mean(0)
+            self.ctx.store.add_vector("search_tracklet", r.tracklet_id, v, owner=doc.get("global_id"), camera_id=r.camera_id, ts=r.start_ts)
+        self.indexed += 1
+
+    def search(self, query: str, camera_id: Optional[str] = None, ts_from: Optional[float] = None, ts_to: Optional[float] = None, k: int = 20) -> dict[str, Any]:
+        parsed = parse_query(query)
+        camera_id = camera_id or parsed["camera_id"]
+        docs = self.ctx.store.query("tracklet", camera_id=camera_id, ts_from=ts_from, ts_to=ts_to, limit=5000)
+        if parsed["day"] is not None and docs:
+            days = sorted({_dt.datetime.fromtimestamp(d["start_ts"]).date() for d in self.ctx.store.query("tracklet", limit=5000)})
+            if 1 <= parsed["day"] <= len(days):
+                want = days[parsed["day"] - 1]
+                docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).date() == want]
+        if parsed["after_hour"] is not None:
+            docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).hour >= parsed["after_hour"]]
+        if parsed["before_hour"] is not None:
+            docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).hour < parsed["before_hour"]]
+        results = []
+        if self.text_image is not None:
+            q = self.text_image.embed_text(query)
+            allowed = {d["tracklet_id"] for d in docs}
+            for hit in self.ctx.store.search("search_tracklet", q, k=200):
+                if hit["key"] in allowed:
+                    d = next(x for x in docs if x["tracklet_id"] == hit["key"])
+                    results.append(self._row(d, hit["score"], ["text-image similarity"]))
+        else:
+            want = [("upper", c) for c in parsed["upper"]] + [("lower", c) for c in parsed["lower"]] + [("any", c) for c in parsed["any"]]
+            for d in docs:
+                terms = d.get("attributes", {}).get("appearance_terms", {})
+                if not want:
+                    results.append(self._row(d, 0.5, []))
+                    continue
+                score, matched = 0.0, []
+                for slot, colour in want:
+                    pools = [terms.get("upper", []), terms.get("lower", [])] if slot == "any" else [terms.get(slot, [])]
+                    best = max((w for pool in pools for name, w in pool if name == colour), default=0.0)
+                    if best > 0:
+                        matched.append(f"{colour} {slot if slot != 'any' else 'clothing'}")
+                    score += min(1.0, best * 2)
+                score /= len(want)
+                if score > 0:
+                    results.append(self._row(d, score, matched))
+        results.sort(key=lambda r: -r["score"])
+        # One row per person: keep each person's best sighting, list the others.
+        grouped: dict[str, dict[str, Any]] = {}
+        for r in results:
+            key = r["global_id"] or r["tracklet_id"]
+            if key not in grouped:
+                grouped[key] = {**r, "other_sightings": []}
+            else:
+                grouped[key]["other_sightings"].append({"tracklet_id": r["tracklet_id"], "camera_id": r["camera_id"], "ts": r["ts"]})
+        rows = list(grouped.values())[:k]
+        return {"parsed": parsed, "backend": self.backend, "results": rows}
+
+    @staticmethod
+    def _row(d: dict[str, Any], score: float, matched: list[str]) -> dict[str, Any]:
+        return {
+            "tracklet_id": d["tracklet_id"],
+            "global_id": d.get("global_id"),
+            "camera_id": d["camera_id"],
+            "ts": d["start_ts"],
+            "score": round(float(score), 4),
+            "thumb_ref": d.get("thumb_ref"),
+            "matched": matched,
+            "terms": d.get("attributes", {}).get("appearance_terms"),
+        }
+
+    def tools(self) -> list[ToolSpec]:
+        return [
+            ToolSpec(
+                "m3_find_person",
+                "Module 3. Find people matching a natural-language description of their clothing, optionally limited to a camera and a time range. Returns people (Module 2 ids) ranked by match, with their best sighting.",
+                {"type": "object", "properties": {"description": {"type": "string"}, "camera_id": {"type": "string"}, "ts_from": {"type": "number"}, "ts_to": {"type": "number"}}, "required": ["description"]},
+                self.tool_find,
+                "search",
+            )
+        ]
+
+    def tool_find(self, description: str, camera_id: Optional[str] = None, ts_from: Optional[float] = None, ts_to: Optional[float] = None) -> dict[str, Any]:
+        res = self.search(description, camera_id, ts_from, ts_to, k=5)
+        claims = []
+        ranked = [r for r in res["results"] if r["score"] > 0]
+        if ranked:
+            top = ranked[0]
+            # A statement about what Module 3 returned is a fact about the system and can be cited.
+            # Whether the person really wears those clothes is model inference and stays a candidate.
+            claims.append({
+                "text": f"Module 3 ({res['backend']}) ranked {top['global_id'] or 'an unidentified person'} first for \"{description}\", out of {len(ranked)} matching people.",
+                "topic": f"search_rank:{description}={top['global_id']}",
+                "confidence": 1.0,
+                "direct_data": True,
+                "evidence_refs": [top["thumb_ref"]] if top.get("thumb_ref") else [],
+            })
+        for r in res["results"][:3]:
+            if r["score"] <= 0:
+                continue
+            who = r["global_id"] or "an unidentified person"
+            claims.append({
+                "text": f"{who} on {r['camera_id']} at {_dt.datetime.fromtimestamp(r['ts']).strftime('%d %b %H:%M:%S')} matches the description (score {r['score']:.2f}; {', '.join(r['matched']) or 'no attribute matched'}).",
+                "topic": f"search:{description}={who}",
+                "confidence": float(r["score"]),
+                "direct_data": False,
+                "evidence_refs": [r["thumb_ref"]] if r.get("thumb_ref") else [],
+            })
+        return {"result": res, "claims": claims}
+
+    def status(self) -> dict[str, Any]:
+        return {"name": self.name, "backend": self.backend, "indexed": self.indexed}
+
+
+class OnnxTextImage:
+    """A ``search/text_image`` bundle: ONNX image and text towers plus a ``tokenizer.json``."""
+
+    def __init__(self, bundle_dir: Path):
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        m = json.loads((bundle_dir / "manifest.json").read_text())
+        io = m.get("io", {})
+        prov = ort.get_available_providers()
+        self.img = ort.InferenceSession(str(bundle_dir / io.get("image_model", "image.onnx")), providers=prov)
+        self.txt = ort.InferenceSession(str(bundle_dir / io.get("text_model", "text.onnx")), providers=prov)
+        self.tok = Tokenizer.from_file(str(bundle_dir / io.get("tokenizer", "tokenizer.json")))
+        self.ctx_len = int(io.get("context_length", 77))
+        pre = m.get("preprocess", {})
+        self.h, self.w = pre.get("input_size", [384, 128])
+        self.mean = np.array(pre.get("mean", [0.481, 0.458, 0.408]), np.float32)
+        self.std = np.array(pre.get("std", [0.269, 0.261, 0.276]), np.float32)
+        self.name = f"bundle:{m['name']}@{m['version']}"
+
+    def embed_images(self, crops: list[np.ndarray]) -> np.ndarray:
+        x = np.stack([((cv2.cvtColor(cv2.resize(c, (self.w, self.h)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - self.mean) / self.std).transpose(2, 0, 1) for c in crops])
+        out = self.img.run(None, {self.img.get_inputs()[0].name: x.astype(np.float32)})[0]
+        return out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-8)
+
+    def embed_text(self, text: str) -> np.ndarray:
+        ids = self.tok.encode(text).ids[: self.ctx_len]
+        arr = np.zeros((1, self.ctx_len), np.int64)
+        arr[0, : len(ids)] = ids
+        out = self.txt.run(None, {self.txt.get_inputs()[0].name: arr})[0][0]
+        return out / (np.linalg.norm(out) + 1e-8)

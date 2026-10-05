@@ -1,0 +1,133 @@
+"""The gait channel of Module 2.
+
+Gait comes from pose keypoints rather than pixels, so it survives a change of clothes. The
+production encoder is SkeletonGait exported to ONNX as a ``reid/gait`` bundle. Until that bundle
+exists, ``HeuristicGait`` computes a small, interpretable descriptor from COCO-17 keypoints:
+body proportions, stride frequency, stride amplitude and arm swing, all normalised by body height.
+It is view dependent and much weaker than a learned model on real footage; it is a baseline that
+keeps the two-channel design testable end to end.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+
+# COCO-17 indices.
+NOSE, LSH, RSH, LWR, RWR, LHIP, RHIP, LKNE, RKNE, LANK, RANK = 0, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16
+
+
+class GaitEncoder:
+    name = "none"
+    kind = "none"
+
+    def encode(self, kps: list[np.ndarray], fps: float) -> Optional[np.ndarray]:
+        return None
+
+    def similarity(self, a: np.ndarray, b: np.ndarray) -> float:
+        return 0.0
+
+
+def walking_mask(seq: np.ndarray, min_shift: float = 0.004) -> np.ndarray:
+    """True for frames where the hip centre moves, relative to body height."""
+    hip = (seq[:, LHIP, :2] + seq[:, RHIP, :2]) / 2
+    height = np.maximum(1.0, np.median((seq[:, LANK, 1] + seq[:, RANK, 1]) / 2 - seq[:, NOSE, 1]))
+    move = np.zeros(len(seq), bool)
+    if len(seq) > 1:
+        d = np.linalg.norm(np.diff(hip, axis=0), axis=1) / height
+        move[1:] = d > min_shift
+        move[0] = move[1]
+    upright = (seq[:, LANK, 1] + seq[:, RANK, 1]) / 2 - seq[:, NOSE, 1] > 0.6 * height
+    return move & upright
+
+
+def _dominant_freq(x: np.ndarray, fps: float) -> float:
+    x = x - x.mean()
+    if np.allclose(x, 0) or len(x) < 6:
+        return 0.0
+    n = 1 << int(np.ceil(np.log2(len(x) * 8)))
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x)), n))
+    freqs = np.fft.rfftfreq(n, 1.0 / fps)
+    band = (freqs > 0.3) & (freqs < min(3.0, fps / 2))
+    if not band.any():
+        return 0.0
+    i = np.argmax(np.where(band, spec, 0))
+    return float(freqs[i])
+
+
+class HeuristicGait(GaitEncoder):
+    name = "heuristic-gait"
+    kind = "heuristic"
+    # Scale of each feature, used to turn feature differences into a similarity in [0, 1].
+    SIGMA = np.array([0.025, 0.035, 0.12, 0.04, 0.05, 0.03], np.float32)
+
+    def encode(self, kps: list[np.ndarray], fps: float) -> Optional[np.ndarray]:
+        seq = np.stack([k for k in kps if k is not None]) if any(k is not None for k in kps) else None
+        if seq is None or len(seq) < 6:
+            return None
+        walk = walking_mask(seq)
+        if walk.sum() < 6:
+            return None
+        s = seq[walk]
+        height = np.median((s[:, LANK, 1] + s[:, RANK, 1]) / 2 - s[:, NOSE, 1])
+        if height <= 1:
+            return None
+        hip_y = (s[:, LHIP, 1] + s[:, RHIP, 1]) / 2
+        ank_y = (s[:, LANK, 1] + s[:, RANK, 1]) / 2
+        sh_y = (s[:, LSH, 1] + s[:, RSH, 1]) / 2
+        leg = np.median(ank_y - hip_y) / height
+        torso = np.median(hip_y - sh_y) / height
+        sep = (s[:, LANK, 0] - s[:, RANK, 0]) / height
+        stride_freq = _dominant_freq(sep, fps) / 2.0  # two foot crossings per gait cycle
+        stride_amp = float(np.std(sep))
+        arm = (s[:, LWR, 0] - (s[:, LHIP, 0] + s[:, RHIP, 0]) / 2) / height
+        arm_amp = float(np.std(arm))
+        shoulder = float(np.median(np.abs(s[:, LSH, 0] - s[:, RSH, 0])) / height)
+        return np.array([leg, torso, stride_freq, stride_amp, arm_amp, shoulder], np.float32)
+
+    def similarity(self, a: np.ndarray, b: np.ndarray) -> float:
+        z = (a - b) / self.SIGMA
+        return float(np.exp(-0.5 * np.mean(z * z)))
+
+
+class OnnxGait(GaitEncoder):
+    """A ``reid/gait`` bundle, for example SkeletonGait exported to ONNX."""
+
+    kind = "onnx"
+
+    def __init__(self, bundle_dir: str | Path):
+        import onnxruntime as ort
+
+        bundle_dir = Path(bundle_dir)
+        m = json.loads((bundle_dir / "manifest.json").read_text())
+        f = next(k for k in m["files"] if k.endswith(".onnx"))
+        self.sess = ort.InferenceSession(str(bundle_dir / f), providers=ort.get_available_providers())
+        io = m.get("io", {})
+        self.seq_len = int(io.get("sequence_length", 30))
+        self.input_name = io.get("input") or self.sess.get_inputs()[0].name
+        self.name = f"onnx:{m.get('name')}@{m.get('version')}"
+
+    def encode(self, kps: list[np.ndarray], fps: float) -> Optional[np.ndarray]:
+        seq = [k for k in kps if k is not None]
+        if len(seq) < self.seq_len // 2:
+            return None
+        s = np.stack(seq).astype(np.float32)
+        idx = np.linspace(0, len(s) - 1, self.seq_len).round().astype(int)
+        s = s[idx]
+        centre = (s[:, LHIP, :2] + s[:, RHIP, :2]) / 2
+        height = np.maximum(1.0, np.median(s[:, LANK, 1] - s[:, NOSE, 1]))
+        s[:, :, :2] = (s[:, :, :2] - centre[:, None, :]) / height
+        out = self.sess.run(None, {self.input_name: s[None]})[0][0]
+        return (out / (np.linalg.norm(out) + 1e-8)).astype(np.float32)
+
+    def similarity(self, a: np.ndarray, b: np.ndarray) -> float:
+        return float((a @ b + 1) / 2)
+
+
+def build_gait(bundle_dir: Optional[Path]) -> GaitEncoder:
+    if bundle_dir is not None:
+        return OnnxGait(bundle_dir)
+    return HeuristicGait()

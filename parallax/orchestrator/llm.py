@@ -1,0 +1,248 @@
+"""Model clients for the reasoning agent.
+
+Every client answers one stateless request: a system prompt, one user message holding the full
+case state as text, and the tool schemas. The reply is a list of tool calls. Concluding is itself
+a tool (``conclude``), so the final verdict arrives as structured arguments on every provider.
+
+Clients:
+- ``AnthropicClient``: Claude through the Messages API (the proposal budgets Claude Haiku 4.5).
+- ``OpenAICompatClient``: any OpenAI-compatible chat completions endpoint, for example Groq,
+  a local Ollama or vLLM server running a Qwen3 model as the offline fallback.
+- ``ScriptedPlanner``: a deterministic offline planner for tests and for demos without any model.
+  It is not the reasoning agent and every case it handles is labelled as scripted.
+- ``ReplayClient``: returns responses recorded in the event log, for exact replay.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+import httpx
+
+
+@dataclass
+class ToolCall:
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass
+class LLMResponse:
+    calls: list[ToolCall]
+    text: str = ""
+    model: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    raw: Any = None
+    latency_ms: float = 0.0
+
+    def to_record(self) -> dict[str, Any]:
+        return {
+            "calls": [{"name": c.name, "arguments": c.arguments} for c in self.calls],
+            "text": self.text,
+            "model": self.model,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+        }
+
+    @staticmethod
+    def from_record(rec: dict[str, Any]) -> "LLMResponse":
+        return LLMResponse(
+            calls=[ToolCall(c["name"], c.get("arguments", {})) for c in rec.get("calls", [])],
+            text=rec.get("text", ""),
+            model=rec.get("model", ""),
+            input_tokens=int(rec.get("input_tokens", 0)),
+            output_tokens=int(rec.get("output_tokens", 0)),
+        )
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+class LLMClient:
+    name = "base"
+    model = ""
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]], state: Optional[dict[str, Any]] = None) -> LLMResponse:  # pragma: no cover
+        raise NotImplementedError
+
+
+class AnthropicClient(LLMClient):
+    name = "anthropic"
+
+    def __init__(self, model: str, api_key_env: str = "ANTHROPIC_API_KEY", base_url: Optional[str] = None, timeout: float = 60.0):
+        self.model = model
+        self.key = os.environ.get(api_key_env)
+        if not self.key:
+            raise LLMError(f"environment variable {api_key_env} is not set")
+        self.url = (base_url or "https://api.anthropic.com") + "/v1/messages"
+        self.timeout = timeout
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]], state=None) -> LLMResponse:
+        body = {
+            "model": self.model,
+            "max_tokens": 1500,
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
+            "tools": [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools],
+            "tool_choice": {"type": "any"},
+        }
+        t0 = time.perf_counter()
+        r = httpx.post(self.url, json=body, timeout=self.timeout, headers={"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+        if r.status_code >= 400:
+            raise LLMError(f"Anthropic API {r.status_code}: {r.text[:300]}")
+        data = r.json()
+        calls, text = [], []
+        for block in data.get("content", []):
+            if block.get("type") == "tool_use":
+                calls.append(ToolCall(block["name"], block.get("input", {})))
+            elif block.get("type") == "text":
+                text.append(block.get("text", ""))
+        u = data.get("usage", {})
+        return LLMResponse(calls, "\n".join(text), data.get("model", self.model), u.get("input_tokens", 0), u.get("output_tokens", 0), data, (time.perf_counter() - t0) * 1000)
+
+
+class OpenAICompatClient(LLMClient):
+    name = "openai_compatible"
+
+    def __init__(self, model: str, base_url: str, api_key_env: Optional[str] = None, timeout: float = 90.0):
+        self.model = model
+        self.url = base_url.rstrip("/") + "/chat/completions"
+        self.key = os.environ.get(api_key_env or "", "") if api_key_env else os.environ.get("OPENAI_API_KEY", "none")
+        self.timeout = timeout
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]], state=None) -> LLMResponse:
+        body = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "tools": [{"type": "function", "function": t} for t in tools],
+            "tool_choice": "required",
+            "temperature": 0,
+        }
+        t0 = time.perf_counter()
+        try:
+            r = httpx.post(self.url, json=body, timeout=self.timeout, headers={"Authorization": f"Bearer {self.key}"})
+        except httpx.HTTPError as e:
+            raise LLMError(f"cannot reach {self.url}: {e}") from e
+        if r.status_code >= 400:
+            raise LLMError(f"{self.url} returned {r.status_code}: {r.text[:300]}")
+        data = r.json()
+        msg = data["choices"][0]["message"]
+        calls = []
+        for tc in msg.get("tool_calls") or []:
+            fn = tc.get("function", {})
+            args = fn.get("arguments") or "{}"
+            try:
+                parsed = json.loads(args) if isinstance(args, str) else args
+            except json.JSONDecodeError:
+                parsed = {"_unparsed": args}
+            calls.append(ToolCall(fn.get("name", ""), parsed))
+        u = data.get("usage", {})
+        return LLMResponse(calls, msg.get("content") or "", data.get("model", self.model), u.get("prompt_tokens", 0), u.get("completion_tokens", 0), data, (time.perf_counter() - t0) * 1000)
+
+
+class ReplayClient(LLMClient):
+    name = "replay"
+
+    def __init__(self, recorded: list[dict[str, Any]]):
+        self.recorded = list(recorded)
+        self.i = 0
+        self.model = recorded[0].get("model", "replay") if recorded else "replay"
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]], state=None) -> LLMResponse:
+        if self.i >= len(self.recorded):
+            raise LLMError("replay ran past the recorded responses")
+        rec = self.recorded[self.i]
+        self.i += 1
+        return LLMResponse.from_record(rec)
+
+
+class ScriptedPlanner(LLMClient):
+    """Deterministic offline planner. It follows the written playbooks literally and cites only
+    claims that are already verified. It exists so the platform demonstrates the full loop,
+    guardrails, evidence board and replay without a model; it is labelled on every case."""
+
+    name = "scripted"
+    model = "scripted-offline-planner"
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]], state: Optional[dict[str, Any]] = None) -> LLMResponse:
+        st = state or {}
+        done = {(c["name"], json.dumps(c["arguments"], sort_keys=True)) for c in st.get("history", [])}
+        names = {t["name"] for t in tools}
+
+        def todo(name: str, **args) -> Optional[ToolCall]:
+            if name not in names:
+                return None
+            key = (name, json.dumps(args, sort_keys=True))
+            return None if key in done else ToolCall(name, args)
+
+        ev = st.get("event")
+        board = st.get("claims", [])
+        plan: list[Optional[ToolCall]] = []
+        if ev:
+            eid = ev["event_id"]
+            plan.append(todo("get_event", event_id=eid))
+            plan.append(todo("m1_what_is_it", event_id=eid))
+            for tid in ev.get("tracklet_ids", [])[:2]:
+                plan.append(todo("m2_who_is_it", tracklet_id=tid))
+            for gid in st.get("identities", [])[:2]:
+                plan.append(todo("m2_where_else", global_id=gid, ts_from=ev["ts_start"] - 3600, ts_to=ev["ts_end"] + 3600))
+            plan.append(todo("m2_who_was_near", camera_id=ev["camera_id"], ts=ev["ts_end"], seconds=20))
+            plan.append(todo("look_at_frames", target=eid, question=f"Is there a {ev['kind'].replace('_', ' ')} in this frame?", expected=ev["kind"]))
+            plan.append(todo("m1_how_urgent", event_id=eid))
+        else:
+            q = (st.get("question") or "").lower()
+            gids = re.findall(r"\bp\d+\b", q)
+            if gids:
+                for g in gids[:2]:
+                    plan.append(todo("m2_where_else", global_id=g.upper()))
+            for g in st.get("identities", [])[:2]:
+                plan.append(todo("m2_where_else", global_id=g))
+            if any(w in q for w in ("shirt", "wearing", "trousers", "kameez", "shalwar", "jacket", "dress", "colour", "color", "red", "blue", "white", "black", "green", "yellow")):
+                plan.append(todo("m3_find_person", description=st.get("question", "")))
+            cams = re.findall(r"\b(?:camera|cam)\s*0?(\d+)", q)
+            if "bag" in q or "left" in q:
+                for e in st.get("recent_events", [])[:1]:
+                    plan.append(todo("get_event", event_id=e))
+            if cams and not gids and not plan:
+                plan.append(todo("activity_who_passed", camera_id=f"cam{int(cams[0]):02d}", ts_from=0, ts_to=4e9))
+        nxt = [c for c in plan if c is not None]
+        if nxt and st.get("round", 0) < 6:
+            return LLMResponse(nxt[:3], "", self.model)
+        verified = [c for c in board if c["status"] == "verified"]
+        sentences = []
+        for c in verified[:5]:
+            sentences.append({"text": c["text"], "claim_ids": [c["claim_id"]]})
+        if ev:
+            kind_ok = any(c["topic"].startswith(f"event_kind:{ev['event_id']}=") and c["status"] == "verified" and c["topic"].endswith(ev["kind"]) for c in board)
+            flag_ok = any(c["topic"].startswith(f"event_flag:{ev['event_id']}") and c["status"] == "verified" for c in board)
+            if kind_ok or (flag_ok and ev.get("status") == "confirmed"):
+                verdict = "abnormal"
+            elif flag_ok and ev["kind"] == "abandoned_object":
+                owner_left = any(c["topic"].startswith("trajectory:") and c["status"] == "verified" for c in board)
+                verdict = "abnormal" if owner_left else "insufficient"
+            else:
+                verdict = "insufficient"
+            sev = next((c["topic"].split("=")[-1] for c in board if c["topic"].startswith(f"urgency:{ev['event_id']}")), ev.get("severity", "medium"))
+            args = {"verdict": verdict, "severity": sev, "explanation": sentences}
+        else:
+            args = {"verdict": "answer" if sentences else "insufficient", "explanation": sentences}
+        return LLMResponse([ToolCall("conclude", args)], "", self.model)
+
+
+def build_client(provider: str, model: str, base_url: Optional[str], api_key_env: Optional[str]) -> LLMClient:
+    if provider == "anthropic":
+        return AnthropicClient(model, api_key_env or "ANTHROPIC_API_KEY", base_url)
+    if provider == "openai_compatible":
+        if not base_url:
+            raise LLMError("openai_compatible needs base_url")
+        return OpenAICompatClient(model, base_url, api_key_env)
+    if provider == "scripted":
+        return ScriptedPlanner()
+    raise LLMError(f"unknown provider {provider}")

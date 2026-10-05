@@ -1,0 +1,76 @@
+# Module 2 appearance model: CLIP ViT-B/16 fine-tuned for person Re-ID on a free Kaggle GPU.
+#
+# Recipe: the CLIP-ReID stage two baseline without prompt learning. Identity cross entropy
+# with label smoothing on a BNNeck plus batch-hard triplet loss, P x K sampling, Adam with
+# linear warmup then cosine decay, fp16 mixed precision on CUDA.
+#
+# Budget on one T4: Market-1501 has 12,936 training images, so with 64 images per batch an
+# epoch is about 200 steps. ViT-B/16 at 256x128 is 128 patches per image, roughly a minute or
+# two per epoch in fp16, so 40 epochs plus evaluation and export should fit in about one to
+# two hours. Check the first epoch's time in the log and lower epochs if a session limit is near.
+#
+# Dataset roots: Kaggle mounts attached datasets under /kaggle/input/<slug>/, and the inner
+# folder name differs between mirrors. If a root below does not exist, the trainer searches
+# /kaggle/input for a folder with the right structure, so attaching the dataset is enough.
+module: reid
+component: appearance
+name: clip-reid-vitb16
+backbone: clip-vit-b16
+backbone_weights: openai        # or a path to a checkpoint inside an attached Kaggle dataset
+embedding_dim: 512
+input_size: [256, 128]
+
+datasets:
+  - name: market1501
+    format: market1501
+    root: /kaggle/input/market-1501/Market-1501-v15.09.15
+    use: both
+  # Celeb-reID adds clothing variation. Per the project's provenance rules it must come from the
+  # team's private Kaggle upload of the official release, not from a public re-upload. Add the
+  # slug to kaggle.dataset_sources as well when enabling it.
+  # - name: celebreid
+  #   format: celebreid
+  #   root: /kaggle/input/celeb-reid
+  #   use: both
+
+seed: 1
+epochs: 40
+warmup_epochs: 5
+warmup_factor: 0.1
+P: 16
+K: 4
+lr: 5.0e-6
+head_lr_mult: 10.0
+weight_decay: 1.0e-4
+label_smoothing: 0.1
+triplet_margin: 0.3
+amp: true
+num_workers: 4
+eval_batch_size: 256
+
+calibration:
+  val_identity_fraction: 0.1    # 75 Market-1501 training identities are held out for thresholds
+  min_val_identities: 20
+  reject_rule: frr
+  target_rate: 0.01
+  margin_percentile: 25
+  camera_norm_lambda: 0.4
+
+onnx_opset: 17
+onnx_parity_tolerance: 1.0e-3
+smoke: false
+notebook: parallax-reid-train
+
+licence:
+  code: Apache-2.0
+  weights: Fine-tuned from OpenAI CLIP ViT-B/16 (MIT licence)
+  data: Market-1501, research use only
+
+kaggle:
+  slug: tamkeensara/parallax-reid-train
+  dataset_sources:
+    - pengcw1/market-1501
+  enable_gpu: true
+  enable_internet: true         # needed to pip install from GitHub and to fetch CLIP weights
+  repo_url: https://github.com/Tamkeen-Sara/parallax
+  repo_ref: main

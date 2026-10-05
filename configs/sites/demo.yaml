@@ -1,0 +1,43 @@
+# Synthetic demonstration site: three non-overlapping cameras recorded on two days.
+# Generate the footage first with: parallax demo footage
+# Detection uses the ground-truth boxes and keypoints shipped beside each synthetic video
+# (the standard "ground-truth boxes" protocol), so Re-ID is tested without detector errors.
+# On real footage switch perception.detector to rfdetr and perception.pose to rtmpose.
+site: demo-synthetic
+cameras:
+  - {camera_id: cam01, name: Main gate walkway, location: Gate 1, site: demo, source: data/demo/videos/cam01_20260901T090000.mp4}
+  - {camera_id: cam02, name: Library corridor, location: Library ground floor, site: demo, source: data/demo/videos/cam02_20260901T090000.mp4}
+  - {camera_id: cam03, name: Cafeteria entrance, location: Cafeteria, site: demo, source: data/demo/videos/cam03_20260901T090000.mp4}
+  - {camera_id: cam01, name: Main gate walkway, location: Gate 1, site: demo, source: data/demo/videos/cam01_20260902T090000.mp4}
+  - {camera_id: cam02, name: Library corridor, location: Library ground floor, site: demo, source: data/demo/videos/cam02_20260902T090000.mp4}
+  - {camera_id: cam03, name: Cafeteria entrance, location: Cafeteria, site: demo, source: data/demo/videos/cam03_20260902T090000.mp4}
+perception:
+  detector: sidecar
+  pose: sidecar
+  tracker: bytetrack
+  sample_fps: 10
+  min_person_height: 40
+  track_lost_seconds: 1.5
+reid:
+  embedder: auto
+  site_calibration: runs/calibration/reid_demo.json
+cascade:
+  abandoned_seconds: 8
+activity:
+  window_seconds: 60
+agent:
+  provider: anthropic
+  model: claude-haiku-4-5-20251001
+  api_key_env: ANTHROPIC_API_KEY
+  fallback_provider: openai_compatible
+  fallback_model: qwen3:8b
+  fallback_base_url: http://localhost:11434/v1
+  vlm_base_url: null
+store:
+  url: sqlite:///runs/demo/parallax.db
+  evidence_dir: runs/demo/evidence
+  eventlog_path: runs/demo/eventlog.jsonl
+  artifacts_dir: artifacts
+live:
+  realtime: true
+  speed: 1.0

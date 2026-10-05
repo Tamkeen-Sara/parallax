@@ -1,0 +1,360 @@
+// Typed client for the Parallax HTTP API (docs/CONTRACTS.md, section 5).
+// Times are unix seconds throughout.
+
+export type Severity = "info" | "low" | "medium" | "high" | "critical";
+export type EventStatus =
+  | "flagged"
+  | "confirmed"
+  | "closed_normal"
+  | "escalated"
+  | "resolved"
+  | "insufficient"
+  | "unknown_kind";
+export type Verdict = "normal" | "abnormal" | "insufficient" | "unknown_kind" | "answer";
+export type IdentityVerdictKind = "known" | "unknown" | "ambiguous";
+export type ClaimStatus = "candidate" | "verified" | "rejected" | "unclear";
+
+export interface Health {
+  status: string;
+  site: string;
+  cameras: number;
+  uptime_s: number;
+  running: boolean;
+  sim_time: number | null;
+}
+
+export interface CameraInfo {
+  camera_id: string;
+  name: string;
+  location: string;
+  site: string;
+  fps: number;
+  frames: number;
+  running: boolean;
+}
+
+export interface ParallaxEvent {
+  event_id: string;
+  kind: string;
+  camera_id: string;
+  ts_start: number;
+  ts_end: number;
+  frame_idx: number;
+  tracklet_ids: string[];
+  object_track_ids: number[];
+  score: number;
+  severity: Severity;
+  tier: number;
+  status: EventStatus;
+  source_module: string;
+  evidence_refs: string[];
+  payload: Record<string, unknown> & { case_id?: string; acked_by?: string; location?: string };
+}
+
+export interface Claim {
+  claim_id: string;
+  text: string;
+  source: string;
+  direct_data: boolean;
+  confidence: number;
+  evidence_refs: string[];
+  status: ClaimStatus;
+  supports: string[];
+}
+
+// One explanation sentence. The backend sends `text` and `claim_ids`.
+// `cites`, `claims` and `citations` are accepted as aliases.
+export interface ExplanationSentence {
+  text: string;
+  claim_ids?: string[];
+  cites?: string[];
+  claims?: string[];
+  citations?: string[];
+  [key: string]: unknown;
+}
+
+export interface Case {
+  case_id: string;
+  origin: string;
+  event_id: string | null;
+  question: string | null;
+  opened_at: number;
+  closed_at: number | null;
+  verdict: Verdict | null;
+  severity: Severity | null;
+  explanation: ExplanationSentence[];
+  claims: Claim[];
+  rounds: number;
+  cost_usd: number;
+  model: string;
+  guardrail_notes: string[];
+  log_head: string | null;
+}
+
+// Record of the hash-chained event log (parallax/core/eventlog.py).
+export interface LogRecord {
+  seq: number;
+  ts: number;
+  kind: string;
+  actor: string;
+  case_id: string | null;
+  payload: Record<string, unknown>;
+  prev: string;
+  hash: string;
+}
+
+export interface CaseDetail {
+  case: Case;
+  log: LogRecord[];
+}
+
+export interface Correction {
+  correction_id: string;
+  target: string;
+  field: string;
+  old: unknown;
+  new: unknown;
+  operator: string;
+  ts: number;
+  note: string;
+}
+
+export interface ReplayResult {
+  ok: boolean;
+  original_verdict: Verdict | null;
+  replayed_verdict: Verdict | null;
+  records_checked: number;
+}
+
+export interface IdentitySummary {
+  global_id: string;
+  provisional: boolean;
+  sightings: number;
+  cameras: string[];
+  first_seen: number;
+  last_seen: number;
+  thumb_ref: string | null;
+  outfits?: number | unknown[];
+  days: number | string[];
+}
+
+export interface Tracklet {
+  tracklet_id: string;
+  camera_id: string;
+  local_track_id: number;
+  start_ts: number;
+  end_ts: number;
+  n_frames: number;
+  n_kept_crops: number;
+  mean_score: number;
+  visibility: number;
+  walking_frames: number;
+  global_id: string | null;
+  verdict: IdentityVerdictKind | null;
+  thumb_ref: string | null;
+  gt_identity?: string | null;
+  attributes: Record<string, unknown>;
+}
+
+export interface IdentityDetail {
+  identity: IdentitySummary;
+  trajectory: Tracklet[];
+}
+
+export interface SearchRequest {
+  query: string;
+  camera_id?: string;
+  ts_from?: number;
+  ts_to?: number;
+  k?: number;
+}
+
+export interface SearchHit {
+  tracklet_id: string;
+  global_id: string | null;
+  camera_id: string;
+  ts: number;
+  score: number;
+  thumb_ref: string | null;
+  matched: string[] | Record<string, unknown>;
+}
+
+export interface SearchResponse {
+  parsed: Record<string, unknown> | string | null;
+  results: SearchHit[];
+}
+
+export interface ActivityEntry {
+  camera_id: string;
+  window_start: number;
+  window_end: number;
+  global_id: string | null;
+  tracklet_id: string;
+  first_seen: number;
+  frame_ref: string | null;
+}
+
+export interface ActivitySummary {
+  camera_id: string;
+  window_start: number;
+  window_end: number;
+  persons: number;
+  events: number;
+  text: string;
+  detail_hash: string;
+  entries: ActivityEntry[];
+}
+
+export type RegistryStatus = "staged" | "production" | "rejected" | "archived";
+
+export interface RegistryVersion {
+  name: string;
+  path: string;
+  status: RegistryStatus;
+  imported_at: string;
+  framework: string;
+  metrics: Record<string, unknown>;
+  note: string;
+  gate: Record<string, unknown> | null;
+}
+
+// Registry.list() from parallax/core/bundle.py, keyed by "module/component".
+export type RegistryIndex = Record<string, { production: string | null; versions: Record<string, RegistryVersion> }>;
+
+export interface EvalSuiteResult {
+  name: string;
+  module?: string;
+  component?: string;
+  metrics: Record<string, number>;
+  pass_marks?: Record<string, string>;
+  passed?: boolean;
+  gate?: boolean;
+  regression?: Record<string, number> | null;
+  pinned_version?: string | null;
+  [key: string]: unknown;
+}
+
+export interface EvalRun {
+  run_id: string;
+  ts?: number;
+  created_at?: number | string;
+  bundle?: string | null;
+  module?: string;
+  component?: string;
+  version?: string | null;
+  passed?: boolean;
+  suites: EvalSuiteResult[] | Record<string, EvalSuiteResult>;
+  [key: string]: unknown;
+}
+
+export interface LogVerify {
+  ok: boolean;
+  records: number;
+  broken_at: number | null;
+}
+
+export interface LiveMetrics {
+  fps: Record<string, number>;
+  frames: Record<string, number> | number;
+  tier_counts: Record<string, number>;
+  escalation_rate: number;
+  latency_ms: Record<string, number>;
+  api_cost_usd: number;
+  queue: number | Record<string, number>;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+    });
+  } catch {
+    throw new ApiError(0, "The Parallax server is not reachable. Check that the backend is running on port 8000.");
+  }
+  if (!res.ok) {
+    let detail: string | null = null;
+    try {
+      const body = await res.json();
+      if (body && typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // The body was not JSON, which usually means a proxy answered instead of the backend.
+    }
+    if (!detail && [500, 502, 503, 504].includes(res.status)) {
+      throw new ApiError(res.status, "The Parallax server did not respond. Check that the backend is running on port 8000, then retry.");
+    }
+    throw new ApiError(res.status, `${res.status} ${detail ?? res.statusText}`.trim());
+  }
+  const text = await res.text();
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(res.status, "The server returned a response that is not JSON. Is the backend running behind /api?");
+  }
+}
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
+  }
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+const enc = encodeURIComponent;
+
+export const OPERATOR = "operator";
+
+export const api = {
+  health: () => request<Health>("/api/health"),
+  cameras: () => request<CameraInfo[]>("/api/cameras"),
+  events: (p: { status?: string; camera_id?: string; limit?: number } = {}) =>
+    request<ParallaxEvent[]>(`/api/events${qs(p)}`),
+  event: (id: string) => request<ParallaxEvent>(`/api/events/${enc(id)}`),
+  ack: (id: string, operator = OPERATOR) => request<ParallaxEvent>(`/api/events/${enc(id)}/ack`, post({ operator })),
+  cases: (limit = 100) => request<Case[]>(`/api/cases${qs({ limit })}`),
+  caseDetail: (id: string) => request<CaseDetail>(`/api/cases/${enc(id)}`),
+  correct: (id: string, verdict: Verdict, note: string, operator = OPERATOR) =>
+    request<Correction>(`/api/cases/${enc(id)}/correct`, post({ verdict, note, operator })),
+  replay: (id: string) => request<ReplayResult>(`/api/cases/${enc(id)}/replay`),
+  ask: (question: string) => request<Case>("/api/ask", post({ question })),
+  identities: (limit = 200) => request<IdentitySummary[]>(`/api/identities${qs({ limit })}`),
+  identity: (gid: string) => request<IdentityDetail>(`/api/identities/${enc(gid)}`),
+  tracklets: (p: { camera_id?: string; global_id?: string; limit?: number } = {}) =>
+    request<Tracklet[]>(`/api/tracklets${qs(p)}`),
+  search: (body: SearchRequest) => request<SearchResponse>("/api/search", post(body)),
+  activity: (p: { camera_id?: string; limit?: number } = {}) => request<ActivitySummary[]>(`/api/activity${qs(p)}`),
+  registry: () => request<RegistryIndex | unknown[]>("/api/registry"),
+  evalRuns: () => request<EvalRun[]>("/api/eval/runs"),
+  evalRun: (id: string) => request<EvalRun>(`/api/eval/runs/${enc(id)}`),
+  logVerify: () => request<LogVerify>("/api/log/verify"),
+  metrics: () => request<LiveMetrics>("/api/metrics/live"),
+};
+
+export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;
+export const snapshotUrl = (cameraId: string) => `/api/snapshot/${enc(cameraId)}`;
+export const evidenceUrl = (ref: string) => `/api/evidence/${enc(ref)}`;
+
+// Explanation sentences may name their citations under a few keys.
+export function sentenceCites(s: ExplanationSentence | string): string[] {
+  if (typeof s === "string") return [];
+  const c = s.claim_ids ?? s.cites ?? s.claims ?? s.citations;
+  return Array.isArray(c) ? c.map(String) : [];
+}
+
+export function sentenceText(s: ExplanationSentence | string): string {
+  if (typeof s === "string") return s;
+  return typeof s.text === "string" ? s.text : String(s.sentence ?? "");
+}

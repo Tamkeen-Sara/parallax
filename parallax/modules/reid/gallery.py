@@ -1,0 +1,343 @@
+"""Identity profiles, two-channel scoring with reliability routing, and joint assignment.
+
+Scoring a tracklet against an identity combines two independent channels:
+
+- Appearance: the best cosine similarity between the tracklet's aggregated embedding and any of
+  the identity's stored outfits, after per-camera normalisation.
+- Gait: similarity between gait descriptors.
+
+The weights depend on how reliable each channel is for this tracklet (visibility, number of good
+crops, walking length, keypoint confidence) and on the time since the identity was last seen.
+Within a session, appearance dominates because clothes do not change. Across days, appearance is
+down-weighted with a half-life and gait carries more of the decision. When neither channel is
+reliable the system abstains instead of forcing a match.
+
+Profiles are bounded: at most ``max_outfits`` outfits per person, near-duplicates merged, the
+least recently matched outfit evicted. Memory stays small with thousands of people.
+
+All tracklets that close within a short window are assigned together with the Hungarian
+algorithm. Two tracklets that overlap in time can never take the same identity, and an identity
+already seen somewhere else at an overlapping time is infeasible, because cameras do not overlap.
+"""
+
+from __future__ import annotations
+
+import itertools
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
+from parallax.core.config import ReIDConfig
+from parallax.core.schemas import ChannelScores, IdentityVerdict, IdentityVerdictKind
+from parallax.modules.base import TrackletData
+from parallax.modules.reid.embedders import l2n
+from parallax.modules.reid.gait import GaitEncoder
+
+INFEASIBLE = -1e6
+
+
+@dataclass
+class Outfit:
+    vec: np.ndarray
+    count: int
+    first_ts: float
+    last_ts: float
+
+
+@dataclass
+class Identity:
+    gid: str
+    created_ts: float
+    provisional: bool = True
+    outfits: list[Outfit] = field(default_factory=list)
+    gait: Optional[np.ndarray] = None
+    gait_count: int = 0
+    intervals: list[tuple[float, float, str]] = field(default_factory=list)
+    sightings: int = 0
+    cameras: set[str] = field(default_factory=set)
+    days: set[str] = field(default_factory=set)
+    thumb_ref: Optional[str] = None
+    merged_from: list[str] = field(default_factory=list)
+
+    @property
+    def last_ts(self) -> float:
+        return max((iv[1] for iv in self.intervals), default=self.created_ts)
+
+    @property
+    def first_ts(self) -> float:
+        return min((iv[0] for iv in self.intervals), default=self.created_ts)
+
+    def overlaps(self, start: float, end: float, tol: float = 0.5) -> bool:
+        return any(s < end - tol and start < e - tol for s, e, _ in self.intervals)
+
+    def to_doc(self) -> dict[str, Any]:
+        return {
+            "global_id": self.gid,
+            "provisional": self.provisional,
+            "created_ts": self.created_ts,
+            "first_seen": self.first_ts,
+            "last_seen": self.last_ts,
+            "sightings": self.sightings,
+            "cameras": sorted(self.cameras),
+            "days": sorted(self.days),
+            "outfits": len(self.outfits),
+            "has_gait": self.gait is not None,
+            "thumb_ref": self.thumb_ref,
+            "merged_from": self.merged_from,
+            "outfit_vectors": [o.vec.round(5).tolist() for o in self.outfits],
+            "outfit_meta": [{"count": o.count, "first_ts": o.first_ts, "last_ts": o.last_ts} for o in self.outfits],
+            "gait_vector": self.gait.round(5).tolist() if self.gait is not None else None,
+            "intervals": self.intervals[-200:],
+        }
+
+
+@dataclass
+class Scored:
+    score: float
+    channels: ChannelScores
+
+
+class Gallery:
+    def __init__(self, cfg: ReIDConfig, gait: GaitEncoder, calibration: Optional[dict[str, Any]] = None):
+        self.cfg = cfg
+        self.gait = gait
+        cal = calibration or {}
+        self.tau_accept = float(cal.get("tau_accept", cfg.tau_accept))
+        self.tau_reject = float(cal.get("tau_reject", cfg.tau_reject))
+        self.margin = float(cal.get("margin_ambiguous", cfg.margin_ambiguous))
+        self.lam = float(cal.get("camera_norm_lambda", cfg.camera_norm_lambda))
+        self.ids: dict[str, Identity] = {}
+        self.next_no = 1
+        self.cam_mean: dict[str, np.ndarray] = {}
+        self.cam_n: dict[str, int] = {}
+
+    # Per-camera normalisation, after the camera-bias study (ICLR 2025): subtract a share of each
+    # camera's mean embedding so that the camera's own colour cast does not drive the match.
+    def normalise(self, vec: np.ndarray, camera_id: str, update: bool = True) -> np.ndarray:
+        if update:
+            n = self.cam_n.get(camera_id, 0)
+            m = self.cam_mean.get(camera_id)
+            self.cam_mean[camera_id] = vec.copy() if m is None else (m * n + vec) / (n + 1)
+            self.cam_n[camera_id] = n + 1
+        if self.cam_n.get(camera_id, 0) < 5 or self.lam <= 0:
+            return vec
+        return l2n(vec - self.lam * self.cam_mean[camera_id])
+
+    def score(self, t: TrackletData, app: Optional[np.ndarray], ident: Identity) -> Scored:
+        r = t.record
+        ch = ChannelScores()
+        s_app = None
+        if app is not None and ident.outfits:
+            s_app = max(float(app @ o.vec) for o in ident.outfits)
+        s_gait = None
+        if t.gait is not None and ident.gait is not None and len(t.gait) == len(ident.gait):
+            s_gait = self.gait.similarity(t.gait, ident.gait)
+        dt_h = max(0.0, (r.start_ts - ident.last_ts) / 3600.0)
+        w_t = 0.5 ** (dt_h / max(1e-3, self.cfg.routing_half_life_hours))
+        a_w = (t.appearance_reliability * max(0.1, w_t)) if s_app is not None else 0.0
+        g_w = (t.gait_reliability * self.cfg.gait_weight_max * (1.0 - 0.5 * w_t)) if s_gait is not None else 0.0
+        ch.appearance, ch.gait = s_app, s_gait
+        if a_w + g_w < 1e-3:
+            ch.route = "abstain"
+            return Scored(INFEASIBLE / 2, ch)
+        fused = (a_w * (s_app or 0.0) + g_w * (s_gait or 0.0)) / (a_w + g_w)
+        ch.fused = fused
+        ch.appearance_weight = a_w / (a_w + g_w)
+        ch.gait_weight = g_w / (a_w + g_w)
+        ch.route = "appearance" if g_w == 0 else ("gait-led" if g_w > a_w else "appearance-led")
+        return Scored(fused, ch)
+
+    def new_identity(self, ts: float) -> Identity:
+        gid = f"P{self.next_no}"
+        self.next_no += 1
+        ident = Identity(gid=gid, created_ts=ts)
+        self.ids[gid] = ident
+        return ident
+
+    def absorb(self, ident: Identity, t: TrackletData, app: Optional[np.ndarray], day: str, thumb_ref: Optional[str]) -> None:
+        r = t.record
+        if app is not None:
+            sims = [float(app @ o.vec) for o in ident.outfits]
+            if sims and max(sims) >= self.cfg.outfit_merge_sim:
+                o = ident.outfits[int(np.argmax(sims))]
+                o.vec = l2n(o.vec * o.count + app)
+                o.count += 1
+                o.last_ts = r.end_ts
+            else:
+                ident.outfits.append(Outfit(app.copy(), 1, r.start_ts, r.end_ts))
+                if len(ident.outfits) > self.cfg.max_outfits:
+                    ident.outfits.sort(key=lambda o: o.last_ts)
+                    ident.outfits.pop(0)
+        if t.gait is not None:
+            w = t.gait_reliability
+            if ident.gait is None:
+                ident.gait = t.gait.copy()
+                ident.gait_count = 1
+            else:
+                k = ident.gait_count
+                ident.gait = (ident.gait * k + t.gait * w) / (k + w)
+                ident.gait_count += 1
+        ident.intervals.append((r.start_ts, r.end_ts, r.camera_id))
+        ident.sightings += 1
+        ident.cameras.add(r.camera_id)
+        ident.days.add(day)
+        if ident.sightings >= 2:
+            ident.provisional = False
+        if thumb_ref and (ident.thumb_ref is None or t.appearance_reliability > 0.7):
+            ident.thumb_ref = thumb_ref
+
+    def best_match(self, app: np.ndarray) -> Optional[tuple[str, float]]:
+        """Appearance-only lookup used for tentative live labels. Never updates profiles."""
+        best = None
+        for ident in self.ids.values():
+            if not ident.outfits:
+                continue
+            s = max(float(app @ o.vec) for o in ident.outfits)
+            if best is None or s > best[1]:
+                best = (ident.gid, s)
+        return best
+
+    def assign(self, batch: list[tuple[TrackletData, Optional[np.ndarray]]]) -> list[IdentityVerdict]:
+        """Jointly assign a batch of closed tracklets. Mutates the gallery. Returns one verdict per tracklet."""
+        verdicts: dict[str, IdentityVerdict] = {}
+        order = sorted(range(len(batch)), key=lambda i: batch[i][0].record.start_ts)
+        # Connected components of the time-overlap graph are assigned jointly, in time order.
+        comps: list[list[int]] = []
+        for i in order:
+            r = batch[i][0].record
+            placed = None
+            for c in comps:
+                if any(_overlap(r.start_ts, r.end_ts, batch[j][0].record.start_ts, batch[j][0].record.end_ts) for j in c):
+                    placed = c
+                    break
+            if placed is None:
+                comps.append([i])
+            else:
+                placed.append(i)
+        for comp in comps:
+            self._assign_component([batch[i] for i in comp], verdicts)
+        return [verdicts[b[0].record.tracklet_id] for b in batch]
+
+    def _assign_component(self, items: list[tuple[TrackletData, Optional[np.ndarray]]], verdicts: dict[str, IdentityVerdict]) -> None:
+        ids = list(self.ids.values())
+        n, m = len(items), len(ids)
+        S = np.full((n, m + n), INFEASIBLE, dtype=np.float64)
+        scored: dict[tuple[int, int], Scored] = {}
+        for i, (t, app) in enumerate(items):
+            r = t.record
+            for j, ident in enumerate(ids):
+                if ident.overlaps(r.start_ts, r.end_ts):
+                    continue
+                sc = self.score(t, app, ident)
+                scored[(i, j)] = sc
+                S[i, j] = sc.score
+            S[i, m + i] = self.tau_reject
+        rows, cols = linear_sum_assignment(-S)
+        for i, j in zip(rows, cols):
+            t, app = items[i]
+            r = t.record
+            feas = sorted(((S[i, k], ids[k].gid) for k in range(m) if S[i, k] > INFEASIBLE / 4), reverse=True)
+            b1 = feas[0][0] if feas else None
+            b2 = feas[1][0] if len(feas) > 1 else None
+            cands = [(gid, round(float(s), 4)) for s, gid in feas[:5]]
+            day = _day(r.start_ts)
+            if j < m and S[i, j] > INFEASIBLE / 4:
+                ident = ids[j]
+                sc = scored[(i, j)]
+                others = [S[i, k] for k in range(m) if k != j and S[i, k] > INFEASIBLE / 4]
+                runner_up = max(others) if others else None
+                margin = float(S[i, j] - runner_up) if runner_up is not None else 1.0
+                # A near-tie only matters when the runner-up is itself a plausible match.
+                contested = runner_up is not None and runner_up >= self.tau_accept and margin < self.margin
+                if S[i, j] >= self.tau_accept and not contested:
+                    kind = IdentityVerdictKind.known
+                    reason = f"{sc.channels.route} match"
+                else:
+                    kind = IdentityVerdictKind.ambiguous
+                    reason = "score between thresholds" if S[i, j] < self.tau_accept else "two candidates too close"
+                verdicts[r.tracklet_id] = IdentityVerdict(
+                    tracklet_id=r.tracklet_id,
+                    verdict=kind,
+                    global_id=ident.gid if kind == IdentityVerdictKind.known else None,
+                    score=float(S[i, j]),
+                    margin=float(margin),
+                    channels=sc.channels,
+                    candidates=cands,
+                    reason=reason,
+                )
+            else:
+                ch = ChannelScores()
+                if b1 is not None:
+                    best_gid = feas[0][1]
+                    ch = scored[(i, [k for k in range(m) if ids[k].gid == best_gid][0])].channels
+                # When no channel was reliable against any candidate, abstain instead of enrolling
+                # a new identity, otherwise unreliable tracklets would fill the gallery with duplicates.
+                tried = [scored[(i, k)] for k in range(m) if (i, k) in scored]
+                abstained = bool(tried) and all(sc.channels.route == "abstain" for sc in tried)
+                if abstained:
+                    ch = ChannelScores(route="abstain")
+                verdicts[r.tracklet_id] = IdentityVerdict(
+                    tracklet_id=r.tracklet_id,
+                    verdict=IdentityVerdictKind.ambiguous if abstained else IdentityVerdictKind.unknown,
+                    global_id=None,
+                    score=float(b1) if b1 is not None else 0.0,
+                    margin=float(b1 - b2) if (b1 is not None and b2 is not None) else 0.0,
+                    channels=ch,
+                    candidates=cands,
+                    reason="no reliable channel" if abstained else ("no identity above the reject threshold" if feas else "gallery empty or all candidates seen elsewhere at the same time"),
+                )
+
+    def merge_provisional(self) -> list[tuple[str, str, float]]:
+        """Merge identities that are clearly the same person and were never seen at the same time.
+
+        Returns (kept, absorbed, similarity) for each merge. Only pairs where at least one side is
+        still provisional are considered, so established identities are never silently fused.
+        """
+        merges = []
+        changed = True
+        while changed:
+            changed = False
+            for a, b in itertools.combinations(sorted(self.ids.values(), key=lambda x: x.created_ts), 2):
+                if not (a.provisional or b.provisional):
+                    continue
+                if any(b.overlaps(s, e) for s, e, _ in a.intervals):
+                    continue
+                if not a.outfits or not b.outfits:
+                    continue
+                s_app = max(float(x.vec @ y.vec) for x in a.outfits for y in b.outfits)
+                s_gait = self.gait.similarity(a.gait, b.gait) if (a.gait is not None and b.gait is not None) else None
+                sim = s_app if s_gait is None else 0.5 * s_app + 0.5 * s_gait
+                if sim >= self.cfg.provisional_merge_sim and (s_gait is None or s_gait >= 0.6):
+                    self._merge(a, b)
+                    merges.append((a.gid, b.gid, round(sim, 4)))
+                    changed = True
+                    break
+        return merges
+
+    def _merge(self, keep: Identity, gone: Identity) -> None:
+        for o in gone.outfits:
+            keep.outfits.append(o)
+        keep.outfits.sort(key=lambda o: o.last_ts)
+        keep.outfits = keep.outfits[-self.cfg.max_outfits:]
+        if gone.gait is not None:
+            keep.gait = gone.gait if keep.gait is None else (keep.gait * keep.gait_count + gone.gait * gone.gait_count) / (keep.gait_count + gone.gait_count)
+            keep.gait_count += gone.gait_count
+        keep.intervals += gone.intervals
+        keep.sightings += gone.sightings
+        keep.cameras |= gone.cameras
+        keep.days |= gone.days
+        keep.provisional = keep.sightings < 2
+        keep.merged_from.append(gone.gid)
+        del self.ids[gone.gid]
+
+
+def _overlap(a0: float, a1: float, b0: float, b1: float, tol: float = 0.2) -> bool:
+    return a0 < b1 - tol and b0 < a1 - tol
+
+
+def _day(ts: float) -> str:
+    import datetime as _dt
+
+    return _dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")

@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Data, footage, runs and weights never enter the repository.
+data/
+runs/
+artifacts/*
+!artifacts/.gitkeep
+*.onnx
+*.pt
+*.pth
+*.joblib
+*.zip
+.kaggle/
+kaggle.json
+.env
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

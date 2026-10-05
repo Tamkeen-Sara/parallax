@@ -1,0 +1,313 @@
+"""HTTP and WebSocket API for the web application (contract in docs/CONTRACTS.md, section 5)."""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as _dt
+import queue
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from parallax.core.context import Context
+from parallax.core.schemas import Correction, EventStatus
+from parallax.live.runtime import Runtime
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool = True) -> FastAPI:
+    app = FastAPI(title="Parallax", version="0.1.0")
+    rt = runtime or Runtime(ctx)
+    state: dict[str, Any] = {"thread": None, "started": time.time()}
+
+    @app.on_event("startup")
+    def _start() -> None:
+        if start_live and not rt.running and not rt.finished:
+            t = threading.Thread(target=rt.run, daemon=True, name="live")
+            t.start()
+            state["thread"] = t
+
+    @app.on_event("shutdown")
+    def _stop() -> None:
+        rt.stop()
+
+    def audit(kind: str, actor: str, payload: dict[str, Any]) -> None:
+        ctx.log.append(kind, actor, payload)
+
+    # Health and cameras.
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "site": ctx.settings.site,
+            "cameras": len(rt.cameras),
+            "uptime_s": round(time.time() - state["started"], 1),
+            "running": rt.running,
+            "finished": rt.finished,
+            "sim_time": rt.sim_time,
+            "agent": [c.name for c in rt.orchestrator.clients],
+            "detector": ctx.settings.perception.detector,
+            "reid": rt.reid.status(),
+        }
+
+    @app.get("/api/cameras")
+    def cameras() -> list[dict[str, Any]]:
+        return [
+            {"camera_id": c.camera_id, "name": c.name, "location": c.location, "site": c.site, "fps": rt.metrics["fps"].get(c.camera_id, 0.0), "frames": rt.metrics["frames"].get(c.camera_id, 0), "running": rt.running}
+            for c in rt.cameras.values()
+        ]
+
+    @app.get("/api/snapshot/{camera_id}")
+    def snapshot(camera_id: str) -> Response:
+        jpg = rt.latest_jpeg.get(camera_id)
+        if jpg is None:
+            raise HTTPException(404, "no frame yet")
+        return Response(jpg, media_type="image/jpeg")
+
+    @app.get("/api/stream/{camera_id}")
+    def stream(camera_id: str) -> StreamingResponse:
+        if camera_id not in rt.cameras:
+            raise HTTPException(404, "unknown camera")
+
+        def gen():
+            last = None
+            idle = 0
+            while idle < 600:
+                with rt.frame_cond:
+                    rt.frame_cond.wait(timeout=1.0)
+                    jpg = rt.latest_jpeg.get(camera_id)
+                if jpg is None or jpg is last:
+                    idle += 1
+                    if jpg is None:
+                        continue
+                else:
+                    idle = 0
+                last = jpg
+                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
+
+        return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+    # Events and alerts.
+    @app.get("/api/events")
+    def events(status: Optional[str] = None, camera_id: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+        return ctx.store.query("event", status=status, camera_id=camera_id, limit=limit)
+
+    @app.get("/api/events/{event_id}")
+    def event(event_id: str) -> dict[str, Any]:
+        doc = ctx.store.get("event", event_id)
+        if not doc:
+            raise HTTPException(404, "unknown event")
+        return doc
+
+    @app.post("/api/events/{event_id}/ack")
+    def ack(event_id: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        doc = ctx.store.get("event", event_id)
+        if not doc:
+            raise HTTPException(404, "unknown event")
+        operator = body.get("operator", "operator")
+        doc["payload"]["acked_by"] = operator
+        doc["payload"]["acked_at"] = time.time()
+        ev = rt.anomaly.events.get(event_id)
+        if ev is not None:
+            ev.payload.update({"acked_by": operator, "acked_at": doc["payload"]["acked_at"]})
+        ctx.store.put("event", event_id, doc, camera_id=doc["camera_id"], ts=doc["ts_start"], status=doc["status"])
+        audit("alert_acknowledged", operator, {"event_id": event_id})
+        ctx.bus.publish("event_update", doc)
+        return doc
+
+    # Cases.
+    @app.get("/api/cases")
+    def cases(limit: int = 100) -> list[dict[str, Any]]:
+        return ctx.store.query("case", limit=limit)
+
+    @app.get("/api/cases/{case_id}")
+    def case(case_id: str) -> dict[str, Any]:
+        doc = ctx.store.get("case", case_id)
+        if not doc:
+            raise HTTPException(404, "unknown case")
+        return {"case": doc, "log": ctx.log.records(case_id=case_id)}
+
+    @app.post("/api/cases/{case_id}/correct")
+    def correct(case_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        doc = ctx.store.get("case", case_id)
+        if not doc:
+            raise HTTPException(404, "unknown case")
+        corr = Correction(
+            correction_id=f"corr-{uuid.uuid4().hex[:10]}",
+            target=case_id,
+            field="verdict",
+            old=doc.get("verdict"),
+            new=body.get("verdict"),
+            operator=body.get("operator", "operator"),
+            ts=time.time(),
+            note=body.get("note", ""),
+        )
+        # The agent's verdict stays in the case and the log; the correction is recorded beside it
+        # and becomes a labelled example for the data pipeline.
+        doc.setdefault("corrections", []).append(corr.model_dump(mode="json"))
+        ctx.store.put("case", case_id, doc, camera_id=doc.get("event_snapshot", {}) and doc["event_snapshot"].get("camera_id"), ts=doc["opened_at"], status=doc.get("verdict"))
+        ctx.store.put("correction", corr.correction_id, corr, ts=corr.ts, status="pending_review")
+        audit("operator_correction", corr.operator, corr.model_dump(mode="json"))
+        ctx.bus.publish("case", doc)
+        return corr.model_dump(mode="json")
+
+    @app.get("/api/cases/{case_id}/replay")
+    def replay(case_id: str) -> dict[str, Any]:
+        from parallax.orchestrator.replay import replay_case
+
+        out = replay_case(ctx, case_id, rt.orchestrator)
+        audit("case_replayed", "operator", {"case_id": case_id, "ok": out.get("ok")})
+        return out
+
+    @app.post("/api/ask")
+    def ask(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        q = (body.get("question") or "").strip()
+        if not q:
+            raise HTTPException(400, "question is empty")
+        c = rt.ask(q)
+        return ctx.store.get("case", c.case_id) or c.model_dump(mode="json")
+
+    # People.
+    @app.get("/api/identities")
+    def identities(limit: int = 500) -> list[dict[str, Any]]:
+        docs = [d for d in ctx.store.query("identity", limit=limit, newest_first=False) if not d.get("merged_into")]
+        for d in docs:
+            d.pop("outfit_vectors", None)
+            d.pop("gait_vector", None)
+        docs.sort(key=lambda d: int(d["global_id"][1:]) if d["global_id"][1:].isdigit() else 0)
+        return docs
+
+    @app.get("/api/identities/{global_id}")
+    def identity(global_id: str) -> dict[str, Any]:
+        d = ctx.store.get("identity", global_id)
+        if not d:
+            raise HTTPException(404, "unknown identity")
+        d.pop("outfit_vectors", None)
+        d.pop("gait_vector", None)
+        traj = ctx.store.query("tracklet", global_id=global_id, limit=1000, newest_first=False)
+        audit("identity_viewed", "operator", {"global_id": global_id})
+        return {"identity": d, "trajectory": traj}
+
+    @app.get("/api/tracklets")
+    def tracklets(camera_id: Optional[str] = None, global_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:
+        return ctx.store.query("tracklet", camera_id=camera_id, global_id=global_id, limit=limit)
+
+    @app.post("/api/search")
+    def search(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        q = (body.get("query") or "").strip()
+        if not q:
+            raise HTTPException(400, "query is empty")
+        out = rt.search.search(q, body.get("camera_id") or None, body.get("ts_from"), body.get("ts_to"), int(body.get("k") or 20))
+        audit("search", "operator", {"query": q, "results": len(out["results"])})
+        return out
+
+    @app.get("/api/activity")
+    def activity(camera_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:
+        return ctx.store.query("activity", camera_id=camera_id, limit=limit)
+
+    @app.get("/api/evidence/{ref:path}")
+    def evidence(ref: str) -> FileResponse:
+        try:
+            p = ctx.store.evidence_path(ref)
+        except ValueError:
+            raise HTTPException(400, "bad reference")
+        if not p.exists():
+            raise HTTPException(404, "no such evidence")
+        audit("footage_viewed", "operator", {"ref": ref})
+        return FileResponse(p, media_type="image/jpeg")
+
+    # Admin.
+    @app.get("/api/registry")
+    def registry() -> dict[str, Any]:
+        return ctx.registry.list()
+
+    @app.get("/api/eval/runs")
+    def eval_runs(limit: int = 50) -> list[dict[str, Any]]:
+        return ctx.store.query("eval_run", limit=limit)
+
+    @app.get("/api/eval/runs/{run_id}")
+    def eval_run(run_id: str) -> dict[str, Any]:
+        d = ctx.store.get("eval_run", run_id)
+        if not d:
+            raise HTTPException(404, "unknown run")
+        return d
+
+    @app.get("/api/log/verify")
+    def log_verify() -> dict[str, Any]:
+        return ctx.log.verify()
+
+    @app.get("/api/metrics/live")
+    def live_metrics() -> dict[str, Any]:
+        return rt.live_metrics()
+
+    @app.get("/metrics")
+    def prometheus() -> PlainTextResponse:
+        from parallax.pipelines.evaluation import prometheus_text
+        from parallax.pipelines.evaluation.evaluators import compute_live_monitors
+
+        m = rt.live_metrics()
+        flat: dict[str, Any] = {"escalation_rate": m["escalation_rate"], "api_cost_usd": m["api_cost_usd"], "case_queue": m["queue"], "alerts_total": m["alerts"]}
+        for cam, v in m["fps"].items():
+            flat[f"fps_{cam}"] = v
+        for k, v in m["latency_ms"].items():
+            flat[f"latency_ms_{k}"] = v
+        for k, v in m["tier_counts"].items():
+            flat[f"tier_{k}_total"] = v
+        try:
+            flat.update({k: v for k, v in compute_live_monitors(ctx).items() if isinstance(v, (int, float))})
+        except Exception:
+            pass
+        return PlainTextResponse(prometheus_text(flat))
+
+    # WebSocket fan-out of the bus.
+    @app.websocket("/ws")
+    async def ws(sock: WebSocket) -> None:
+        await sock.accept()
+        q = ctx.bus.subscribe()
+        loop = asyncio.get_running_loop()
+        try:
+            await sock.send_json({"topic": "hello", "data": {"site": ctx.settings.site}})
+            while True:
+                try:
+                    msg = await loop.run_in_executor(None, lambda: q.get(timeout=1.0))
+                except queue.Empty:
+                    await sock.send_json({"topic": "metrics", "data": _small_metrics(rt)})
+                    continue
+                await sock.send_json(msg)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            ctx.bus.unsubscribe(q)
+
+    # Web application.
+    if FRONTEND_DIST.exists():
+        app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+        @app.get("/{full_path:path}")
+        def spa(full_path: str):
+            if full_path.startswith(("api/", "ws", "metrics")):
+                raise HTTPException(404)
+            f = FRONTEND_DIST / full_path
+            if full_path and f.is_file():
+                return FileResponse(f)
+            return FileResponse(FRONTEND_DIST / "index.html")
+    else:
+
+        @app.get("/")
+        def root() -> HTMLResponse:
+            return HTMLResponse("<p>Parallax API is running. Build the web app with <code>cd frontend && npm install && npm run build</code>.</p>")
+
+    app.state.runtime = rt
+    return app
+
+
+def _small_metrics(rt: Runtime) -> dict[str, Any]:
+    m = rt.live_metrics()
+    return {k: m[k] for k in ("fps", "tier_counts", "escalation_rate", "latency_ms", "api_cost_usd", "queue", "sim_time", "running")}

@@ -1,0 +1,205 @@
+"""Tracklet preparation: purity check, adaptive crop selection and gait segments.
+
+A tracklet is one person's continuous stay in one camera. ByteTrack occasionally swaps the ids
+of two people who cross, so a raw track can contain two people. The purity check watches the
+appearance of each clean (unoccluded) observation against the running mean of the current
+segment and cuts the track where it jumps for two observations in a row. Each pure segment
+becomes its own tracklet.
+
+Adaptive sampling keeps a crop only when it adds something: its similarity to every crop already
+kept must be below ``adaptive_tau``. A person standing still contributes one or two crops; a
+person who turns around contributes several.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Optional
+
+import numpy as np
+
+from parallax.core.config import ReIDConfig
+from parallax.core.schemas import Observation, Tracklet
+from parallax.modules.base import TrackletData
+from parallax.modules.reid.embedders import l2n
+from parallax.modules.reid.gait import GaitEncoder, walking_mask
+
+
+def occlusion_ratios(obs: list[Observation]) -> list[float]:
+    """Fraction of each box covered by another person's box in the same frame."""
+    boxes = np.array([o.bbox.as_list() for o in obs], np.float32)
+    out = []
+    for i, b in enumerate(boxes):
+        area = max(1.0, (b[2] - b[0]) * (b[3] - b[1]))
+        worst = 0.0
+        for j, o in enumerate(boxes):
+            if i == j:
+                continue
+            ix = max(0.0, min(b[2], o[2]) - max(b[0], o[0]))
+            iy = max(0.0, min(b[3], o[3]) - max(b[1], o[1]))
+            worst = max(worst, ix * iy / area)
+        out.append(worst)
+    return out
+
+
+@dataclass
+class _Segment:
+    camera_id: str
+    local_track_id: int
+    seg_no: int
+    start_frame: int
+    start_ts: float
+    last_ts: float = 0.0
+    n: int = 0
+    scores: list[float] = field(default_factory=list)
+    occl: list[float] = field(default_factory=list)
+    boxes: list[list[float]] = field(default_factory=list)
+    ts: list[float] = field(default_factory=list)
+    kps: list[Optional[np.ndarray]] = field(default_factory=list)
+    gts: Counter = field(default_factory=Counter)
+    kept_emb: list[np.ndarray] = field(default_factory=list)
+    kept_q: list[float] = field(default_factory=list)
+    kept_crops: list[np.ndarray] = field(default_factory=list)
+    clean_emb_sum: Optional[np.ndarray] = None
+    clean_n: int = 0
+    jump_streak: int = 0
+    best_q: float = -1.0
+    best_crop: Optional[np.ndarray] = None
+    tentative: Optional[dict] = None
+    last_label_ts: float = 0.0
+
+    @property
+    def tracklet_id(self) -> str:
+        return f"{self.camera_id}:{self.local_track_id}:{self.start_frame}"
+
+    def mean_emb(self) -> Optional[np.ndarray]:
+        if self.clean_emb_sum is None or self.clean_n == 0:
+            return None
+        return l2n(self.clean_emb_sum / self.clean_n)
+
+
+class TrackletBuilder:
+    def __init__(self, cfg: ReIDConfig, gait: GaitEncoder, fps: float, min_clean: int = 3):
+        self.cfg = cfg
+        self.gait = gait
+        self.fps = fps
+        self.min_clean = min_clean
+        self.active: dict[tuple[str, int], _Segment] = {}
+        self.seg_counter: Counter = Counter()
+
+    def _new_segment(self, o: Observation) -> _Segment:
+        key = (o.camera_id, o.local_track_id)
+        self.seg_counter[key] += 1
+        return _Segment(o.camera_id, o.local_track_id, self.seg_counter[key], o.frame_idx, o.ts, o.ts)
+
+    def update(self, obs: list[Observation], crops: list[np.ndarray], embs: np.ndarray) -> list[_Segment]:
+        """Add one frame's observations. Returns segments that the purity check just closed."""
+        closed: list[_Segment] = []
+        occ = occlusion_ratios(obs) if obs else []
+        for i, o in enumerate(obs):
+            key = (o.camera_id, o.local_track_id)
+            seg = self.active.get(key)
+            if seg is None:
+                seg = self._new_segment(o)
+                self.active[key] = seg
+            e = embs[i]
+            clean = occ[i] < 0.25
+            if clean and seg.clean_n >= 3:
+                m = seg.mean_emb()
+                if m is not None and 1.0 - float(m @ e) > self.cfg.purity_split_threshold:
+                    seg.jump_streak += 1
+                else:
+                    seg.jump_streak = 0
+                if seg.jump_streak >= 2:
+                    # The track now shows a different person: close the pure part, start a new segment.
+                    closed.append(seg)
+                    seg = self._new_segment(o)
+                    self.active[key] = seg
+            seg.n += 1
+            seg.last_ts = o.ts
+            seg.scores.append(o.score)
+            seg.occl.append(occ[i])
+            seg.boxes.append(o.bbox.as_list())
+            seg.ts.append(o.ts)
+            seg.kps.append(np.array(o.keypoints, np.float32) if o.keypoints is not None else None)
+            if o.gt_identity:
+                seg.gts[o.gt_identity] += 1
+            if clean:
+                seg.clean_emb_sum = e.copy() if seg.clean_emb_sum is None else seg.clean_emb_sum + e
+                seg.clean_n += 1
+                h = o.bbox.h
+                q = o.score * min(1.0, h / 160.0) * (1.0 - occ[i])
+                if not seg.kept_emb or (
+                    len(seg.kept_emb) < self.cfg.max_crops and max(float(k @ e) for k in seg.kept_emb) < self.cfg.adaptive_tau
+                ):
+                    seg.kept_emb.append(e)
+                    seg.kept_q.append(q)
+                    seg.kept_crops.append(crops[i])
+                if q > seg.best_q:
+                    seg.best_q, seg.best_crop = q, crops[i]
+        return closed
+
+    def expire(self, now: float, lost_seconds: float, camera_id: Optional[str] = None) -> list[_Segment]:
+        out = []
+        for key, seg in list(self.active.items()):
+            if camera_id is not None and key[0] != camera_id:
+                continue
+            if now - seg.last_ts > lost_seconds:
+                out.append(self.active.pop(key))
+        return out
+
+    def flush(self) -> list[_Segment]:
+        out = list(self.active.values())
+        self.active.clear()
+        return out
+
+    def finalize(self, seg: _Segment) -> Optional[TrackletData]:
+        """Turn a segment into a tracklet with aggregated appearance and gait. None if too short."""
+        if seg.clean_n < self.min_clean or not seg.kept_emb:
+            return None
+        q = np.array(seg.kept_q, np.float32) + 1e-3
+        app = l2n((np.stack(seg.kept_emb) * q[:, None]).sum(0))
+        visibility = float(1.0 - np.mean(seg.occl))
+        app_rel = float(min(1.0, visibility * min(1.0, len(seg.kept_emb) / max(1, self.cfg.min_crops)) * np.mean(seg.scores) / 0.8))
+        gait_vec = None
+        gait_rel = 0.0
+        walking = 0
+        valid = [k for k in seg.kps if k is not None]
+        if len(valid) >= 6:
+            seq = np.stack(valid)
+            walking = int(walking_mask(seq).sum())
+            conf = float(np.mean(seq[:, :, 2]))
+            if walking >= self.cfg.gait_min_walking_frames and conf >= self.cfg.gait_min_keypoint_conf:
+                gait_vec = self.gait.encode(valid, self.fps)
+                if gait_vec is not None:
+                    gait_rel = float(min(1.0, walking / (2.0 * self.cfg.gait_min_walking_frames)) * min(1.0, conf / 0.7))
+        gt = seg.gts.most_common(1)[0][0] if seg.gts else None
+        rec = Tracklet(
+            tracklet_id=seg.tracklet_id,
+            camera_id=seg.camera_id,
+            local_track_id=seg.local_track_id,
+            start_ts=seg.start_ts,
+            end_ts=seg.last_ts,
+            n_frames=seg.n,
+            n_kept_crops=len(seg.kept_emb),
+            mean_score=float(np.mean(seg.scores)),
+            visibility=visibility,
+            walking_frames=walking,
+            gt_identity=gt,
+            attributes={"gt_purity": round(seg.gts.most_common(1)[0][1] / max(1, sum(seg.gts.values())), 3)} if seg.gts else {},
+        )
+        crops = list(seg.kept_crops)
+        if seg.best_crop is not None:
+            crops = [seg.best_crop] + [c for c in crops if c is not seg.best_crop]
+        return TrackletData(
+            record=rec,
+            crops=crops,
+            appearance=app,
+            gait=gait_vec,
+            gait_reliability=gait_rel,
+            appearance_reliability=app_rel,
+            keypoints=seg.kps,
+            boxes=seg.boxes,
+            timestamps=seg.ts,
+        )

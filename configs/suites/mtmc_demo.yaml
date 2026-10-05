@@ -1,0 +1,24 @@
+# End-to-end multi-person, multi-camera, cross-day identity on the live demo run. It reads
+# tracklet documents that carry both the system's global_id and the synthetic ground truth
+# gt_identity, so it scores the whole chain (detection, tracking, tracklet aggregation, Re-ID
+# assignment and provisional ids) rather than the encoder alone.
+#
+# IDF1 is pooled over every camera and day before matching (MTMC IDF1), so a person who keeps
+# one id across cameras scores well and one who is re-labelled at every camera does not.
+name: mtmc-identity-demo
+description: Multi-camera, cross-day identity consistency on the synthetic demo run.
+module: reid
+component: null
+evaluator: parallax.pipelines.evaluation.evaluators.mtmc_identity
+data:
+  utc_offset_hours: 5
+  # enrolled: [person_01, person_02]   # optional: identities known before the run starts
+  # enrollment_end_ts: 1788000000      # optional: identities first seen before this are enrolled
+metrics: [idf1, idp, idr, id_switches, splits, merges, wrong_id_rate, unknown_new_id_rate, cross_day_consistency]
+pass_marks:
+  idf1: ">=0.70"
+  wrong_id_rate: "<=0.15"
+  unknown_new_id_rate: ">=0.90"
+gate: false
+regression_tolerance: 0.02
+tags: [reid, demo, e2e, live]

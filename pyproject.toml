@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "parallax"
+version = "0.1.0"
+description = "Parallax: an automated agentic platform for campus surveillance and person search."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [
+  { name = "Tamkeen Sara" },
+  { name = "Sana Khan Khitran" },
+  { name = "Muhammad Furqan Raza" },
+]
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "opencv-python-headless>=4.9",
+  "pydantic>=2.6",
+  "pyyaml>=6.0",
+  "typer>=0.12",
+  "sqlalchemy>=2.0",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+# Live system and API.
+serve = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "supervision>=0.20", "onnxruntime>=1.17"]
+# Real perception models. Install on the GPU workstation, not needed for the synthetic demo.
+perception = ["rfdetr>=1.2", "rtmlib>=0.0.13", "onnxruntime-gpu>=1.17"]
+# Training inside Kaggle or on the workstation.
+train = ["torch>=2.2", "torchvision>=0.17", "open_clip_torch>=2.24", "onnx>=1.15", "scikit-learn>=1.4"]
+# Data pipeline extras.
+data = ["kaggle>=1.6", "huggingface_hub>=0.23"]
+# Postgres with pgvector instead of the default SQLite store.
+postgres = ["psycopg[binary]>=3.1", "pgvector>=0.2"]
+dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "uvicorn>=0.29"]
+
+[project.scripts]
+parallax = "parallax.cli.main:app"
+
+[tool.setuptools.packages.find]
+include = ["parallax*"]
+
+[tool.setuptools.package-data]
+parallax = ["core/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

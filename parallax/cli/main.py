@@ -1,0 +1,144 @@
+"""The ``parallax`` command.
+
+    parallax serve                 live pipeline plus API plus web app
+    parallax demo run              headless end-to-end run with a summary
+    parallax data ...              data pipeline
+    parallax train ...             training pipeline (local or Kaggle)
+    parallax bundle ...            model bundles and the registry
+    parallax eval ...              evaluation suites and the release gate
+"""
+
+from __future__ import annotations
+
+import json
+import warnings
+from pathlib import Path
+from typing import Optional
+
+import typer
+
+from parallax.cli.bundle_cmd import bundle_app
+from parallax.cli.data_cmd import data_app
+from parallax.cli.eval_cmd import eval_app
+from parallax.cli.train_cmd import train_app
+
+warnings.filterwarnings("ignore", category=FutureWarning)
+
+app = typer.Typer(help="Parallax: an automated agentic platform for campus surveillance and person search.", no_args_is_help=True)
+app.add_typer(data_app, name="data")
+app.add_typer(train_app, name="train")
+app.add_typer(bundle_app, name="bundle")
+app.add_typer(eval_app, name="eval")
+demo_app = typer.Typer(help="Synthetic demo footage, site calibration and a headless end-to-end run.", no_args_is_help=True)
+reid_app = typer.Typer(help="Module 2 utilities.", no_args_is_help=True)
+case_app = typer.Typer(help="Agent cases.", no_args_is_help=True)
+log_app = typer.Typer(help="The hash-chained event log.", no_args_is_help=True)
+app.add_typer(demo_app, name="demo")
+app.add_typer(reid_app, name="reid")
+app.add_typer(case_app, name="case")
+app.add_typer(log_app, name="log")
+
+SITE = typer.Option("configs/sites/demo.yaml", "--site", "-s", help="Site configuration file")
+
+
+@app.command()
+def serve(
+    site: str = SITE,
+    host: str = typer.Option("0.0.0.0", help="Interface to bind"),
+    port: int = typer.Option(8000, help="Port"),
+    reset: bool = typer.Option(True, help="Start from an empty store (the registry is kept)"),
+    live: bool = typer.Option(True, help="Start the live pipeline on startup"),
+    speed: float = typer.Option(1.0, help="Playback speed for recorded footage"),
+) -> None:
+    """Run the live pipeline, the API and the web application."""
+    import uvicorn
+
+    from parallax.api.app import create_app
+    from parallax.core.config import load_settings
+    from parallax.core.context import Context
+    from parallax.demo.run import calibrate_site, ensure_footage, reset_store
+
+    settings = load_settings(site)
+    ensure_footage(settings)
+    if settings.reid.site_calibration and not Path(settings.reid.site_calibration).exists():
+        typer.echo("No site calibration yet; calibrating Module 2 on the first recording day.")
+        calibrate_site(site)
+    if reset:
+        reset_store(settings)
+    settings.live.speed = speed
+    ctx = Context.from_settings(settings)
+    typer.echo(f"Parallax on http://{host}:{port}  (site {settings.site}, {len(settings.cameras)} recordings)")
+    uvicorn.run(create_app(ctx, start_live=live), host=host, port=port, log_level="warning")
+
+
+@demo_app.command("footage")
+def demo_footage(out: str = typer.Option("data/demo/videos", help="Output folder")) -> None:
+    """Render the synthetic multi-camera, two-day footage with ground truth."""
+    from parallax.demo.synthetic import generate
+
+    for m in generate(out):
+        typer.echo(f"{m['camera_id']} day {m['day']}: {m['source']}")
+
+
+@demo_app.command("run")
+def demo_run(site: str = SITE, reset: bool = True) -> None:
+    """Run every tier headless over the site footage, then print and save a summary."""
+    from parallax.demo.run import run_demo, save_report, summary_text
+
+    res = run_demo(site, reset)
+    typer.echo(summary_text(res))
+    typer.echo(f"Report: {save_report(res)}")
+
+
+@reid_app.command("calibrate")
+def reid_calibrate(site: str = SITE, days: int = typer.Option(1, help="Number of leading recording days used for calibration"), out: Optional[str] = None) -> None:
+    """Calibrate Module 2 thresholds on labelled footage from the first recording days."""
+    from parallax.demo.run import calibrate_site
+
+    cal = calibrate_site(site, days, out)
+    typer.echo(json.dumps(cal, indent=2))
+
+
+@app.command()
+def ask(question: str, site: str = SITE) -> None:
+    """Ask the agent a question about what is already in the store."""
+    from parallax.core.context import Context
+    from parallax.live.runtime import Runtime
+
+    ctx = Context.load(site)
+    rt = Runtime(ctx)
+    case = rt.ask(question)
+    typer.echo(f"Verdict: {case.verdict.value if case.verdict else None} (model {case.model}, {case.rounds} rounds)")
+    for s in case.explanation:
+        typer.echo(f"- {s['text']} {s['claim_ids']}")
+    for n in case.guardrail_notes:
+        typer.echo(f"  guardrail: {n}")
+
+
+@case_app.command("replay")
+def case_replay(case_id: str, site: str = SITE) -> None:
+    """Replay a case from the hash-chained log and check the verdict is reproduced."""
+    from parallax.core.context import Context
+    from parallax.orchestrator.replay import replay_case
+
+    typer.echo(json.dumps(replay_case(Context.load(site), case_id), indent=2))
+
+
+@case_app.command("list")
+def case_list(site: str = SITE) -> None:
+    from parallax.core.context import Context
+
+    for c in Context.load(site).store.query("case"):
+        typer.echo(f"{c['case_id']}  {c['origin']:8s}  {c['verdict']}  {c.get('question') or c.get('event_id')}")
+
+
+@log_app.command("verify")
+def log_verify(site: str = SITE) -> None:
+    """Recompute the hash chain of the event log."""
+    from parallax.core.context import Context
+
+    typer.echo(json.dumps(Context.load(site).log.verify(), indent=2))
+
+
+if __name__ == "__main__":
+    app()

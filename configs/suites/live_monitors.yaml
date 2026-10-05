@@ -1,0 +1,16 @@
+# Label-free monitors of the running system. These have no ground truth, so they carry no pass
+# marks by default; uncomment limits to turn them into alarms. Score drift compares the mean
+# event score of the second half of the window with the first half.
+name: live-monitors
+description: Escalation, abstention, corrections, score drift and dropped feeds without labels.
+module: platform
+component: null
+evaluator: parallax.pipelines.evaluation.evaluators.live_monitors
+data:
+  window_hours: 24
+metrics: [escalation_rate, insufficient_rate, corrections_per_case, score_drift, dropped_feeds]
+pass_marks: {}
+#  dropped_feeds: "<=0"
+#  score_drift_abs: "<=0.15"
+gate: false
+tags: [live, monitoring]

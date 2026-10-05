@@ -1,0 +1,23 @@
+# Frame-level anomaly detection on the CUHK Avenue test set (21 videos, 25 fps).
+#
+# AUC is reported both pooled over all frames (micro, the number most papers quote) and
+# averaged per video (macro). False alarms per hour counts runs of flagged frames with no
+# anomalous frame inside, which is what an operator actually experiences.
+#
+# Only data.features scored by the bundle counts as gate evidence. A scores CSV is accepted for
+# research comparisons, but the gate treats it as not about the candidate.
+name: anomaly-avenue
+description: Frame AUC and false alarms per hour on CUHK Avenue.
+module: anomaly
+component: unusual_motion
+evaluator: parallax.pipelines.evaluation.evaluators.anomaly_frame_auc
+data:
+  features: data/avenue/features_test.npz
+  scores_csv: runs/scores/avenue_frame_scores.csv
+  fps: 25
+metrics: [frame_auc, frame_auc_macro, precision, recall, f1, false_alarms_per_hour]
+pass_marks:
+  frame_auc: ">=0.80"
+gate: true
+regression_tolerance: 0.01
+tags: [anomaly, public]

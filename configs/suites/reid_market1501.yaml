@@ -1,0 +1,25 @@
+# Short-term Re-ID retrieval on the full Market-1501 test protocol (3,368 queries,
+# 19,732 gallery images over 750 identities, junk images removed, same identity on the same
+# camera excluded from each query's gallery).
+#
+# Pass marks: the recorded Module 2 run (config 2f6eb1a43e0238c1) reached rank-1 0.89 and
+# mAP 0.79 with a fine-tuned CLIP ViT-B/16, but on a reduced gallery of 2,025 crops. The full
+# gallery is ten times larger and harder, so the marks sit below the reduced-gallery figures.
+# Revisit them after the first full-protocol run.
+name: reid-retrieval-market1501
+description: Short-term retrieval on the standard Market-1501 query and gallery split.
+module: reid
+component: appearance
+evaluator: parallax.pipelines.evaluation.evaluators.reid_retrieval
+data:
+  format: market1501
+  root: data/market1501
+  batch_size: 64
+  fetch: "download Market-1501-v15.09.15 (research use) and unzip to data/market1501"
+metrics: [rank1, rank5, rank10, mAP, far, frr]
+pass_marks:
+  rank1: ">=0.85"
+  mAP: ">=0.70"
+gate: true
+regression_tolerance: 0.01
+tags: [reid, public, short_term]

@@ -1,0 +1,18 @@
+# Orchestrator quality on recorded cases: every explanation sentence should cite only verified
+# claims, and every closed case should replay to the same verdict from the event log alone.
+# Replay is exact by construction (it reads recorded responses), so the mark is equality.
+name: orchestrator-soundness
+description: Evidential soundness, abstention and replay of orchestrator cases.
+module: orchestrator
+component: null
+evaluator: parallax.pipelines.evaluation.evaluators.orchestrator_soundness
+data:
+  max_replays: 50
+  # abstention_file: data/orchestrator/abstention_pairs.jsonl   # {"with", "without", "truth"} per line
+metrics: [evidential_soundness, insufficient_rate, replay_success_rate]
+pass_marks:
+  evidential_soundness: ">=0.95"
+  replay_success_rate: "==1.0"
+gate: false
+regression_tolerance: 0.02
+tags: [orchestrator, live]

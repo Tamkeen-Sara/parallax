@@ -1,0 +1,31 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -e '.[serve,dev]'
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install nbformat
+      - name: Tests (includes the end-to-end demo on synthetic footage)
+        run: python -m pytest -q
+      - name: Evaluation suites
+        run: parallax eval run --all || true
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: cd frontend && npm ci && npm run build
