@@ -83,11 +83,14 @@ def demo_footage(out: str = typer.Option("data/demo/videos", help="Output folder
 @demo_app.command("run")
 def demo_run(site: str = SITE, reset: bool = True) -> None:
     """Run every tier headless over the site footage, then print and save a summary."""
+    from parallax.core.config import load_settings
     from parallax.demo.run import run_demo, save_report, summary_text
 
     res = run_demo(site, reset)
     typer.echo(summary_text(res))
-    typer.echo(f"Report: {save_report(res)}")
+    # Each site keeps its report beside its own event log, so runs on different sites do not overwrite each other.
+    report = Path(load_settings(site).store.eventlog_path).parent / "report.json"
+    typer.echo(f"Report: {save_report(res, str(report))}")
 
 
 @reid_app.command("calibrate")

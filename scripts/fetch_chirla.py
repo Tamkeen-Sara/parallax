@@ -81,6 +81,25 @@ def select_crops(files: list[str], scenario: str, max_ids: int, per_session: int
     return chosen
 
 
+def local_path(out: Path, repo_path: str) -> Path:
+    """Where a repository file is saved. CHIRLA session folders carry clock times such as
+    11:14:25, and Windows does not allow colons in file names, so they become hyphens."""
+    return out / repo_path.replace(":", "-")
+
+
+def fetch_file(fs, repo_path: str, out: Path) -> Path:
+    """Copy one file from the dataset repository. Files already on disk are not fetched again."""
+    dest = local_path(out, repo_path)
+    if dest.exists() and dest.stat().st_size > 0:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
+    with fs.open(f"datasets/{REPO}/{repo_path}", "rb") as src, tmp.open("wb") as dst:
+        shutil.copyfileobj(src, dst)
+    tmp.replace(dest)
+    return dest
+
+
 def export_market(crops: list[tuple[str, int, str, int]], local: dict[str, Path], out: Path) -> tuple[int, int]:
     """Gallery: every crop. Query: crops from each identity's later sessions. Sessions act as cameras."""
     root = out / "reid_market_format"
@@ -120,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         print("HF_TOKEN is not set.\n" + GUIDANCE, file=sys.stderr)
         return 2
     try:
-        from huggingface_hub import HfApi, hf_hub_download
+        from huggingface_hub import HfApi, HfFileSystem
         from huggingface_hub.errors import GatedRepoError, HfHubHTTPError, RepositoryNotFoundError
     except ImportError:
         print("huggingface_hub is not installed. Run: pip install huggingface_hub (or pip install -e '.[data]')", file=sys.stderr)
@@ -166,9 +185,10 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     local: dict[str, Path] = {}
+    fs = HfFileSystem(token=token)
     for i, path in enumerate([c[0] for c in crops] + extra, 1):
         try:
-            local[path] = Path(hf_hub_download(REPO, path, repo_type="dataset", token=token, local_dir=str(out)))
+            local[path] = fetch_file(fs, path, out)
         except Exception as e:
             print(f"  failed {path}: {type(e).__name__}: {e}", file=sys.stderr)
         if i % 50 == 0:
