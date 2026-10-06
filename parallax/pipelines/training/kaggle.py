@@ -43,7 +43,10 @@ class KaggleError(RuntimeError):
 
 
 def _default_runner(args: Sequence[str], timeout: float) -> subprocess.CompletedProcess:
-    return subprocess.run(list(args), capture_output=True, text=True, timeout=timeout)
+    # UTF-8 mode for the kaggle CLI: on Windows Python otherwise writes files in the legacy code
+    # page, and saving a kernel log that contains any non-ASCII character fails, losing the log.
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run(list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env)
 
 
 def _credentials_present() -> bool:

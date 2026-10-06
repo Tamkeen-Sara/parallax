@@ -348,7 +348,12 @@ def _evaluate(cfg: TrainConfig, model, eval_splits: list[ReidSplits], tf_eval, d
     for sp in eval_splits:
         q, g = sp.query, sp.gallery
         if cfg.smoke:
-            q, g = q[:200], g[:2000]
+            # Keep every gallery image of the sampled queries' identities plus some distractors. A
+            # plain prefix of the gallery is useless on Market-1501, whose sorted gallery begins
+            # with thousands of junk and distractor images, so no query would have a match.
+            q = q[:200]
+            pids = {s.pid for s in q}
+            g = [s for s in g if s.pid in pids] + [s for s in g if s.pid not in pids][:1000]
         if not q or not g:
             _log(f"dataset {sp.name} has no query or gallery images, skipped in evaluation")
             continue
