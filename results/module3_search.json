@@ -1,0 +1,130 @@
+{
+  "title": "Text-to-person search on RSTPReid",
+  "module": "search",
+  "description": "CLIP ViT-B/32 fine-tuned on RSTPReid (Module 3 notebook). Rank-k: the described person is among the top k of 1,000 test images. Zero-shot is the same CLIP before fine-tuning. The laptop gate reproduced recall@1 0.4825 and recall@10 0.8445 exactly through the Parallax runtime.",
+  "source": "Kaggle output of parallax-m3-search, m3_metrics.json",
+  "tables": [
+    {
+      "columns": [
+        "Setting",
+        "Rank-1",
+        "Rank-5",
+        "Rank-10"
+      ],
+      "rows": [
+        [
+          "test",
+          0.482,
+          0.729,
+          0.845
+        ],
+        [
+          "test exact image",
+          0.189,
+          0.49,
+          0.632
+        ],
+        [
+          "test zero shot",
+          0.072,
+          0.21,
+          0.321
+        ],
+        [
+          "test zero shot exact image",
+          0.021,
+          0.08,
+          0.123
+        ],
+        [
+          "test zero shot center crop",
+          0.089,
+          0.214,
+          0.31
+        ]
+      ]
+    },
+    {
+      "title": "Training history (best epoch 5 of 10)",
+      "columns": [
+        "Epoch",
+        "Loss",
+        "Validation rank-1",
+        "Validation rank-10",
+        "Seconds"
+      ],
+      "rows": [
+        [
+          1,
+          1.905,
+          0.326,
+          0.625,
+          503
+        ],
+        [
+          2,
+          1.293,
+          0.358,
+          0.665,
+          504
+        ],
+        [
+          3,
+          0.997,
+          0.357,
+          0.672,
+          504
+        ],
+        [
+          4,
+          0.761,
+          0.352,
+          0.674,
+          504
+        ],
+        [
+          5,
+          0.589,
+          0.365,
+          0.671,
+          503
+        ],
+        [
+          6,
+          0.442,
+          0.341,
+          0.659,
+          504
+        ],
+        [
+          7,
+          0.334,
+          0.332,
+          0.652,
+          504
+        ],
+        [
+          8,
+          0.255,
+          0.341,
+          0.652,
+          504
+        ],
+        [
+          9,
+          0.199,
+          0.343,
+          0.654,
+          505
+        ],
+        [
+          10,
+          0.161,
+          0.329,
+          0.652,
+          505
+        ]
+      ]
+    }
+  ]
+}

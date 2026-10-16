@@ -62,6 +62,36 @@ def test_identity_cannot_be_in_two_cameras_at_once():
     assert v.global_id != a.gid
 
 
+def test_overlapping_cameras_can_show_one_person_at_once():
+    g = gallery(overlap_groups=[["c1", "c2"]])
+    a = enrol(g, make("c1:1:0", "c1", 0, 20, [1, 0, 0, 0]))
+    v = g.assign([(make("c2:1:0", "c2", 5, 10, [1, 0, 0, 0]), unit([1, 0, 0, 0]))])[0]
+    assert v.verdict == IdentityVerdictKind.known and v.global_id == a.gid
+    # A camera outside the group still rules the match out.
+    v = g.assign([(make("c3:1:0", "c3", 5, 10, [1, 0, 0, 0]), unit([1, 0, 0, 0]))])[0]
+    assert v.global_id != a.gid
+
+
+def test_simultaneous_tracklets_on_overlapping_cameras_are_decided_in_turn():
+    g = gallery(overlap_groups=[["c1", "c2"]])
+    t1 = make("c1:1:0", "c1", 0, 10, [1, 0, 0, 0])
+    t2 = make("c2:1:0", "c2", 2, 12, [1, 0, 0, 0])
+    same_cam = make("c1:2:0", "c1", 3, 9, [0, 1, 0, 0])
+    comps = g.components([(t1, t1.appearance), (t2, t2.appearance), (same_cam, same_cam.appearance)])
+    # Two people on one camera are decided jointly; the overlapping camera's copy comes after.
+    assert sorted(map(sorted, comps)) == [[0, 2], [1]]
+
+
+def test_a_match_needing_a_faster_move_between_zones_is_ruled_out():
+    g = gallery(zones={"office": ["c1"], "walkway": ["c4"]}, zone_transit_seconds=300)
+    a = enrol(g, make("c1:1:0", "c1", 0, 20, [1, 0, 0, 0]))
+    soon = make("c4:1:0", "c4", 120, 130, [1, 0, 0, 0])
+    assert g.assign([(soon, soon.appearance)])[0].global_id != a.gid
+    later = make("c4:2:0", "c4", 400, 410, [1, 0, 0, 0])
+    v = g.assign([(later, later.appearance)])[0]
+    assert v.verdict == IdentityVerdictKind.known and v.global_id == a.gid
+
+
 def test_gait_carries_cross_day_match_after_clothing_change():
     g = gallery()
     a = enrol(g, make("d1", "c1", 0, 5, [1, 0, 0, 0], GAIT_A))

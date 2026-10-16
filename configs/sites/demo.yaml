@@ -26,12 +26,16 @@ cascade:
 activity:
   window_seconds: 60
 agent:
-  provider: anthropic
-  model: claude-haiku-4-5-20251001
-  api_key_env: ANTHROPIC_API_KEY
-  fallback_provider: openai_compatible
-  fallback_model: qwen3:8b
-  fallback_base_url: http://localhost:11434/v1
+  # Groq's free tier with rotating keys (GROQ_API_KEYS in .env). For Claude Haiku 4.5, as the
+  # proposal budgets: provider anthropic, model claude-haiku-4-5-20251001, api_key_env
+  # ANTHROPIC_API_KEY, and the per-token rates 1.0 and 5.0.
+  provider: groq
+  model: openai/gpt-oss-120b
+  api_key_env: GROQ_API_KEY
+  input_cost_per_mtok: 0.0
+  output_cost_per_mtok: 0.0
+  fallback_provider: groq
+  fallback_model: qwen/qwen3.8-27b
   vlm_base_url: null
 store:
   url: sqlite:///runs/demo/parallax.db

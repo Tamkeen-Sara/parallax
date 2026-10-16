@@ -27,8 +27,8 @@ class PerceptionResult:
 class Perception:
     def __init__(self, cfg: PerceptionConfig):
         self.cfg = cfg
-        self.detector = build_detector(cfg.detector, cfg.min_person_height, cfg.detector_threshold, cfg.rfdetr_size)
-        self.pose = build_pose(cfg.pose)
+        self.detector = build_detector(cfg.detector, cfg.min_person_height, cfg.detector_threshold, cfg.rfdetr_size, cfg.fallback_detector)
+        self.pose = build_pose(cfg.pose, cfg.device)
         self.trackers = CameraTrackers(cfg.tracker, cfg.sample_fps, cfg.track_lost_seconds)
 
     def __call__(self, frame: Frame) -> PerceptionResult:

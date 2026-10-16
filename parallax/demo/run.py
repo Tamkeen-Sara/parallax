@@ -58,6 +58,7 @@ def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = No
     rt.run()
     cal = calibrate(rt.reid.gallery, collected)
     cal["embedder"] = rt.reid.embedder.name
+    cal["gait"] = rt.reid.gait.name
     cal["calibrated_on"] = sorted({_dt.datetime.fromtimestamp(t.record.start_ts).strftime("%Y-%m-%d") for t in collected})
     cal["tracklets"] = len(collected)
     save(cal, target)

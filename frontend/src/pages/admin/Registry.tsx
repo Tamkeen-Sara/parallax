@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { api, type RegistryIndex, type RegistryVersion } from "../../api";
 import { AsyncBlock, Empty, PageHeader } from "../../components/ui";
 import { fmtNumber, humanize, useAsync } from "../../util";
@@ -58,6 +59,38 @@ function gateSummary(g: Record<string, unknown> | null): { label: string; cls: s
 function fmtImported(s: string): string {
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? s : d.toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+// Runs the evaluation gate for a staged version; it is promoted only if every gating suite passes.
+function GateButton({ groupKey, version, onDone }: { groupKey: string; version: string; onDone: () => void }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    const [module, component] = groupKey.split("/");
+    setBusy(true);
+    setMsg("Gate running");
+    try {
+      let job = await api.gateStart(module, component, version);
+      while (job.status === "running") {
+        await new Promise((r) => setTimeout(r, 3000));
+        job = await api.evalJob(job.job_id);
+      }
+      setMsg(job.error ?? (job.result?.promoted ? "Promoted" : `Not promoted: ${job.result?.status ?? "unknown"}`));
+      onDone();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="gate-run">
+      <button type="button" className="btn btn-small" onClick={run} disabled={busy}>
+        Run gate
+      </button>
+      {msg ? <span className="row-sub">{msg}</span> : null}
+    </span>
+  );
 }
 
 export default function RegistryPage() {
@@ -121,6 +154,7 @@ export default function RegistryPage() {
                               <span className={`gate ${gate.cls}`} title={r.gate ? JSON.stringify(r.gate) : "The evaluation gate has not run for this version."}>
                                 {gate.label}
                               </span>
+                              {!r.isProduction ? <GateButton groupKey={g.key} version={r.version} onDone={state.reload} /> : null}
                             </td>
                           </tr>
                         );

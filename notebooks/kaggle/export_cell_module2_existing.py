@@ -31,7 +31,21 @@ import sys
 try:
     import parallax  # noqa: F401
 except ImportError:
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "git+https://github.com/Tamkeen-Sara/parallax"], check=True)
+    # The GitHub repository is private, so Parallax is installed from a wheel. On Kaggle, attach the
+    # private dataset tamkeensara/parallax-code (Add Input). On Colab, mount Google Drive and put
+    # the wheel in MyDrive/parallax/, or set PARALLAX_WHEEL to its path before running this cell.
+    import glob
+
+    _wheels = sorted(glob.glob("/kaggle/input/**/parallax-*.whl", recursive=True))
+    _wheels += sorted(glob.glob("/content/drive/MyDrive/parallax/parallax-*.whl"))
+    if globals().get("PARALLAX_WHEEL"):
+        _wheels.append(globals()["PARALLAX_WHEEL"])
+    if not _wheels:
+        raise RuntimeError(
+            "Parallax is not installed and no wheel was found. On Kaggle, attach the dataset tamkeensara/parallax-code; "
+            "on Colab, mount Google Drive and copy parallax-0.1.0-py3-none-any.whl into MyDrive/parallax/."
+        )
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", f"{_wheels[-1]}[train]"], check=True)
 
 from parallax.core.bundle import config_hash, export_bundle
 

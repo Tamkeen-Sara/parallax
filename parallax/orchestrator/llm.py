@@ -6,8 +6,9 @@ a tool (``conclude``), so the final verdict arrives as structured arguments on e
 
 Clients:
 - ``AnthropicClient``: Claude through the Messages API (the proposal budgets Claude Haiku 4.5).
-- ``OpenAICompatClient``: any OpenAI-compatible chat completions endpoint, for example Groq,
-  a local Ollama or vLLM server running a Qwen3 model as the offline fallback.
+- ``OpenAICompatClient``: any OpenAI-compatible chat completions endpoint, for example a local
+  Ollama or vLLM server running a Qwen3 model as the offline fallback.
+- ``GroqClient``: Groq's OpenAI-compatible endpoint with a rotating pool of free-tier keys.
 - ``ScriptedPlanner``: a deterministic offline planner for tests and for demos without any model.
   It is not the reasoning agent and every case it handles is labelled as scripted.
 - ``ReplayClient``: returns responses recorded in the event log, for exact replay.
@@ -131,6 +132,7 @@ class OpenAICompatClient(LLMClient):
             "tools": [{"type": "function", "function": t} for t in tools],
             "tool_choice": "required",
             "temperature": 0,
+            "max_tokens": 1500,
         }
         t0 = time.perf_counter()
         try:
@@ -141,7 +143,13 @@ class OpenAICompatClient(LLMClient):
         except httpx.HTTPError as e:
             raise LLMError(f"cannot reach {self.url}: {e}") from e
         if r.status_code >= 400:
-            raise LLMError(f"{self.url} returned {r.status_code}: {r.text[:300]}")
+            err = LLMError(f"{self.url} returned {r.status_code}: {r.text[:300]}")
+            err.status = r.status_code  # type: ignore[attr-defined]
+            try:
+                err.retry_after = float(r.headers.get("retry-after") or 0) or None  # type: ignore[attr-defined]
+            except ValueError:
+                err.retry_after = None  # type: ignore[attr-defined]
+            raise err
         data = r.json()
         msg = data["choices"][0]["message"]
         calls = []
@@ -155,6 +163,103 @@ class OpenAICompatClient(LLMClient):
             calls.append(ToolCall(fn.get("name", ""), parsed))
         u = data.get("usage", {})
         return LLMResponse(calls, msg.get("content") or "", data.get("model", self.model), u.get("prompt_tokens", 0), u.get("completion_tokens", 0), data, (time.perf_counter() - t0) * 1000)
+
+
+class KeyPool:
+    """Several API keys used in turn, each resting after the provider rate-limits it.
+
+    Keys come from one environment variable holding a comma-separated list (``GROQ_API_KEYS``)
+    and from numbered variables (``GROQ_API_KEY``, ``GROQ_API_KEY_1``, ``GROQ_API_KEY_2`` ...),
+    so free-tier keys can be added without changing any configuration. Requests rotate through
+    the keys to spread the load. A key that gets HTTP 429 rests for the time the provider asks
+    (``retry-after``), or a minute; one that gets 401 or 403 is dropped for the run. Only key
+    positions ever reach the log, never the keys.
+    """
+
+    def __init__(self, env: str):
+        keys: list[str] = []
+        for part in os.environ.get(env + "S", "").split(","):
+            if part.strip():
+                keys.append(part.strip())
+        for name in [env] + [f"{env}_{i}" for i in range(1, 51)]:
+            v = os.environ.get(name, "").strip()
+            if v and v not in keys:
+                keys.append(v)
+        if not keys:
+            raise LLMError(f"no API keys found; set {env}S to a comma-separated list, or {env} and {env}_1, {env}_2 ...")
+        self.keys = keys
+        self.rest_until = [0.0] * len(keys)
+        self.dead = [False] * len(keys)
+        self.next = 0
+
+    def take(self) -> Optional[int]:
+        """Index of the next usable key, or None when every key is resting or dropped."""
+        now = time.monotonic()
+        for k in range(len(self.keys)):
+            i = (self.next + k) % len(self.keys)
+            if not self.dead[i] and self.rest_until[i] <= now:
+                self.next = (i + 1) % len(self.keys)
+                return i
+        return None
+
+    def rest(self, i: int, seconds: float) -> None:
+        self.rest_until[i] = time.monotonic() + seconds
+
+    def drop(self, i: int) -> None:
+        self.dead[i] = True
+
+
+class GroqClient(OpenAICompatClient):
+    """Groq's OpenAI-compatible endpoint with a rotating pool of free-tier keys.
+
+    A rate-limited key does not fail the request: the next key is tried at once. Only when every
+    key is resting or rejected does the client raise, and the orchestrator then falls back to
+    the next provider in its chain. Free-tier usage is billed at nothing, so the case cost stays
+    at the configured per-token rates (set them to 0 for the free tier).
+    """
+
+    name = "groq"
+    BASE_URL = "https://api.groq.com/openai/v1"
+
+    def __init__(self, model: str, base_url: Optional[str] = None, api_key_env: Optional[str] = None, timeout: float = 60.0):
+        super().__init__(model, base_url or self.BASE_URL, None, timeout)
+        self.pool = KeyPool(api_key_env or "GROQ_API_KEY")
+        self.last_key_index: Optional[int] = None
+
+    # When every key is resting, wait this long at most for the first one to recover before giving
+    # up. Free-tier limits reset within seconds to a minute, and a background case can afford it.
+    max_wait_s = 45.0
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]], state=None) -> LLMResponse:
+        reasons = []
+        waited = 0.0
+        for _ in range(4 * len(self.pool.keys)):
+            i = self.pool.take()
+            if i is None:
+                live = [t for t, d in zip(self.pool.rest_until, self.pool.dead) if not d]
+                pause = (min(live) - time.monotonic()) if live else None
+                if pause is None or waited + pause > self.max_wait_s:
+                    break
+                time.sleep(max(0.0, pause) + 0.1)
+                waited += max(0.0, pause) + 0.1
+                continue
+            self.key, self.last_key_index = self.pool.keys[i], i
+            try:
+                return super().complete(system, user, tools, state)
+            except LLMError as e:
+                status = getattr(e, "status", None)
+                # Groq answers 400 "Organization has been restricted" for a suspended account's key.
+                restricted = status == 400 and "restricted" in str(e).lower()
+                if status in (401, 403) or restricted:
+                    self.pool.drop(i)
+                    reasons.append(f"key {i + 1} rejected")
+                    continue
+                if status == 429:
+                    self.pool.rest(i, getattr(e, "retry_after", None) or 60.0)
+                    reasons.append(f"key {i + 1} rate-limited")
+                    continue
+                raise
+        raise LLMError(f"all {len(self.pool.keys)} Groq keys are resting or rejected ({'; '.join(reasons) or 'none available'})")
 
 
 class ReplayClient(LLMClient):
@@ -253,6 +358,8 @@ def build_client(provider: str, model: str, base_url: Optional[str], api_key_env
         if not base_url:
             raise LLMError("openai_compatible needs base_url")
         return OpenAICompatClient(model, base_url, api_key_env)
+    if provider == "groq":
+        return GroqClient(model, base_url, api_key_env)
     if provider == "scripted":
         return ScriptedPlanner()
     raise LLMError(f"unknown provider {provider}")

@@ -302,6 +302,54 @@ def anomaly_frame_auc(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path
     return {"metrics": out, "details": details}
 
 
+def anomaly_fall_videos(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path]) -> dict[str, Any]:
+    """Fall detection on held-out Le2i rooms, scored the way the live second look scores it.
+
+    ``data.features`` is the ``m1_fall_features.npz`` written by the Module 1 fall notebook: the
+    pose-window features of every Le2i video, from RTMPose at the live pose rate. Only the scenes
+    in ``data.scenes`` (rooms no fall model trained on) are scored. Window level: AUC. Video level:
+    a video alarms when ``persistence_windows`` consecutive windows reach the bundle's threshold;
+    recall, precision and the share of fall-free videos that alarm are reported.
+    """
+    from parallax.modules.anomaly.module import load_sklearn_model, persisted_max
+
+    if bundle_dir is None:
+        raise SkipSuite("no anomaly/fall bundle to score")
+    feats = resolve_data_path(suite.get("data", {}).get("features"))
+    if not feats or not feats.exists():
+        raise SkipSuite(f"fall features not found at {suite.get('data', {}).get('features')}; copy m1_fall_features.npz from the Module 1 Kaggle output")
+    z = np.load(feats, allow_pickle=False)
+    scenes = set(suite.get("data", {}).get("scenes") or [])
+    keep = np.isin(z["le2i_scene"], list(scenes)) if scenes else np.ones(len(z["le2i_y"]), bool)
+    model_file = next((p for p in Path(bundle_dir).iterdir() if p.suffix in (".joblib", ".pkl")), None)
+    if model_file is None:
+        raise SkipSuite("the fall bundle has no scikit-learn model file")
+    model = load_sklearn_model(model_file)
+    calib = _read_json(Path(bundle_dir) / "calibration.json")
+    thr, k = float(calib.get("threshold", 0.5)), int(calib.get("persistence_windows", 1))
+    X, y, vids = z["le2i_X"][keep], z["le2i_y"][keep].astype(int), z["le2i_video"][keep]
+    p = model.predict_proba(X)[:, 1]
+    tp = fp = fn = tn = 0
+    for v in sorted(set(vids.tolist())):
+        m = vids == v
+        order = np.argsort(z["le2i_start"][keep][m])
+        alarm = persisted_max(p[m][order], k) >= thr
+        fall = bool(z["le2i_video_label"][keep][m][0])
+        tp += alarm and fall
+        fp += alarm and not fall
+        fn += (not alarm) and fall
+        tn += (not alarm) and not fall
+    metrics = {
+        "window_auc": M.frame_auc(p, y),
+        "video_recall": tp / max(1, tp + fn),
+        "video_precision": tp / max(1, tp + fp) if tp + fp else 0.0,
+        "video_false_alarm_rate": fp / max(1, fp + tn),
+    }
+    details = {"uses_bundle": True, "source": str(feats), "scenes": sorted(scenes), "videos": tp + fp + fn + tn,
+               "fall_videos": tp + fn, "threshold": thr, "persistence_windows": k, "confusion": {"tp": tp, "fp": fp, "fn": fn, "tn": tn}}
+    return {"metrics": metrics, "details": details}
+
+
 # Natural-language person search
 
 

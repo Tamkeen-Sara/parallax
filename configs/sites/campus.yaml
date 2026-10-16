@@ -1,0 +1,453 @@
+﻿# Campus demonstration site, written by scripts/campus_site.py: CHIRLA office cameras (cam01 to
+# cam03, identities across cameras and days, CC BY 4.0) and the CUHK Avenue walkway (cam04,
+# labelled incidents, research use) on one clock. Module 2 and search are scored on CHIRLA,
+# Module 1 on Avenue. CHIRLA frames use their ground-truth boxes; Avenue frames use the
+# fallback detector (motion).
+site: campus
+cameras:
+- camera_id: cam01
+  name: CHIRLA camera 1
+  location: Office, camera 1
+  site: campus
+  source: data/chirla/videos/seq_000/camera_1_2023-06-02-11-14-25.avi
+  start_time: '2023-06-02T11:14:25'
+- camera_id: cam02
+  name: CHIRLA camera 2
+  location: Office, camera 2
+  site: campus
+  source: data/chirla/videos/seq_000/camera_2_2023-06-02-11-14-26.avi
+  start_time: '2023-06-02T11:14:26'
+- camera_id: cam03
+  name: CHIRLA camera 3
+  location: Office, camera 3
+  site: campus
+  source: data/chirla/videos/seq_000/camera_3_2023-06-02-11-14-26.avi
+  start_time: '2023-06-02T11:14:26'
+- camera_id: cam01
+  name: CHIRLA camera 1
+  location: Office, camera 1
+  site: campus
+  source: data/chirla/videos/seq_002/camera_1_2023-06-02-12-09-07.avi
+  start_time: '2023-06-02T12:09:07'
+- camera_id: cam02
+  name: CHIRLA camera 2
+  location: Office, camera 2
+  site: campus
+  source: data/chirla/videos/seq_002/camera_2_2023-06-02-12-09-07.avi
+  start_time: '2023-06-02T12:09:07'
+- camera_id: cam03
+  name: CHIRLA camera 3
+  location: Office, camera 3
+  site: campus
+  source: data/chirla/videos/seq_002/camera_3_2023-06-02-12-09-07.avi
+  start_time: '2023-06-02T12:09:07'
+- camera_id: cam01
+  name: CHIRLA camera 1
+  location: Office, camera 1
+  site: campus
+  source: data/chirla/videos/seq_004/camera_1_2023-06-08-12-29-08.avi
+  start_time: '2023-06-08T12:29:08'
+- camera_id: cam02
+  name: CHIRLA camera 2
+  location: Office, camera 2
+  site: campus
+  source: data/chirla/videos/seq_004/camera_2_2023-06-08-12-29-08.avi
+  start_time: '2023-06-08T12:29:08'
+- camera_id: cam03
+  name: CHIRLA camera 3
+  location: Office, camera 3
+  site: campus
+  source: data/chirla/videos/seq_004/camera_3_2023-06-08-12-29-08.avi
+  start_time: '2023-06-08T12:29:08'
+- camera_id: cam01
+  name: CHIRLA camera 1
+  location: Office, camera 1
+  site: campus
+  source: data/chirla/videos/seq_006/camera_1_2023-06-13-13-24-46.avi
+  start_time: '2023-06-13T13:24:46'
+- camera_id: cam02
+  name: CHIRLA camera 2
+  location: Office, camera 2
+  site: campus
+  source: data/chirla/videos/seq_006/camera_2_2023-06-13-13-24-46.avi
+  start_time: '2023-06-13T13:24:46'
+- camera_id: cam03
+  name: CHIRLA camera 3
+  location: Office, camera 3
+  site: campus
+  source: data/chirla/videos/seq_006/camera_3_2023-06-13-13-24-46.avi
+  start_time: '2023-06-13T13:24:46'
+- camera_id: cam01
+  name: CHIRLA camera 1
+  location: Office, camera 1
+  site: campus
+  source: data/chirla/videos/seq_007/camera_1_2023-06-13-13-31-40.avi
+  start_time: '2023-06-13T13:31:40'
+- camera_id: cam02
+  name: CHIRLA camera 2
+  location: Office, camera 2
+  site: campus
+  source: data/chirla/videos/seq_007/camera_2_2023-06-13-13-31-40.avi
+  start_time: '2023-06-13T13:31:40'
+- camera_id: cam03
+  name: CHIRLA camera 3
+  location: Office, camera 3
+  site: campus
+  source: data/chirla/videos/seq_007/camera_3_2023-06-13-13-31-40.avi
+  start_time: '2023-06-13T13:31:40'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/01.avi
+  start_time: '2023-06-02T11:14:25'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/02.avi
+  start_time: '2023-06-02T11:15:23.560000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/03.avi
+  start_time: '2023-06-02T11:16:13'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/04.avi
+  start_time: '2023-06-02T11:16:50.920000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/05.avi
+  start_time: '2023-06-02T11:17:29.800000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/06.avi
+  start_time: '2023-06-02T11:18:11.080000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/07.avi
+  start_time: '2023-06-02T11:19:03.400000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/08.avi
+  start_time: '2023-06-08T12:29:08'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/09.avi
+  start_time: '2023-06-08T12:29:10.440000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/10.avi
+  start_time: '2023-06-08T12:29:58.440000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/11.avi
+  start_time: '2023-06-08T12:30:33.080000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/12.avi
+  start_time: '2023-06-08T12:30:52.960000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/13.avi
+  start_time: '2023-06-08T12:31:44.800000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/14.avi
+  start_time: '2023-06-08T12:32:07.760000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/15.avi
+  start_time: '2023-06-13T13:24:46'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/16.avi
+  start_time: '2023-06-13T13:25:27.040000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/17.avi
+  start_time: '2023-06-13T13:25:57.640000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/18.avi
+  start_time: '2023-06-13T13:26:15.680000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/19.avi
+  start_time: '2023-06-13T13:26:28.440000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/20.avi
+  start_time: '2023-06-13T13:26:39.360000'
+- camera_id: cam04
+  name: Avenue walkway
+  location: Campus walkway (CUHK Avenue)
+  site: campus
+  source: data/avenue/testing_videos/21.avi
+  start_time: '2023-06-13T13:26:51.280000'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_01.avi
+  start_time: '2023-06-02T11:16:00'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_02.avi
+  start_time: '2023-06-02T11:16:11.999824'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_03.avi
+  start_time: '2023-06-02T11:16:22.999664'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_04.avi
+  start_time: '2023-06-02T11:16:33.999504'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_05.avi
+  start_time: '2023-06-02T11:16:44.999344'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_06.avi
+  start_time: '2023-06-02T11:16:53.999216'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_07.avi
+  start_time: '2023-06-02T11:17:02.999088'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_08.avi
+  start_time: '2023-06-02T11:17:12.998944'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_09.avi
+  start_time: '2023-06-02T11:17:25.873754'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_10.avi
+  start_time: '2023-06-02T11:17:40.873530'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_11.avi
+  start_time: '2023-06-08T12:31:00'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_12.avi
+  start_time: '2023-06-08T12:31:13.999792'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_13.avi
+  start_time: '2023-06-08T12:31:23.999648'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_14.avi
+  start_time: '2023-06-08T12:31:34.999488'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_15.avi
+  start_time: '2023-06-08T12:31:47.999296'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_16.avi
+  start_time: '2023-06-08T12:31:58.915804'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_17.avi
+  start_time: '2023-06-08T12:32:10.915628'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_18.avi
+  start_time: '2023-06-08T12:32:21.915468'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_19.avi
+  start_time: '2023-06-08T12:32:31.915324'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_20.avi
+  start_time: '2023-06-08T12:32:40.915196'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_21.avi
+  start_time: '2023-06-13T13:27:00'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_22.avi
+  start_time: '2023-06-13T13:27:09.999856'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_23.avi
+  start_time: '2023-06-13T13:27:20.999696'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_24.avi
+  start_time: '2023-06-13T13:27:31.999536'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_25.avi
+  start_time: '2023-06-13T13:27:40.999408'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_26.avi
+  start_time: '2023-06-13T13:27:50.874266'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_27.avi
+  start_time: '2023-06-13T13:28:00.874122'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_28.avi
+  start_time: '2023-06-13T13:28:11.873962'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_29.avi
+  start_time: '2023-06-13T13:28:21.873818'
+- camera_id: cam05
+  name: Common room
+  location: Residence common room (Le2i Home_01)
+  site: campus
+  source: data/le2i/home_01/video_30.avi
+  start_time: '2023-06-13T13:28:34.165304'
+perception:
+  detector: sidecar
+  pose: sidecar
+  tracker: bytetrack
+  sample_fps: 5
+  min_person_height: 40
+  track_lost_seconds: 1.5
+  fallback_detector: motion
+  # Perception and appearance embeddings computed once on a Kaggle GPU (scripts/kaggle_perception_cache.py).
+  cache: runs/perception_cache/chirla/campus_cache.pkl
+reid:
+  # The CHIRLA office cameras overlap: a person is on two of them at once about half the time.
+  overlap_groups: [[cam01, cam02, cam03]]
+  # The office (CHIRLA) and the walkway (CUHK Avenue) are different places: nobody walks between
+  # them in under five minutes, so a match across them that implies a faster move is ruled out.
+  zones:
+    office: [cam01, cam02, cam03]
+    walkway: [cam04]
+    home: [cam05]
+  zone_transit_seconds: 300
+  embedder: auto
+  site_calibration: runs/calibration/reid_campus.json
+  max_tracklet_seconds: 40
+  live_label_interval_seconds: 0.4
+  # Revisit past decisions every 5 minutes of footage (IDF1 0.50 to 0.63 on this site).
+  consolidate_every_seconds: 300
+cascade:
+  # A hip drop of 15 percent of standing height (default 25) flags 20 of the 30 cam05 falls instead
+  # of 14, with no extra false flags on the office cameras (scripts/module1/replay_fall_flags.py).
+  fall_drop_fraction: 0.15
+activity:
+  window_seconds: 60
+agent:
+  provider: groq
+  model: openai/gpt-oss-120b
+  api_key_env: GROQ_API_KEY
+  input_cost_per_mtok: 0.0
+  output_cost_per_mtok: 0.0
+  fallback_provider: groq
+  fallback_model: qwen/qwen3.8-27b
+  # Free Groq keys rest after rate limits, so a case may wait for a key; 60 s cut cases short.
+  max_seconds: 150
+store:
+  url: sqlite:///runs/campus/parallax.db
+  evidence_dir: runs/campus/evidence
+  eventlog_path: runs/campus/eventlog.jsonl
+  artifacts_dir: artifacts
+live:
+  realtime: true
+  speed: 1.0

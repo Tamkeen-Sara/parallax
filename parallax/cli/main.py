@@ -24,6 +24,16 @@ from parallax.cli.train_cmd import train_app
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 
+# API keys for development live in a git-ignored .env file at the repository root (see
+# .env.example). Variables already set in the environment win, so CI and production inject their
+# own secrets unchanged.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path.cwd() / ".env", override=False)
+except ImportError:  # pragma: no cover
+    pass
+
 app = typer.Typer(help="Parallax: an automated agentic platform for campus surveillance and person search.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
 app.add_typer(train_app, name="train")

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, streamUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
+import { api, snapshotUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, SeverityBadge } from "../components/ui";
 import { useLive, useLiveTopic, type AlertMessage, type TracksMessage } from "../useLive";
@@ -110,7 +110,7 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
             <span className="muted small">Retrying the stream</span>
           </div>
         ) : (
-          <StreamImage key={attempt} src={`${streamUrl(cam.camera_id)}${attempt ? `?r=${attempt}` : ""}`} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
+          <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
         )}
         <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
           {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}
@@ -127,16 +127,51 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   );
 }
 
-// A browser keeps an MJPEG stream open after its img element leaves the page, and each stream
-// holds one of the six connections a browser allows per host. Removing the source on unmount
-// closes the stream, so leaving the live wall does not stall every other screen.
-function StreamImage({ src, alt, onError }: { src: string; alt: string; onError: () => void }) {
-  const ref = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const img = ref.current;
-    return () => img?.removeAttribute("src");
-  }, []);
-  return <img ref={ref} src={src} alt={alt} onError={onError} />;
+// Each tile asks for the camera's latest frame as a short request and asks again once it has
+// loaded. An MJPEG stream per tile held one of the six connections a browser allows per host, so
+// with five cameras one tile (or the rest of the app) waited for a free connection and stayed
+// black. A camera between recordings keeps its last frame, so a missing frame is not an error
+// until it has been missing for a while.
+const FRAME_INTERVAL_MS = 125;
+const MISSES_BEFORE_NO_SIGNAL = 40;
+
+function SnapshotImage({ cameraId, alt, onError }: { cameraId: string; alt: string; onError: () => void }) {
+  const [n, setN] = useState(0);
+  const [seen, setSeen] = useState(false);
+  const misses = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const next = (delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setN((x) => x + 1), delay);
+  };
+  // Until the camera's first recording starts there is no frame; say so instead of showing a
+  // broken image. Once a frame has been seen, the last one stays up between recordings.
+  return (
+    <>
+      {seen ? null : (
+        <div className="tile-nosignal">
+          <span>Waiting for footage</span>
+          <span className="muted small">This camera's first recording has not started yet</span>
+        </div>
+      )}
+      <img
+        src={`${snapshotUrl(cameraId)}?n=${n}`}
+        alt={alt}
+        hidden={!seen}
+        onLoad={() => {
+          misses.current = 0;
+          setSeen(true);
+          next(FRAME_INTERVAL_MS);
+        }}
+        onError={() => {
+          misses.current += 1;
+          if (seen && misses.current >= MISSES_BEFORE_NO_SIGNAL) onError();
+          else next(1000);
+        }}
+      />
+    </>
+  );
 }
 
 function InViewStrip({ cameras, tracks }: { cameras: CameraInfo[]; tracks: Record<string, TracksMessage> }) {

@@ -1,0 +1,44 @@
+{
+  "title": "Agent and end-to-end run on the campus site",
+  "module": "orchestrator",
+  "description": "parallax demo run on the 5-camera campus site with Groq (openai/gpt-oss-120b, fallback qwen/qwen3.8-27b). Evidential soundness: share of explanation sentences that cite only verified claims. Replay: cases re-run from the hash-chained log alone.",
+  "source": "runs/campus_check/report.json",
+  "tables": [
+    {
+      "columns": [
+        "Measure",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Frames processed (5 cameras)",
+          20617
+        ],
+        [
+          "Mean latency per frame (ms)",
+          94.4
+        ],
+        [
+          "Tier 1 flags / confirmed at Tier 2 / alerts",
+          "7 / 5 / 5"
+        ],
+        [
+          "Agent cases",
+          9
+        ],
+        [
+          "Evidential soundness",
+          1.0
+        ],
+        [
+          "Cases replayed exactly",
+          "9 of 9"
+        ],
+        [
+          "Event log chain valid",
+          "yes (1,460 records)"
+        ]
+      ]
+    }
+  ]
+}

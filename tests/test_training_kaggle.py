@@ -132,6 +132,25 @@ def test_wait_until_complete(fmt):
     assert seen == ["queued", "running", "complete"]
 
 
+def test_wait_survives_a_network_blip_but_not_a_wrong_slug():
+    calls = {"n": 0}
+
+    def flaky(args, timeout):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            return subprocess.CompletedProcess(args, 1, "", "socket.gaierror: getaddrinfo failed")
+        s = "running" if calls["n"] < 4 else "complete"
+        return subprocess.CompletedProcess(args, 0, f'{SLUG} has status "{s}"', "")
+
+    assert kg.wait(SLUG, poll_seconds=0, cli=_cli(flaky), sleep=lambda s: None) == "complete"
+
+    def missing(args, timeout):
+        return subprocess.CompletedProcess(args, 1, "", "404 Client Error: Not Found")
+
+    with pytest.raises(kg.KaggleError):
+        kg.wait(SLUG, poll_seconds=0, cli=_cli(missing), sleep=lambda s: None)
+
+
 def test_wait_raises_on_error_and_timeout():
     with pytest.raises(kg.KaggleError, match="status 'error'"):
         kg.wait(SLUG, cli=_cli(FakeKaggle(statuses=["running", "error"])), sleep=lambda s: None)

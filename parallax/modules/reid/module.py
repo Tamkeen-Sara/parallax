@@ -21,6 +21,7 @@ import numpy as np
 
 from parallax.core.schemas import IdentityVerdict, IdentityVerdictKind
 from parallax.modules.base import FrameContext, Module, ToolSpec, TrackletData
+from parallax.modules.reid.consolidate import Seen, assign_unassigned, find_merges
 from parallax.modules.reid.embedders import build_embedder
 from parallax.modules.reid.gait import build_gait
 from parallax.modules.reid.gallery import Gallery, _day
@@ -49,9 +50,21 @@ class ReIDModule(Module):
         self.ctx = ctx
         cfg = ctx.settings.reid
         self.cfg = cfg
-        app_bundle = ctx.bundle_dir("reid", "appearance") if cfg.embedder != "histogram" else None
         gait_bundle = ctx.bundle_dir("reid", "gait")
-        self.embedder = build_embedder(cfg.embedder, app_bundle)
+        if ctx.settings.perception.cache:
+            # Appearance embeddings were computed with the perception cache; use the same model's
+            # calibration, read from the registry by the version the cache records.
+            from parallax.perception.cache import CachedEmbedder, load_cache
+
+            cache = load_cache(ctx.settings.perception.cache)
+            version = cache.meta.get("appearance")
+            bdir = ctx.registry.resolve("reid", "appearance", version) if version else None
+            cal_p = Path(bdir) / "calibration.json" if bdir else None
+            self.embedder = CachedEmbedder(cache, json.loads(cal_p.read_text()) if cal_p and cal_p.exists() else {})
+            self.embedder.owner = self
+        else:
+            app_bundle = ctx.bundle_dir("reid", "appearance") if cfg.embedder != "histogram" else None
+            self.embedder = build_embedder(cfg.embedder, app_bundle)
         self.gait = build_gait(gait_bundle)
         calibration = dict(self.embedder.calibration)
         self.calibration_source = ("bundle" if self.embedder.name.startswith("onnx:") else "embedder default") if calibration else "config"
@@ -60,6 +73,9 @@ class ReIDModule(Module):
             if site_cal.get("embedder") in (None, self.embedder.name):
                 calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda")})
                 self.calibration_source = f"site:{cfg.site_calibration}"
+            # A learned gait encoder's score mapping applies only to the encoder it was fitted for.
+            if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
+                self.gait.set_calibration(site_cal["gait_centre"], site_cal["gait_scale"])
         self.gallery = Gallery(cfg, self.gait, calibration)
         self.builder = TrackletBuilder(cfg, self.gait, ctx.settings.perception.sample_fps)
         self.pending: list[tuple[TrackletData, Optional[np.ndarray], float]] = []
@@ -70,7 +86,12 @@ class ReIDModule(Module):
         self.track_to_gid: dict[tuple[str, int], str] = {}
         self.tracklet_gid: dict[str, str] = {}
         self._chunk_parent: dict[str, str] = {}
+        self.reserved: dict[str, str] = {}  # tracklet id to the id shown live before its verdict
+        self._frames_seen: dict[tuple[str, int], int] = {}
+        self._due: list[int] = []
         self.last_segment: dict[tuple[str, int], str] = {}
+        self.seen: dict[str, Seen] = {}  # every decided tracklet with appearance, for consolidation
+        self._last_consolidation: Optional[float] = None
         ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}})
 
     # Tier 1, every frame.
@@ -79,8 +100,23 @@ class ReIDModule(Module):
         closed = []
         if fc.persons:
             crops = [crop(fc.image, o.bbox.as_list()) for o in fc.persons]
+            # The appearance model is the main per-frame cost. A person's appearance barely changes
+            # between consecutive sampled frames, so each track is embedded on every n-th frame of its
+            # own; boxes and keypoints are still recorded on every frame.
+            every = max(1, int(self.cfg.embed_every_n_frames))
+            due = []
+            for i, o in enumerate(fc.persons):
+                key = (o.camera_id, o.local_track_id)
+                n = self._frames_seen.get(key, 0)
+                self._frames_seen[key] = n + 1
+                if n % every == 0:
+                    due.append(i)
+            self._due = due
             t0 = time.perf_counter()
-            embs = self.embedder.embed(crops)
+            got = self.embedder.embed([crops[i] for i in due]) if due else []
+            embs: list = [None] * len(crops)
+            for j, i in enumerate(due):
+                embs[i] = got[j]
             self.stats["embed_ms"] = (time.perf_counter() - t0) * 1000
             split = self.builder.update(fc.persons, crops, embs)
             self.stats["purity_splits"] += len(split)
@@ -121,59 +157,104 @@ class ReIDModule(Module):
         # track (a track swap is caught earlier by the purity check), so it inherits that id
         # rather than being matched against the gallery again, which could relabel one person.
         inherited = {i: self._inherited_gid(t.record.tracklet_id) for i, (t, _) in enumerate(batch)}
-        fresh = [i for i, gid in inherited.items() if not gid or gid not in self.gallery.ids]
-        fresh_verdicts = iter(self.gallery.assign([batch[i] for i in fresh]) if fresh else [])
-        verdicts = []
-        for i, (t, _) in enumerate(batch):
-            if i in fresh:
-                verdicts.append(next(fresh_verdicts))
-            else:
+        fresh = [batch[i] for i, gid in inherited.items() if not gid or gid not in self.gallery.ids]
+        for i, (t, app) in enumerate(batch):
+            if inherited[i] and inherited[i] in self.gallery.ids:
                 parent = self._chunk_parent[t.record.tracklet_id]
-                verdicts.append(IdentityVerdict(tracklet_id=t.record.tracklet_id, verdict=IdentityVerdictKind.known, global_id=inherited[i], score=1.0, reason=f"continues {parent} in the same camera"))
-        for (t, app), v in zip(batch, verdicts):
-            r = t.record
-            thumb_ref = None
-            if t.crops:
-                thumb_ref = f"thumbs/{safe_ref(r.tracklet_id)}.jpg"
-                self.ctx.store.save_image(thumb_ref, cv2.resize(t.crops[0], (64, 128)))
-            day = _day(r.start_ts)
-            if v.verdict == IdentityVerdictKind.unknown:
-                ident = self.gallery.new_identity(r.start_ts)
-                self.gallery.absorb(ident, t, app, day, thumb_ref)
-                v.global_id = ident.gid
-            elif v.verdict == IdentityVerdictKind.known:
-                ident = self.gallery.ids[v.global_id]
-                self.gallery.absorb(ident, t, app, day, thumb_ref)
-            r.global_id = v.global_id
-            r.verdict = v.verdict
-            r.thumb_ref = thumb_ref
-            r.attributes.update({"identity": v.model_dump(mode="json")})
-            self.stats["tracklets"] += 1
-            self.stats[v.verdict.value] += 1
-            if v.global_id:
-                self.track_to_gid[(r.camera_id, r.local_track_id)] = v.global_id
-                self.tracklet_gid[r.tracklet_id] = v.global_id
-            self.ctx.store.put("tracklet", r.tracklet_id, r, camera_id=r.camera_id, ts=r.start_ts, global_id=r.global_id, status=r.verdict.value)
-            # The box of every sampled frame, so a footage clip can later draw who was where.
-            self.ctx.store.put(
-                "track_boxes",
-                r.tracklet_id,
-                {"tracklet_id": r.tracklet_id, "camera_id": r.camera_id, "ts": [round(x, 3) for x in t.timestamps], "boxes": [[round(v, 1) for v in b] for b in t.boxes]},
-                camera_id=r.camera_id,
-                ts=r.start_ts,
-            )
-            if app is not None:
-                self.ctx.store.add_vector("reid_tracklet", r.tracklet_id, app, owner=r.global_id, camera_id=r.camera_id, ts=r.start_ts)
-            self.ctx.log.append(
-                "reid_verdict",
-                "reid",
-                {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3]},
-            )
-            for fn in self.listeners:
-                fn(t)
+                self._apply(t, app, IdentityVerdict(tracklet_id=t.record.tracklet_id, verdict=IdentityVerdictKind.known, global_id=inherited[i], score=1.0, reason=f"continues {parent} in the same camera"))
+        # Components are decided one after another and each enters the gallery before the next is
+        # matched, so a person seen at once on two overlapping cameras can take one id on both.
+        for comp in self.gallery.components(fresh):
+            items = [fresh[k] for k in comp]
+            for (t, app), v in zip(items, self.gallery.assign(items)):
+                self._apply(t, app, v)
         self.closed_count += len(batch)
-        merges = self.gallery.merge_provisional()
+        self._after_batch(now)
+
+    def _apply(self, t, app, v: IdentityVerdict) -> None:
+        """Record one verdict: update the gallery, the store, the event log and the listeners."""
+        r = t.record
+        thumb_ref = None
+        if t.crops:
+            thumb_ref = f"thumbs/{safe_ref(r.tracklet_id)}.jpg"
+            self.ctx.store.save_image(thumb_ref, cv2.resize(t.crops[0], (64, 128)))
+        day = _day(r.start_ts)
+        if v.verdict == IdentityVerdictKind.unknown:
+            ident = self.gallery.new_identity(r.start_ts, self._reserved_for_tracklet(r.tracklet_id))
+            self.gallery.absorb(ident, t, app, day, thumb_ref)
+            v.global_id = ident.gid
+        elif v.verdict == IdentityVerdictKind.known:
+            ident = self.gallery.ids[v.global_id]
+            self.gallery.absorb(ident, t, app, day, thumb_ref)
+        r.global_id = v.global_id
+        r.verdict = v.verdict
+        r.thumb_ref = thumb_ref
+        r.attributes.update({"identity": v.model_dump(mode="json")})
+        self.stats["tracklets"] += 1
+        self.stats[v.verdict.value] += 1
+        if v.global_id:
+            self.track_to_gid[(r.camera_id, r.local_track_id)] = v.global_id
+            self.tracklet_gid[r.tracklet_id] = v.global_id
+        self.ctx.store.put("tracklet", r.tracklet_id, r, camera_id=r.camera_id, ts=r.start_ts, global_id=r.global_id, status=r.verdict.value)
+        # The box of every sampled frame, so a footage clip can later draw who was where.
+        self.ctx.store.put(
+            "track_boxes",
+            r.tracklet_id,
+            {"tracklet_id": r.tracklet_id, "camera_id": r.camera_id, "ts": [round(x, 3) for x in t.timestamps], "boxes": [[round(v, 1) for v in b] for b in t.boxes]},
+            camera_id=r.camera_id,
+            ts=r.start_ts,
+        )
+        if app is not None:
+            self.ctx.store.add_vector("reid_tracklet", r.tracklet_id, app, owner=r.global_id, camera_id=r.camera_id, ts=r.start_ts)
+            self.seen[r.tracklet_id] = Seen(app, r.camera_id, r.start_ts, r.end_ts, v.global_id, float(r.attributes.get("crop_quality", 1.0)))
+        self.ctx.log.append(
+            "reid_verdict",
+            "reid",
+            {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3]},
+        )
+        for fn in self.listeners:
+            fn(t)
+
+    def _consolidate(self, now: float) -> list[tuple[str, str, float]]:
+        """Revisit past decisions (see consolidate.py); returns the identity merges it made."""
+        every = self.cfg.consolidate_every_seconds
+        if every <= 0:
+            return []
+        if self._last_consolidation is None:
+            self._last_consolidation = now
+        if now - self._last_consolidation < every:
+            return []
+        self._last_consolidation = now
+        accept = self.gallery.tau_accept
+        assigned = assign_unassigned(self.gallery, self.seen, accept, self.cfg.consolidate_margin)
+        for tid, gid, score in assigned:
+            s = self.seen[tid]
+            s.gid = gid
+            ident = self.gallery.ids[gid]
+            ident.intervals.append((s.start, s.end, s.camera_id))
+            ident.sightings += 1
+            ident.cameras.add(s.camera_id)
+            ident.days.add(_day(s.start))
+            self.tracklet_gid[tid] = gid
+            doc = self.ctx.store.get("tracklet", tid)
+            if doc:
+                doc["global_id"], doc["verdict"] = gid, IdentityVerdictKind.known.value
+                doc.setdefault("attributes", {})["consolidated"] = {"score": score, "ts": now}
+                self.ctx.store.put("tracklet", tid, doc, camera_id=doc["camera_id"], ts=doc["start_ts"], global_id=gid, status=doc["verdict"])
+            self.ctx.log.append("reid_consolidated", "reid", {"tracklet_id": tid, "global_id": gid, "score": score})
+        merge_at = self.cfg.consolidate_merge if self.cfg.consolidate_merge is not None else accept
+        merges = find_merges(self.gallery, self.seen, merge_at)
+        for keep, gone, _ in merges:
+            self.gallery._merge(self.gallery.ids[keep], self.gallery.ids[gone])
+        self.stats["consolidated"] = self.stats.get("consolidated", 0) + len(assigned)
+        return merges
+
+    def _after_batch(self, now: float) -> None:
+        merges = self.gallery.merge_provisional() + self._consolidate(now)
         for keep, gone, sim in merges:
+            for s in self.seen.values():
+                if s.gid == gone:
+                    s.gid = keep
             self.stats["merges"] += 1
             for doc in self.ctx.store.query("tracklet", global_id=gone, limit=10000):
                 doc["global_id"] = keep
@@ -199,6 +280,7 @@ class ReIDModule(Module):
             seg = self.builder.active.get(key)
             label: dict[str, Any] = {"global_id": None, "label": "...", "verdict": None, "tentative": True}
             decided = self._decided_gid(seg) if seg is not None else None
+            reserved = self._reserved_for(seg) if seg is not None else None
             if decided:
                 # An earlier chunk of this same stay already has a verdict; show that id outright.
                 label = {"global_id": decided, "label": decided, "verdict": "known", "tentative": False}
@@ -206,16 +288,111 @@ class ReIDModule(Module):
                 if seg.tentative is not None and fc.ts - seg.last_label_ts < self.cfg.live_label_interval_seconds:
                     label = seg.tentative
                 else:
-                    m = seg.mean_emb()
-                    if m is not None and seg.clean_n >= 3:
-                        app = self.gallery.normalise(m, o.camera_id, update=False)
-                        best = self.gallery.best_match(app)
-                        if best and best[1] >= self.gallery.tau_accept:
-                            label = {"global_id": best[0], "label": f"{best[0]}?", "verdict": "known", "tentative": True}
-                        else:
-                            label = {"global_id": None, "label": "new?", "verdict": "unknown", "tentative": True}
+                    label = self._live_verdict(seg, o.camera_id, reserved, seg.tentative)
                     seg.tentative, seg.last_label_ts = label, fc.ts
             fc.track_labels[o.local_track_id] = label
+        self._one_id_per_person(fc)
+
+    def _one_id_per_person(self, fc: FrameContext) -> None:
+        """Two people in one frame can never be the same person, so an id is shown on one box only.
+
+        A decided id (an earlier chunk of the same stay) wins over a tentative one; between two
+        tentative labels the track that has held its label longer keeps it. The other box shows
+        "..." until its own evidence settles.
+        """
+        holders: dict[str, list[int]] = {}
+        for tid, lab in fc.track_labels.items():
+            if lab.get("global_id"):
+                holders.setdefault(lab["global_id"], []).append(tid)
+        for gid, tids in holders.items():
+            if len(tids) < 2:
+                continue
+
+            def rank(tid: int) -> tuple:
+                lab = fc.track_labels[tid]
+                seg = self.builder.active.get((fc.camera_id, tid))
+                return (not lab.get("tentative", True), seg.clean_n if seg is not None else 0)
+
+            keep = max(tids, key=rank)
+            for tid in tids:
+                if tid != keep:
+                    fc.track_labels[tid] = {"global_id": None, "label": "...", "verdict": None, "tentative": True}
+                    seg = self.builder.active.get((fc.camera_id, tid))
+                    if seg is not None and seg.tentative and seg.tentative.get("global_id") == gid:
+                        seg.tentative = None
+
+    def _live_verdict(self, seg, camera_id: str, reserved: Optional[str], previous: Optional[dict[str, Any]]) -> dict[str, Any]:
+        """The label for a person still in view, from the evidence gathered so far.
+
+        The partial tracklet is scored against every identity exactly as the final decision scores
+        it (both channels, reliability routing), not on appearance alone. A known id is shown only
+        when it clears the accept threshold and leads the runner-up by the calibrated margin. A
+        person who matches nobody gets a reserved new id. Otherwise the previous label stays, so
+        the id on screen does not flicker on borderline evidence.
+        """
+        t = self.builder.finalize(seg) if seg.clean_n >= 3 else None
+        if t is None:
+            return previous or {"global_id": reserved, "label": reserved or "...", "verdict": "unknown" if reserved else None, "tentative": not reserved}
+        app = self.gallery.normalise(t.appearance, camera_id, update=False) if t.appearance is not None else None
+        scores = sorted(
+            (self.gallery.score(t, app, ident).score, gid)
+            for gid, ident in self.gallery.ids.items()
+            if not self.gallery.too_far(ident, camera_id, t.record.start_ts, t.record.end_ts)
+        )
+        best = scores[-1] if scores else None
+        second = scores[-2][0] if len(scores) > 1 else -1.0
+        if best and best[0] >= self.gallery.tau_accept and best[0] - second >= self.gallery.margin:
+            return {"global_id": best[1], "label": best[1], "verdict": "known", "tentative": True}
+        if reserved:
+            return {"global_id": reserved, "label": reserved, "verdict": "unknown", "tentative": False}
+        twin = self._overlap_twin(seg)
+        if twin:
+            return {"global_id": twin, "label": twin, "verdict": "known", "tentative": True}
+        if self.cfg.live_reserve_min_clean > 0 and seg.clean_n >= self.cfg.live_reserve_min_clean and (best is None or best[0] < self.gallery.tau_reject):
+            # Clearly nobody the system knows: reserve the id this person will get, so the operator
+            # sees a stable id now instead of "new?" until they leave.
+            gid = self.gallery.reserve_gid()
+            self.reserved[seg.tracklet_id] = gid
+            return {"global_id": gid, "label": gid, "verdict": "unknown", "tentative": False}
+        if previous and previous.get("global_id"):
+            return previous
+        return {"global_id": None, "label": "new?", "verdict": "unknown", "tentative": True}
+
+    def _overlap_twin(self, seg) -> Optional[str]:
+        """The id shown on the same person right now on an overlapping camera, if clearly them.
+
+        A person who walks into a second camera while still in view of the first is not in the
+        gallery yet (their first tracklet is still open), so the gallery alone would show them as
+        new. The open tracks on overlapping cameras are compared on appearance instead.
+        """
+        mine = seg.mean_emb()
+        if mine is None:
+            return None
+        taken = {s.tentative.get("global_id") for s in self.builder.active.values() if s.camera_id == seg.camera_id and s is not seg and s.tentative}
+        sims = []
+        for other in self.builder.active.values():
+            gid = (other.tentative or {}).get("global_id")
+            if not gid or gid in taken or not self.gallery.coexist(other.camera_id, seg.camera_id) or seg.last_ts - other.last_ts > 1.0:
+                continue
+            emb = other.mean_emb()
+            if emb is not None:
+                sims.append((float(mine @ emb), gid))
+        sims.sort(reverse=True)
+        if sims and sims[0][0] >= self.gallery.tau_accept and (len(sims) == 1 or sims[0][0] - sims[1][0] >= self.gallery.margin):
+            return sims[0][1]
+        return None
+
+    def _reserved_for_tracklet(self, tracklet_id: str) -> Optional[str]:
+        """The id reserved for this tracklet or for an earlier chunk of the same stay."""
+        t: Optional[str] = tracklet_id
+        while t:
+            if t in self.reserved:
+                return self.reserved[t]
+            t = self._chunk_parent.get(t)
+        return None
+
+    def _reserved_for(self, seg) -> Optional[str]:
+        return self.reserved.get(seg.tracklet_id) or (self._reserved_for_tracklet(seg.prev_tracklet) if seg.prev_tracklet else None)
 
     def _inherited_gid(self, tracklet_id: str) -> Optional[str]:
         prev = self._chunk_parent.get(tracklet_id)
@@ -238,6 +415,10 @@ class ReIDModule(Module):
         for seg in self.builder.flush():
             self._close(seg, now)
         self._maybe_assign(now, force=True)
+        if self.cfg.consolidate_every_seconds > 0:
+            # The end of a recording is a natural point to revisit the decisions once more.
+            self._last_consolidation = now - self.cfg.consolidate_every_seconds
+            self._after_batch(now)
 
     # Orchestrator tools.
     def tools(self) -> list[ToolSpec]:
@@ -304,8 +485,16 @@ class ReIDModule(Module):
         docs = self.ctx.store.query("tracklet", camera_id=camera_id, ts_from=ts - seconds - 600, ts_to=ts + seconds, limit=500)
         near = [d for d in docs if d["start_ts"] <= ts + seconds and d["end_ts"] >= ts - seconds]
         people = [{"tracklet_id": d["tracklet_id"], "global_id": d.get("global_id"), "start_ts": d["start_ts"], "end_ts": d["end_ts"], "verdict": d.get("verdict")} for d in near]
-        text = f"{len(people)} {'person was' if len(people) == 1 else 'people were'} on {camera_id} within {int(seconds)} s of {_fmt(ts)}: " + ", ".join(p["global_id"] or "unidentified" for p in people) + "."
-        return {"result": {"people": people}, "claims": [{"text": text, "topic": f"near:{camera_id}:{int(ts)}", "confidence": 1.0, "direct_data": True, "evidence_refs": [d["thumb_ref"] for d in near if d.get("thumb_ref")][:6]}]}
+        # A long stay is stored as several chunks, so the sentence counts people, not tracklets.
+        ids = sorted({p["global_id"] for p in people if p["global_id"]}, key=lambda g: (len(g), g))
+        unknown = sum(1 for p in people if not p["global_id"])
+        parts = []
+        if ids:
+            parts.append(f"{len(ids)} identified ({', '.join(ids)})")
+        if unknown:
+            parts.append(f"{unknown} {'sighting' if unknown == 1 else 'sightings'} without a confirmed identity")
+        text = f"On {camera_id} within {int(seconds)} s of {_fmt(ts)}: " + (" and ".join(parts) if parts else "nobody was seen") + "."
+        return {"result": {"people": people, "identified": ids, "unidentified_sightings": unknown}, "claims": [{"text": text, "topic": f"near:{camera_id}:{int(ts)}", "confidence": 1.0, "direct_data": True, "evidence_refs": [d["thumb_ref"] for d in near if d.get("thumb_ref")][:6]}]}
 
     def status(self) -> dict[str, Any]:
         return {

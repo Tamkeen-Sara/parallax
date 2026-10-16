@@ -15,6 +15,7 @@ import IdentityPage from "./pages/Identity";
 import ActivityPage from "./pages/Activity";
 import RegistryPage from "./pages/admin/Registry";
 import EvalPage from "./pages/admin/Eval";
+import TrainingPage from "./pages/admin/Training";
 import SystemPage from "./pages/admin/System";
 
 type Theme = "dark" | "light";
@@ -80,7 +81,9 @@ function Sidebar() {
       <div className="nav-group">
         <div className="nav-group-label">Admin</div>
         <NavItem to="/admin/registry" label="Model registry" icon="registry" />
-        <NavItem to="/admin/eval" label="Evaluation" icon="eval" />
+        <NavItem to="/admin/training" label="Training results" icon="eval" />
+        {/* Live evaluation is hidden for now; the page still works at /admin/eval. */}
+        {/* <NavItem to="/admin/eval" label="Evaluation" icon="eval" /> */}
         <NavItem to="/admin/system" label="System" icon="system" />
       </div>
     </nav>
@@ -178,7 +181,8 @@ export default function App() {
                 <Route path="/people/:gid" element={<IdentityPage />} />
                 <Route path="/activity" element={<ActivityPage />} />
                 <Route path="/admin/registry" element={<RegistryPage />} />
-                <Route path="/admin/eval" element={<EvalPage />} />
+                <Route path="/admin/training" element={<TrainingPage />} />
+          <Route path="/admin/eval" element={<EvalPage />} />
                 <Route path="/admin/eval/:runId" element={<EvalPage />} />
                 <Route path="/admin/system" element={<SystemPage />} />
                 <Route path="*" element={<NotFound />} />

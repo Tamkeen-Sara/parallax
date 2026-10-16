@@ -18,11 +18,19 @@ from parallax.core.schemas import Camera
 
 
 class PerceptionConfig(BaseModel):
-    detector: str = Field(default="motion", description="rfdetr | motion")
+    detector: str = Field(default="motion", description="rfdetr | motion | sidecar")
+    cache: Optional[str] = Field(
+        default=None,
+        description="Perception cache built with `parallax perception cache` (on a GPU); when set, the live pipeline reads each frame's detections, tracks, poses and appearance embeddings from it",
+    )
+    fallback_detector: Optional[str] = Field(
+        default=None, description="With detector sidecar: the detector for frames that ship no ground-truth boxes (motion | rfdetr)"
+    )
     detector_threshold: float = 0.45
     rfdetr_size: str = "base"
     tracker: str = Field(default="bytetrack", description="bytetrack | iou")
     pose: str = Field(default="none", description="rtmpose | sidecar | none")
+    device: str = Field(default="cuda", description="cuda | cpu, where ONNX perception models such as RTMPose run")
     sample_fps: float = 5.0
     min_person_height: int = 40
     track_lost_seconds: float = 1.5
@@ -55,8 +63,41 @@ class ReIDConfig(BaseModel):
     )
     provisional_merge_sim: float = 0.86
     live_label_interval_seconds: float = 1.0
+    embed_every_n_frames: int = Field(
+        default=1, description="Embed each track's appearance on every n-th sampled frame only; 1 embeds every frame"
+    )
+    live_reserve_min_clean: int = Field(
+        default=5,
+        description=(
+            "Clean frames after which a person who matches nobody in the gallery is shown with a reserved new id at once, "
+            "instead of 'new?' until they leave; 0 turns reservation off"
+        ),
+    )
     site_calibration: Optional[str] = Field(
         default=None, description="JSON written by 'parallax reid calibrate'; overrides bundle calibration for this site"
+    )
+    consolidate_every_seconds: float = Field(
+        default=0.0,
+        description="Revisit past decisions this often (seconds of footage): assign ambiguous tracklets and merge split identities. 0 turns it off",
+    )
+    consolidate_margin: float = Field(default=0.05, description="Lead over the runner-up an ambiguous tracklet needs to join an identity")
+    consolidate_merge: Optional[float] = Field(
+        default=None, description="Linkage at which two identities are merged; defaults to the calibrated accept threshold"
+    )
+    zones: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Cameras grouped by place (building, walkway). Moving between places takes at least zone_transit_seconds",
+    )
+    zone_transit_seconds: float = Field(
+        default=300.0,
+        description="Least time a person needs to get from one zone to another; a match that implies a faster move is ruled out",
+    )
+    overlap_groups: list[list[str]] = Field(
+        default_factory=list,
+        description=(
+            "Groups of cameras whose views overlap, so one person can be seen on two of them at the same time. "
+            "Without this, being seen elsewhere at the same time rules a match out"
+        ),
     )
 
 
@@ -71,7 +112,7 @@ class CascadeConfig(BaseModel):
 
 
 class AgentConfig(BaseModel):
-    provider: str = Field(default="scripted", description="anthropic | openai_compatible | scripted | replay")
+    provider: str = Field(default="scripted", description="anthropic | groq | openai_compatible | scripted | replay")
     model: str = "claude-haiku-4-5-20251001"
     base_url: Optional[str] = None
     api_key_env: str = "ANTHROPIC_API_KEY"

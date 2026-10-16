@@ -61,6 +61,22 @@ datasets:
     requires_agreement: true
     agreement_on_file: false
     access: "Email the authors with the signed release agreement."
+    # Training currently reads a public Kaggle re-upload, not the official release. The project
+    # owner approved this for research on 6 October 2026; replace it before any product use.
+    mirror: "kaggle:lyqassf/prccdata1 (public re-upload, provenance unverified)"
+
+  - name: celebreid
+    root: data/celebreid
+    modality: person crops, clothing change, 1,052 identities
+    used_by: [reid]
+    licence: "Research use (Huang et al., IJCNN 2019); request the release from the authors"
+    allowed_uses: [research]
+    requires_agreement: true
+    agreement_on_file: false
+    access: "Request Celeb-reID from its authors."
+    # Training currently reads a public Kaggle re-upload, not the official release. The project
+    # owner approved this for research on 6 October 2026; replace it before any product use.
+    mirror: "kaggle:yazkarajih/celeb-reid (public re-upload, provenance unverified)"
 
   - name: le2i_fall
     root: data/le2i

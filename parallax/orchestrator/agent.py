@@ -98,9 +98,13 @@ class Orchestrator:
 
     def _clients(self) -> list[LLMClient]:
         chain = []
+        # fallback_base_url defaults to a local Ollama server; it applies only to that kind of
+        # fallback, never to a hosted provider such as Groq, which has its own endpoint.
+        fb_base = self.cfg.fallback_base_url if self.cfg.fallback_provider == "openai_compatible" else None
+        fb_key = self.cfg.api_key_env if self.cfg.fallback_provider == self.cfg.provider else None
         for provider, model, base, key in (
             (self.cfg.provider, self.cfg.model, self.cfg.base_url, self.cfg.api_key_env),
-            (self.cfg.fallback_provider, self.cfg.fallback_model, self.cfg.fallback_base_url, None),
+            (self.cfg.fallback_provider, self.cfg.fallback_model, fb_base, fb_key),
         ):
             if not provider:
                 continue

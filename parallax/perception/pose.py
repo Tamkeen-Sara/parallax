@@ -57,9 +57,9 @@ class RTMPoseEstimator(PoseEstimator):
         return [np.concatenate([k, s[:, None]], axis=1).astype(np.float32) for k, s in zip(kps, scores)]
 
 
-def build_pose(name: str) -> PoseEstimator:
+def build_pose(name: str, device: str = "cuda") -> PoseEstimator:
     if name == "rtmpose":
-        return RTMPoseEstimator()
+        return RTMPoseEstimator(device=device)
     if name == "sidecar":
         return SidecarPose()
     return PoseEstimator()

@@ -39,6 +39,12 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
 
   const duration = data.closed_at ? data.closed_at - data.opened_at : null;
 
+  // Claims the explanation cites come first; the rest is background the agent looked up. With no
+  // explanation (the agent abstained or ran out of time) every claim is shown as background.
+  const cited = new Set(data.explanation.flatMap((s) => sentenceCites(s)));
+  const main = data.claims.filter((c) => cited.has(c.claim_id));
+  const context = data.claims.filter((c) => !cited.has(c.claim_id));
+
   return (
     <article className="case">
       <section className="case-verdict">
@@ -136,12 +142,41 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
         {data.claims.length === 0 ? (
           <Empty title="No claims were recorded." />
         ) : (
+          <>
+            {context.length > 0 && main.length > 0 ? (
+              <p className="muted small">Claims the explanation cites. Background the agent looked up but did not use is listed below.</p>
+            ) : null}
+            {main.length > 0 ? claimTable(main) : null}
+            {context.length > 0 ? (
+              <details className="claim-context" open={main.length === 0}>
+                <summary>
+                  Background gathered by the agent ({context.length}) {main.length === 0 ? "" : ", not used in the explanation"}
+                </summary>
+                {claimTable(context)}
+              </details>
+            ) : null}
+          </>
+        )}
+      </section>
+
+      <CaseActions data={data} />
+
+      {log ? <CaseLog records={log} head={data.log_head} /> : null}
+
+      {lightbox ? <Lightbox refId={lightbox.ref} caption={lightbox.caption} onClose={() => setLightbox(null)} /> : null}
+      {clip ? <ClipPlayer subject={{ ref: clip.ref }} caption={clip.caption} onClose={() => setClip(null)} /> : null}
+    </article>
+  );
+
+  // A plain function, not a component, so rows are not remounted when the highlight changes.
+  function claimTable(claims: Claim[]) {
+    return (
           <div className="table-wrap">
             <table className="table board">
               <thead>
                 <tr>
-                  <th className="col-cite">Ref</th>
-                  <th>Claim</th>
+                  <th className="col-cite" title="Claim number; the explanation cites claims by this number">Claim</th>
+                  <th>Statement</th>
                   <th>Source</th>
                   <th className="col-num">Confidence</th>
                   <th>Status</th>
@@ -149,7 +184,7 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
                 </tr>
               </thead>
               <tbody>
-                {data.claims.map((c) => (
+                {claims.map((c) => (
                   <tr
                     key={c.claim_id}
                     ref={(el) => {
@@ -202,17 +237,8 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
               </tbody>
             </table>
           </div>
-        )}
-      </section>
-
-      <CaseActions data={data} />
-
-      {log ? <CaseLog records={log} head={data.log_head} /> : null}
-
-      {lightbox ? <Lightbox refId={lightbox.ref} caption={lightbox.caption} onClose={() => setLightbox(null)} /> : null}
-      {clip ? <ClipPlayer subject={{ ref: clip.ref }} caption={clip.caption} onClose={() => setClip(null)} /> : null}
-    </article>
-  );
+    );
+  }
 }
 
 function CaseActions({ data }: { data: Case }) {

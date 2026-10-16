@@ -1,0 +1,60 @@
+# The v2 fall classifier from Sana's Module 1 notebook (parallax-version-2.ipynb, Part C.1),
+# described for scripts/module1/wrap_v2_fall.py. File paths are relative to this file.
+# The model file is the scikit-learn 1.6.1 pickle from parallax_m1_bundle.zip, saved again with the
+# platform's scikit-learn after a parity check; the script adds the check's result under training.
+module: anomaly
+component: fall
+name: le2i-coffee-yolo11pose-v2
+framework: sklearn
+files:
+  model.joblib: ../../runs/module1/v2_fall/model.joblib
+  features.py: ../../parallax/modules/anomaly/recipes/pose_window_v3.py
+io:
+  features: pose-window-v3
+  window_seconds: 2.0          # CFG["fall_span_sec"] in the notebook
+  window_stride_seconds: 0.5   # CFG["fall_stride_sec"]
+  pose_fps_trained: 12.5       # every second frame of the 25 fps Le2i videos (CFG["fall_frame_stride"] = 2)
+calibration:
+  # Maximum F1 on grouped out-of-fold predictions from the Coffee rooms; head_config.json fall_threshold.
+  threshold: 0.586385345060366
+  # This model scores single windows and was evaluated without a persistence rule.
+  persistence_windows: 1
+metrics:
+  # Printed by Part C.1 of the notebook (module1_results.json, key "fall"). Window level on the
+  # unseen Home rooms; UR Fall at the sequence level (maximum window score per sequence).
+  le2i_unseen_home_rooms:
+    window_auc: 0.969022534688576
+    recall: 0.8875739644970414
+    precision: 0.6696428571428571
+    false_positive_rate: 0.0859465737514518
+    threshold: 0.586385345060366
+  ur_fall_cross_dataset:
+    sequence_auc: 0.855
+    recall: 1.0
+    false_alarm_rate: 0.525
+training:
+  wrapped_from: configs/module1/fall_v2_spec.yaml
+  source: parallax_m1_bundle.zip exported by the Module 1 notebook (its manifest artifact_id module1_anomaly@8e82e7508d2c750e)
+  notebook: parallax-version-2.ipynb (Part C.1, FALL_CLF)
+  owner: Sana Khan Khitran
+  datasets:
+    - {name: le2i, slug: tuyenldvn/falldataset-imvia, scenes: [Coffee_room_01, Coffee_room_02], use: train}
+    - {name: le2i, slug: tuyenldvn/falldataset-imvia, scenes: [Home_01, Home_02], use: test}
+    - {name: ur-fall, slug: shahliza27/ur-fall-detection-dataset, subset: cam0 rgb, use: cross-dataset test}
+  pose_model: Ultralytics YOLO11m-pose (conf 0.3, imgsz 640), one person kept by nearest-centroid continuity
+  classifier: HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05, max_leaf_nodes=15, class_weight=balanced, random_state=0)
+licence:
+  model: Classifier weights trained by the Module 1 owner for Parallax.
+  training_features: >-
+    Computed with Ultralytics YOLO11m-pose, which is AGPL-3.0. That model is not part of this bundle
+    and is not run by the platform, but the classifier was fitted to its keypoints.
+  data: Le2i and UR Fall, research use only.
+intended_use: >-
+  Interim Tier 2 fall classifier for Module 1 until a model trained on RTMPose keypoints is promoted.
+  It scores one window of a tracked person's COCO-17 keypoints and box.
+limitations: >-
+  Trained on YOLO11-pose keypoints at 12.5 poses per second, while the platform feeds RTMPose
+  keypoints at its sample rate (5 per second by default). RTMPose confidences are on a different
+  scale and the per-frame torso-angle change depends on the pose rate, so the numbers above were
+  not measured under serving conditions. Trained on two rooms of one lab; on UR Fall it raised an
+  alert on 52.5 percent of everyday-activity sequences (lying down, sitting, bending).

@@ -139,9 +139,12 @@ class MotionDetector(Detector):
                 else:
                     if area < 120 or h > self.min_h * 1.2 or w > 4 * h:
                         continue
+                    # A still blob is not known to be a bag: it may be a shadow or a person who
+                    # stopped. "object" keeps it for the abandoned-object rule on motion-only
+                    # sites and lets a mixed site drop it (SidecarWithFallback).
                     boxes.append([x, y, x + w, y + h])
                     scores.append(0.6)
-                    labels.append("bag")
+                    labels.append("object")
         if not boxes:
             return Detections.empty()
         return Detections(np.array(boxes, np.float32), np.array(scores, np.float32), labels)
@@ -187,10 +190,38 @@ class SidecarDetector(Detector):
         return Detections(np.stack(boxes), np.array(scores, np.float32), labels, kps, gts)
 
 
-def build_detector(name: str, min_person_height: int = 40, threshold: float = 0.45, rfdetr_size: str = "base") -> Detector:
+class SidecarWithFallback(Detector):
+    """Ground-truth boxes where a recording ships them, a real detector everywhere else.
+
+    A site can mix cameras with ground truth (CHIRLA, the synthetic demo) and cameras without it
+    (CUHK Avenue). Each frame uses its sidecar when it has one, so identity metrics stay on the
+    ground-truth boxes protocol, and the fallback detector otherwise, so no camera goes blind.
+    """
+
+    def __init__(self, fallback: Detector):
+        self.sidecar = SidecarDetector()
+        self.fallback = fallback
+        self.name = f"sidecar+{fallback.name}"
+
+    def detect(self, frame: Frame) -> Detections:
+        if frame.sidecar is not None:
+            return self.sidecar.detect(frame)
+        det = self.fallback.detect(frame)
+        # The motion detector reports any still foreground blob as a generic "object". As a
+        # fallback on real footage those blobs are shadows and pausing people far more often than
+        # bags, and they flooded the abandoned-object rule on CUHK Avenue (87 false events in one
+        # campus run), so only named carried-object classes are kept here.
+        if len(det):
+            det = det.select(np.array([lbl != "object" for lbl in det.labels], dtype=bool))
+        return det
+
+
+def build_detector(name: str, min_person_height: int = 40, threshold: float = 0.45, rfdetr_size: str = "base", fallback: Optional[str] = None) -> Detector:
     if name == "rfdetr":
         return RFDETRDetector(rfdetr_size, threshold)
     if name == "sidecar":
+        if fallback:
+            return SidecarWithFallback(build_detector(fallback, min_person_height, threshold, rfdetr_size))
         return SidecarDetector()
     if name == "motion":
         return MotionDetector(min_person_height)

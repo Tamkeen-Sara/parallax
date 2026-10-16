@@ -321,6 +321,15 @@ def parse_status(output: str) -> str:
     return word
 
 
+_TRANSIENT = ("getaddrinfo", "connection", "timed out", "timeout", "temporarily", "502", "503", "504", "429", "too many requests", "name resolution", "max retries")
+
+
+def _transient(text: str) -> bool:
+    """True for network and server-side errors worth retrying, as opposed to a wrong slug or credentials."""
+    t = text.lower()
+    return any(s in t for s in _TRANSIENT) and not any(s in t for s in ("401", "403", "404"))
+
+
 def status(slug: str, cli: Optional[KaggleCLI] = None) -> str:
     return parse_status((cli or KaggleCLI()).run("kernels", "status", check_slug(slug)))
 
@@ -333,13 +342,27 @@ def wait(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     on_status: Optional[Callable[[str, float], None]] = None,
+    max_transient_failures: int = 10,
 ) -> str:
     """Poll until the kernel completes. Returns ``complete``; raises ``KaggleError`` on failure or timeout."""
     cli = cli or KaggleCLI()
     start = clock()
     last = ""
+    failures = 0
     while True:
-        st = status(slug, cli)
+        # A run lasts hours, so a dropped connection or DNS failure on one poll must not end the
+        # wait; the kernel keeps running on Kaggle. Only repeated failures in a row give up.
+        try:
+            st = status(slug, cli)
+            failures = 0
+        except KaggleError as e:
+            if not _transient(str(e)) or failures >= max_transient_failures:
+                raise
+            failures += 1
+            if on_status:
+                on_status(f"network error, retrying ({failures}/{max_transient_failures})", clock() - start)
+            sleep(poll_seconds)
+            continue
         elapsed = clock() - start
         if on_status and st != last:
             on_status(st, elapsed)

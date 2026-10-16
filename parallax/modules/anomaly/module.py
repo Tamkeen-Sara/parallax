@@ -13,12 +13,16 @@ Tier 1 without a bundle:
 
 Tier 2 uses the ``anomaly/fall`` bundle when one is registered. A bundle may ship its own feature
 extractor as ``features.py`` with ``extract(keypoints, boxes, fps) -> np.ndarray``, so the module
-owner's feature recipe travels with the weights and nothing has to be re-implemented here.
+owner's feature recipe travels with the weights and nothing has to be re-implemented here. A recipe
+that needs the frame height declares ``extract(keypoints, boxes, fps, frame_h=None)``. The second
+look scores windows of the bundle's ``io.window_seconds`` and applies its ``persistence_windows``
+rule, so the score is computed the way the bundle's threshold was chosen.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import json
 import math
 import uuid
@@ -46,6 +50,30 @@ def torso_angle(k: Optional[np.ndarray]) -> Optional[float]:
     return float(math.degrees(math.atan2(abs(v[0]), abs(v[1]) + 1e-6)))
 
 
+def _confident_mid(k: np.ndarray, a: int, b: int, min_conf: float) -> Optional[np.ndarray]:
+    """Mean position of joints a and b that reach min_conf, or None when neither does."""
+    pts = [k[j, :2] for j in (a, b) if np.isfinite(k[j, 2]) and k[j, 2] >= min_conf and np.all(np.isfinite(k[j, :2]))]
+    return np.mean(pts, 0) if pts else None
+
+
+def confident_torso(k: Optional[np.ndarray], min_conf: float = 0.3) -> tuple[Optional[float], Optional[float]]:
+    """Torso angle from vertical in degrees and the hip height in pixels, from confident joints only.
+
+    Uses the same rule as the pose-window-v3 recipe: a shoulder or hip midpoint is the mean of the
+    joints of that pair whose confidence reaches 0.3. Either value is None when it cannot be read.
+    """
+    if k is None:
+        return None, None
+    k = np.asarray(k, np.float32)
+    sh, hp = _confident_mid(k, LSH, RSH, min_conf), _confident_mid(k, LHIP, RHIP, min_conf)
+    if sh is None or hp is None:
+        return None, None if hp is None else float(hp[1])
+    v = hp - sh
+    if np.linalg.norm(v) < 1e-3:
+        return None, float(hp[1])
+    return float(math.degrees(math.atan2(abs(v[0]), abs(v[1]) + 1e-6))), float(hp[1])
+
+
 def pose_window_v1(kps: list[Optional[np.ndarray]], boxes: list[list[float]], fps: float) -> np.ndarray:
     """Default fall feature recipe: posture and motion statistics over a short window."""
     ang = np.array([a for a in (torso_angle(k) for k in kps) if a is not None] or [0.0])
@@ -57,6 +85,43 @@ def pose_window_v1(kps: list[Optional[np.ndarray]], boxes: list[list[float]], fp
     return np.array([ang.mean(), ang.max(), ang[-1], aspect.mean(), aspect.max(), aspect[-1], vy.max(initial=0), vy.mean() if len(vy) else 0, float(len(b)) / max(1.0, fps)], np.float32)
 
 
+def load_sklearn_model(path: str | Path) -> Any:
+    """Load a scikit-learn pickle, tolerating one known difference between scikit-learn versions.
+
+    Pickles written by scikit-learn 1.6 record the Cython loss module of gradient boosting as a
+    top-level ``_loss`` module, which newer versions no longer provide under that name. The alias
+    below maps it to ``sklearn._loss._loss``. Any other incompatibility still raises.
+    """
+    import sys
+
+    import joblib
+
+    try:
+        return joblib.load(path)
+    except ModuleNotFoundError as e:
+        if e.name != "_loss":
+            raise
+        import sklearn._loss._loss as cy_loss
+
+        sys.modules.setdefault("_loss", cy_loss)
+        return joblib.load(path)
+
+
+def persisted_max(p: list[float] | np.ndarray, k: int) -> float:
+    """Highest score that k consecutive windows all reach: max over i of min(p[i:i+k]).
+
+    This is the alert rule of the Module 1 notebook (``persist_score``). With fewer than k windows
+    the lowest window score is used, so a short history can only lower the score.
+    """
+    p = np.asarray(p, np.float64)
+    if p.size == 0:
+        return 0.0
+    k = max(1, int(k))
+    if p.size < k:
+        return float(p.min())
+    return float(np.max(np.min(np.stack([p[j:p.size - k + 1 + j] for j in range(k)]), axis=0)))
+
+
 class FallSpecialist:
     """Tier 2 fall classifier: a registered bundle, or a transparent rule when none exists."""
 
@@ -65,6 +130,9 @@ class FallSpecialist:
         self.model = None
         self.extract: Callable = pose_window_v1
         self.threshold = 0.5
+        self.window_seconds = 0.0
+        self.window_stride_seconds = 0.5
+        self.persistence = 1
         self.name = "rule:fall-persistence"
         if bundle_dir is None:
             return
@@ -72,6 +140,10 @@ class FallSpecialist:
         cal_p = bundle_dir / "calibration.json"
         cal = json.loads(cal_p.read_text()) if cal_p.exists() else {}
         self.threshold = float(cal.get("threshold", 0.5))
+        self.persistence = max(1, int(cal.get("persistence_windows", 1)))
+        io = m.get("io") or {}
+        self.window_seconds = float(io.get("window_seconds") or 0.0)
+        self.window_stride_seconds = float(io.get("window_stride_seconds") or 0.5)
         feat_py = bundle_dir / "features.py"
         if feat_py.exists():
             spec = importlib.util.spec_from_file_location("bundle_features", feat_py)
@@ -79,10 +151,8 @@ class FallSpecialist:
             spec.loader.exec_module(mod)  # type: ignore[union-attr]
             self.extract = mod.extract
         if m["framework"] == "sklearn":
-            import joblib
-
             f = next(k for k in m["files"] if k.endswith((".joblib", ".pkl")))
-            self.model = ("sklearn", joblib.load(bundle_dir / f))
+            self.model = ("sklearn", load_sklearn_model(bundle_dir / f))
         elif m["framework"] == "onnx":
             import onnxruntime as ort
 
@@ -90,8 +160,12 @@ class FallSpecialist:
             self.model = ("onnx", ort.InferenceSession(str(bundle_dir / f), providers=ort.get_available_providers()))
         self.name = f"bundle:{m['name']}@{m['version']}"
 
-    def probability(self, kps: list[Optional[np.ndarray]], boxes: list[list[float]], fps: float) -> tuple[float, dict[str, Any]]:
-        feats = self.extract(kps, boxes, fps)
+    def probability(self, kps: list[Optional[np.ndarray]], boxes: list[list[float]], fps: float, frame_h: Optional[int] = None) -> tuple[float, dict[str, Any]]:
+        # A recipe that normalises by frame height declares a frame_h parameter and receives it.
+        if "frame_h" in inspect.signature(self.extract).parameters:
+            feats = self.extract(kps, boxes, fps, frame_h=frame_h)
+        else:
+            feats = self.extract(kps, boxes, fps)
         if self.model is None:
             ang_last, aspect_last, vy_max, dur = feats[2], feats[5], feats[6], feats[8]
             lying = min(1.0, max(0.0, (ang_last - 45) / 35)) * 0.6 + min(1.0, max(0.0, (aspect_last - 1.0) / 0.6)) * 0.4
@@ -108,6 +182,45 @@ class FallSpecialist:
             p = float(arr[-1]) if arr.size else 0.0
         return p, {"features": [round(float(v), 3) for v in np.ravel(feats)[:12]]}
 
+    def score_track(self, kps: list[Optional[np.ndarray]], boxes: list[list[float]], fps: float, frame_h: Optional[int] = None) -> tuple[float, dict[str, Any]]:
+        """Score a stretch of one person's history the way the bundle was trained and calibrated.
+
+        When the bundle declares ``io.window_seconds``, the history is cut into windows of that
+        length every ``io.window_stride_seconds`` (0.5 s by default), each window is scored, and
+        the result is the highest score that ``persistence_windows`` consecutive windows all reach,
+        as in the notebook that chose the threshold. Windows with fewer than three samples are
+        skipped, as in training. Without a window length (the rule, or an older bundle) the whole
+        stretch is scored as one window.
+        """
+        n = len(boxes)
+        span = int(round(self.window_seconds * fps)) if self.window_seconds > 0 else 0
+        if span <= 0 or n < 3:
+            p, info = self.probability(kps, boxes, fps, frame_h)
+            return p, {**info, "windows": 1, "threshold": self.threshold, "persistence_windows": 1}
+        step = max(1, int(round(self.window_stride_seconds * fps)))
+        scores: list[float] = []
+        s = 0
+        while s < n:
+            e = min(s + span, n)
+            if e - s >= 3:
+                scores.append(self.probability(kps[s:e], boxes[s:e], fps, frame_h)[0])
+            if e >= n:
+                break
+            s += step
+        p = persisted_max(scores, self.persistence)
+        last_k = next((k for k in reversed(kps) if k is not None), None)
+        ang = torso_angle(np.asarray(last_k, np.float32)) if last_k is not None else None
+        b = boxes[-1]
+        return p, {
+            "torso_angle_deg": None if ang is None else round(ang, 1),
+            "aspect": round(float((b[2] - b[0]) / max(1.0, b[3] - b[1])), 2),
+            "windows": len(scores),
+            "window_scores": [round(v, 3) for v in scores],
+            "window_seconds": self.window_seconds,
+            "threshold": self.threshold,
+            "persistence_windows": self.persistence,
+        }
+
 
 class AnomalyModule(Module):
     name = "anomaly"
@@ -118,6 +231,7 @@ class AnomalyModule(Module):
         self.fps = ctx.settings.perception.sample_fps
         self.fall = FallSpecialist(ctx.bundle_dir("anomaly", "fall"))
         self.hist: dict[tuple[str, int], deque] = defaultdict(lambda: deque(maxlen=int(self.fps * 6)))
+        self.frame_h: dict[str, int] = {}
         self.flagged_tracks: dict[tuple[str, int], float] = {}
         self.objects: dict[tuple[str, int], dict[str, Any]] = {}
         self.events: dict[str, Event] = {}
@@ -130,6 +244,8 @@ class AnomalyModule(Module):
     def on_frame(self, fc: FrameContext) -> list[Event]:
         out: list[Event] = []
         persons_now = {}
+        if fc.image is not None:
+            self.frame_h[fc.camera_id] = int(fc.image.shape[0])
         for o in fc.persons:
             key = (o.camera_id, o.local_track_id)
             k = np.array(o.keypoints, np.float32) if o.keypoints is not None else None
@@ -149,11 +265,48 @@ class AnomalyModule(Module):
         if len(h) < 4 or (key in self.flagged_tracks and fc.ts - self.flagged_tracks[key] < 30):
             return None
         ts, box, k = h[-1]
-        ang = torso_angle(k)
-        aspect = (box[2] - box[0]) / max(1.0, box[3] - box[1])
-        lying_now = (ang is not None and ang > 55) or aspect > self.cfg.fall_aspect_ratio
-        was_upright = any(((torso_angle(kk) or 0) < 25 and (b[2] - b[0]) / max(1.0, b[3] - b[1]) < 0.8) for t, b, kk in list(h)[:-2] if ts - t < 4)
-        if not (lying_now and was_upright):
+        ang, hip = confident_torso(k)
+        bh = max(1.0, box[3] - box[1])
+        aspect = (box[2] - box[0]) / bh
+        # Lying now: a confidently read torso close to horizontal, in a box that is not tall and
+        # narrow (a horizontal torso in a standing-shaped box is a pose error). A box wider than tall
+        # counts on its own only when the pose source gives no keypoints at all: people seated at
+        # desks have wide boxes with upright torsos, and when keypoints exist but the hips cannot
+        # be read, the usual cause is a desk hiding them, not a fall.
+        if ang is not None:
+            lying_now = ang > 55 and aspect >= 0.7
+        else:
+            lying_now = k is None and aspect > self.cfg.fall_aspect_ratio
+        if not lying_now:
+            return None
+        # A fall is a fast change: the person stood upright moments ago (the most recent upright
+        # sample, at most 2.5 s back) and the hip has dropped since by at least fall_drop_fraction
+        # of the standing body height. Sitting down keeps the torso upright, and a seated person
+        # never passes the upright test, so neither is flagged.
+        up = None
+        for t, b, kk in reversed(list(h)[:-1]):
+            if ts - t > 2.5:
+                break
+            a, hy = confident_torso(kk)
+            b_h = max(1.0, b[3] - b[1])
+            if a is not None and a < 25 and (b[2] - b[0]) / b_h < 0.8:
+                up = (t, hy, b, b_h)
+                break
+            if a is None and kk is None and ang is None and (b[2] - b[0]) / b_h < 0.6:
+                up = (t, None, b, b_h)
+                break
+        if up is None:
+            return None
+        t_up, hip_up, b_up, h_up = up
+        if hip is not None and hip_up is not None:
+            drop = (hip - hip_up) / h_up
+        else:
+            # Without readable hips, the box centre stands in for the hip and the box must also
+            # have collapsed in height, as it does when a standing person ends up on the floor.
+            drop = ((box[1] + box[3]) / 2 - (b_up[1] + b_up[3]) / 2) / h_up
+            if bh > 0.7 * h_up:
+                return None
+        if drop < self.cfg.fall_drop_fraction:
             return None
         self.flagged_tracks[key] = fc.ts
         tracklet = self.tracklet_resolver(key[0], key[1])
@@ -169,7 +322,7 @@ class AnomalyModule(Module):
             severity=Severity.high,
             tier=1,
             source_module="anomaly",
-            payload={"local_track_id": key[1], "torso_angle_deg": None if ang is None else round(ang, 1), "aspect": round(aspect, 2), "tier1": "posture change after upright"},
+            payload={"local_track_id": key[1], "torso_angle_deg": None if ang is None else round(ang, 1), "aspect": round(aspect, 2), "hip_drop": round(float(drop), 2), "seconds_since_upright": round(ts - t_up, 1), "tier1": "fast drop from upright to lying"},
         )
         self._register(ev, due=fc.ts + 2.0)
         return ev
@@ -245,11 +398,13 @@ class AnomalyModule(Module):
         ev.tier = 2
         if ev.kind == "fall":
             key = (ev.camera_id, ev.payload["local_track_id"])
-            h = [x for x in self.hist[key] if x[0] >= ev.ts_start - 2.0]
+            # The stretch starts one window before the Tier 1 flag, so the windows that cover the
+            # fall itself are scored as well as the ones after it.
+            h = [x for x in self.hist[key] if x[0] >= ev.ts_start - max(2.0, self.fall.window_seconds)]
             if not h:
                 h = list(self.hist[key])
-            p, info = self.fall.probability([x[2] for x in h], [x[1] for x in h], self.fps)
-            ev.payload["tier2"] = {"specialist": self.fall.name, "p_fall": round(p, 3), **info}
+            p, info = self.fall.score_track([x[2] for x in h], [x[1] for x in h], self.fps, self.frame_h.get(ev.camera_id))
+            ev.payload["tier2"] = {"specialist": self.fall.name, "p_fall": round(p, 3), "above_threshold": bool(p >= self.fall.threshold), **info}
             ev.score = round(p, 3)
             ev.ts_end = max(ev.ts_end, h[-1][0])
         elif ev.kind == "abandoned_object":
@@ -260,12 +415,16 @@ class AnomalyModule(Module):
             ev.score = 0.55 if known_owner else 0.6
             ev.payload["tier2"] = {"specialist": "rule:owner-departed", "owner_known": known_owner, "p_harm": ev.score}
         p = ev.score
+        # A fall bundle's calibrated threshold can only make the cascade more careful: a fall is
+        # confirmed only at or above both the cascade's confident-harm level and the threshold,
+        # and closed only below both the confident-normal level and the threshold.
+        thr = self.fall.threshold if ev.kind == "fall" else None
         if ev.kind == "abandoned_object":
             ev.status = EventStatus.escalated
-        elif p >= self.cfg.tier2_confident_harm:
+        elif p >= self.cfg.tier2_confident_harm and (thr is None or p >= thr):
             ev.status = EventStatus.confirmed
             ev.severity = Severity.critical if ev.kind == "fall" else Severity.high
-        elif p <= self.cfg.tier2_confident_normal:
+        elif p <= self.cfg.tier2_confident_normal and (thr is None or p < thr):
             ev.status = EventStatus.closed_normal
             ev.severity = Severity.info
         else:

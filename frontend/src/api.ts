@@ -314,6 +314,67 @@ function qs(params: Record<string, string | number | undefined | null>): string 
 }
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+export interface TrainedModel {
+  key: string;
+  version: string;
+  name?: string;
+  status?: string;
+  production: boolean;
+  imported_at?: string;
+  framework?: string;
+  note?: string;
+  metrics: Record<string, unknown>;
+  calibration: Record<string, number | string | boolean>;
+  training: { notebook?: string; platform?: string; run_id?: string; epochs?: number; datasets: string[] };
+  licence: Record<string, string>;
+}
+
+export interface ResultTable {
+  title?: string;
+  columns: string[];
+  rows: (string | number | null)[][];
+}
+
+export interface ResultReport {
+  file: string;
+  title: string;
+  module?: string;
+  description?: string;
+  source?: string;
+  tables?: ResultTable[];
+}
+
+export interface TrainingResults {
+  models: TrainedModel[];
+  reports: ResultReport[];
+}
+
+export interface EvalSuiteInfo {
+  name: string;
+  description?: string;
+  module?: string;
+  component?: string | null;
+  gate?: boolean;
+  tags?: string[];
+}
+
+export interface EvalJob {
+  job_id: string;
+  kind: "eval" | "gate";
+  label: string;
+  status: "running" | "done" | "error";
+  started: number;
+  finished?: number;
+  error?: string | null;
+  result?: {
+    run_id?: string;
+    status?: string;
+    promoted?: boolean;
+    reasons?: string[];
+    summary?: { status: string; pass: number; fail: number; skipped: number; error: number };
+  } | null;
+}
 const enc = encodeURIComponent;
 
 export const OPERATOR = "operator";
@@ -340,6 +401,13 @@ export const api = {
   registry: () => request<RegistryIndex | unknown[]>("/api/registry"),
   evalRuns: () => request<EvalRun[]>("/api/eval/runs"),
   evalRun: (id: string) => request<EvalRun>(`/api/eval/runs/${enc(id)}`),
+  trainingResults: () => request<TrainingResults>("/api/training/results"),
+  evalSuites: () => request<EvalSuiteInfo[]>("/api/eval/suites"),
+  evalStart: (suites: string[]) => request<EvalJob>("/api/eval/run", post({ suites })),
+  gateStart: (module: string, component: string, version: string) =>
+    request<EvalJob>(`/api/registry/${enc(module)}/${enc(component)}/${enc(version)}/gate`, post({})),
+  evalJobs: () => request<EvalJob[]>("/api/eval/jobs"),
+  evalJob: (id: string) => request<EvalJob>(`/api/eval/jobs/${enc(id)}`),
   logVerify: () => request<LogVerify>("/api/log/verify"),
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
 };

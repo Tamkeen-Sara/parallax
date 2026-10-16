@@ -1,0 +1,26 @@
+# Fall detection on the Le2i Home rooms, which no fall model trained on. Features are the
+# pose-window features the Module 1 fall notebook saves (RTMPose at the live pose rate), so any
+# fall bundle with the pose-window-v3 recipe is scored on identical inputs, with its own threshold
+# and persistence rule.
+#
+# Get the data once: copy m1_fall_features.npz from the Kaggle output of parallax_m1_fall
+# (runs/kaggle/tamkeensara__parallax-m1-fall/output) to data/module1/m1_fall_features.npz.
+#
+# Pass marks: the production model reached precision 1.00, recall 0.65 and no false alarms on these
+# rooms. The marks sit a little below so the gate guards against regressions.
+name: anomaly-fall-le2i
+description: Video-level fall recall, precision and false alarms on held-out Le2i Home rooms.
+module: anomaly
+component: fall
+evaluator: parallax.pipelines.evaluation.evaluators.anomaly_fall_videos
+data:
+  features: data/module1/m1_fall_features.npz
+  scenes: [Home_01, Home_02]
+metrics: [window_auc, video_recall, video_precision, video_false_alarm_rate]
+pass_marks:
+  window_auc: ">=0.85"
+  video_precision: ">=0.90"
+  video_recall: ">=0.55"
+gate: true
+regression_tolerance: 0.02
+tags: [anomaly, fall, public]

@@ -50,6 +50,8 @@ perception:
   min_person_height: 40
   track_lost_seconds: 1.5
 reid:
+  # The CHIRLA office cameras overlap: a person is on two of them at once about half the time.
+  overlap_groups: [[cam01, cam02, cam03]]
   embedder: auto
   site_calibration: runs/calibration/reid_chirla.json
   # People sit in view for minutes here, so long stays are cut into 40 s chunks to give them an
@@ -58,6 +60,15 @@ reid:
   max_tracklet_seconds: 40
 activity:
   window_seconds: 60
+agent:
+  # Groq's free tier with rotating keys (GROQ_API_KEYS in .env); see configs/sites/demo.yaml.
+  provider: groq
+  model: openai/gpt-oss-120b
+  api_key_env: GROQ_API_KEY
+  input_cost_per_mtok: 0.0
+  output_cost_per_mtok: 0.0
+  fallback_provider: groq
+  fallback_model: qwen/qwen3.8-27b
 store:
   url: sqlite:///runs/chirla/parallax.db
   evidence_dir: runs/chirla/evidence

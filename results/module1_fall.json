@@ -1,0 +1,74 @@
+{
+  "title": "Fall models on held-out Le2i Home rooms",
+  "module": "anomaly",
+  "description": "Both fall models scored on the same RTMPose window features at the live pose rate. The Home rooms were held out of both models' training. Video level: a video alarms when the bundle's persistence rule is met. The UR Fall column is in-sample for the RTMPose model (trained with UR Fall); its cross-validated UR Fall false-alarm rate in the notebook is 0.10.",
+  "source": "runs/module1/compare_fall.json (scripts/module1/compare_fall_bundles.py)",
+  "tables": [
+    {
+      "columns": [
+        "Model",
+        "Window AUC",
+        "Video recall",
+        "Video precision",
+        "Video false alarms",
+        "UR Fall false alarms"
+      ],
+      "rows": [
+        [
+          "le2i-coffee-yolo11pose-v2@2026.10.06-175954",
+          0.923,
+          0.757,
+          0.875,
+          0.174,
+          0.45
+        ],
+        [
+          "fall-pose-window-v3@2026.10.06-214550",
+          0.928,
+          0.649,
+          1.0,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "title": "Campus feed, false fall flags per camera-hour (no falls in CHIRLA or Avenue)",
+      "columns": [
+        "Tier 1 rule",
+        "Tier 1 flags",
+        "Left after Tier 2",
+        "Confirmed alerts"
+      ],
+      "rows": [
+        [
+          "Old rule",
+          101,
+          13.3,
+          7.1
+        ],
+        [
+          "New rule, RTMPose model",
+          1.8,
+          0.9,
+          0
+        ]
+      ]
+    },
+    {
+      "title": "Campus feed cam05 (Le2i Home_01, six real falls)",
+      "columns": [
+        "Falls",
+        "Flagged at Tier 1",
+        "Confirmed at Tier 2"
+      ],
+      "rows": [
+        [
+          6,
+          5,
+          5
+        ]
+      ]
+    }
+  ]
+}

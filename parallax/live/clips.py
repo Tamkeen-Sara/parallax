@@ -41,7 +41,8 @@ def resolve_window(ctx: Context, ref: Optional[str] = None, event_id: Optional[s
         ev = ctx.store.get("event", event_id)
         if not ev:
             raise ClipError(404, f"Event {event_id} was not found.")
-        return {"camera_id": ev["camera_id"], "ts_from": ev["ts_start"] - EVENT_PAD_SECONDS, "ts_to": ev["ts_end"] + EVENT_PAD_SECONDS, "subject": event_id, "highlight": list(ev.get("tracklet_ids") or [])}
+        marker = {"kind": ev.get("kind") or "event", "ts_start": ev["ts_start"], "ts_end": ev["ts_end"], "bbox": (ev.get("payload") or {}).get("bbox")}
+        return {"camera_id": ev["camera_id"], "ts_from": ev["ts_start"] - EVENT_PAD_SECONDS, "ts_to": ev["ts_end"] + EVENT_PAD_SECONDS, "subject": event_id, "highlight": list(ev.get("tracklet_ids") or []), "event": marker}
     if ref and not tracklet_id:
         # Sighting thumbnails are named after their tracklet, but camera ids may contain the same
         # separator, so the tracklet is looked up by its stored thumbnail reference instead.
@@ -57,13 +58,15 @@ def resolve_window(ctx: Context, ref: Optional[str] = None, event_id: Optional[s
     raise ClipError(400, "Say which clip to cut: an evidence reference, an event id or a tracklet id.")
 
 
-def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highlight: Optional[list[str]] = None) -> str:
+def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highlight: Optional[list[str]] = None, event: Optional[dict[str, Any]] = None) -> str:
     """Cut [ts_from, ts_to] from the recording of ``camera_id`` that covers it; return the evidence ref.
 
     Every person the system tracked in that window is drawn with their box and global id, in the
     same colour as on the live wall. The people in ``highlight`` (the event's or the sighting's
     tracklets) get a thicker box. Identities are read from the store, so a clip shows the ids as
-    they were decided, including after a provisional merge.
+    they were decided, including after a provisional merge. For an event clip, ``event`` marks the
+    moment: while it lasts, the involved person (or the object) is boxed in red with the event
+    kind, and the time bar names the event.
     """
     if ts_to <= ts_from:
         raise ClipError(400, "The clip must end after it starts.")
@@ -75,7 +78,7 @@ def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highli
         last = int((end_ts - feed.start_ts) * feed.fps)
         tracks = _tracks_in(ctx, camera_id, start_ts, end_ts, set(highlight or []))
         # The name includes what is drawn, so a clip is cut again when identities change.
-        drawn = hashlib.sha1("|".join(sorted(f"{t['id']}={t['label']}={t['hl']}" for t in tracks)).encode()).hexdigest()[:8]
+        drawn = hashlib.sha1(("|".join(sorted(f"{t['id']}={t['label']}={t['hl']}" for t in tracks)) + f"|{event}").encode()).hexdigest()[:8]
         ref = f"clips/{_safe(camera_id)}_{first}_{last}_{int(feed.start_ts)}_{drawn}.webm"
         path = ctx.store.evidence_path(ref)
         if path.exists() and path.stat().st_size > 0:
@@ -95,8 +98,9 @@ def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highli
                     scale = max_w / img.shape[1]
                     img = cv2.resize(img, (max_w, int(img.shape[0] * scale)))
                 ts = feed.start_ts + idx / feed.fps
-                _draw_tracks(img, tracks, ts, scale)
-                _stamp(img, camera_id, ts)
+                active = event if event and _event_active(event, ts) else None
+                _draw_tracks(img, tracks, ts, scale, active)
+                _stamp(img, camera_id, ts, active)
                 if writer is None:
                     writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"VP80"), feed.fps, (img.shape[1], img.shape[0]))
                     if not writer.isOpened():
@@ -170,7 +174,30 @@ def _tracks_in(ctx: Context, camera_id: str, start_ts: float, end_ts: float, hig
 HOLD_SECONDS = 0.4
 
 
-def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float) -> None:
+EVENT_RED = (40, 40, 230)
+# A fall is flagged at one instant; its marker stays up a little before and after so it is seen.
+EVENT_LEAD_SECONDS = 1.0
+EVENT_TAIL_SECONDS = 3.0
+
+
+def _event_active(event: dict[str, Any], ts: float) -> bool:
+    return event["ts_start"] - EVENT_LEAD_SECONDS <= ts <= event["ts_end"] + EVENT_TAIL_SECONDS
+
+
+def _event_label(event: dict[str, Any]) -> str:
+    return str(event["kind"]).replace("_", " ").upper()
+
+
+def _tag(img, text: str, x: int, bottom: int, bg, fg=(20, 20, 20)) -> int:
+    """A filled label whose bottom edge sits at ``bottom``; returns its top edge."""
+    (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+    bottom = max(th + 6, bottom)
+    cv2.rectangle(img, (x, bottom - th - 6), (x + tw + 6, bottom), bg, -1)
+    cv2.putText(img, text, (x + 3, bottom - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45, fg, 1, cv2.LINE_AA)
+    return bottom - th - 6
+
+
+def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float, event: Optional[dict[str, Any]] = None) -> None:
     from parallax.live.runtime import id_colour
 
     for t in tracks:
@@ -179,18 +206,24 @@ def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float) -> 
             continue
         box = [float(np.interp(ts, times, t["boxes"][:, k])) * scale for k in range(4)]
         x1, y1, x2, y2 = (int(v) for v in box)
-        col = id_colour(t["gid"])
+        marked = event is not None and t["hl"]
+        col = EVENT_RED if marked else id_colour(t["gid"])
         thick = 3 if t["hl"] else 1
         cv2.rectangle(img, (x1, y1), (x2, y2), col, thick)
-        (tw, th), _ = cv2.getTextSize(t["label"], cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
-        top = max(th + 6, y1)
-        cv2.rectangle(img, (x1, top - th - 6), (x1 + tw + 6, top), col, -1)
-        cv2.putText(img, t["label"], (x1 + 3, top - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (20, 20, 20), 1, cv2.LINE_AA)
+        top = _tag(img, t["label"], x1, y1, col, (255, 255, 255) if marked else (20, 20, 20))
+        if marked:
+            _tag(img, _event_label(event), x1, top - 2, EVENT_RED, (255, 255, 255))
+    if event is not None and event.get("bbox") and not any(t["hl"] for t in tracks):
+        x1, y1, x2, y2 = (int(v * scale) for v in event["bbox"])
+        cv2.rectangle(img, (x1, y1), (x2, y2), EVENT_RED, 3)
+        _tag(img, _event_label(event), x1, y1, EVENT_RED, (255, 255, 255))
 
 
-def _stamp(img, camera_id: str, ts: float) -> None:
+def _stamp(img, camera_id: str, ts: float, event: Optional[dict[str, Any]] = None) -> None:
     text = f"{camera_id}  {_dt.datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S')}"
-    cv2.rectangle(img, (0, 0), (img.shape[1], 22), (20, 20, 20), -1)
+    cv2.rectangle(img, (0, 0), (img.shape[1], 22), EVENT_RED if event else (20, 20, 20), -1)
+    if event:
+        text += f"   {_event_label(event)}"
     cv2.putText(img, text, (6, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1, cv2.LINE_AA)
 
 

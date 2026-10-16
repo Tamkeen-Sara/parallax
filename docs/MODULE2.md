@@ -29,8 +29,12 @@ new id instead of being forced onto an existing one.
    reliable, the score abstains.
 5. **Joint assignment.** Tracklets that close within `assignment_window_seconds` are assigned
    together with the Hungarian algorithm. Tracklets that overlap in time cannot take the same
-   identity, and an identity seen elsewhere at an overlapping time is infeasible, since cameras
-   do not overlap. Each tracklet also has a "new identity" option scored at `tau_reject`.
+   identity, and an identity seen elsewhere at an overlapping time is infeasible. Cameras whose
+   views overlap are declared in `reid.overlap_groups`; within a group, being seen on another
+   camera at the same time does not rule a match out, and simultaneous tracklets are decided one
+   after another so the second can join the identity the first created. On CHIRLA a person is on
+   two cameras at once about half the time. Each tracklet also has a "new identity" option scored
+   at `tau_reject`.
 6. **Verdicts.** Known: score at least `tau_accept` and no plausible runner-up within
    `margin_ambiguous`. Unknown: nothing above `tau_reject`, so a new provisional id is created.
    Ambiguous: anything in between, or no reliable channel; no id is assigned and the candidates
@@ -43,10 +47,19 @@ new id instead of being forced onto an existing one.
 
 ## Calibration protocol
 
-Thresholds are fitted on labelled data the system is not tested on (`calibrate.py`):
-`tau_accept` is the higher of the equal-error threshold and the 99th percentile of impostor
-scores (about 1 percent false accepts); `tau_reject` is the 2nd percentile of genuine scores;
-`margin_ambiguous` comes from the genuine-minus-best-impostor gap. For the demo,
+Thresholds are fitted on labelled data the system is not tested on (`calibrate.py`).
+`tau_accept` and `tau_reject` come from replaying the calibration tracklets through the gallery,
+batch by batch as the live module decides them, for a grid of thresholds, and keeping the pair
+with the most correctly identified seconds, where a wrong id costs twice a missing one. The
+accept threshold never drops below the pairwise floor (the equal-error threshold or 1 percent
+pairwise false accepts, whichever is higher), because a calibration day rarely contains the
+clothing changes of later days. The same replay decides whether per-camera normalisation helps.
+`margin_ambiguous` comes from the genuine-minus-best-impostor gap.
+
+The earlier rule took `tau_accept` from the pairwise floor alone. On the 3-day campus site with
+the trained appearance model that left 61 percent of tracklets ambiguous: MTMC IDF1 0.28 against
+0.49 with the replayed thresholds, with the synthetic demo unchanged (IDF1 0.87, wrong id rate
+0.001). For the demo,
 `parallax reid calibrate` uses day 1 only and day 2 is the test. On real data, calibrate on the
 gold seed set of the calibration split. Thresholds from a bundle's `calibration.json` apply until
 a site calibration exists.

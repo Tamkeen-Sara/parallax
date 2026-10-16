@@ -265,8 +265,54 @@ class SearchModule(Module):
         return {"name": self.name, "backend": self.backend, "indexed": self.indexed}
 
 
+RESIZE_MODES = ("stretch", "center_crop")
+
+
+def preprocess_crops(crops: list[np.ndarray], input_size, mean, std, resize_mode: str = "stretch") -> np.ndarray:
+    """Turn BGR person crops into the normalised ``float32[N, 3, H, W]`` batch an image tower expects.
+
+    ``resize_mode`` says how a crop reaches the tower's input size ``[H, W]``:
+
+    * ``stretch`` resizes the whole crop to ``[H, W]`` and ignores its aspect ratio. A standing
+      person keeps the head and the feet, which descriptions often mention ("white shoes",
+      "a cap"), at the cost of looking wider than in reality. A model trained on stretched crops
+      learns that distortion, so training and search must both use this mode.
+    * ``center_crop`` scales the crop until it covers ``[H, W]`` and cuts the overflow evenly from
+      both sides. This is what ``CLIPProcessor`` does by default (shorter side to 224, then a
+      224 by 224 centre crop); on a tall person crop it removes the head and the feet.
+
+    The Module 3 training notebook copies this function, and a test checks that both copies
+    produce identical pixels, so a bundle sees at search time exactly what it saw in training.
+    """
+    if resize_mode not in RESIZE_MODES:
+        raise ValueError(f"unknown resize_mode {resize_mode!r}; expected one of {RESIZE_MODES}")
+    h, w = int(input_size[0]), int(input_size[1])
+    mean = np.asarray(mean, np.float32)
+    std = np.asarray(std, np.float32)
+    batch = []
+    for c in crops:
+        if resize_mode == "center_crop":
+            scale = max(h / c.shape[0], w / c.shape[1])
+            rh, rw = max(h, round(c.shape[0] * scale)), max(w, round(c.shape[1] * scale))
+            big = cv2.resize(c, (rw, rh))
+            top, left = (rh - h) // 2, (rw - w) // 2
+            img = big[top: top + h, left: left + w]
+        else:
+            img = cv2.resize(c, (w, h))
+        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
+        batch.append(((rgb - mean) / std).transpose(2, 0, 1))
+    return np.stack(batch).astype(np.float32)
+
+
 class OnnxTextImage:
-    """A ``search/text_image`` bundle: ONNX image and text towers plus a ``tokenizer.json``."""
+    """A ``search/text_image`` bundle: ONNX image and text towers plus a ``tokenizer.json``.
+
+    The manifest's ``preprocess`` section gives ``input_size``, ``mean``, ``std`` and optionally
+    ``resize_mode`` (``stretch`` when absent; see ``preprocess_crops``). Token ids are padded with 0
+    to ``context_length``. For CLIP text towers this padding never changes the embedding, because
+    the causal attention mask stops a token from seeing anything after it and the embedding is read
+    at the end-of-text token, which comes before the padding.
+    """
 
     def __init__(self, bundle_dir: Path):
         import onnxruntime as ort
@@ -277,17 +323,32 @@ class OnnxTextImage:
         prov = ort.get_available_providers()
         self.img = ort.InferenceSession(str(bundle_dir / io.get("image_model", "image.onnx")), providers=prov)
         self.txt = ort.InferenceSession(str(bundle_dir / io.get("text_model", "text.onnx")), providers=prov)
+        if io.get("tokenizer_type", "hf_tokenizers") != "hf_tokenizers":
+            raise ValueError(
+                f"search bundle {m.get('name')} ships a {io.get('tokenizer_type')!r} tokenizer, but the runtime reads only a "
+                "Hugging Face tokenizer.json; re-export it with the current export_cell_module3.py"
+            )
         self.tok = Tokenizer.from_file(str(bundle_dir / io.get("tokenizer", "tokenizer.json")))
         self.ctx_len = int(io.get("context_length", 77))
+        # Truncating inside the tokenizer keeps the special tokens its post-processor adds, so a long
+        # query still ends with the end-of-text token that a CLIP text tower reads its embedding from.
+        self.tok.no_padding()
+        self.tok.enable_truncation(max_length=self.ctx_len)
         pre = m.get("preprocess", {})
         self.h, self.w = pre.get("input_size", [384, 128])
         self.mean = np.array(pre.get("mean", [0.481, 0.458, 0.408]), np.float32)
         self.std = np.array(pre.get("std", [0.269, 0.261, 0.276]), np.float32)
+        self.resize_mode = pre.get("resize_mode", "stretch")
+        if self.resize_mode not in RESIZE_MODES:
+            raise ValueError(f"search bundle {m.get('name')} asks for resize_mode {self.resize_mode!r}, which the runtime does not support; expected one of {RESIZE_MODES}")
         self.name = f"bundle:{m['name']}@{m['version']}"
 
-    def embed_images(self, crops: list[np.ndarray]) -> np.ndarray:
-        x = np.stack([((cv2.cvtColor(cv2.resize(c, (self.w, self.h)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 - self.mean) / self.std).transpose(2, 0, 1) for c in crops])
-        out = self.img.run(None, {self.img.get_inputs()[0].name: x.astype(np.float32)})[0]
+    def embed_images(self, crops: list[np.ndarray], batch_size: int = 64) -> np.ndarray:
+        outs = []
+        for i in range(0, len(crops), batch_size):
+            x = preprocess_crops(crops[i: i + batch_size], (self.h, self.w), self.mean, self.std, self.resize_mode)
+            outs.append(self.img.run(None, {self.img.get_inputs()[0].name: x})[0])
+        out = np.concatenate(outs)
         return out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-8)
 
     def embed_text(self, text: str) -> np.ndarray:

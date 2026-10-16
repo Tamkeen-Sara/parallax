@@ -47,7 +47,12 @@ class Runtime:
     def __init__(self, ctx: Context):
         self.ctx = ctx
         s = ctx.settings
-        self.perception = Perception(s.perception)
+        if s.perception.cache:
+            from parallax.perception.cache import CachedPerception, load_cache
+
+            self.perception = CachedPerception(load_cache(s.perception.cache))
+        else:
+            self.perception = Perception(s.perception)
         self.reid = ReIDModule()
         self.anomaly = AnomalyModule()
         self.search = SearchModule()

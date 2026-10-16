@@ -1,0 +1,145 @@
+{
+  "title": "Re-identification on the 3-day campus site",
+  "module": "reid",
+  "description": "MTMC IDF1 and the other identity metrics on CHIRLA office cameras cam01 to cam03 (ground-truth identities), replayed from the perception cache with the Market-1501 appearance model. Each row adds one change; thresholds are calibrated on day 1 only. Live accuracy is the share of person-frames showing that person's own id on screen.",
+  "source": "scripts/module2/reid_lab.py runs, 7 October 2026",
+  "tables": [
+    {
+      "columns": [
+        "Change",
+        "IDF1",
+        "Wrong id rate",
+        "Cross-day consistency",
+        "Live accuracy"
+      ],
+      "rows": [
+        [
+          "Histogram stand-in embedder",
+          0.18,
+          null,
+          null,
+          null
+        ],
+        [
+          "Trained appearance model (Market-1501)",
+          0.206,
+          0.427,
+          0.0,
+          0.16
+        ],
+        [
+          "+ overlapping camera groups",
+          0.278,
+          0.405,
+          0.25,
+          0.157
+        ],
+        [
+          "+ day-1 replay calibration",
+          0.493,
+          0.349,
+          0.111,
+          0.383
+        ],
+        [
+          "+ offline consolidation every 5 minutes",
+          0.625,
+          0.365,
+          0.2,
+          0.424
+        ]
+      ]
+    },
+    {
+      "title": "Appearance models compared on the same office footage (cam01 to cam03, 3 days, consolidation on)",
+      "columns": [
+        "Model",
+        "IDF1",
+        "Wrong id rate",
+        "Cross-day consistency",
+        "Live accuracy",
+        "Cross-day separability AUC",
+        "Same-day separability AUC"
+      ],
+      "rows": [
+        [
+          "Market-1501 only (2026.10.06-060501)",
+          0.514,
+          0.45,
+          0.1,
+          0.329,
+          0.684,
+          0.923
+        ],
+        [
+          "Market-1501 + CHIRLA office crops (2026.10.07-182420), now used",
+          0.608,
+          0.364,
+          0.333,
+          0.449,
+          0.819,
+          0.953
+        ]
+      ]
+    },
+    {
+      "title": "Tried and not adopted",
+      "columns": [
+        "Change",
+        "IDF1",
+        "Why not"
+      ],
+      "rows": [
+        [
+          "Clothing-change model (Market, Celeb-reID, PRCC)",
+          0.437,
+          "Worse same-day separation (AUC 0.77 vs 0.92)"
+        ],
+        [
+          "Clear-lead acceptance, co-presence bonus",
+          "0.48 to 0.51",
+          "Within noise, more wrong ids"
+        ],
+        [
+          "Refusing to enrol from poor crops",
+          "0.38 to 0.45",
+          "More splits"
+        ],
+        [
+          "Quality filter in consolidation",
+          "0.50 to 0.65",
+          "Unstable across thresholds"
+        ]
+      ]
+    },
+    {
+      "title": "Appearance models on public benchmarks (notebook evaluation)",
+      "columns": [
+        "Model",
+        "Market-1501 rank-1",
+        "Market-1501 mAP",
+        "Other"
+      ],
+      "rows": [
+        [
+          "Market-1501 (2026.10.06-060501)",
+          0.939,
+          0.878,
+          "CHIRLA long-term rank-1 0.488"
+        ],
+        [
+          "Clothing change (2026.10.07-061608)",
+          0.932,
+          0.862,
+          "Celeb-reID rank-1 0.656, mAP 0.280"
+        ],
+        [
+          "Market + CHIRLA office crops (2026.10.07-182420)",
+          0.938,
+          0.872,
+          "Campus IDF1 0.608 vs 0.514 (office only); adopted"
+        ]
+      ]
+    }
+  ]
+}

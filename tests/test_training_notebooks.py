@@ -106,8 +106,15 @@ def test_export_cell_module3(tmp_path):
             return self.emb(ids).mean(1)
 
     image = torch.nn.Sequential(torch.nn.Conv2d(3, 4, 3, stride=4), torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten(), torch.nn.Linear(4, 16)).eval()
-    tok = tmp_path / "bpe_vocab.txt.gz"
-    tok.write_bytes(b"vocab")
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+
+    words = ["[UNK]", "red", "shirt", "shalwar", "kameez", "black", "backpack"]
+    hf_tok = Tokenizer(WordLevel({w: i + 1 for i, w in enumerate(words)}, unk_token="[UNK]"))
+    hf_tok.pre_tokenizer = Whitespace()
+    tok = tmp_path / "tokenizer.json"
+    hf_tok.save(str(tok))
     ns = {
         "__name__": "__main__",
         "EXPORT_DIR": str(tmp_path),
@@ -120,9 +127,20 @@ def test_export_cell_module3(tmp_path):
     d = tmp_path / "bundle_search_text_image"
     assert validate_bundle(d) == []
     m = load_manifest(d)
-    assert set(m["files"]) == {"image.onnx", "text.onnx", "bpe_vocab.txt.gz"}
-    assert m["io"]["embedding_dim"] == 16 and m["io"]["tokenizer"] == "bpe_vocab.txt.gz"
+    assert set(m["files"]) == {"image.onnx", "text.onnx", "tokenizer.json"}
+    assert m["io"]["embedding_dim"] == 16 and m["io"]["tokenizer"] == "tokenizer.json"
+    assert m["io"]["tokenizer_type"] == "hf_tokenizers"
+    assert m["preprocess"]["resize_mode"] == "stretch"
     assert json.loads((d / "calibration.json").read_text())["min_score"] == 0.2
+
+    # The live search runtime loads the bundle and embeds both a query and a person crop.
+    from parallax.modules.search.module import OnnxTextImage
+
+    rt = OnnxTextImage(d)
+    q = rt.embed_text("red shirt with a black backpack")
+    imgs = rt.embed_images([np.zeros((128, 64, 3), np.uint8)])
+    assert q.shape == (16,) and imgs.shape == (1, 16)
+    assert abs(float(np.linalg.norm(q)) - 1.0) < 1e-5
 
 
 OWNED = [

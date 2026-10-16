@@ -2783,3 +2783,54 @@ a.gid:hover {
   align-items: flex-start;
   gap: 6px;
 }
+
+/* Evaluation launcher */
+.eval-launch {
+  margin-bottom: 16px;
+}
+.eval-suite-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 10px 0 12px;
+}
+.eval-suite-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.eval-launch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.eval-jobs {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 6px;
+}
+
+/* Training results */
+.training-module {
+  margin-bottom: 28px;
+}
+.training-module-title {
+  margin: 8px 0 2px;
+}
+.results-table-title {
+  margin: 12px 0 6px;
+  font-size: 0.9rem;
+}
+.model-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.table.compact td {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}

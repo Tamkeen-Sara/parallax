@@ -31,6 +31,20 @@ def test_long_stay_is_cut_into_linked_chunks():
     assert all(c.last_ts - c.start_ts < 3.0 for c in closed)
 
 
+def test_reserved_id_is_used_only_when_the_person_turns_out_new():
+    from parallax.modules.reid.gallery import Gallery
+
+    g = Gallery(ReIDConfig(), build_gait(None))
+    shown = g.reserve_gid()
+    other = g.reserve_gid()
+    assert (shown, other) == ("P1", "P2")
+    # Verdict "unknown": the identity is created with the id the operator already saw.
+    assert g.new_identity(0.0, shown).gid == "P1"
+    # A reserved number is never handed out twice, even if creation is asked for it again.
+    assert g.new_identity(1.0, shown).gid == "P3"
+    assert g.new_identity(2.0).gid == "P4"
+
+
 def test_chunking_off_keeps_one_tracklet():
     closed, b = _run(max_seconds=0.0)
     assert closed == []

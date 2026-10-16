@@ -70,6 +70,11 @@ def site_config(recordings: list[dict], detector: str, pose: str) -> dict:
         # People sit in view for minutes in this office, so long stays are cut into chunks to give them an id.
         "reid": {"embedder": "auto", "site_calibration": "runs/calibration/reid_chirla.json", "max_tracklet_seconds": 40},
         "activity": {"window_seconds": 60},
+        "agent": {
+            "provider": "groq", "model": "openai/gpt-oss-120b", "api_key_env": "GROQ_API_KEY",
+            "input_cost_per_mtok": 0.0, "output_cost_per_mtok": 0.0,
+            "fallback_provider": "groq", "fallback_model": "qwen/qwen3.8-27b",
+        },
         "store": {"url": "sqlite:///runs/chirla/parallax.db", "evidence_dir": "runs/chirla/evidence", "eventlog_path": "runs/chirla/eventlog.jsonl", "artifacts_dir": "artifacts"},
         "live": {"realtime": True, "speed": 1.0},
     }

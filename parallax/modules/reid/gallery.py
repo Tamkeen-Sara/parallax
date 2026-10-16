@@ -69,8 +69,9 @@ class Identity:
     def first_ts(self) -> float:
         return min((iv[0] for iv in self.intervals), default=self.created_ts)
 
-    def overlaps(self, start: float, end: float, tol: float = 0.5) -> bool:
-        return any(s < end - tol and start < e - tol for s, e, _ in self.intervals)
+    def overlaps(self, start: float, end: float, tol: float = 0.5, camera_id: Optional[str] = None, coexist=None) -> bool:
+        """Seen somewhere at an overlapping time, ignoring cameras that can see the same person at once."""
+        return any(s < end - tol and start < e - tol and not (coexist and camera_id and coexist(cam, camera_id)) for s, e, cam in self.intervals)
 
     def to_doc(self) -> dict[str, Any]:
         return {
@@ -112,6 +113,29 @@ class Gallery:
         self.next_no = 1
         self.cam_mean: dict[str, np.ndarray] = {}
         self.cam_n: dict[str, int] = {}
+        self.group_of = {cam: i for i, group in enumerate(cfg.overlap_groups) for cam in group}
+        self.zone_of = {cam: zone for zone, cams in cfg.zones.items() for cam in cams}
+
+    def too_far(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
+        """The identity was in another zone too recently (or too soon after) to have walked here."""
+        zone = self.zone_of.get(camera_id)
+        if zone is None:
+            return False
+        gap = self.cfg.zone_transit_seconds
+        for s, e, cam in ident.intervals:
+            other = self.zone_of.get(cam)
+            if other is not None and other != zone and max(0.0, start - e, s - end) < gap:
+                return True
+        return False
+
+    def feasible(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
+        """Whether this identity could be the person seen on ``camera_id`` between ``start`` and ``end``."""
+        return not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist) and not self.too_far(ident, camera_id, start, end)
+
+    def coexist(self, cam_a: str, cam_b: str) -> bool:
+        """Two different cameras with overlapping views, where one person can appear on both at once."""
+        g = self.group_of.get(cam_a)
+        return cam_a != cam_b and g is not None and g == self.group_of.get(cam_b)
 
     # Per-camera normalisation, after the camera-bias study (ICLR 2025): subtract a share of each
     # camera's mean embedding so that the camera's own colour cast does not drive the match.
@@ -149,9 +173,18 @@ class Gallery:
         ch.route = "appearance" if g_w == 0 else ("gait-led" if g_w > a_w else "appearance-led")
         return Scored(fused, ch)
 
-    def new_identity(self, ts: float) -> Identity:
+    def reserve_gid(self) -> str:
+        """Take the next id number now, for a person on screen who is clearly new, without
+        creating the identity. It is created with this id only if the closed tracklet's verdict is
+        unknown; otherwise the number stays unused."""
         gid = f"P{self.next_no}"
         self.next_no += 1
+        return gid
+
+    def new_identity(self, ts: float, gid: Optional[str] = None) -> Identity:
+        if gid is None or gid in self.ids:
+            gid = f"P{self.next_no}"
+            self.next_no += 1
         ident = Identity(gid=gid, created_ts=ts)
         self.ids[gid] = ident
         return ident
@@ -199,24 +232,38 @@ class Gallery:
                 best = (ident.gid, s)
         return best
 
-    def assign(self, batch: list[tuple[TrackletData, Optional[np.ndarray]]]) -> list[IdentityVerdict]:
-        """Jointly assign a batch of closed tracklets. Mutates the gallery. Returns one verdict per tracklet."""
-        verdicts: dict[str, IdentityVerdict] = {}
+    def components(self, batch: list[tuple[TrackletData, Optional[np.ndarray]]]) -> list[list[int]]:
+        """Indices of the batch grouped into components that must be assigned jointly, in time order.
+
+        Tracklets that overlap in time are mutually exclusive (two people), so they are assigned
+        together. Tracklets on cameras with overlapping views may be one person seen twice, so they
+        are not linked; the later one is matched after the earlier one has entered the gallery.
+        """
         order = sorted(range(len(batch)), key=lambda i: batch[i][0].record.start_ts)
-        # Connected components of the time-overlap graph are assigned jointly, in time order.
         comps: list[list[int]] = []
         for i in order:
             r = batch[i][0].record
-            placed = None
-            for c in comps:
-                if any(_overlap(r.start_ts, r.end_ts, batch[j][0].record.start_ts, batch[j][0].record.end_ts) for j in c):
-                    placed = c
-                    break
-            if placed is None:
-                comps.append([i])
-            else:
-                placed.append(i)
-        for comp in comps:
+            linked = [
+                c
+                for c in comps
+                if any(
+                    _overlap(r.start_ts, r.end_ts, batch[j][0].record.start_ts, batch[j][0].record.end_ts)
+                    and not self.coexist(r.camera_id, batch[j][0].record.camera_id)
+                    for j in c
+                )
+            ]
+            merged = [i]
+            for c in linked:
+                merged += c
+                comps.remove(c)
+            comps.append(sorted(merged, key=lambda k: batch[k][0].record.start_ts))
+        comps.sort(key=lambda c: batch[c[0]][0].record.start_ts)
+        return comps
+
+    def assign(self, batch: list[tuple[TrackletData, Optional[np.ndarray]]]) -> list[IdentityVerdict]:
+        """Jointly assign a batch of closed tracklets without changing the gallery. Returns one verdict per tracklet."""
+        verdicts: dict[str, IdentityVerdict] = {}
+        for comp in self.components(batch):
             self._assign_component([batch[i] for i in comp], verdicts)
         return [verdicts[b[0].record.tracklet_id] for b in batch]
 
@@ -228,7 +275,7 @@ class Gallery:
         for i, (t, app) in enumerate(items):
             r = t.record
             for j, ident in enumerate(ids):
-                if ident.overlaps(r.start_ts, r.end_ts):
+                if not self.feasible(ident, r.camera_id, r.start_ts, r.end_ts):
                     continue
                 sc = self.score(t, app, ident)
                 scored[(i, j)] = sc
@@ -302,7 +349,7 @@ class Gallery:
             for a, b in itertools.combinations(sorted(self.ids.values(), key=lambda x: x.created_ts), 2):
                 if not (a.provisional or b.provisional):
                     continue
-                if any(b.overlaps(s, e) for s, e, _ in a.intervals):
+                if any(not self.feasible(b, cam, s, e) for s, e, cam in a.intervals):
                     continue
                 if not a.outfits or not b.outfits:
                     continue

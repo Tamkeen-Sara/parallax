@@ -69,7 +69,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         jpg = rt.latest_jpeg.get(camera_id)
         if jpg is None:
             raise HTTPException(404, "no frame yet")
-        return Response(jpg, media_type="image/jpeg")
+        return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/stream/{camera_id}")
     def stream(camera_id: str) -> StreamingResponse:
@@ -235,7 +235,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
         try:
             w = resolve_window(ctx, ref=ref, event_id=event_id, tracklet_id=tracklet_id)
-            clip_ref = make_clip(ctx, w["camera_id"], w["ts_from"], w["ts_to"], w.get("highlight"))
+            clip_ref = make_clip(ctx, w["camera_id"], w["ts_from"], w["ts_to"], w.get("highlight"), w.get("event"))
         except ClipError as e:
             raise HTTPException(e.status, str(e))
         audit("footage_viewed", "operator", {"ref": clip_ref, "subject": w["subject"], "camera_id": w["camera_id"]})
@@ -245,6 +245,60 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     @app.get("/api/registry")
     def registry() -> dict[str, Any]:
         return ctx.registry.list()
+
+    @app.get("/api/training/results")
+    def training_results() -> dict[str, Any]:
+        """What each trained model reported when it was trained, plus result reports.
+
+        Models: every registry version with its own eval.json (the notebook's metrics),
+        calibration.json and the training section of its manifest. Reports: every JSON file in
+        ``results/`` ({title, module, description, source, tables: [{title, columns, rows}]}), so a
+        new notebook's numbers appear by dropping a file there.
+        """
+        import json as _json
+
+        def read(p: Path) -> Any:
+            try:
+                return _json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+
+        root = Path(ctx.settings.store.artifacts_dir)
+        models = []
+        for key, entry in ctx.registry.list().items():
+            for ver, info in entry.get("versions", {}).items():
+                d = root / info.get("path", "")
+                man = read(d / "manifest.json") or {}
+                tr = man.get("training") or {}
+                cal = read(d / "calibration.json") or {}
+                models.append({
+                    "key": key,
+                    "version": ver,
+                    "name": info.get("name"),
+                    "status": info.get("status"),
+                    "production": ver == entry.get("production"),
+                    "imported_at": info.get("imported_at"),
+                    "framework": info.get("framework"),
+                    "note": info.get("note"),
+                    "metrics": read(d / "eval.json") or info.get("metrics") or {},
+                    "calibration": {k: v for k, v in cal.items() if isinstance(v, (int, float, str, bool))},
+                    "training": {
+                        "notebook": tr.get("notebook"),
+                        "platform": tr.get("platform"),
+                        "run_id": tr.get("run_id"),
+                        "epochs": tr.get("epochs") or (tr.get("config") or {}).get("epochs"),
+                        "datasets": [ds.get("name") if isinstance(ds, dict) else str(ds) for ds in tr.get("datasets") or []],
+                    },
+                    "licence": man.get("licence") or {},
+                })
+        models.sort(key=lambda m: (m["key"], not m["production"], m["version"]), reverse=False)
+        reports = []
+        results_dir = Path("results")
+        for p in sorted(results_dir.glob("*.json")) if results_dir.is_dir() else []:
+            doc = read(p)
+            if isinstance(doc, dict):
+                reports.append({"file": p.name, **doc})
+        return {"models": models, "reports": reports}
 
     @app.get("/api/eval/runs")
     def eval_runs(limit: int = 50) -> list[dict[str, Any]]:
@@ -256,6 +310,68 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         if not d:
             raise HTTPException(404, "unknown run")
         return d
+
+    # Evaluation and gating from the web application. A run executes in a background thread, one
+    # at a time, because retrieval suites load a model and score thousands of images on the same
+    # machine that serves the live cameras.
+    eval_jobs: dict[str, dict[str, Any]] = {}
+    eval_lock = threading.Lock()
+
+    def _start_job(kind: str, label: str, work) -> dict[str, Any]:
+        if not eval_lock.acquire(blocking=False):
+            running = next((j for j in eval_jobs.values() if j["status"] == "running"), None)
+            raise HTTPException(409, f"An evaluation is already running ({running['label'] if running else 'busy'}); wait for it to finish.")
+        job = {"job_id": uuid.uuid4().hex[:10], "kind": kind, "label": label, "status": "running", "started": time.time(), "result": None, "error": None}
+        eval_jobs[job["job_id"]] = job
+
+        def go() -> None:
+            try:
+                job["result"] = work()
+                job["status"] = "done"
+            except Exception as e:  # reported to the operator, and kept in the job record
+                job["status"], job["error"] = "error", f"{type(e).__name__}: {e}"
+            finally:
+                job["finished"] = time.time()
+                eval_lock.release()
+
+        threading.Thread(target=go, name=f"eval-{job['job_id']}", daemon=True).start()
+        audit(f"{kind}_started", "operator", {"job_id": job["job_id"], "label": label})
+        return job
+
+    @app.get("/api/eval/suites")
+    def eval_suites() -> list[dict[str, Any]]:
+        from parallax.pipelines.evaluation import load_suites
+
+        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "metrics", "pass_marks")} for s in load_suites()]
+
+    @app.post("/api/eval/run")
+    def eval_start(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        from parallax.pipelines.evaluation import filter_suites, load_suites, run_suites
+
+        names = list(body.get("suites") or [])
+        suites = load_suites()
+        if names:
+            suites = filter_suites(suites, names=names)
+        if not suites:
+            raise HTTPException(400, "No suite matches.")
+        label = ", ".join(s["name"] for s in suites) if names else "all suites"
+        return _start_job("eval", label, lambda: _summary(run_suites(ctx, suites, trigger="web")))
+
+    @app.post("/api/registry/{module}/{component}/{version}/gate")
+    def gate_start(module: str, component: str, version: str) -> dict[str, Any]:
+        from parallax.pipelines.evaluation import run_gate
+
+        return _start_job("gate", f"gate {module}/{component} {version}", lambda: run_gate(ctx, module, component, version))
+
+    @app.get("/api/eval/jobs")
+    def eval_job_list() -> list[dict[str, Any]]:
+        return sorted(eval_jobs.values(), key=lambda j: -j["started"])[:20]
+
+    @app.get("/api/eval/jobs/{job_id}")
+    def eval_job(job_id: str) -> dict[str, Any]:
+        if job_id not in eval_jobs:
+            raise HTTPException(404, "unknown job")
+        return eval_jobs[job_id]
 
     @app.get("/api/log/verify")
     def log_verify() -> dict[str, Any]:
@@ -324,6 +440,15 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     app.state.runtime = rt
     return app
+
+
+def _summary(run: dict[str, Any]) -> dict[str, Any]:
+    """The part of an evaluation run the web application shows; the full run is in the store."""
+    return {
+        "run_id": run["run_id"],
+        "summary": run["summary"],
+        "results": [{k: r.get(k) for k in ("suite", "status", "metrics", "reason", "regressions")} for r in run["results"]],
+    }
 
 
 def _small_metrics(rt: Runtime) -> dict[str, Any]:

@@ -80,6 +80,36 @@ class _Segment:
         return l2n(self.clean_emb_sum / self.clean_n)
 
 
+def _has_neighbour(obs: list[Observation], i: int, reach: float = 1.5) -> bool:
+    """Whether another person in the frame is within ``reach`` box widths of person ``i``."""
+    b = obs[i].bbox
+    cx, cy, w = (b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, max(b.x2 - b.x1, 1.0)
+    for j, o in enumerate(obs):
+        if j == i:
+            continue
+        ob = o.bbox
+        if abs((ob.x1 + ob.x2) / 2 - cx) < reach * w + (ob.x2 - ob.x1) / 2 and abs((ob.y1 + ob.y2) / 2 - cy) < (b.y2 - b.y1 + ob.y2 - ob.y1) / 2:
+            return True
+    return False
+
+
+def crop_quality(boxes: list[list[float]], full_height: float = 200.0, full_aspect: float = 2.0) -> float:
+    """How much of a person the crops show, from 0 (tiny or squat) to 1 (large, upright, full body).
+
+    Re-ID embeddings of small crops and of squat crops (a person seated or cut off by a desk) match
+    the same person poorly: on the CHIRLA office cameras, tracklets under 120 pixels tall had a
+    mean same-person similarity of 0.43 against 0.72 above 300 pixels. The median over the
+    tracklet's frames keeps a few good frames from hiding a mostly poor stay.
+    """
+    if not boxes:
+        return 0.0
+    b = np.asarray(boxes, np.float32)
+    h = np.maximum(b[:, 3] - b[:, 1], 1.0)
+    w = np.maximum(b[:, 2] - b[:, 0], 1.0)
+    q = np.minimum(1.0, h / full_height) * np.minimum(1.0, (h / w) / full_aspect)
+    return float(np.median(q))
+
+
 class TrackletBuilder:
     def __init__(self, cfg: ReIDConfig, gait: GaitEncoder, fps: float, min_clean: int = 3):
         self.cfg = cfg
@@ -94,8 +124,12 @@ class TrackletBuilder:
         self.seg_counter[key] += 1
         return _Segment(o.camera_id, o.local_track_id, self.seg_counter[key], o.frame_idx, o.ts, o.ts, prev_tracklet=prev_tracklet)
 
-    def update(self, obs: list[Observation], crops: list[np.ndarray], embs: np.ndarray) -> list[_Segment]:
-        """Add one frame's observations. Returns segments that the purity check just closed."""
+    def update(self, obs: list[Observation], crops: list[np.ndarray], embs) -> list[_Segment]:
+        """Add one frame's observations. Returns segments that the purity check just closed.
+
+        ``embs[i]`` may be None for a person whose appearance was not embedded on this frame; the
+        box and keypoints are still recorded, and the appearance steps skip that frame.
+        """
         closed: list[_Segment] = []
         occ = occlusion_ratios(obs) if obs else []
         for i, o in enumerate(obs):
@@ -112,7 +146,9 @@ class TrackletBuilder:
                 self.active[key] = seg
             e = embs[i]
             clean = occ[i] < 0.25
-            if clean and seg.clean_n >= 3:
+            # A track swap needs another person close by to swap with. A lone person who falls, sits
+            # or bends changes appearance abruptly too, and cutting that track lost their id.
+            if e is not None and clean and seg.clean_n >= 3 and _has_neighbour(obs, i):
                 m = seg.mean_emb()
                 if m is not None and 1.0 - float(m @ e) > self.cfg.purity_split_threshold:
                     seg.jump_streak += 1
@@ -132,7 +168,7 @@ class TrackletBuilder:
             seg.kps.append(np.array(o.keypoints, np.float32) if o.keypoints is not None else None)
             if o.gt_identity:
                 seg.gts[o.gt_identity] += 1
-            if clean:
+            if clean and e is not None:
                 seg.clean_emb_sum = e.copy() if seg.clean_emb_sum is None else seg.clean_emb_sum + e
                 seg.clean_n += 1
                 h = o.bbox.h
@@ -181,6 +217,7 @@ class TrackletBuilder:
                 gait_vec = self.gait.encode(valid, self.fps)
                 if gait_vec is not None:
                     gait_rel = float(min(1.0, walking / (2.0 * self.cfg.gait_min_walking_frames)) * min(1.0, conf / 0.7))
+        quality = crop_quality(seg.boxes)
         gt = seg.gts.most_common(1)[0][0] if seg.gts else None
         rec = Tracklet(
             tracklet_id=seg.tracklet_id,
@@ -194,7 +231,7 @@ class TrackletBuilder:
             visibility=visibility,
             walking_frames=walking,
             gt_identity=gt,
-            attributes={"gt_purity": round(seg.gts.most_common(1)[0][1] / max(1, sum(seg.gts.values())), 3)} if seg.gts else {},
+            attributes={"crop_quality": round(quality, 3), **({"gt_purity": round(seg.gts.most_common(1)[0][1] / max(1, sum(seg.gts.values())), 3)} if seg.gts else {})},
         )
         crops = list(seg.kept_crops)
         if seg.best_crop is not None:

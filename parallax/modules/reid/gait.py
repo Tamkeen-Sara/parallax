@@ -23,12 +23,20 @@ NOSE, LSH, RSH, LWR, RWR, LHIP, RHIP, LKNE, RKNE, LANK, RANK = 0, 5, 6, 9, 10, 1
 class GaitEncoder:
     name = "none"
     kind = "none"
+    # True when raw scores need a site calibration before they can be fused with appearance.
+    calibratable = False
 
     def encode(self, kps: list[np.ndarray], fps: float) -> Optional[np.ndarray]:
         return None
 
     def similarity(self, a: np.ndarray, b: np.ndarray) -> float:
         return 0.0
+
+    def raw_similarity(self, a: np.ndarray, b: np.ndarray) -> float:
+        return self.similarity(a, b)
+
+    def set_calibration(self, centre: float, scale: float) -> None:
+        pass
 
 
 def walking_mask(seq: np.ndarray, min_shift: float = 0.004) -> np.ndarray:
@@ -94,11 +102,20 @@ class HeuristicGait(GaitEncoder):
 
 
 class OnnxGait(GaitEncoder):
-    """A ``reid/gait`` bundle, for example SkeletonGait exported to ONNX."""
+    """A ``reid/gait`` bundle, for example SkeletonGait exported to ONNX.
+
+    A bundle may ship its own ``preprocess.py`` (named by ``io.preprocess``) with
+    ``prepare(keypoints [T, 17, 3] in pixels, fps) -> model input``, so a model's input recipe,
+    such as SkeletonGait's skeleton maps, travels with its weights. Without one, the model gets
+    the keypoints centred on the hips and scaled by body height, shape ``[1, T, 17, 3]``.
+    """
 
     kind = "onnx"
+    calibratable = True
 
     def __init__(self, bundle_dir: str | Path):
+        self.centre: Optional[float] = None
+        self.scale = 1.0
         import onnxruntime as ort
 
         bundle_dir = Path(bundle_dir)
@@ -109,6 +126,15 @@ class OnnxGait(GaitEncoder):
         self.seq_len = int(io.get("sequence_length", 30))
         self.input_name = io.get("input") or self.sess.get_inputs()[0].name
         self.name = f"onnx:{m.get('name')}@{m.get('version')}"
+        self.prepare = None
+        prep = bundle_dir / io.get("preprocess", "preprocess.py")
+        if prep.exists():
+            import importlib.util
+
+            spec = importlib.util.spec_from_file_location("bundle_gait_preprocess", prep)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)  # type: ignore[union-attr]
+            self.prepare = mod.prepare
 
     def encode(self, kps: list[np.ndarray], fps: float) -> Optional[np.ndarray]:
         seq = [k for k in kps if k is not None]
@@ -117,14 +143,31 @@ class OnnxGait(GaitEncoder):
         s = np.stack(seq).astype(np.float32)
         idx = np.linspace(0, len(s) - 1, self.seq_len).round().astype(int)
         s = s[idx]
-        centre = (s[:, LHIP, :2] + s[:, RHIP, :2]) / 2
-        height = np.maximum(1.0, np.median(s[:, LANK, 1] - s[:, NOSE, 1]))
-        s[:, :, :2] = (s[:, :, :2] - centre[:, None, :]) / height
-        out = self.sess.run(None, {self.input_name: s[None]})[0][0]
+        if self.prepare is not None:
+            x = np.ascontiguousarray(self.prepare(s, fps), np.float32)
+        else:
+            centre = (s[:, LHIP, :2] + s[:, RHIP, :2]) / 2
+            height = np.maximum(1.0, np.median(s[:, LANK, 1] - s[:, NOSE, 1]))
+            s[:, :, :2] = (s[:, :, :2] - centre[:, None, :]) / height
+            x = s[None]
+        out = self.sess.run(None, {self.input_name: x})[0][0]
         return (out / (np.linalg.norm(out) + 1e-8)).astype(np.float32)
 
+    def raw_similarity(self, a: np.ndarray, b: np.ndarray) -> float:
+        return float(a @ b)
+
+    def set_calibration(self, centre: float, scale: float) -> None:
+        self.centre, self.scale = float(centre), max(float(scale), 1e-4)
+
     def similarity(self, a: np.ndarray, b: np.ndarray) -> float:
-        return float((a @ b + 1) / 2)
+        # A learned encoder's cosines can sit in a narrow band (strangers near 0.97, the same
+        # person near 0.99), which the gallery would read as near-certain matches. After site
+        # calibration the cosine is mapped through a logistic centred on the equal error rate
+        # threshold, so a typical genuine pair scores near 0.9 and a typical impostor near 0.1.
+        c = self.raw_similarity(a, b)
+        if self.centre is None:
+            return float((c + 1) / 2)
+        return float(1.0 / (1.0 + np.exp(-(c - self.centre) / self.scale)))
 
 
 def build_gait(bundle_dir: Optional[Path]) -> GaitEncoder:

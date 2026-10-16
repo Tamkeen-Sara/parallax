@@ -1,0 +1,73 @@
+﻿# Module 2 appearance model adapted to indoor office cameras: Market-1501 plus CHIRLA crops.
+#
+# Why: the Market-1501 model meets seated, partial and overhead office crops it never saw; on the
+# campus site, crops under 120 pixels tall matched the same person at 0.43 against 0.72 for large
+# crops. Recent long-term Re-ID work trains on the target domain, and CHIRLA ships training splits
+# for exactly that.
+#
+# Data: crops cut by scripts/module2/chirla_train_crops.py from CHIRLA sequences 001, 020, 025 and
+# 026, all seven cameras. The campus site replays sequences 000, 002, 004, 006 and 007 (CHIRLA's
+# long-term test fold), and the script refuses those, so the campus evaluation stays clean. The
+# training people are the same 22 people on other days and sessions, which is CHIRLA's own
+# long-term protocol (its official training fold is sequence 020).
+module: reid
+component: appearance
+name: clip-reid-vitb16-chirla
+backbone: clip-vit-b16
+backbone_weights: openai
+embedding_dim: 512
+input_size: [256, 128]
+
+datasets:
+  - name: market1501
+    format: market1501
+    root: /kaggle/input/datasets/pengcw1/market-1501/Market-1501-v15.09.15
+    use: both
+  - name: chirla_train
+    format: market1501
+    root: /kaggle/input/datasets/tamkeensara/parallax-chirla-train
+    use: train
+
+seed: 1
+epochs: 30
+warmup_epochs: 4
+warmup_factor: 0.1
+P: 16
+K: 4
+lr: 5.0e-6
+head_lr_mult: 10.0
+weight_decay: 1.0e-4
+label_smoothing: 0.1
+triplet_margin: 0.3
+amp: true
+num_workers: 4
+eval_batch_size: 256
+
+calibration:
+  val_identity_fraction: 0.1
+  min_val_identities: 20
+  reject_rule: frr
+  target_rate: 0.01
+  margin_percentile: 25
+  camera_norm_lambda: 0.4
+
+onnx_opset: 17
+onnx_parity_tolerance: 1.0e-3
+smoke: false
+notebook: parallax-reid-train
+
+licence:
+  code: Apache-2.0
+  weights: Fine-tuned from OpenAI CLIP ViT-B/16 (MIT licence)
+  data: Market-1501 (research use) and CHIRLA (CC BY 4.0)
+
+kaggle:
+  slug: tamkeensara/parallax-reid-train-chirla
+  dataset_sources:
+    - pengcw1/market-1501
+    - tamkeensara/parallax-chirla-train
+  enable_gpu: true
+  enable_internet: true
+  repo_url: https://github.com/Tamkeen-Sara/parallax
+  repo_ref: main
+  code_dataset: tamkeensara/parallax-code

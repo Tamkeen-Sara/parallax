@@ -1,10 +1,15 @@
-# Text-to-person retrieval on the RSTPReid test split (captions describing a person, matched
-# against person crops or tracklets).
+# Text-to-person retrieval on the RSTPReid test split: 2,000 captions ranked against the 1,000
+# test images of 200 people. A caption counts as a hit at k when any image of the described
+# person is among the top k, which is the standard protocol for this benchmark.
 #
-# For the gate to count this suite, data.search_fn must point at a function
-# fn(ctx, query, k, bundle_dir=None) that ranks with the given bundle. Until Module 3 exposes
-# one, a precomputed results file still produces numbers for research, but a search bundle
-# will stay staged with status insufficient_evidence or no_evidence.
+# Prepare the data once (about 31 MB of test images):
+#   kaggle datasets download hoanggvo/rstpreid -p data/rstpreid/_download
+#   python scripts/module3/prepare_rstpreid_test.py --source data/rstpreid/_download/rstpreid.zip
+#
+# data.search_fn ranks the gallery with the candidate bundle through the same adapter and
+# preprocessing as the live search, so the gate counts this suite as evidence about the bundle.
+# If a results file exists at data.results it takes precedence, but it is not evidence about a
+# candidate bundle, so keep that path empty unless you are scoring an external model.
 name: search-rstpreid
 description: Recall at k and MRR for natural-language person search on RSTPReid.
 module: search
@@ -13,7 +18,7 @@ evaluator: parallax.pipelines.evaluation.evaluators.search_recall
 data:
   queries: data/rstpreid/test_queries.jsonl
   results: runs/search/rstpreid_results.jsonl
-  # search_fn: parallax.modules.search.<module>.<function>
+  search_fn: parallax.modules.search.benchmark.rank_gallery
   k: 10
 metrics: [recall_at_1, recall_at_5, recall_at_10, mrr]
 pass_marks:
