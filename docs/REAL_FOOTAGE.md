@@ -66,7 +66,33 @@ parallax serve --site configs/sites/chirla.yaml
 parallax eval run --suite mtmc-identity-demo --site configs/sites/chirla.yaml
 ```
 
-## 6. The two campus sites
+## 6. Indexing the campus footage (read only)
+
+The campus footage folder is the only copy, so nothing writes inside it. Every command below
+refuses an output folder inside the footage root, snapshots the tree (relative path, size and
+modification time) before and after, and reports any change. Set `PARALLAX_FOOTAGE_ROOTS` to
+the footage folder on the workstation so every Parallax command also refuses to write there, and
+deny write rights on the folder with `icacls`.
+
+```bash
+# 1. Metadata audit and digit-only name inspection (names, sizes and container headers only).
+python scripts/footage/audit_footage.py "D:/footage" --out work/audit
+python scripts/footage/inspect_bare_names.py "D:/footage" --out work/bare
+# 2. Turn the inspection into a resolver for counter names (creation_time tag, then file order).
+parallax data resolve-bare-names work/bare/bare_names.csv --out work/resolver.csv
+# 3. Build the footage index: one row per video with its start time and where it came from.
+parallax data index "D:/footage" --out work/index --resolver work/resolver.csv
+```
+
+The three recorders name files in three styles: a label with a start stamp (`stamped`), digits
+that encode the time (`digits_timestamp`), and digits that are a counter (`digits_counter`).
+Counter names get their start from the resolver, labelled `creation_tag`, `order` (weaker,
+chained from the previous file) or `manual` (rows a person adds, which always win). A file with
+no resolved start is still indexed but marked `unresolved` and left out of every time based
+feature. Camera codes F01 to F10 come from `configs/sites/campus_cameras.yaml`; the real folder
+names stay in the audit's private mapping on the workstation.
+
+## 7. The two campus sites
 
 Footage enters through the data pipeline only (`parallax data run`), which applies the consent
 and licence gate, freezes splits by camera and day before any labelling, and keeps the second

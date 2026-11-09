@@ -1,0 +1,27 @@
+# Camera map for the SEECS campus footage (17 to 30 September 2026, ten cameras).
+#
+# Codes F01 to F10 are given to the top-level camera folders in natural sort order, the same rule
+# that audit_footage.py uses, so the codes in its reports and in the footage index agree. The real
+# folder names never appear in the repository. If the folder list ever changes, point
+# private_folder_map at the private_mapping.json the audit wrote on the workstation, which keeps
+# the folder to code table fixed.
+site: seecs
+data_class: campus
+# File name stamps are local time. Container creation_time tags are UTC and are converted.
+timezone: "+05:00"
+folder_codes: natural_order
+private_folder_map: null
+skip_dirs: [Player]
+extensions: [.mp4, .mkv, .avi, .mov, .ts]
+cameras:
+  F01: {location: "Classroom camera 1"}
+  F02: {location: "Classroom camera 2"}
+  F03: {location: "Classroom camera 3"}
+  F04: {location: "Classroom camera 4"}
+  F05: {location: "Classroom camera 5"}
+  F06: {location: "Classroom camera 6"}
+  F07: {location: "Classroom camera 7"}
+  F08: {location: "SEECS undergraduate classroom, outside"}
+  F09: {location: "SEECS undergraduate, outside"}
+  # F10 appears to record on motion only; the recorder administrator must confirm this.
+  F10: {location: "Undergraduate classroom, ground floor", notes: "may record on motion only"}

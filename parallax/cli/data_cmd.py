@@ -91,6 +91,54 @@ def review(
     typer.echo(f"{pending} proposal(s) awaiting a decision. Use --accept ID or --reject ID with --reviewer NAME.")
 
 
+@data_app.command("index")
+def index_cmd(
+    root: Path = typer.Argument(..., help="Footage root that holds the camera folders. It is only read."),
+    out: Path = typer.Option(..., "--out", "-o", help="Work folder for the index; must be outside the footage root"),
+    cameras: Path = typer.Option(Path("configs/sites/campus_cameras.yaml"), "--cameras", help="Camera map with codes and time zone"),
+    resolver: Optional[Path] = typer.Option(None, "--resolver", help="Resolver CSV for digit-only names (see resolve-bare-names)"),
+    offsets: Optional[Path] = typer.Option(None, "--offsets", help="Per-camera clock offsets YAML"),
+    site: Optional[str] = typer.Option(None, "--site", help="Site config whose event log records the run"),
+) -> None:
+    """Build the read-only footage index: one row per video with its start time and where that came from."""
+    from parallax.core.footage import FootageWriteRefused
+    from parallax.pipelines.data.common import DataPipelineError
+    from parallax.pipelines.data.footage_index import build_footage_index, load_clock_offsets
+
+    ctx = load_context(site) if site else None
+    try:
+        summary = build_footage_index(root, out, cameras=cameras if cameras.exists() else None, resolver=resolver,
+                                      clock_offsets=load_clock_offsets(offsets) if offsets else None, ctx=ctx)
+    except (FootageWriteRefused, DataPipelineError) as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    c = summary["counts"]
+    typer.echo(f"{c['videos']} videos, {summary['hours']:.1f} hours")
+    typer.echo(f"  naming styles: {c['naming_style']}")
+    typer.echo(f"  start times:   {c['time_status']}  sources: {c['start_time_source']}")
+    typer.echo(f"  status:        {c['status']}")
+    integ = summary["integrity"]
+    if integ["unchanged"]:
+        typer.secho(f"integrity: {integ['files_checked']} files checked, footage folder unchanged", fg=typer.colors.GREEN)
+    else:
+        typer.secho(f"WARNING: the footage folder changed during the run: {integ}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=3)
+    typer.echo(f"index written to {out}")
+
+
+@data_app.command("resolve-bare-names")
+def resolve_bare_names_cmd(
+    bare_csv: Path = typer.Argument(..., help="bare_names.csv written by scripts/footage/inspect_bare_names.py"),
+    out: Path = typer.Option(..., "--out", "-o", help="Resolver CSV to write"),
+    timezone: str = typer.Option("+05:00", "--timezone", help="Site time zone for creation_time tags, which are UTC"),
+) -> None:
+    """Turn the digit-only name inspection into a resolver file for parallax data index."""
+    from parallax.pipelines.data.footage_index import resolve_bare_names
+
+    counts = resolve_bare_names(bare_csv, out, timezone)
+    typer.echo(f"resolver written to {out}: {counts}")
+
+
 @data_app.command("validate-mapping")
 def validate_mapping_cmd(
     paths: list[Path] = typer.Argument(None, help="Mapping files; default is every file in configs/data/mappings"),
