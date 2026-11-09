@@ -21,13 +21,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import ipaddress
 import json
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
-from urllib.parse import urlparse
 
 import cv2
 import httpx
@@ -35,7 +33,15 @@ import httpx
 from parallax.core.schemas import Case, ClaimStatus, Severity, Verdict
 from parallax.modules.base import ToolSpec
 from parallax.orchestrator.board import EvidenceBoard
-from parallax.orchestrator.llm import LLMClient, LLMError, LLMResponse, ScriptedPlanner, ToolCall, build_client
+from parallax.orchestrator.llm import (
+    LLMClient,
+    LLMError,
+    LLMResponse,
+    ScriptedPlanner,
+    ToolCall,
+    build_client,
+    is_lab_url,
+)
 
 PLAYBOOKS = Path(__file__).with_name("playbooks.md")
 
@@ -69,14 +75,8 @@ CONCLUDE_TOOL = {
 }
 
 
-def _is_private(url: str) -> bool:
-    host = urlparse(url).hostname or ""
-    if host in ("localhost",) or host.endswith(".local") or host.endswith(".lan"):
-        return True
-    try:
-        return ipaddress.ip_address(host).is_private or ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
+def _is_private(url: str, lab_hosts: tuple[str, ...] | list[str] = ()) -> bool:
+    return is_lab_url(url, lab_hosts)
 
 
 class Orchestrator:
@@ -109,7 +109,8 @@ class Orchestrator:
             if not provider:
                 continue
             try:
-                chain.append(build_client(provider, model or "", base, key))
+                chain.append(build_client(provider, model or "", base, key,
+                                          data_class=self.ctx.settings.data_class, lab_hosts=self.cfg.lab_hosts))
             except LLMError as e:
                 self.ctx.log.append("agent_provider_unavailable", "orchestrator", {"provider": provider, "model": model, "reason": str(e)})
         if not any(isinstance(c, ScriptedPlanner) for c in chain):
@@ -118,7 +119,7 @@ class Orchestrator:
 
     # Vision tool: the frame goes only to a model on the lab network.
     def _look_at_frames(self, target: str, question: str, expected: Optional[str] = None) -> dict[str, Any]:
-        if not self.cfg.vlm_base_url or not _is_private(self.cfg.vlm_base_url):
+        if not self.cfg.vlm_base_url or not _is_private(self.cfg.vlm_base_url, self.cfg.lab_hosts):
             return {"result": {"status": "refused", "reason": "frames may only be sent to a vision model on the lab network"}, "claims": []}
         img = self.frame_lookup(target) if self.frame_lookup else None
         if img is None:

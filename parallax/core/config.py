@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import yaml
 from pydantic import BaseModel, Field
@@ -112,13 +112,23 @@ class CascadeConfig(BaseModel):
 
 
 class AgentConfig(BaseModel):
-    provider: str = Field(default="scripted", description="anthropic | groq | openai_compatible | scripted | replay")
-    model: str = "claude-haiku-4-5-20251001"
-    base_url: Optional[str] = None
-    api_key_env: str = "ANTHROPIC_API_KEY"
+    provider: str = Field(
+        default="scripted",
+        description=(
+            "openai_compatible (the settled choice: a local Qwen3 server) | scripted | replay. "
+            "anthropic and groq are hosted APIs, allowed only when the site's data_class is public"
+        ),
+    )
+    model: str = "qwen3:8b"
+    base_url: Optional[str] = "http://localhost:11434/v1"
+    api_key_env: Optional[str] = None
     fallback_provider: Optional[str] = Field(default="openai_compatible")
     fallback_model: Optional[str] = "qwen3:8b"
     fallback_base_url: Optional[str] = "http://localhost:11434/v1"
+    lab_hosts: list[str] = Field(
+        default_factory=list,
+        description="Host names inside the lab network that are not private addresses, for example a workstation's DNS name",
+    )
     vlm_base_url: Optional[str] = Field(default=None, description="OpenAI-compatible endpoint serving Qwen3-VL-2B")
     vlm_model: str = "Qwen/Qwen3-VL-2B-Instruct"
     max_rounds: int = 8
@@ -149,6 +159,14 @@ class LiveConfig(BaseModel):
 
 class Settings(BaseModel):
     site: str = "demo"
+    data_class: Literal["campus", "public"] = Field(
+        default="campus",
+        description=(
+            "campus: the site holds campus footage, so nothing derived from it may leave the lab network and hosted "
+            "model APIs are refused. public: only public datasets, where a hosted API may be used as an experiment. "
+            "The default is campus so that a site file which forgets the field fails safe"
+        ),
+    )
     cameras: list[Camera] = Field(default_factory=list)
     perception: PerceptionConfig = Field(default_factory=PerceptionConfig)
     reid: ReIDConfig = Field(default_factory=ReIDConfig)

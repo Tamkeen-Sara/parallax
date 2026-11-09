@@ -5,10 +5,10 @@ case state as text, and the tool schemas. The reply is a list of tool calls. Con
 a tool (``conclude``), so the final verdict arrives as structured arguments on every provider.
 
 Clients:
-- ``AnthropicClient``: Claude through the Messages API (the proposal budgets Claude Haiku 4.5).
-- ``OpenAICompatClient``: any OpenAI-compatible chat completions endpoint, for example a local
-  Ollama or vLLM server running a Qwen3 model as the offline fallback.
-- ``GroqClient``: Groq's OpenAI-compatible endpoint with a rotating pool of free-tier keys.
+- ``OpenAICompatClient``: any OpenAI-compatible chat completions endpoint. The settled decision
+  (28 October 2026) is a Qwen3 model served on the lab workstation through vLLM or Ollama.
+- ``AnthropicClient`` and ``GroqClient``: hosted APIs, kept only as an optional experiment on
+  public data. ``build_client`` refuses them for any site whose ``data_class`` is ``campus``.
 - ``ScriptedPlanner``: a deterministic offline planner for tests and for demos without any model.
   It is not the reasoning agent and every case it handles is labelled as scripted.
 - ``ReplayClient``: returns responses recorded in the event log, for exact replay.
@@ -16,12 +16,14 @@ Clients:
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -351,7 +353,62 @@ class ScriptedPlanner(LLMClient):
         return LLMResponse([ToolCall("conclude", args)], "", self.model)
 
 
-def build_client(provider: str, model: str, base_url: Optional[str], api_key_env: Optional[str]) -> LLMClient:
+HOSTED_PROVIDERS = frozenset({"anthropic", "groq"})
+DATA_CLASSES = ("campus", "public")
+
+
+class EgressRefused(LLMError):
+    """Raised when a client would send campus-derived text to a host outside the lab network."""
+
+
+def is_lab_url(url: Optional[str], lab_hosts: tuple[str, ...] | list[str] = ()) -> bool:
+    """True when ``url`` points at a host on the lab network.
+
+    Loopback and private addresses count as lab hosts, as do names ending in ``.local`` or
+    ``.lan`` and any host listed in ``agent.lab_hosts``. Everything else is treated as external.
+    """
+    host = (urlparse(url or "").hostname or "").lower()
+    if not host:
+        return False
+    if host == "localhost" or host.endswith(".local") or host.endswith(".lan"):
+        return True
+    if host in {h.lower() for h in lab_hosts}:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback
+
+
+def check_egress(provider: str, base_url: Optional[str], data_class: str, lab_hosts: tuple[str, ...] | list[str] = ()) -> None:
+    """Refuse any client that would carry campus-derived text off the lab network.
+
+    Campus footage and everything derived from it, including case text, stays inside the lab.
+    Hosted providers are allowed only for sites whose ``data_class`` is ``public``, as an
+    optional experiment on public datasets. A local OpenAI-compatible server is allowed for
+    campus data only when its address is on the lab network.
+    """
+    if data_class not in DATA_CLASSES:
+        raise EgressRefused(f"unknown data_class {data_class!r}; expected one of {DATA_CLASSES}")
+    if data_class == "public" or provider in ("scripted", "replay"):
+        return
+    if provider in HOSTED_PROVIDERS:
+        raise EgressRefused(
+            f"provider {provider} is a hosted API and this site holds campus data; campus-derived text never "
+            "leaves the lab. Use provider openai_compatible with a server on the lab network."
+        )
+    if provider == "openai_compatible" and not is_lab_url(base_url, lab_hosts):
+        raise EgressRefused(
+            f"{base_url} is not on the lab network and this site holds campus data. Point base_url at a lab "
+            "server, or list its host name in agent.lab_hosts if it is inside the lab."
+        )
+
+
+def build_client(provider: str, model: str, base_url: Optional[str], api_key_env: Optional[str],
+                 data_class: str = "public", lab_hosts: tuple[str, ...] | list[str] = ()) -> LLMClient:
+    """Create the client for ``provider`` after the egress check for this site's data class."""
+    check_egress(provider, base_url, data_class, lab_hosts)
     if provider == "anthropic":
         return AnthropicClient(model, api_key_env or "ANTHROPIC_API_KEY", base_url)
     if provider == "openai_compatible":

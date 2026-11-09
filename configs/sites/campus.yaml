@@ -1,9 +1,12 @@
-﻿# Campus demonstration site, written by scripts/campus_site.py: CHIRLA office cameras (cam01 to
+# Campus demonstration site, written by scripts/campus_site.py: CHIRLA office cameras (cam01 to
 # cam03, identities across cameras and days, CC BY 4.0) and the CUHK Avenue walkway (cam04,
 # labelled incidents, research use) on one clock. Module 2 and search are scored on CHIRLA,
 # Module 1 on Avenue. CHIRLA frames use their ground-truth boxes; Avenue frames use the
 # fallback detector (motion).
 site: campus
+# Public datasets only. A hosted model API is allowed here as an experiment; a campus site
+# must say data_class: campus, which refuses every host outside the lab network.
+data_class: public
 cameras:
 - camera_id: cam01
   name: CHIRLA camera 1
