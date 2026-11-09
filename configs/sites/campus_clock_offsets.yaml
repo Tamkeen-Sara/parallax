@@ -1,0 +1,20 @@
+# Per-camera clock offsets for the SEECS campus footage, in seconds.
+#
+# The offset is added to a camera's recorded time to give true time, so a camera whose clock runs
+# 40 seconds behind gets +40 and one that runs ahead gets a negative number. The audit found the
+# recorder clocks aligned within about a minute, which is weak evidence, so every camera starts at
+# 0 until a person measures it (for example from a clock visible in view, or one event seen at a
+# known moment). The footage index writes these values and the corrected start time per video, and
+# a site file that sets clock_offsets_file to this path applies them to the live pipeline, so the
+# activity log and cross-camera linking read corrected times.
+offsets:
+  F01: 0
+  F02: 0
+  F03: 0
+  F04: 0
+  F05: 0
+  F06: 0
+  F07: 0
+  F08: 0
+  F09: 0
+  F10: 0

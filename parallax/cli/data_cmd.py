@@ -97,7 +97,7 @@ def index_cmd(
     out: Path = typer.Option(..., "--out", "-o", help="Work folder for the index; must be outside the footage root"),
     cameras: Path = typer.Option(Path("configs/sites/campus_cameras.yaml"), "--cameras", help="Camera map with codes and time zone"),
     resolver: Optional[Path] = typer.Option(None, "--resolver", help="Resolver CSV for digit-only names (see resolve-bare-names)"),
-    offsets: Optional[Path] = typer.Option(None, "--offsets", help="Per-camera clock offsets YAML"),
+    offsets: Path = typer.Option(Path("configs/sites/campus_clock_offsets.yaml"), "--offsets", help="Per-camera clock offsets YAML"),
     site: Optional[str] = typer.Option(None, "--site", help="Site config whose event log records the run"),
 ) -> None:
     """Build the read-only footage index: one row per video with its start time and where that came from."""
@@ -108,7 +108,7 @@ def index_cmd(
     ctx = load_context(site) if site else None
     try:
         summary = build_footage_index(root, out, cameras=cameras if cameras.exists() else None, resolver=resolver,
-                                      clock_offsets=load_clock_offsets(offsets) if offsets else None, ctx=ctx)
+                                      clock_offsets=load_clock_offsets(offsets) if offsets.exists() else None, ctx=ctx)
     except (FootageWriteRefused, DataPipelineError) as e:
         typer.secho(str(e), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)

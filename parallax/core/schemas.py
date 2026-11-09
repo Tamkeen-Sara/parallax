@@ -48,6 +48,13 @@ class Camera(BaseModel):
         default=None, description="Wall-clock time of frame 0 for recorded files"
     )
     fps_override: Optional[float] = None
+    clock_offset_s: float = Field(
+        default=0.0,
+        description=(
+            "Seconds added to this camera's recorded time to give true time, so a camera whose clock runs 40 s "
+            "behind has +40. Set per camera in the site's clock offsets file. Applies to recorded files only"
+        ),
+    )
 
 
 class Observation(BaseModel):

@@ -79,7 +79,8 @@ def build_cache(settings, out_path: str | Path, appearance_dir: Optional[Path] =
             res = perception(fr)
             embs = embedder.embed([crop(fr.image, o.bbox.as_list()) for o in res.persons]) if res.persons else np.zeros((0, 1), np.float32)
             frames.append({
-                "camera_id": fr.camera_id, "frame_idx": fr.frame_idx, "ts": fr.ts, "shape": tuple(fr.image.shape[:2]),
+                # Stored on the recorder's clock, so changing a clock offset later never invalidates a cache.
+                "camera_id": fr.camera_id, "frame_idx": fr.frame_idx, "ts": fr.recorded_ts, "shape": tuple(fr.image.shape[:2]),
                 "persons": [o.model_dump() for o in res.persons], "objects": [o.model_dump() for o in res.objects],
                 "embs": np.asarray(embs, np.float16),
             })
@@ -139,7 +140,7 @@ class CachedPerception:
         self.misses = 0
 
     def __call__(self, frame: Frame) -> PerceptionResult:
-        f = self.cache.get(frame.camera_id, frame.ts)
+        f = self.cache.get(frame.camera_id, frame.recorded_ts)
         if f is None:
             # The recording differs from the one the cache was built from (for example a new clip).
             self.misses += 1

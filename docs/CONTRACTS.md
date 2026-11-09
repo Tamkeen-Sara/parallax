@@ -100,3 +100,13 @@ WebSocket `GET /ws` pushes `{topic, data}` messages. Topics: `tracks`, `event`, 
 
 `tracks` data: `{camera_id, ts, frame_idx, tracks: [{local_track_id, bbox: [x1,y1,x2,y2], global_id, label, verdict, tentative}]}`.
 `alert` data: `{event_id, kind, severity, camera_id, location, ts}` (text only, never images or faces).
+
+## Time
+
+Every timestamp a module sees (`Frame.ts`, observations, tracklets, events, activity entries)
+is corrected time: the recording's start time, plus the frame offset, plus the camera's
+`clock_offset_s`. Offsets are set per camera in the site's clock offsets file
+(`clock_offsets_file`, for the campus `configs/sites/campus_clock_offsets.yaml`). A module never
+applies an offset itself. `Frame.recorded_ts` is the time on the camera's own clock and is used
+only to key the perception cache, so changing an offset never invalidates a cache. The footage
+index records each video's offset and corrected start time.

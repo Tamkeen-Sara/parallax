@@ -175,6 +175,10 @@ class Settings(BaseModel):
     activity: ActivityConfig = Field(default_factory=ActivityConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
     live: LiveConfig = Field(default_factory=LiveConfig)
+    clock_offsets_file: Optional[str] = Field(
+        default=None,
+        description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",
+    )
     modules: dict[str, str] = Field(
         default_factory=lambda: {"reid": "production", "anomaly": "production", "search": "production"},
         description="Which registry version each module loads: production, latest, or an explicit version",
@@ -205,4 +209,32 @@ def load_settings(path: Optional[str | Path] = None) -> Settings:
                 candidate = (Path.cwd() / src)
                 cam["source"] = str(candidate if candidate.exists() else (base_dir / src))
     data = _apply_env_overrides(data)
+    offsets_file = data.get("clock_offsets_file")
+    if offsets_file:
+        apply_clock_offsets(data.get("cameras", []), read_clock_offsets(_resolve_relative(offsets_file, path)))
     return Settings(**data)
+
+
+def _resolve_relative(target: str, site_path: Optional[str | Path]) -> Path:
+    p = Path(target)
+    if p.is_absolute() or (Path.cwd() / p).exists() or not site_path:
+        return p
+    sp = Path(site_path)
+    base = sp.parent.parent if sp.parent.name in {"sites", "configs"} else sp.parent
+    return base / p
+
+
+def read_clock_offsets(path: str | Path) -> dict[str, float]:
+    """Camera id to clock offset in seconds, from a YAML file with an ``offsets`` mapping."""
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"clock offsets file {p} not found")
+    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    return {str(k): float(v) for k, v in (data.get("offsets", data) or {}).items()}
+
+
+def apply_clock_offsets(cameras: list[dict[str, Any]], offsets: dict[str, float]) -> None:
+    """Fill clock_offset_s on each camera entry that does not set it explicitly."""
+    for cam in cameras:
+        if "clock_offset_s" not in cam and str(cam.get("camera_id")) in offsets:
+            cam["clock_offset_s"] = offsets[str(cam["camera_id"])]

@@ -17,7 +17,8 @@ Anything else is ``other`` and needs a manual resolver row.
 
 Each row records the camera code, the path relative to the footage root, size, duration, start
 time, where the start time came from (``file_name``, ``creation_tag``, ``order`` or ``manual``),
-the camera's clock offset and a status. Durations and creation tags come from container headers
+the camera's clock offset, the corrected start time (start plus offset) that every time based
+feature uses, and a status. Durations and creation tags come from container headers
 read with ffprobe, or with PyAV when ffprobe is not installed. No file is opened for writing,
 the output folder must lie outside the footage root, and the tree is snapshotted before and after
 the run so that any change is reported.
@@ -54,7 +55,7 @@ DIGIT_LAYOUTS = (("%Y%m%d%H%M%S", "year month day"), ("%d%m%Y%H%M%S", "day month
 TIME_SOURCES = ("file_name", "creation_tag", "order", "manual")
 
 COLUMNS = ["video_id", "camera_code", "rel_path", "size_bytes", "duration_s", "start_time", "start_time_source",
-           "time_status", "clock_offset_s", "naming_style", "status", "error"]
+           "time_status", "clock_offset_s", "corrected_start_time", "naming_style", "status", "error"]
 
 
 @dataclass
@@ -68,6 +69,7 @@ class IndexRow:
     start_time_source: Optional[str]
     time_status: str
     clock_offset_s: float
+    corrected_start_time: Optional[str]
     naming_style: str
     status: str
     error: str = ""
@@ -296,6 +298,7 @@ def build_footage_index(root: str | Path, out_dir: str | Path, cameras: Optional
             size_bytes=before[f["rel"]][0], duration_s=round(head["duration"], 3) if head.get("duration") else None,
             start_time=start.isoformat() if start else None, start_time_source=source,
             time_status="resolved" if start else "unresolved", clock_offset_s=float(offsets.get(f["code"], 0.0)),
+            corrected_start_time=(start + dt.timedelta(seconds=float(offsets.get(f["code"], 0.0)))).isoformat() if start else None,
             naming_style=f["style"], status=status, error=head.get("error", "") if status != "ok" else "",
         ))
 
@@ -344,11 +347,11 @@ def load_clock_offsets(path: str | Path) -> dict[str, float]:
     The offset is added to a camera's recorded time to give true time, so a camera whose clock
     runs 40 seconds behind has an offset of +40.
     """
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    table = data.get("offsets", data) or {}
+    from parallax.core.config import read_clock_offsets
+
     try:
-        return {str(k): float(v) for k, v in table.items()}
-    except (TypeError, ValueError) as e:
+        return read_clock_offsets(path)
+    except (TypeError, ValueError, FileNotFoundError) as e:
         raise DataPipelineError(f"clock offsets in {path} must be numbers of seconds per camera code") from e
 
 
@@ -363,7 +366,7 @@ def read_index(path: str | Path) -> list[dict[str, Any]]:
             r["size_bytes"] = int(r["size_bytes"])
             r["duration_s"] = float(r["duration_s"]) if r["duration_s"] else None
             r["clock_offset_s"] = float(r["clock_offset_s"] or 0)
-            for k in ("start_time", "start_time_source", "error"):
+            for k in ("start_time", "start_time_source", "corrected_start_time", "error"):
                 r[k] = r[k] or None
             rows.append(r)
     return rows
