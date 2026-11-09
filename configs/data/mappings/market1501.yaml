@@ -1,0 +1,9 @@
+# Market-1501: person crops from six cameras, the first appearance training set.
+dataset: market1501
+schema_version: "0.1"
+provides: [person_box, identity]
+source_format: "file name PPPP_cCsS_FFFFFF_NN.jpg, where PPPP is the person and -1 or 0000 are distractors"
+identity:
+  source_field: file_name_prefix
+  pseudonym_prefix: MK
+  drop_ids: ["-1", "0000"]

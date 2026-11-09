@@ -1,0 +1,8 @@
+# Celeb-reID: person images with clothing changes, the second appearance training set.
+dataset: celeb_reid
+schema_version: "0.1"
+provides: [identity]
+source_format: "file name ID_INDEX_x.jpg"
+identity:
+  source_field: file_name_prefix
+  pseudonym_prefix: CR

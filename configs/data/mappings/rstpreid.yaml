@@ -1,0 +1,8 @@
+# RSTPReid: person crops with two natural language descriptions each, for text to person search.
+dataset: rstpreid
+schema_version: "0.1"
+provides: [identity, description]
+source_format: "data_captions.json with id, img_path and captions"
+identity:
+  source_field: id
+  pseudonym_prefix: RS

@@ -91,6 +91,43 @@ def review(
     typer.echo(f"{pending} proposal(s) awaiting a decision. Use --accept ID or --reject ID with --reviewer NAME.")
 
 
+@data_app.command("validate-mapping")
+def validate_mapping_cmd(
+    paths: list[Path] = typer.Argument(None, help="Mapping files; default is every file in configs/data/mappings"),
+) -> None:
+    """Check dataset mapping files against the label schema in parallax/core/labels.py."""
+    from parallax.core.labels import SCHEMA_VERSION, validate_mappings
+
+    files = list(paths or []) or sorted(Path("configs/data/mappings").glob("*.yaml"))
+    if not files:
+        typer.secho("no mapping files found; pass paths or run from the repository root", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    results = validate_mappings(files)
+    for path, error in results.items():
+        typer.echo(f"  {'ok  ' if error is None else 'FAIL'} {path}" + (f": {error}" if error else ""))
+    failed = sum(1 for e in results.values() if e)
+    typer.echo(f"schema {SCHEMA_VERSION}: {len(results) - failed} of {len(results)} mappings valid")
+    if failed:
+        raise typer.Exit(code=1)
+
+
+@data_app.command("validate-labels")
+def validate_labels_cmd(paths: list[Path] = typer.Argument(..., help="Label files, JSON Lines or a JSON list")) -> None:
+    """Check label files against the label schema. Any unknown class or field fails the file."""
+    from parallax.core.labels import LabelError, validate_label_file
+
+    failed = 0
+    for p in paths:
+        try:
+            n = validate_label_file(p)
+            typer.echo(f"  ok   {p}: {n} labels")
+        except (LabelError, OSError, ValueError) as e:
+            failed += 1
+            typer.echo(f"  FAIL {p}: {e}")
+    if failed:
+        raise typer.Exit(code=1)
+
+
 @data_app.command("push-kaggle")
 def push_kaggle(
     release: Path = typer.Option(..., "--release", "-r", help="Release folder to upload"),

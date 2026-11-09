@@ -1,0 +1,12 @@
+# UR Fall Detection dataset: falls and activities of daily living, used as the fall test set.
+dataset: ur_fall
+schema_version: "0.1"
+provides: [anomaly]
+source_format: "sequence name prefix fall-NN or adl-NN, plus per-frame state labels"
+anomaly_classes:
+  fall: fall
+  adl: normal
+  # Per-frame states in the UR Fall labels: -1 not lying, 0 falling, 1 lying.
+  "-1": normal
+  "0": fall
+  "1": fall

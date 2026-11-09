@@ -1,0 +1,10 @@
+# CHIRLA (Bort et al., Scientific Data 2025): office cameras with identities shared across
+# cameras and months, used as the main rehearsal site.
+dataset: chirla
+schema_version: "0.1"
+provides: [person_box, track, identity]
+source_format: "per-frame JSON with id and BboxP, converted by scripts/chirla_site.py"
+identity:
+  source_field: id
+  # CHIRLA person numbers are already anonymous; the prefix keeps them apart from other datasets.
+  pseudonym_prefix: CH
