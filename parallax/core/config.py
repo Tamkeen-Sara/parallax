@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import yaml
 from pydantic import BaseModel, Field
@@ -112,13 +112,23 @@ class CascadeConfig(BaseModel):
 
 
 class AgentConfig(BaseModel):
-    provider: str = Field(default="scripted", description="anthropic | groq | openai_compatible | scripted | replay")
-    model: str = "claude-haiku-4-5-20251001"
-    base_url: Optional[str] = None
-    api_key_env: str = "ANTHROPIC_API_KEY"
+    provider: str = Field(
+        default="scripted",
+        description=(
+            "openai_compatible (the settled choice: a local Qwen3 server) | scripted | replay. "
+            "anthropic and groq are hosted APIs, allowed only when the site's data_class is public"
+        ),
+    )
+    model: str = "qwen3:8b"
+    base_url: Optional[str] = "http://localhost:11434/v1"
+    api_key_env: Optional[str] = None
     fallback_provider: Optional[str] = Field(default="openai_compatible")
     fallback_model: Optional[str] = "qwen3:8b"
     fallback_base_url: Optional[str] = "http://localhost:11434/v1"
+    lab_hosts: list[str] = Field(
+        default_factory=list,
+        description="Host names inside the lab network that are not private addresses, for example a workstation's DNS name",
+    )
     vlm_base_url: Optional[str] = Field(default=None, description="OpenAI-compatible endpoint serving Qwen3-VL-2B")
     vlm_model: str = "Qwen/Qwen3-VL-2B-Instruct"
     max_rounds: int = 8
@@ -149,6 +159,14 @@ class LiveConfig(BaseModel):
 
 class Settings(BaseModel):
     site: str = "demo"
+    data_class: Literal["campus", "public"] = Field(
+        default="campus",
+        description=(
+            "campus: the site holds campus footage, so nothing derived from it may leave the lab network and hosted "
+            "model APIs are refused. public: only public datasets, where a hosted API may be used as an experiment. "
+            "The default is campus so that a site file which forgets the field fails safe"
+        ),
+    )
     cameras: list[Camera] = Field(default_factory=list)
     perception: PerceptionConfig = Field(default_factory=PerceptionConfig)
     reid: ReIDConfig = Field(default_factory=ReIDConfig)
@@ -157,6 +175,10 @@ class Settings(BaseModel):
     activity: ActivityConfig = Field(default_factory=ActivityConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
     live: LiveConfig = Field(default_factory=LiveConfig)
+    clock_offsets_file: Optional[str] = Field(
+        default=None,
+        description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",
+    )
     modules: dict[str, str] = Field(
         default_factory=lambda: {"reid": "production", "anomaly": "production", "search": "production"},
         description="Which registry version each module loads: production, latest, or an explicit version",
@@ -187,4 +209,32 @@ def load_settings(path: Optional[str | Path] = None) -> Settings:
                 candidate = (Path.cwd() / src)
                 cam["source"] = str(candidate if candidate.exists() else (base_dir / src))
     data = _apply_env_overrides(data)
+    offsets_file = data.get("clock_offsets_file")
+    if offsets_file:
+        apply_clock_offsets(data.get("cameras", []), read_clock_offsets(_resolve_relative(offsets_file, path)))
     return Settings(**data)
+
+
+def _resolve_relative(target: str, site_path: Optional[str | Path]) -> Path:
+    p = Path(target)
+    if p.is_absolute() or (Path.cwd() / p).exists() or not site_path:
+        return p
+    sp = Path(site_path)
+    base = sp.parent.parent if sp.parent.name in {"sites", "configs"} else sp.parent
+    return base / p
+
+
+def read_clock_offsets(path: str | Path) -> dict[str, float]:
+    """Camera id to clock offset in seconds, from a YAML file with an ``offsets`` mapping."""
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"clock offsets file {p} not found")
+    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    return {str(k): float(v) for k, v in (data.get("offsets", data) or {}).items()}
+
+
+def apply_clock_offsets(cameras: list[dict[str, Any]], offsets: dict[str, float]) -> None:
+    """Fill clock_offset_s on each camera entry that does not set it explicitly."""
+    for cam in cameras:
+        if "clock_offset_s" not in cam and str(cam.get("camera_id")) in offsets:
+            cam["clock_offset_s"] = offsets[str(cam["camera_id"])]

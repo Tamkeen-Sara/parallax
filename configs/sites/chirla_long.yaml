@@ -5,6 +5,9 @@
 # gait channel abstains here. On the GPU workstation, set detector: rfdetr and pose: rtmpose for
 # the full perception stack; the sidecar files still supply ground truth for the identity suite.
 site: chirla
+# Public datasets only. A hosted model API is allowed here as an experiment; a campus site
+# must say data_class: campus, which refuses every host outside the lab network.
+data_class: public
 cameras:
 - camera_id: cam01
   name: CHIRLA camera 1

@@ -19,6 +19,8 @@ jobs:
           pip install nbformat
       - name: Tests (includes the end-to-end demo on synthetic footage)
         run: python -m pytest -q
+      - name: Every named component is in the licence register
+        run: python scripts/check_licences.py
       - name: Evaluation suites
         run: parallax eval run --all || true
   web:

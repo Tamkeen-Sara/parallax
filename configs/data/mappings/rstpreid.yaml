@@ -1,0 +1,14 @@
+# RSTPReid: person images with two natural language descriptions each. Each description is an
+# image-text pair for training and testing the text to person matcher (search/text_image).
+dataset: rstpreid
+schema_version: "0.1"
+provides: [identity, description]
+source_format: "data_captions.json with id, img_path and captions"
+identity:
+  source_field: id
+  pseudonym_prefix: RS
+description:
+  # Each caption becomes one description label whose source is the image it was written for.
+  anchored_to: img_path
+  text_field: captions
+  produced_by: dataset

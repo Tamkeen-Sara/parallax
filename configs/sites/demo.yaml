@@ -4,6 +4,9 @@
 # (the standard "ground-truth boxes" protocol), so Re-ID is tested without detector errors.
 # On real footage switch perception.detector to rfdetr and perception.pose to rtmpose.
 site: demo-synthetic
+# Public datasets only. A hosted model API is allowed here as an experiment; a campus site
+# must say data_class: campus, which refuses every host outside the lab network.
+data_class: public
 cameras:
   - {camera_id: cam01, name: Main gate walkway, location: Gate 1, site: demo, source: data/demo/videos/cam01_20260901T090000.mp4}
   - {camera_id: cam02, name: Library corridor, location: Library ground floor, site: demo, source: data/demo/videos/cam02_20260901T090000.mp4}
@@ -26,9 +29,9 @@ cascade:
 activity:
   window_seconds: 60
 agent:
-  # Groq's free tier with rotating keys (GROQ_API_KEYS in .env). For Claude Haiku 4.5, as the
-  # proposal budgets: provider anthropic, model claude-haiku-4-5-20251001, api_key_env
-  # ANTHROPIC_API_KEY, and the per-token rates 1.0 and 5.0.
+  # Public data experiment: Groq's free tier with rotating keys (GROQ_API_KEYS in .env). The
+  # settled agent is a local Qwen3 model: provider openai_compatible, model qwen3:8b, base_url
+  # pointing at the lab server, and per-token rates of 0.
   provider: groq
   model: openai/gpt-oss-120b
   api_key_env: GROQ_API_KEY

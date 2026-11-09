@@ -1,0 +1,115 @@
+# Licence register
+
+Every model, tool and dataset Parallax uses has one row here, with its licence and a tag:
+`product` (Apache, MIT, BSD or similar, safe for the product build) or `research` (academic
+only, non-commercial, GPL or AGPL). The research build, used for the Final Year Project and its
+papers, may load any component whose terms allow research use. The product build loads `product`
+components only. GPL or AGPL code is never copied into this repository and is used only as a
+separate program. Research only datasets are never redistributed. This rule replaces the earlier
+Apache or MIT only rule and still needs team and supervisor agreement.
+
+How to read a row. The first column lists the ids that configs and bundle manifests use for the
+component; `scripts/check_licences.py` fails when any config or bundle manifest names an id that
+is not here. "Checked" is the date someone read the licence on the official model card,
+repository or dataset page, or `unverified`. Every row below was first filled from memory on 10
+November 2026, so all of them are `unverified` until a team member checks the source and writes
+the date. Do not rely on an unverified row for a product decision.
+
+## Shared perception and embeddings
+
+| Ids | Name | Version | Licence | Tag | Used in | Checked |
+| --- | --- | --- | --- | --- | --- | --- |
+| `rfdetr`, `rf-detr` | RF-DETR (Roboflow) | base and small | Apache 2.0 for the base sizes; check whether larger sizes carry a different licence | product | Person detection | unverified |
+| `rtmpose`, `rtmlib` | RTMPose through rtmlib (OpenMMLab) | rtmlib current | Apache 2.0 | product | Pose keypoints | unverified |
+| `bytetrack` | ByteTrack | original release | MIT | product | Tracking | unverified |
+| `siglip2`, `siglip2-base-16` | SigLIP 2 base/16 (Google) | base/16 | Apache 2.0 | product | Shared embeddings, search baseline | unverified |
+| `clip-vit-b16`, `clip-vit-b32`, `openai-clip` | OpenAI CLIP ViT-B/16 and ViT-B/32 weights | original | MIT | product | Module 2 appearance backbone, Module 3 search baseline | unverified |
+| `clip-reid` | CLIP-ReID recipe and code (Li et al.) | repository | MIT (verify the code repository) | product | Module 2 appearance training recipe | unverified |
+| `ultralytics`, `yolo11-pose`, `yolo11m-pose` | Ultralytics YOLO11 pose | 11 | AGPL 3.0 | research | Keypoints behind the Module 1 fall classifier v2 features; not run by the platform | unverified |
+
+## Module models and training code
+
+| Ids | Name | Version | Licence | Tag | Used in | Checked |
+| --- | --- | --- | --- | --- | --- | --- |
+| `skeletongait`, `opengait` | SkeletonGait in OpenGait | repository | Academic use only as stated in the plan; verify the repository terms | research | Module 2 gait channel, ablation only | unverified |
+| `irra` | IRRA text to person matcher (Jiang and Ye) | repository | Not known; verify the repository | research | Module 3 text to image recipe | unverified |
+| `vadclip` | VadCLIP | repository | Not known; verify the repository | research | Module 1 aggression head recipe | unverified |
+
+## Reasoning, vision and annotation models
+
+| Ids | Name | Version | Licence | Tag | Used in | Checked |
+| --- | --- | --- | --- | --- | --- | --- |
+| `qwen3:8b`, `qwen3`, `qwen3-8b` | Qwen3 family (Alibaba), served locally | 8B class, larger if VRAM allows | Apache 2.0 | product | Reasoning agent | unverified |
+| `Qwen/Qwen3-VL-2B-Instruct`, `qwen3-vl-2b` | Qwen3-VL-2B | 2B instruct | Apache 2.0 | product | Vision tool, annotation proposals (fallback size) | unverified |
+| `qwen3-vl-4b`, `qwen3-vl-8b` | Qwen3-VL-4B and 8B | instruct | Apache 2.0 | product | Annotation proposer (first choice) | unverified |
+| `internvl3.5` | InternVL3.5 | 4B and 8B | Apache 2.0 for the sizes the plan names; some sizes inherit their language model's licence | product | Annotation judge (different family from the proposer) | unverified |
+| `molmo2` | Molmo2 (Ai2) | to choose | Apache 2.0 as stated in the plan | product | Alternative judge | unverified |
+| `smolvlm2` | SmolVLM2 (Hugging Face) | small | Apache 2.0 | product | Cheap first pass judge | unverified |
+| `grounded-sam-2` | Grounded SAM 2 (IDEA Research) | repository | Apache 2.0; use local checkpoints only, never the Grounding DINO 1.5 or DINO-X cloud API | product | Annotation stage 1 boxes, masks and tracks | unverified |
+| `sam2`, `sam2.1` | SAM 2.1 (Meta) | 2.1 | Apache 2.0 | product | Mask propagation inside Grounded SAM 2 | unverified |
+| `grounding-dino` | Grounding DINO (original open release) | original | Apache 2.0 | product | Open vocabulary prompts inside Grounded SAM 2 | unverified |
+| `openai/gpt-oss-120b`, `gpt-oss-120b` | gpt-oss-120b on Groq | 120b | Apache 2.0 weights; Groq terms of service apply | research | Public data experiment only, refused on campus sites | unverified |
+| `qwen/qwen3.8-27b` | Qwen model name configured as the Groq fallback | as configured | Apache 2.0 if it is a Qwen3 release; confirm the model id exists on Groq | research | Public data experiment only, refused on campus sites | unverified |
+| `claude`, `anthropic-api` | Claude through the Anthropic API | any | Proprietary service under the Anthropic terms | research | Optional public data ablation for paper P3 | unverified |
+
+## Annotation and platform tools
+
+| Ids | Name | Version | Licence | Tag | Used in | Checked |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cvat` | CVAT, self hosted | community edition | MIT | product | Box and track correction | unverified |
+| `label-studio` | Label Studio community edition | to trial | Apache 2.0 | product | One day trial only (plan Task 1.10) | unverified |
+| `x-anylabeling` | X-AnyLabeling | any | GPL 3.0 | research | Optional standalone helper, never embedded | unverified |
+| `postgresql` | PostgreSQL | 16 | PostgreSQL licence | product | Store in production | unverified |
+| `pgvector` | pgvector | current | PostgreSQL licence | product | Vector search in the store | unverified |
+| `redis` | Redis | to pin | BSD 3 up to 7.2; RSALv2 or SSPL from 7.4; AGPL 3.0 option from 8.0 | research | Cache and queue; pin 7.2 or use Valkey (BSD 3) for a product build | unverified |
+| `mlflow` | MLflow | current | Apache 2.0 | product | Training run tracking | unverified |
+| `prometheus` | Prometheus | current | Apache 2.0 | product | Metrics | unverified |
+| `grafana` | Grafana | current | AGPL 3.0 | research | Dashboards, run as a separate program for internal use | unverified |
+| `nginx` | Nginx | current | BSD 2 | product | Serves the built web app | unverified |
+| `fastapi` | FastAPI | current | MIT | product | API | unverified |
+| `react`, `vite`, `typescript` | React, Vite and TypeScript | current | MIT, MIT and Apache 2.0 | product | Web app | unverified |
+| `pytorch` | PyTorch | current | BSD 3 | product | Training | unverified |
+| `onnxruntime` | ONNX Runtime | current | MIT | product | Bundle inference | unverified |
+| `opencv` | OpenCV | 4.x | Apache 2.0 | product | Video reading and image processing | unverified |
+| `pyav` | PyAV | current | BSD 3 | product | Container header reading for the footage index | unverified |
+| `ffmpeg`, `ffprobe` | FFmpeg | build dependent | LGPL 2.1 or later, GPL when built with GPL parts | product | Separate program for probing and cutting; use an LGPL build for a product | unverified |
+| `firebase-cloud-messaging` | Firebase Cloud Messaging | service | Google terms of service | product | Text alerts with no faces and no footage | unverified |
+| `ibm-plex`, `source-serif-4` | IBM Plex and Source Serif 4 fonts | current | SIL Open Font Licence 1.1 | product | Web app type | unverified |
+
+## Datasets
+
+None of these is stored in git. Research only datasets are never redistributed, and models
+trained on them are tagged `research` unless their terms say otherwise.
+
+| Ids | Name | Version | Licence | Tag | Used in | Checked |
+| --- | --- | --- | --- | --- | --- | --- |
+| `chirla`, `chirla_train` | CHIRLA (Bort et al., Scientific Data 2025) | release on Hugging Face | CC BY 4.0, access conditions on the dataset page | product | Main rehearsal site, Module 2 training split | unverified |
+| `market1501`, `market-1501` | Market-1501 | v15.09.15 | Research use only | research | Module 2 appearance training | unverified |
+| `celeb_reid`, `celebreid`, `celeb-reid` | Celeb-reID | official release | Research use only | research | Module 2 clothing change training | unverified |
+| `prcc` | PRCC | official release | Research use, agreement required | research | Cloth change and season tests | unverified |
+| `ltcc` | LTCC | official release | Research use, request required | research | Cloth change and season tests | unverified |
+| `deepchange` | DeepChange | official release | Research use | research | Long term winter to summer change | unverified |
+| `cscc` | CSCC | official release | Research use | research | Four season severe clothing change | unverified |
+| `iust_personreid` | IUST_PersonReId (Sedighi Moghaddam et al., EAAI 2025) | release | Public per the paper; confirm on the project page | research | Modest and concealing attire evaluation | unverified |
+| `pets2006` | PETS2006 | 2006 | Research use | research | Abandoned object evaluation | unverified |
+| `aboda` | ABODA | release | Research use | research | Abandoned object evaluation | unverified |
+| `avss2007`, `i-lids` | AVSS 2007 i-LIDS abandoned baggage | 2007 | Research and education only | research | Abandoned object evaluation, never product training | unverified |
+| `nwpu_campus` | NWPU Campus | release | Academic use | research | Scene dependent campus anomalies | unverified |
+| `shanghaitech` | ShanghaiTech Campus | release | Academic use | research | Campus anomalies | unverified |
+| `cuhk_avenue`, `avenue` | CUHK Avenue | release | Research use | research | Anomaly detection, attribute model fit | unverified |
+| `iitb_corridor` | IITB Corridor | release | Academic use | research | Corridor anomalies | unverified |
+| `chad` | Charlotte Anomaly Dataset (CHAD) | release | Not known; verify | research | Campus anomalies | unverified |
+| `le2i_fall`, `le2i` | Le2i fall detection | release | Research use | research | Fall classifier training | unverified |
+| `ur_fall`, `ur-fall` | UR Fall Detection | release | Research use | research | Fall classifier test | unverified |
+| `rwf2000` | RWF-2000 | release | Named from memory; verify availability and terms | research | Aggression training | unverified |
+| `xd_violence` | XD-Violence | release | Named from memory; verify availability and terms | research | Aggression training | unverified |
+| `ucf_crime` | UCF-Crime | release | Named from memory; verify availability and terms | research | Aggression training | unverified |
+| `rstpreid` | RSTPReid | release | Research use | research | Module 3 text to person search | unverified |
+| `meva` | MEVA | release | CC BY 4.0 | product | Optional multi camera rehearsal | unverified |
+| `mevid` | MEVID annotations | release | Verify | research | Optional cross day clothing change Re-ID | unverified |
+
+## Keeping the register current
+
+Add a row in the same commit that first names a new component in a config, training config or
+bundle manifest; `python scripts/check_licences.py` fails otherwise. When you check a source,
+replace `unverified` with the date and correct the licence text if it differs.

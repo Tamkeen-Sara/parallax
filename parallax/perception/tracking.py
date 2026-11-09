@@ -7,6 +7,7 @@ not move. Each camera has its own tracker instance; identities across cameras ar
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Optional
 
@@ -74,15 +75,29 @@ class IoUTracker:
 
 
 class PersonTracker:
-    """ByteTrack when ``supervision`` is available, otherwise the IoU tracker."""
+    """ByteTrack from ``supervision`` when it is available, otherwise the IoU tracker.
+
+    ``supervision`` 0.31 removed ``sv.ByteTrack`` (it moved to Roboflow's separate ``trackers``
+    package), so the dependency is pinned below 0.31. If ByteTrack is asked for and cannot be
+    built, the fallback is announced with a warning and its reason is kept in
+    ``fallback_reason``: identity quality drops sharply with the IoU tracker, and a silent switch
+    once made the demo's wrong identity rate jump from about 0.001 to 0.22.
+    """
 
     def __init__(self, backend: str = "bytetrack", frame_rate: float = 5.0, lost_seconds: float = 1.5):
         self.backend = backend
         self.impl = None
+        self.fallback_reason: Optional[str] = None
         if backend == "bytetrack":
             try:
                 import supervision as sv
-
+            except ImportError:
+                sv = None
+                self.fallback_reason = "the supervision package is not installed"
+            if sv is not None and not hasattr(sv, "ByteTrack"):
+                self.fallback_reason = (f"supervision {getattr(sv, '__version__', '?')} has no ByteTrack; "
+                                        "install supervision<0.31 as pinned in pyproject.toml")
+            elif sv is not None:
                 self.sv = sv
                 self.impl = sv.ByteTrack(
                     track_activation_threshold=0.3,
@@ -91,8 +106,9 @@ class PersonTracker:
                     frame_rate=max(1, int(round(frame_rate))),
                     minimum_consecutive_frames=2,
                 )
-            except Exception:
-                self.impl = None
+            if self.impl is None:
+                warnings.warn(f"ByteTrack is unavailable ({self.fallback_reason}); falling back to the IoU tracker, "
+                              "which switches identities far more often", RuntimeWarning, stacklevel=2)
         if self.impl is None:
             self.backend = "iou"
             self.iou = IoUTracker(0.25, lost_seconds, 2)

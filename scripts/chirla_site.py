@@ -65,6 +65,8 @@ def convert_annotations(ann: dict[str, list[dict]], camera_id: str, start: datet
 def site_config(recordings: list[dict], detector: str, pose: str) -> dict:
     return {
         "site": "chirla",
+        # CHIRLA is public data, so a hosted model API may be used here as an experiment.
+        "data_class": "public",
         "cameras": recordings,
         "perception": {"detector": detector, "pose": pose, "tracker": "bytetrack", "sample_fps": 5, "min_person_height": 40, "track_lost_seconds": 1.5},
         # People sit in view for minutes in this office, so long stays are cut into chunks to give them an id.

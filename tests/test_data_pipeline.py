@@ -125,8 +125,11 @@ def test_end_to_end(setup):
     assert len(line) == 10 and line[7:] == ["-1", "-1", "-1"]
     with zipfile.ZipFile(work / ann["clips"][first]["cvat"]) as zf:
         assert set(zf.namelist()) == {"gt/gt.txt", "gt/labels.txt"}
+    # Clips are references into the source video; segmenting writes no video files.
     for c in seg["clips"]:
-        assert (work / c["file"]).exists()
+        assert c["writer"] == "reference" and c["file"] is None
+        assert abs(c["end_s"] - c["end_frame"] / c["fps"]) < 1e-6
+    assert not (work / "clips").exists()
 
     # Event labels are only proposed until a person accepts them.
     props = load_review(work)
@@ -273,6 +276,7 @@ def test_opencv_segment_fallback_and_review_cli(setup, monkeypatch):
     monkeypatch.setattr(seg_mod.shutil, "which", lambda name: None)  # pretend ffmpeg is not installed
     m = yaml.safe_load(mpath.read_text())
     m["videos"] = m["videos"][:1]
+    m["segment"]["write_proxies"] = True
     mpath.write_text(yaml.safe_dump(m))
     rel = run_data_pipeline(None, mpath, tmp / "out_cv")
     work = Path(rel["dir"])

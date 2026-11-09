@@ -12,8 +12,11 @@ cd frontend; npm install; npm run build; cd ..
 copy .env.example .env      # then fill in the keys, see below
 ```
 
-- `.env` holds `GROQ_API_KEYS` (comma separated free-tier keys; the agent rotates them, rests a
-  rate-limited key and drops a rejected one). It is git-ignored; never commit it.
+- The reasoning agent is a local Qwen3 model behind an OpenAI-compatible server on the lab
+  workstation. On public-data sites only (`data_class: public`), `.env` may hold
+  `GROQ_API_KEYS` (comma separated free-tier keys; the agent rotates them, rests a rate-limited
+  key and drops a rejected one) for the hosted-model experiment. A campus site refuses hosted
+  providers whatever keys are set. `.env` is git-ignored; never commit it.
 - Kaggle: `C:\Users\<you>\.kaggle\kaggle.json` from kaggle.com, Settings, API, Create New Token.
 - Set `$env:PYTHONUTF8 = 1` in any shell that runs Kaggle commands (the Kaggle CLI otherwise
   fails on Windows with a charmap error).

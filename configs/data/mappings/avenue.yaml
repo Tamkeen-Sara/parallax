@@ -1,0 +1,9 @@
+# CUHK Avenue: one campus walkway camera. Its test labels are frame level and binary, so every
+# abnormal frame maps to unknown until the events are labelled by kind in the review queue.
+dataset: cuhk_avenue
+schema_version: "0.1"
+provides: [anomaly]
+source_format: "frame level 0 or 1 per test video (data/avenue/frame_labels.csv)"
+anomaly_classes:
+  "0": normal
+  "1": unknown

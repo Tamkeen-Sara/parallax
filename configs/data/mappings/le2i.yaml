@@ -1,0 +1,8 @@
+# Le2i fall detection dataset: indoor scenes with annotated fall start and end frames.
+dataset: le2i_fall
+schema_version: "0.1"
+provides: [person_box, anomaly]
+source_format: "per-video annotation text: fall start frame, fall end frame, then per-frame boxes"
+anomaly_classes:
+  fall: fall
+  no_fall: normal

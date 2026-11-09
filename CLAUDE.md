@@ -1,7 +1,26 @@
 # Parallax: guide for Claude Code
 
-Read this file first in every session. It explains what the project is, how the code maps to the
-architecture, which parts are real and which are stand-ins, and what to build next.
+Read this file first in every session, then `docs/IMPLEMENTATION_PLAN.md`. This file explains what
+the project is, how the code maps to the architecture, which parts are real and which are
+stand-ins, and what to build next.
+
+## Rules that override everything else
+
+1. The campus footage folder is read only. It is the only copy and there is no backup. No code
+   may write, move, rename, touch or delete anything inside it. Every script that reads it refuses
+   an output path inside the footage root (`parallax.core.footage.FootageGuard`), takes a snapshot
+   of the tree (relative path, size, mtime) before and after a run, and reports any difference.
+2. Retention, cleanup and cache jobs operate on the work area only. They reject any path under
+   the footage root, and a test proves it.
+3. No footage, frame, crop or text derived from campus footage goes to any external service,
+   cloud model or general API. Campus data trains only on the lab workstation. Kaggle and Hugging
+   Face are for public data only. A site file declares `data_class: campus` or `public`; the
+   default is `campus`, and on a campus site the agent refuses every model host outside the lab
+   network (`parallax.orchestrator.llm.check_egress`).
+4. No face recognition, no names, only pseudonymous ids. No emotion or intent inference.
+5. Never commit datasets, footage of real people, weights, evidence crops or API keys.
+6. Never report scripted planner output, synthetic footage numbers or stand-in model numbers as
+   results.
 
 ## The project
 
@@ -10,13 +29,13 @@ supervised by Dr. Muhammad Moazam Fraz, co-supervised by Muhammad Naseer Bajwa, 
 MachVis lab. Proposal title: "Parallax: An Automated Agentic Platform for Campus Surveillance".
 Track: Hybrid (research and market-oriented).
 
-Team and ownership (proposal Table 7.1):
-- Tamkeen Sara: Module 2 re-identification, the agentic orchestrator and evidence board, the
-  offline evaluation pipeline, project coordination.
+Team and ownership (latest team agreement, Master Plan of 9 November 2026, section 15):
+- Tamkeen Sara: Module 2 re-identification, the live pipeline, the agentic orchestrator and
+  evidence board, offline evaluation, project coordination.
 - Sana Khan Khitran: Module 1 anomaly detection (falls, open-set discovery), the activity log,
-  the data pipeline and the agentic annotation pipeline.
-- Muhammad Furqan Raza: Module 3 person search and reports, backend, web application and alerts,
-  the training pipeline, live system monitoring.
+  the data pipeline, the annotation pipeline and the training pipeline.
+- Muhammad Furqan Raza: Module 3 person search and reports, backend, web app and alerts, the
+  evaluation suites, live system monitoring.
 
 Research questions:
 - RQ1: does the integrated, automated, agentic pipeline (anomaly detection, long-term Re-ID,
@@ -28,16 +47,33 @@ Research questions:
 
 Fixed decisions (do not change without the team):
 - Shared perception runs once per frame: RF-DETR (detection), RTMPose (pose), ByteTrack
-  (tracking), SigLIP 2 (embeddings). Apache or MIT licences only, because the platform is meant
-  to become a product; no AGPL Ultralytics models.
+  (tracking), SigLIP 2 (embeddings).
+- Licence tags. Every model, tool and dataset has a licence tag recorded in its bundle manifest
+  or in `docs/LICENCES.md`, with the value `product` (Apache, MIT, BSD or similar) or `research`
+  (academic only, non-commercial, GPL or AGPL, such as OpenGait gait code or Ultralytics models).
+  The research build, which is what the Final Year Project and its papers use, may load any
+  component whose terms allow research use. The product build loads `product` components only
+  and refuses a `research` bundle at load time. GPL or AGPL code is never copied into this
+  repository, it is used only as a separate program. Dataset terms are checked before use, and
+  research only datasets are never redistributed. Keeping the tags is what lets the platform
+  become a product later by swapping the few research components.
 - Cameras do not overlap. Two sites: SEECS and an Islamic institute (held out for transfer).
 - No face recognition, no names, pseudonymous ids such as P17. No emotion or intent inference.
 - Three-tier cascade: Tier 1 on every frame, Tier 2 specialist second look on flagged clips
   only (confident harm alerts at once), Tier 3 reasoning agent only for uncertain cases and
   operator questions.
-- The agent is a genuine reasoning model reached through an API (budgeted as Claude Haiku 4.5),
-  text only, with a local open-weight fallback (Qwen3 family) and Qwen3-VL-2B on the lab
-  workstation as its eyes. Playbooks are guidance, never executed code.
+- The agent is a genuine reasoning model run locally on the lab workstation (Qwen3 family behind
+  an OpenAI-compatible server such as vLLM or Ollama), text only, with Qwen3-VL-2B on the lab
+  network as its eyes (decision of 28 October 2026). The hosted API clients (Anthropic, Groq)
+  remain only as an optional experiment on public data, off by default, and are refused on any
+  campus site. Playbooks are guidance, never executed code.
+- Gait (SkeletonGait, academic use only) is tagged `research`, so the product build refuses it.
+  The licence tag rule above replaces the earlier Apache or MIT only rule and still needs team
+  and supervisor agreement.
+- Campus data is analysed by reference, never copied: a clip is `(video_id, start_s, end_s)` and
+  pixels are materialised into the work area only when a stage needs them. Real campus file
+  names are not trusted for time; the footage index (`parallax data index`) records each video's
+  start time, where it came from, and a per-camera clock offset.
 - Guardrails run in code: budgets, a confirmed harm is never downgraded, every sentence cites
   verified evidence, frames never leave the lab network.
 - Replay comes from the hash-chained log, not from model determinism.
@@ -48,7 +84,9 @@ Fixed decisions (do not change without the team):
   routing with abstention, bounded outfit profiles, Hungarian joint assignment, verdicts known,
   unknown (auto-enrolled provisional id) or ambiguous.
 - PostgreSQL with pgvector in production; SQLite is the default for development.
-- Training runs on Kaggle free GPUs; the platform runs on the lab GPU workstation.
+- Public data trains on Kaggle free GPUs. Campus data trains only on the lab workstation, gated
+  on an annotated dataset release id, never on raw footage. The platform runs on the lab GPU
+  workstation.
 
 ## How the code maps to the architecture boards
 
@@ -97,9 +135,10 @@ by registering a bundle or switching a config value, with no code change elsewhe
 - Detection on the synthetic demo: `sidecar` ground-truth boxes (the standard ground-truth-boxes
   protocol). `motion` (background subtraction) works without weights but is poor in crowds.
   Use `rfdetr` and `rtmpose` on real footage.
-- Agent: when no API key or local model is reachable, `ScriptedPlanner` runs the loop and every
-  case says `scripted-offline-planner`. It is not the reasoning agent and must never be reported
-  as agent results.
+- Agent: when no local model is reachable, `ScriptedPlanner` runs the loop and every case says
+  `scripted-offline-planner`. It is not the reasoning agent and must never be reported as agent
+  results.
+- Database: SQLite in development until the PostgreSQL with pgvector stack (plan task 2.4).
 
 ## Commands
 
@@ -114,12 +153,15 @@ parallax eval run --all                  # the single evaluation command
 parallax bundle import out/bundle.zip --promote
 parallax train run --config configs/training/reid_smoke.yaml --smoke
 parallax data run --manifest configs/data/demo.yaml --out data/releases
-python -m pytest -q                      # 134 tests, CPU only, no network
+parallax data index <footage_root> --out <work_dir>   # read-only footage index of campus video
+python -m pytest -q                      # CPU only, no network
 ```
 
-Set `ANTHROPIC_API_KEY` to use Claude as the reasoning model. For the local fallback, run an
-OpenAI-compatible server (for example `ollama serve` with `qwen3:8b`) at the configured URL. For
-the vision tool, serve Qwen3-VL-2B with vLLM on the lab network and set `agent.vlm_base_url`.
+For the reasoning model, run an OpenAI-compatible server on the workstation (for example
+`ollama serve` with `qwen3:8b`, or vLLM) and set `agent.provider: openai_compatible` with its
+`base_url`. For the vision tool, serve Qwen3-VL-2B with vLLM on the lab network and set
+`agent.vlm_base_url`. A hosted API (`anthropic`, `groq`) works only on a `data_class: public`
+site, as an experiment.
 
 ## Writing and code conventions (from the project owner, strict)
 
@@ -134,6 +176,9 @@ the vision tool, serve Qwen3-VL-2B with vLLM on the lab network and set `agent.v
 
 ## Next work, in priority order
 
+`docs/IMPLEMENTATION_PLAN.md` is the authoritative task list (phases 0 to 4, each task with its
+acceptance test, one commit per task). The items below are the model and data work inside it.
+
 1. Train the real Module 2 appearance model on Kaggle with `notebooks/kaggle/parallax_reid_train.ipynb`
    (Market-1501 first, then Celeb-reID), import and promote it, then recalibrate with
    `parallax reid calibrate` on CHIRLA. The first real run will exercise code paths that only
@@ -147,7 +192,8 @@ the vision tool, serve Qwen3-VL-2B with vLLM on the lab network and set `agent.v
    `anomaly/aggression` arrive as bundles; port the aggression branch into `AnomalyModule`.
 5. Furqan: export the IRRA-style matcher as `search/text_image`; move the store to PostgreSQL
    with pgvector (`Store.search` is the only place that changes); Firebase push for alerts.
-6. Run the agent with a real model (Claude Haiku 4.5) and measure evidential soundness,
-   abstention effect and replay on the orchestrator suite; compare with the scripted planner.
+6. Run the agent with the local Qwen3 model and measure evidential soundness, abstention effect
+   and replay on the orchestrator suite; compare with the scripted planner. A hosted model on
+   public data is an optional ablation for paper P3.
 7. Open items: decide how margin and thresholds transfer across sites; camera transition times
    (optional); live quality monitors with a hidden audit sample.

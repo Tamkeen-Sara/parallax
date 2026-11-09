@@ -24,12 +24,14 @@ dependencies = [
   "sqlalchemy>=2.0",
   "httpx>=0.27",
   "python-dotenv>=1.0",
+  # Reads container headers for the footage index when ffprobe is not installed.
+  "av>=12",
 ]
 
 [project.optional-dependencies]
 # Live system and API.
 # tokenizers reads the search bundle's tokenizer.json.
-serve = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "supervision>=0.20", "onnxruntime>=1.17", "tokenizers>=0.15"]
+serve = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "tokenizers>=0.15"]
 # Real perception models. Install on the GPU workstation, not needed for the synthetic demo.
 perception = ["rfdetr>=1.2", "rtmlib>=0.0.13", "onnxruntime-gpu>=1.17"]
 # Training inside Kaggle or on the workstation.
@@ -39,7 +41,7 @@ train = ["torch>=2.2", "torchvision>=0.17", "open_clip_torch>=2.24", "onnx>=1.15
 data = ["kaggle>=1.6", "huggingface_hub>=0.23"]
 # Postgres with pgvector instead of the default SQLite store.
 postgres = ["psycopg[binary]>=3.1", "pgvector>=0.2"]
-dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "uvicorn>=0.29"]
+dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "uvicorn>=0.29"]
 
 [project.scripts]
 parallax = "parallax.cli.main:app"
