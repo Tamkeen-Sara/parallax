@@ -1,11 +1,16 @@
-"""Stage 5: segment admitted videos into fixed-length clips.
+"""Stage 5: segment admitted videos into fixed-length reference clips.
 
-A clip is defined by its source video and a half-open frame range ``[start_frame, end_frame)``.
-That definition is what the split and annotation stages use and what the release id hashes.
-The clip file itself is a convenience for labellers and is written with ffmpeg (re-encoded
-with bit-exact flags so frame ranges are accurate) or, when ffmpeg is unavailable or fails,
-with OpenCV. Encoded bytes can differ between ffmpeg builds, so clip file hashes are recorded
-in the datasheet but are deliberately not part of the release id.
+A clip is a reference into its source video: ``(video_id, start_s, end_s)`` together with the
+half-open frame range ``[start_frame, end_frame)``. That definition is what the split and
+annotation stages use and what the release id hashes. Segmenting writes this list, a manifest,
+and no video files: the campus disk is full and the footage folder is read only, so stages read
+the source directly and ``parallax.pipelines.data.clips.materialise`` writes a proxy into the work
+area only when a stage needs a file of its own.
+
+Setting ``segment.write_proxies: true`` also writes one file per clip into the work area for
+labellers, with ffmpeg (re-encoded with bit-exact flags so frame ranges are accurate) or, when
+ffmpeg is unavailable or fails, with OpenCV. Encoded bytes can differ between ffmpeg builds, so
+clip file hashes are recorded in the datasheet but are deliberately not part of the release id.
 """
 
 from __future__ import annotations
@@ -77,6 +82,7 @@ def _opencv_cut_all(src: str, ranges: list[tuple[int, int]], dsts: list[Path], f
 def run_segment(manifest, work: Path, ingest: dict[str, Any], gate: dict[str, Any], quality: dict[str, Any] | None) -> dict[str, Any]:
     cfg = manifest.stage_settings("segment")
     backend = cfg.get("backend", "auto")
+    write_proxies = bool(cfg.get("write_proxies", False))
     admitted = set(gate["admitted"])
     clips: list[dict[str, Any]] = []
     for v in ingest["videos"]:
@@ -88,17 +94,18 @@ def run_segment(manifest, work: Path, ingest: dict[str, Any], gate: dict[str, An
         n = int(q.get("decoded_frames") or (v.get("probe") or {}).get("frame_count_header") or 0)
         ranges = plan_clips(n, fps, float(cfg.get("clip_seconds", 10.0)), float(cfg.get("min_clip_seconds", 1.0)))
         dsts = [work / "clips" / f"{vid}_c{i:04d}.mp4" for i in range(len(ranges))]
-        used = []
-        need_cv = []
-        for i, (s, e) in enumerate(ranges):
-            ok = backend in ("auto", "ffmpeg") and _ffmpeg_cut(v["path"], dsts[i], s, e, fps)
-            if not ok and backend == "ffmpeg":
-                raise RuntimeError(f"ffmpeg failed to cut {vid} frames {s} to {e}; install ffmpeg or set segment.backend: opencv")
-            used.append("ffmpeg" if ok else "opencv")
-            if not ok:
-                need_cv.append(i)
-        if need_cv:
-            _opencv_cut_all(v["path"], [ranges[i] for i in need_cv], [dsts[i] for i in need_cv], fps)
+        used = ["reference"] * len(ranges)
+        if write_proxies:
+            need_cv = []
+            for i, (s, e) in enumerate(ranges):
+                ok = backend in ("auto", "ffmpeg") and _ffmpeg_cut(v["path"], dsts[i], s, e, fps)
+                if not ok and backend == "ffmpeg":
+                    raise RuntimeError(f"ffmpeg failed to cut {vid} frames {s} to {e}; install ffmpeg or set segment.backend: opencv")
+                used[i] = "ffmpeg" if ok else "opencv"
+                if not ok:
+                    need_cv.append(i)
+            if need_cv:
+                _opencv_cut_all(v["path"], [ranges[i] for i in need_cv], [dsts[i] for i in need_cv], fps)
         start = dt.datetime.fromisoformat(v["start_time"]) if v.get("start_time") else None
         for i, (s, e) in enumerate(ranges):
             clip_start = start + dt.timedelta(seconds=s / fps) if start else None
@@ -112,11 +119,13 @@ def run_segment(manifest, work: Path, ingest: dict[str, Any], gate: dict[str, An
                     "camera_id": v["camera_id"],
                     "start_frame": s,
                     "end_frame": e,
+                    "start_s": round(s / fps, 6),
+                    "end_s": round(e / fps, 6),
                     "fps": fps,
                     "start_time": clip_start.isoformat() if clip_start else None,
                     "day": day,
-                    "file": str(dsts[i].relative_to(work)),
-                    "file_sha256": sha256_file(dsts[i]) if dsts[i].exists() else None,
+                    "file": str(dsts[i].relative_to(work)) if write_proxies else None,
+                    "file_sha256": sha256_file(dsts[i]) if write_proxies and dsts[i].exists() else None,
                     "writer": used[i],
                 }
             )

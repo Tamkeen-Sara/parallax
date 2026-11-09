@@ -16,6 +16,11 @@ what terms it may be used. Two kinds of entries are supported:
     Public datasets that are not plain video folders (image Re-ID sets, text-to-person sets).
     They are registered by name and local root, and they pass through the same licence gate.
 
+``footage_roots``
+    Folders that hold original footage. Nothing is ever written inside them: the pipeline
+    refuses an output folder there, and the folder of every source video is protected the same
+    way even when it is not listed.
+
 The manifest also carries the settings of every stage, so a release is fully described by its
 manifest plus the bytes of its source files.
 """
@@ -54,7 +59,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "frozen_min_run": 3,
     },
     "restore": {"method": "none", "params": {}},
-    "segment": {"clip_seconds": 10.0, "min_clip_seconds": 1.0, "backend": "auto"},
+    "segment": {"clip_seconds": 10.0, "min_clip_seconds": 1.0, "backend": "auto", "write_proxies": False},
     "annotate": {
         "annotator": "motion",
         "input": "original",
@@ -121,6 +126,7 @@ class Manifest:
     include_corrections: bool
     settings: dict[str, Any]
     raw: dict[str, Any]
+    footage_roots: list[Path] = field(default_factory=list)
 
     def stage_settings(self, stage: str) -> dict[str, Any]:
         return self.settings.get(stage, {})
@@ -324,4 +330,5 @@ def load_manifest(path: str | Path) -> Manifest:
         include_corrections=bool(corrections.get("from_store", False)),
         settings=settings,
         raw=raw,
+        footage_roots=[r for r in (_resolve_dir(str(x), bases) for x in (raw.get("footage_roots") or [])) if r is not None],
     )

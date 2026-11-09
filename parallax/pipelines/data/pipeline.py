@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
+from parallax.core.footage import FootageGuard, FootageWriteRefused
 from parallax.pipelines.data.annotate import run_annotate
 from parallax.pipelines.data.common import STAGES, DataPipelineError, content_hash, read_json, write_json
 from parallax.pipelines.data.consent import run_gate
@@ -32,7 +33,7 @@ from parallax.pipelines.data.restore import run_restore
 from parallax.pipelines.data.segment import run_segment
 from parallax.pipelines.data.splits import run_split
 
-PIPELINE_VERSION = "1"
+PIPELINE_VERSION = "2"  # 2: clips are references with start_s and end_s, not copied files
 
 UPSTREAM: dict[str, list[str]] = {
     "ingest": [],
@@ -72,7 +73,12 @@ def run_data_pipeline(ctx: Any, manifest_path: str | Path, out_dir: str | Path,
     files on disk, in which case nothing is logged or stored.
     """
     manifest = load_manifest(manifest_path)
+    guard = FootageGuard.for_roots([*manifest.footage_roots, *(v.path.parent for v in manifest.videos if v.exists)])
     work = Path(out_dir) / manifest.name
+    try:
+        guard.check_output(work)
+    except FootageWriteRefused as e:
+        raise DataPipelineError(str(e)) from e
     work.mkdir(parents=True, exist_ok=True)
     wanted = _parse_stages(stages)
     results: dict[str, dict[str, Any]] = {}
