@@ -1,0 +1,112 @@
+{
+ "title": "Module 3 search by photo on CHIRLA tracklets",
+ "module": "search",
+ "description": "Each tracklet with a ground truth identity is a query photo; the task is to find the same person on another camera. 99 queries, 8 identities, 111 labelled tracklets of 636. Public data (CHIRLA, CC BY 4.0). Gallery scope 'all' counts unlabelled tracklets as wrong, so it is a lower bound.",
+ "source": "scripts/module3/eval_image_search.py",
+ "tables": [
+  {
+   "title": "Cross camera retrieval",
+   "columns": [
+    "run",
+    "bundle",
+    "query",
+    "gallery",
+    "queries",
+    "rank1",
+    "rank5",
+    "mAP",
+    "chance rank1"
+   ],
+   "rows": [
+    [
+     "A",
+     "CHIRLA tuned bundle, stored run vectors (may have seen these people in other sequences)",
+     "masked",
+     "labelled",
+     99,
+     0.7576,
+     0.899,
+     0.6571,
+     0.107
+    ],
+    [
+     "A",
+     "CHIRLA tuned bundle, stored run vectors (may have seen these people in other sequences)",
+     "masked",
+     "all",
+     99,
+     0.7374,
+     0.899,
+     0.6157,
+     0.0177
+    ],
+    [
+     "A",
+     "CHIRLA tuned bundle, stored run vectors (may have seen these people in other sequences)",
+     "unmasked",
+     "labelled",
+     99,
+     0.8485,
+     0.9192,
+     0.7302,
+     0.107
+    ],
+    [
+     "A",
+     "CHIRLA tuned bundle, stored run vectors (may have seen these people in other sequences)",
+     "unmasked",
+     "all",
+     99,
+     0.8384,
+     0.9192,
+     0.6926,
+     0.0177
+    ],
+    [
+     "B",
+     "Market-1501 only bundle, gallery re-embedded (no CHIRLA training)",
+     "masked",
+     "labelled",
+     99,
+     0.6566,
+     0.7475,
+     0.5172,
+     0.107
+    ],
+    [
+     "B",
+     "Market-1501 only bundle, gallery re-embedded (no CHIRLA training)",
+     "masked",
+     "all",
+     99,
+     0.6566,
+     0.7374,
+     0.4736,
+     0.0177
+    ],
+    [
+     "B",
+     "Market-1501 only bundle, gallery re-embedded (no CHIRLA training)",
+     "unmasked",
+     "labelled",
+     99,
+     0.7071,
+     0.7879,
+     0.5466,
+     0.107
+    ],
+    [
+     "B",
+     "Market-1501 only bundle, gallery re-embedded (no CHIRLA training)",
+     "unmasked",
+     "all",
+     99,
+     0.7071,
+     0.7879,
+     0.5076,
+     0.0177
+    ]
+   ]
+  }
+ ]
+}
