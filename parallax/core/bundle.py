@@ -64,6 +64,10 @@ KNOWN_COMPONENTS: dict[str, dict[str, dict[str, Any]]] = {
 }
 
 REQUIRED_MANIFEST_KEYS = ["schema_version", "module", "component", "name", "version", "framework", "files", "created_at"]
+# Every bundle carries a licence tag in manifest["licence"]["tag"]: "product" when every part of it
+# (code, weights and training data) allows commercial use, "research" otherwise. The product
+# build loads product bundles only. See docs/LICENCES.md.
+LICENCE_TAGS = ("product", "research")
 
 
 class BundleError(ValueError):
@@ -103,11 +107,19 @@ def export_bundle(
     calibration: Optional[dict[str, Any]] = None,
     training: Optional[dict[str, Any]] = None,
     licence: Optional[dict[str, str]] = None,
+    licence_tag: str = "research",
     intended_use: str = "",
     limitations: str = "",
     make_zip: bool = True,
 ) -> Path:
-    """Write a bundle folder (and a zip next to it). Returns the zip path, or the folder if make_zip is False."""
+    """Write a bundle folder (and a zip next to it). Returns the zip path, or the folder if make_zip is False.
+
+    ``licence_tag`` defaults to ``research``, the cautious choice: a bundle trained on research-only
+    data or code must never reach the product build by accident. Pass ``product`` only when every
+    part of the bundle allows commercial use.
+    """
+    if licence_tag not in LICENCE_TAGS:
+        raise BundleError(f"licence_tag must be one of {LICENCE_TAGS}")
     out = Path(out_dir)
     if out.exists():
         shutil.rmtree(out)
@@ -133,7 +145,7 @@ def export_bundle(
         "io": io or {},
         "preprocess": preprocess or {},
         "training": training or {},
-        "licence": licence or {},
+        "licence": {**(licence or {}), "tag": licence_tag},
         "intended_use": intended_use,
         "limitations": limitations,
     }
@@ -191,6 +203,10 @@ def validate_bundle(bundle_dir: str | Path) -> list[str]:
         for key in spec["requires_io"]:
             if key not in m.get("io", {}):
                 errors.append(f"io.{key} is required for {m['module']}/{m['component']}")
+    tag = (m.get("licence") or {}).get("tag") if isinstance(m.get("licence"), dict) else None
+    if tag not in LICENCE_TAGS:
+        errors.append(f"manifest licence.tag must be one of {LICENCE_TAGS}; re-export the bundle with "
+                      "export_bundle(licence_tag=...) or add the tag to manifest.json")
     if not m["files"]:
         errors.append("manifest lists no files")
     for name, digest in m["files"].items():
@@ -276,6 +292,7 @@ class Registry:
             "imported_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
             "framework": m["framework"],
             "metrics": _read_json(dest / "eval.json"),
+            "licence_tag": m["licence"]["tag"],
             "note": note,
             "gate": None,
         }
@@ -326,6 +343,35 @@ class Registry:
 
     def list(self) -> dict[str, Any]:
         return self._read()["entries"]
+
+    def licence_tag(self, module: str, component: str, version: str) -> Optional[str]:
+        """The version's licence tag, or None for a version imported before tags existed."""
+        e = self._read()["entries"].get(self.key(module, component), {}).get("versions", {}).get(version)
+        if not e:
+            raise BundleError(f"{self.key(module, component)} has no version {version}")
+        if e.get("licence_tag"):
+            return e["licence_tag"]
+        m = load_manifest(self.root / e["path"])
+        return (m.get("licence") or {}).get("tag") if isinstance(m.get("licence"), dict) else None
+
+    def set_licence_tag(self, module: str, component: str, version: str, tag: str) -> None:
+        """Tag a version imported before tags existed, in the registry and in its manifest copy."""
+        if tag not in LICENCE_TAGS:
+            raise BundleError(f"tag must be one of {LICENCE_TAGS}")
+        data = self._read()
+        e = data["entries"].get(self.key(module, component), {}).get("versions", {}).get(version)
+        if not e:
+            raise BundleError(f"{self.key(module, component)} has no version {version}")
+        e["licence_tag"] = tag
+        self._write(data)
+        mp = self.root / e["path"] / "manifest.json"
+        m = json.loads(mp.read_text())
+        m["licence"] = {**(m.get("licence") if isinstance(m.get("licence"), dict) else {}), "tag": tag}
+        mp.write_text(json.dumps(m, indent=2))
+
+    def version_of(self, module: str, component: str, selector: str = "production") -> Optional[str]:
+        p = self.resolve(module, component, selector)
+        return p.name if p is not None else None
 
 
 def _read_json(p: Path) -> dict[str, Any]:

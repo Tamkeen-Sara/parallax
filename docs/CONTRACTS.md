@@ -22,6 +22,13 @@ A bundle is a folder or zip with `manifest.json`, weight files, `eval.json`, `ca
 the evaluation gate promotes it to production; modules load the production version through
 `Context.bundle_dir(module, component)`.
 
+Every manifest carries a licence tag in `licence.tag`: `product` when the code, the weights and
+the training data all allow commercial use, `research` otherwise. A manifest without the tag is
+rejected at import, and `export_bundle(licence_tag=...)` defaults to `research`. The site's
+`build` setting (or `parallax serve --build`) chooses which bundles may load: the research build
+loads any bundle, and the product build refuses any bundle not tagged `product` with an error
+that names it. `parallax bundle tag` sets the tag on versions imported before tags existed.
+
 Accepted `(module, component)` pairs and frameworks are listed in `KNOWN_COMPONENTS` in
 `parallax/core/bundle.py`. What each runtime adapter expects:
 

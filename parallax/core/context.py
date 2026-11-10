@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from parallax.core.bundle import Registry
+from parallax.core.bundle import BundleError, Registry
 from parallax.core.bus import Bus
 from parallax.core.config import Settings, load_settings
 from parallax.core.eventlog import EventLog
@@ -36,5 +36,21 @@ class Context:
         return cls.from_settings(load_settings(config_path))
 
     def bundle_dir(self, module: str, component: str) -> Optional[Path]:
+        """The bundle a module should load, or None for its stand-in.
+
+        A product build refuses any bundle not tagged ``product`` and says which one and why,
+        instead of quietly falling back, because a research model inside a product is a licence
+        breach, not a degraded mode.
+        """
         selector = self.settings.modules.get(module, "production")
-        return self.registry.resolve(module, component, selector)
+        path = self.registry.resolve(module, component, selector)
+        if path is not None and self.settings.build == "product":
+            tag = self.registry.licence_tag(module, component, path.name)
+            if tag != "product":
+                reason = f"its licence tag is {tag!r}" if tag else "it has no licence tag"
+                self.log.append("bundle_refused", "context", {"module": module, "component": component,
+                                                              "version": path.name, "tag": tag, "build": "product"})
+                raise BundleError(
+                    f"product build refused bundle {module}/{component} version {path.name}: {reason}. Promote a bundle "
+                    "tagged product, set this module to a stand-in, or run the research build (--build research).")
+        return path

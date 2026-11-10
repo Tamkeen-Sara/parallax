@@ -1,0 +1,24 @@
+# Nightly jobs on the lab workstation (plan Task 2.5), run by the scheduler container or by
+# parallax ops nightly. The footage root is only ever read; retention rules that point at or
+# inside it are refused before anything is deleted.
+footage_root: D:/footage
+work_dir: runs/work
+cameras: configs/sites/campus_cameras.yaml
+clock_offsets: configs/sites/campus_clock_offsets.yaml
+resolver: runs/work/resolver.csv
+jobs: [index, prescreen, queue, snapshot, retention]
+prescreen:
+  detector: rfdetr
+  bucket_seconds: 60
+  detect_every_s: 10
+# Screen at most this many new videos a night; the next night continues where this one stopped.
+prescreen_max_videos: 400
+queue:
+  tasks: [identity_pair]
+  size: 200
+snapshots_keep: 7
+# Plan section 8: a 24 hour ring for proxies and 7 days of activity clips. Files that a flagged
+# event or a tracklet still refers to are kept.
+retention:
+  - {path: runs/work/proxies, max_age_hours: 24}
+  - {path: runs/campus/evidence/clips, max_age_hours: 168, refs_relative_to: runs/campus/evidence}
