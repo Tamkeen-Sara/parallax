@@ -101,7 +101,14 @@ parallax annotate gsam2-kaggle --clip <public clip> --clip-id avenue_01 --data-s
 
 It refuses a clip that is not declared public, uploads the clip and the code wheel as private
 datasets, runs `scripts/kaggle_gsam2_kernel.py` on a GPU and downloads the MOT rows and a run
-report. Person annotator accuracy on CHIRLA is measured with `scripts/eval_person_annotators.py`.
+report.
+
+Verified run (11 November 2026): the first 120 frames of CUHK Avenue `testing_videos/01.avi`, a
+public clip, on a Kaggle Tesla T4 with SAM 2.1 large, Grounding DINO tiny and Grounded-SAM-2
+commit b7a9c29. It produced 583 boxes in 7 tracks (about 4.9 boxes per frame) in 341 s, which is
+0.35 frames per second with chunks of 30 frames. Avenue has no person box ground truth, so this
+shows that the pipeline runs on real weights and writes valid MOT rows; it is not an accuracy
+number. Person annotator accuracy on CHIRLA is measured with `scripts/eval_person_annotators.py`.
 
 ## What the numbers mean
 

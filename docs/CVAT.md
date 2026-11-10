@@ -92,9 +92,11 @@ proxy keeps every frame of the clip.
 
 ## Status of this integration
 
-See the report in the commit that added it for what was run against a real CVAT and what was only
-tested against a mock server. The unit tests (`tests/test_cvat.py`) use a mock server that speaks
-the endpoints the client calls. They prove the file formats, the id mapping, the store records, the
-log and that nothing is written under the footage root. They do not prove that a given CVAT
-release accepts the requests, which is why the version is pinned and the round trip above should
-be repeated after any upgrade.
+Not yet run against a real CVAT. The development machine's Docker engine did not start (the Docker
+Desktop engine returned an error and the CLI hung), so the round trip was exercised only against a
+mock server in `tests/test_cvat.py` that speaks the endpoints the client calls. Those tests prove
+the file formats, the id mapping, the store records, the log and that nothing is written under the
+footage root. They do not prove that CVAT v2.82.0 accepts the requests: the login, the
+`/api/requests` polling and the `dataset/export` endpoint follow the CVAT 2.x API but are
+unverified. Repeat the round trip above on the lab workstation, fix any difference in
+`CvatClient`, and then replace this paragraph with the result.

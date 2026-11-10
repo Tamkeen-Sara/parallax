@@ -48,6 +48,11 @@ def main():
     if not os.path.isfile(ckpt):
         sh("wget", "-q", "-O", ckpt, CKPT_URL)
     setup_s = time.time() - t0
+    # An editable install made after the interpreter started is not on sys.path yet, so add the repository itself.
+    import importlib
+
+    sys.path.insert(0, "/tmp/gsam2")
+    importlib.invalidate_caches()
 
     from pathlib import Path
 
