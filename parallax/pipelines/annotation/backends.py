@@ -241,7 +241,7 @@ class TransformersBackend(Backend):
         return parse_reply(text, "label" if role == "proposer" else "verdict", labels)
 
 
-MAX_SIDE = 640
+MAX_SIDE = 448
 
 
 def _limit(img: Any, side: int) -> Any:

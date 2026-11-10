@@ -55,10 +55,10 @@ def write_specs(work: Path) -> dict[str, Path]:
     out = {}
     vlm = yaml.safe_load((ROOT / "configs/annotation/tasks/event_anomaly_vlm.yaml").read_text())
     vlm["proposer"]["params"] = {"max_images": 8, "max_tokens": 200}
-    vlm["judge"]["model"]["params"] = {"max_images": 4, "max_tokens": 200}
+    vlm["judge"]["model"]["params"] = {"max_images": 2, "max_tokens": 200}
     rule = yaml.safe_load((ROOT / "configs/annotation/tasks/event_anomaly.yaml").read_text())
     rule["judge"]["model"] = {"backend": "transformers", "model": JUDGE_MODEL, "prompt": "event_anomaly_judge.txt",
-                              "params": {"max_images": 4, "max_tokens": 200}}
+                              "params": {"max_images": 2, "max_tokens": 200}}
     rule["requires"] = [*rule["requires"], "chunks"]  # the judge reads the same record view as the model proposer
     for name, raw in (("event_anomaly_vlm", vlm), ("event_anomaly", rule)):
         p = work / "specs" / f"{name}.yaml"
