@@ -20,6 +20,7 @@ records itself, so a mistake upstream still cannot send campus data through Kagg
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import time
 from pathlib import Path
@@ -34,12 +35,20 @@ from parallax.pipelines.annotation.judge import VERDICTS, independent_mode
 from parallax.pipelines.annotation.spec import LabelTaskSpec, load_spec
 from parallax.pipelines.data.common import read_jsonl, write_json, write_jsonl
 
+log = logging.getLogger("parallax.kaggle_batch")
 SCRIPT_FILE = "run_batch.py"
 
 
 def export_batch(specs: Iterable[LabelTaskSpec], records: list[dict[str, Any]], out_dir: str | Path,
-                 images: Optional[Callable[[dict[str, Any]], list[Any]]] = None, prompt_dir: str | Path = "configs/annotation/prompts") -> dict[str, Any]:
-    """Write a batch folder. Every record must be public; images are saved as JPEG files."""
+                 images: Optional[Callable[[dict[str, Any]], list[Any]]] = None, prompt_dir: str | Path = "configs/annotation/prompts",
+                 extra_fields: Optional[Callable[[dict[str, Any], list[str]], dict[str, Any]]] = None,
+                 extra_prompts: Iterable[str] = ()) -> dict[str, Any]:
+    """Write a batch folder. Every record must be public; images are saved as JPEG files.
+
+    ``extra_fields`` may add keys to a record's row from the record and the names of its saved
+    images (the chunk captioner uses it for ``chunk_plan``). ``extra_prompts`` are prompt files
+    copied for steps that are not in a task spec, such as the chunk captioner.
+    """
     campus = [r["record_id"] for r in records if r.get("data_class") != "public"]
     if campus:
         raise CampusDataRefused(f"{len(campus)} records are not public data (first: {campus[0]}); campus-derived "
@@ -56,6 +65,8 @@ def export_batch(specs: Iterable[LabelTaskSpec], records: list[dict[str, Any]], 
             if step and step.prompt:
                 src = Path(step.prompt) if Path(step.prompt).exists() else Path(prompt_dir) / step.prompt
                 shutil.copy(src, out / "prompts" / Path(step.prompt).name)
+    for name in extra_prompts:
+        shutil.copy(Path(prompt_dir) / name, out / "prompts" / name)
     n_images = 0
     rows = []
     for r in records:
@@ -66,7 +77,7 @@ def export_batch(specs: Iterable[LabelTaskSpec], records: list[dict[str, Any]], 
             cv2.imwrite(str(out / name), img, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
             files.append(name)
             n_images += 1
-        rows.append({**r, "batch_images": files})
+        rows.append({**r, "batch_images": files, **(extra_fields(r, files) if extra_fields else {})})
     write_jsonl(out / "records.jsonl", rows)
     manifest = {"tasks": [s.name for s in specs], "records": len(rows), "images": n_images,
                 "data_class": "public", "created_at": time.time()}
@@ -74,25 +85,66 @@ def export_batch(specs: Iterable[LabelTaskSpec], records: list[dict[str, Any]], 
     return {**manifest, "dir": str(out)}
 
 
+def spread(items: list[Any], n: Optional[int]) -> list[Any]:
+    """At most ``n`` items chosen evenly through the list, in order. ``None`` keeps them all."""
+    if not n or len(items) <= n:
+        return items
+    return [items[int((i + 0.5) * len(items) / n)] for i in range(n)]
+
+
 def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cuda",
-                 backend: Optional[Any] = None) -> dict[str, int]:
+                 backend: Optional[Any] = None, records: Optional[list[dict[str, Any]]] = None,
+                 resume_paths: Iterable[str | Path] = ()) -> dict[str, int]:
     """Run each task's model proposer and model judge over the batch and write recorded answers.
 
     This is the function the Kaggle kernel calls. Rule proposals are computed here only so a model judge
     has a proposal to judge; the engine recomputes them locally when the answers are imported.
+
+    The run is resumable. Every answer is appended to ``out_path`` as soon as it exists, and an
+    answer already in ``out_path`` or in an earlier partial file in ``resume_paths`` is not
+    computed again, so a run that died can be started again with its partial answers. A step may
+    set ``params.max_images`` to show the model only that many of the record's images, chosen
+    evenly. ``records`` replaces ``records.jsonl`` (used when chunk captions have been attached).
     """
     d = Path(batch_dir)
+    out = Path(out_path)
     specs = [load_spec(p) for p in sorted((d / "tasks").glob("*.yaml"))]
-    records = read_jsonl(d / "records.jsonl")
+    rows = records if records is not None else read_jsonl(d / "records.jsonl")
     model = backend or TransformersBackend(device)
-    counts = {"proposer": 0, "judge": 0, "refused": 0}
-    answers = []
+    counts = {"proposer": 0, "judge": 0, "refused": 0, "skipped_done": 0}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.touch()
+    answers: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for p in [out, *map(Path, resume_paths)]:
+        if not Path(p).exists():
+            continue
+        for a in read_jsonl(p):
+            key = (a["task"], a["record_id"], a["role"])
+            if key not in answers:
+                answers[key] = a["output"]
+                if Path(p).resolve() != out.resolve():
+                    with out.open("a", encoding="utf-8") as f:
+                        f.write(json.dumps(a, sort_keys=True, default=str) + "\n")
+    total = len(rows) * len(specs)
+    step_no = 0
+    t0 = time.time()
+
+    def emit(task: str, record_id: str, role: str, output: dict[str, Any]) -> None:
+        with out.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"task": task, "record_id": record_id, "role": role, "output": output}, sort_keys=True, default=str) + "\n")
+        answers[(task, record_id, role)] = output
+        counts[role] += 1
+
     for spec in specs:
         for step in (spec.proposer, spec.judge):
             if step and step.prompt:
                 step.prompt = str(d / "prompts" / Path(step.prompt).name)
         labels = spec.label_space if spec.label_type != "description" else []
-        for r in records:
+        for r in rows:
+            step_no += 1
+            if step_no == 1 or step_no % 10 == 0:
+                log.info("answer_progress task=%s item=%d of %d elapsed_s=%.0f counts=%s", spec.name, step_no, total,
+                         time.time() - t0, json.dumps(counts))
             try:
                 check_location(r)
                 if r.get("data_class") != "public":
@@ -100,27 +152,63 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
             except CampusDataRefused:
                 counts["refused"] += 1
                 continue
-            imgs = [cv2.imread(str(d / f)) for f in r.get("batch_images") or []]
+            all_imgs = [cv2.imread(str(d / f)) for f in r.get("batch_images") or []]
             view = view_of(r, spec.requires)
             proposal = None
             if spec.proposer.backend in ("transformers", "openai_compatible"):
-                proposal = model.run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", imgs, spec.name)
-                answers.append({"task": spec.name, "record_id": r["record_id"], "role": "proposer", "output": proposal})
-                counts["proposer"] += 1
+                key = (spec.name, r["record_id"], "proposer")
+                if key in answers:
+                    counts["skipped_done"] += 1
+                    proposal = answers[key]
+                else:
+                    proposal = model.run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer",
+                                         spread(all_imgs, spec.proposer.params.get("max_images")), spec.name)
+                    emit(spec.name, r["record_id"], "proposer", proposal)
             elif spec.proposer.backend == "rule":
                 # A rule proposal is recomputed locally on import; here it only gives the model judge something to judge.
                 proposal = RuleBackend().run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", None, spec.name)
             if spec.judge is not None and spec.judge.backend in ("transformers", "openai_compatible") and proposal:
+                if (spec.name, r["record_id"], "judge") in answers:
+                    counts["skipped_done"] += 1
+                    continue
+                jimgs = spread(all_imgs, spec.judge.params.get("max_images"))
                 if independent_mode(spec):
                     # The judge answers the task question without seeing the proposal; the engine compares.
-                    verdict = model.run(spec.judge, view, r, [*spec.label_space, "unsure"], "proposer", imgs, spec.name)
+                    verdict = model.run(spec.judge, view, r, [*spec.label_space, "unsure"], "proposer", jimgs, spec.name)
                 else:
                     jview = {**view, "proposal.label": proposal["label"], "proposal.reason": proposal.get("reason", "")}
-                    verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", imgs, spec.name)
-                answers.append({"task": spec.name, "record_id": r["record_id"], "role": "judge", "output": verdict})
-                counts["judge"] += 1
-    write_jsonl(out_path, answers)
+                    verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", jimgs, spec.name)
+                emit(spec.name, r["record_id"], "judge", verdict)
+    log.info("answer_done %s elapsed_s=%.0f", json.dumps(counts), time.time() - t0)
     return counts
+
+
+def run_batch_dir(batch_dir: str | Path, work_dir: str | Path, device: str = "cuda", backend: Optional[Any] = None) -> dict[str, Any]:
+    """What the Kaggle kernel runs: chunk captions first (when the batch has pieces to caption), then answers.
+
+    Partial outputs of an earlier run may be placed in ``<batch>/resume/`` (``chunks.jsonl`` and
+    ``answers.jsonl``) and are continued, not repeated. When captions exist they are attached to
+    the records before the task steps run, so every answer is keyed by the id of the record with
+    its chunks; the same attachment on the workstation gives the same ids.
+    """
+    from parallax.pipelines.annotation.chunks import (CAPTION_PROMPT, TransformersCaptioner, attach_all, caption_batch,
+                                                      prompt_version)
+
+    d, w = Path(batch_dir), Path(work_dir)
+    w.mkdir(parents=True, exist_ok=True)
+    model = backend or TransformersBackend(device)
+    rows = read_jsonl(d / "records.jsonl")
+    resume = d / "resume"
+    result: dict[str, Any] = {}
+    if any(r.get("chunk_plan") for r in rows):
+        manifest = json.loads((d / "batch.json").read_text())
+        prompt = d / "prompts" / CAPTION_PROMPT
+        captioner = TransformersCaptioner(model, manifest.get("caption_model", "Qwen/Qwen3-VL-4B-Instruct"), prompt)
+        result["chunks"] = caption_batch(d, w / "chunks.jsonl", captioner, prompt_version(prompt), [resume / "chunks.jsonl"])
+        rows = [{**new, "batch_images": r.get("batch_images"), "chunk_plan": r.get("chunk_plan")}
+                for r, new in zip(rows, attach_all(rows, w / "chunks.jsonl"))]
+    result["answers"] = answer_batch(d, w / "answers.jsonl", backend=model, records=rows, resume_paths=[resume / "answers.jsonl"])
+    return result
 
 
 KERNEL_SCRIPT = '''"""Parallax annotation batch on a Kaggle GPU. Public data only; written by parallax annotate kaggle-run."""
@@ -135,10 +223,12 @@ subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers>=4.5
 batches = [os.path.dirname(p) for p in glob.glob("/kaggle/input/**/batch.json", recursive=True)]
 if not batches:
     sys.exit("no batch.json under /kaggle/input; attach the batch dataset {batch_slug}")
-from parallax.pipelines.annotation.kaggle_batch import answer_batch
+import logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s", stream=sys.stdout)
+from parallax.pipelines.annotation.kaggle_batch import run_batch_dir
 for b in glob.glob("/kaggle/input/**/BUILD.json", recursive=True)[:1]:
     print(open(b).read())
-counts = answer_batch(batches[0], "/kaggle/working/answers.jsonl")
+counts = run_batch_dir(batches[0], "/kaggle/working")
 print(json.dumps(counts))
 '''
 
