@@ -1,0 +1,55 @@
+{
+ "description": "Per task proposer and judge measurements against public ground truth. Simulated reviews are marked as such and are never reported as annotation results.",
+ "tasks": {
+  "identity_pair": {
+   "accepted_when_wrong": 5,
+   "action_rates": {
+    "accepted": 0.6083333333333333,
+    "edited": 0.39166666666666666
+   },
+   "actions": {
+    "accepted": 365,
+    "edited": 235
+   },
+   "auto_accepted": 0,
+   "auto_accepted_wrong": 0,
+   "dataset": "CHIRLA office cameras cam01 to cam03 (public, CC BY 4.0), cross-camera tracklet pairs",
+   "engine_counts": {
+    "auto_accepted": 0,
+    "awaiting_review": 600,
+    "items": 600,
+    "skipped_existing": 0
+   },
+   "error_taxonomy": {
+    "identity_error": 235
+   },
+   "final_gold_accuracy": 0.92,
+   "final_kappa": 0.8473767885532593,
+   "generated_at": "2026-11-10 10:12:39",
+   "items_with_gold": 600,
+   "judge": "rule checks: track_geometry, time_order, co_occurrence, camera_plausibility",
+   "judge_accuracy": 0.635,
+   "judge_false_accept_rate": 1.0,
+   "judge_unsure_rate": 0.0,
+   "median_seconds": 5.95,
+   "pairs": 600,
+   "pairs_with_gold": 600,
+   "proposer": "Module 2 appearance decision, onnx:clip-reid-vitb16-chirla@2026.10.07-182420, accept 0.5669, reject 0.3669",
+   "proposer_abstain_rate": 0.17833333333333334,
+   "proposer_accuracy": 0.6516666666666666,
+   "proposer_accuracy_committed": 0.7931034482758621,
+   "same_pairs": 300,
+   "simulated_review": {
+    "counts": {
+     "accepted": 365,
+     "edited": 235
+    },
+    "error_rate": 0.1,
+    "note": "Review columns come from the simulated annotator and test the measurement path only. They are not human annotation results.",
+    "seed": 0
+   },
+   "task": "identity_pair"
+  }
+ },
+ "title": "Annotation engine on public data"
+}

@@ -85,10 +85,15 @@ def measure_task(ctx: Any, spec: LabelTaskSpec, gold: dict[str, str]) -> dict[st
     actions = Counter(r["action"] for r in rows if r["action"])
     reviewed = sum(actions.values())
     secs = sorted(r["seconds"] for r in rows if r["seconds"] is not None)
+    abstain = {"unsure", "cannot_tell"}
+    committed = [r for r in rows if r["proposed"] not in abstain]
     return {
         "task": spec.name,
         "items_with_gold": n,
         "proposer_accuracy": sum(correct) / n,
+        # Abstaining is allowed and rewarded, so accuracy is also given on committed answers only.
+        "proposer_abstain_rate": 1 - len(committed) / n,
+        "proposer_accuracy_committed": (sum(r["proposed"] == r["gold"] for r in committed) / len(committed)) if committed else None,
         "judge_accuracy": (sum((r["judge"] == "accept") == (r["proposed"] == r["gold"]) for r in judged) / len(judged)) if judged else None,
         # Of the wrong proposals the judge ruled on, the share it accepted: the dangerous number.
         "judge_false_accept_rate": (sum(r["judge"] == "accept" for r in wrong) / len(wrong)) if wrong else 0.0,
