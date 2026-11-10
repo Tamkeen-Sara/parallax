@@ -135,3 +135,18 @@ def test_routing_weight_comes_from_data_not_from_the_default():
 def test_gallery_uses_the_fitted_share():
     g = Gallery(ReIDConfig(gait_weight_max=0.7), VectorGait(), {"gait_weight_max": 0.25})
     assert g.gait_weight_max == 0.25
+
+
+def test_gait_notebook_is_valid_and_follows_the_writing_rules():
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "notebooks" / "kaggle" / "parallax_gait_skeletongait.ipynb"
+    text = path.read_text(encoding="utf-8")
+    nb = json.loads(text)
+    assert nb["nbformat"] == 4
+    for c in nb["cells"]:
+        if c["cell_type"] == "code":
+            compile("".join(c["source"]), "<cell>", "exec")
+    assert "—" not in text and "–" not in text
+    assert "research" in text  # the bundle is tagged research, and the notebook says why
