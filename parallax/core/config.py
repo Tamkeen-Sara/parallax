@@ -92,6 +92,21 @@ class ReIDConfig(BaseModel):
         default=300.0,
         description="Least time a person needs to get from one zone to another; a match that implies a faster move is ruled out",
     )
+    companion_prior: bool = Field(
+        default=False,
+        description=(
+            "Use who a person usually walks with as weak evidence for an ambiguous tracklet (Task 2.11). It is an inferred "
+            "association between pseudonyms, so it stays off until the team and supervisor agree to run it on campus data"
+        ),
+    )
+    companion_min_seconds: float = Field(default=3.0, description="Least time two tracklets must walk together for one sighting of a companion edge")
+    companion_max_distance: float = Field(default=1.5, description="Largest distance between two walkers, in mean box heights")
+    companion_min_days: int = Field(default=2, description="Distinct days an edge needs before it counts, so a queue or a lift does not create companions")
+    companion_half_life_days: float = Field(default=45.0, description="An edge's evidence halves every this many days")
+    companion_full_strength_seconds: float = Field(default=20.0, description="Decayed shared seconds at which the bonus reaches its cap")
+    companion_bonus_steps: float = Field(default=1.0, description="Cap of the bonus in calibrated steps, one step being margin_ambiguous")
+    companion_reliability_factor: float = Field(default=0.6, description="A companion supported verdict keeps this share of its reliability")
+    companion_buffer_seconds: float = Field(default=180.0, description="How long a decided tracklet stays available as a possible anchor")
     overlap_groups: list[list[str]] = Field(
         default_factory=list,
         description=(

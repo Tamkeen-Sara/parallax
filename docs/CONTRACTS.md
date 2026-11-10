@@ -9,7 +9,7 @@ only deliberately, and update every side of a contract in the same commit.
   the join key between modules.
 - `store.py` is the shared store: `put/get/query` for JSON documents by `kind`, and
   `add_vector/search` for vectors by `collection`.
-  Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`.
+  Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`, `companion_edge` (Module 2 only, never served by the API).
   Vector collections in use: `reid_tracklet` (Module 2 aggregated appearance per tracklet), `search_tracklet` (Module 3 text-searchable vector per tracklet).
 - `eventlog.py` is the hash-chained append-only log. Every pipeline writes its significant steps here.
 - `bundle.py` is the model bundle contract and the artifact registry (standard library only).
