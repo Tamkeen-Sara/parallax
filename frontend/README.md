@@ -1,6 +1,6 @@
-# Parallax console (frontend)
+# Parallax web app (frontend)
 
-React, TypeScript and Vite single page app for the Parallax operator and admin console. It talks
+React, TypeScript and Vite single page app for the Parallax operator, annotator and admin screens. It talks
 to the FastAPI backend described in `docs/CONTRACTS.md`, section 5, and to its WebSocket at `/ws`.
 
 ## Commands
@@ -10,6 +10,7 @@ npm install          # once
 npm run dev          # dev server on http://localhost:5173, proxies /api, /ws and /metrics to localhost:8000
 npm run build        # type-checks, then writes the production build to frontend/dist
 npm run typecheck    # TypeScript only (tsc --noEmit)
+npm test             # Vitest: keyboard-only run of the review screen, ten items per view
 npm run preview      # serves the built dist on port 4173 with the same proxy
 npm run mock         # mock backend on port 8000, for frontend work without the real backend
 ```
@@ -38,7 +39,13 @@ The placeholder images in `mock/fixtures` come from `python3 mock/make_fixtures.
 
 ## Layout
 
-- `src/api.ts`: typed client and record types mirroring the contract.
+- `src/theme/themes.css`: the only place colours are written, three themes of semantic tokens;
+  `src/theme/tokens.ts` names them and switches theme. See `docs/UI.md`. Fonts (Source Serif 4,
+  IBM Plex Sans and Mono) are self hosted from `@fontsource` packages.
+- `src/api.ts`: typed client and record types mirroring the contract, with the session token
+  added to every request after sign in.
+- `src/session.tsx`: sign in state and roles.
+- `src/pages/Review.tsx`: the keyboard-driven annotation review screen; `Review.test.tsx` tests it.
 - `src/useLive.ts`: one shared WebSocket with automatic reconnect; `useLive()` exposes the
   connection state, the latest message per topic and the latest tracks per camera, and
   `useLiveTopic()` subscribes to a topic.
