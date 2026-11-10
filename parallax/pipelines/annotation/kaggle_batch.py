@@ -140,11 +140,8 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
             if step and step.prompt:
                 step.prompt = str(d / "prompts" / Path(step.prompt).name)
         labels = spec.label_space if spec.label_type != "description" else []
+        usable = []
         for r in rows:
-            step_no += 1
-            if step_no == 1 or step_no % 10 == 0:
-                log.info("answer_progress task=%s item=%d of %d elapsed_s=%.0f counts=%s", spec.name, step_no, total,
-                         time.time() - t0, json.dumps(counts))
             try:
                 check_location(r)
                 if r.get("data_class") != "public":
@@ -152,33 +149,49 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
             except CampusDataRefused:
                 counts["refused"] += 1
                 continue
-            all_imgs = [cv2.imread(str(d / f)) for f in r.get("batch_images") or []]
+            usable.append(r)
+        # Two passes, so only one model is on the GPU at a time: every proposal first, then every judgement.
+        proposals: dict[str, dict[str, Any]] = {}
+        for r in usable:
+            step_no += 1
+            if step_no == 1 or step_no % 10 == 0:
+                log.info("answer_progress task=%s pass=proposer item=%d elapsed_s=%.0f counts=%s", spec.name, step_no,
+                         time.time() - t0, json.dumps(counts))
             view = view_of(r, spec.requires)
-            proposal = None
+            key = (spec.name, r["record_id"], "proposer")
             if spec.proposer.backend in ("transformers", "openai_compatible"):
-                key = (spec.name, r["record_id"], "proposer")
                 if key in answers:
                     counts["skipped_done"] += 1
-                    proposal = answers[key]
                 else:
-                    proposal = model.run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer",
-                                         spread(all_imgs, spec.proposer.params.get("max_images")), spec.name)
-                    emit(spec.name, r["record_id"], "proposer", proposal)
+                    imgs = spread([cv2.imread(str(d / f)) for f in r.get("batch_images") or []], spec.proposer.params.get("max_images"))
+                    emit(spec.name, r["record_id"], "proposer",
+                         model.run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", imgs, spec.name))
+                proposals[r["record_id"]] = answers[key]
             elif spec.proposer.backend == "rule":
                 # A rule proposal is recomputed locally on import; here it only gives the model judge something to judge.
-                proposal = RuleBackend().run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", None, spec.name)
-            if spec.judge is not None and spec.judge.backend in ("transformers", "openai_compatible") and proposal:
-                if (spec.name, r["record_id"], "judge") in answers:
-                    counts["skipped_done"] += 1
-                    continue
-                jimgs = spread(all_imgs, spec.judge.params.get("max_images"))
-                if independent_mode(spec):
-                    # The judge answers the task question without seeing the proposal; the engine compares.
-                    verdict = model.run(spec.judge, view, r, [*spec.label_space, "unsure"], "proposer", jimgs, spec.name)
-                else:
-                    jview = {**view, "proposal.label": proposal["label"], "proposal.reason": proposal.get("reason", "")}
-                    verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", jimgs, spec.name)
-                emit(spec.name, r["record_id"], "judge", verdict)
+                proposals[r["record_id"]] = RuleBackend().run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", None, spec.name)
+        if spec.judge is None or spec.judge.backend not in ("transformers", "openai_compatible"):
+            continue
+        for r in usable:
+            step_no += 1
+            if step_no % 10 == 0:
+                log.info("answer_progress task=%s pass=judge item=%d elapsed_s=%.0f counts=%s", spec.name, step_no,
+                         time.time() - t0, json.dumps(counts))
+            if (spec.name, r["record_id"], "judge") in answers:
+                counts["skipped_done"] += 1
+                continue
+            proposal = proposals.get(r["record_id"])
+            if not proposal:
+                continue
+            view = view_of(r, spec.requires)
+            jimgs = spread([cv2.imread(str(d / f)) for f in r.get("batch_images") or []], spec.judge.params.get("max_images"))
+            if independent_mode(spec):
+                # The judge answers the task question without seeing the proposal; the engine compares.
+                verdict = model.run(spec.judge, view, r, [*spec.label_space, "unsure"], "proposer", jimgs, spec.name)
+            else:
+                jview = {**view, "proposal.label": proposal["label"], "proposal.reason": proposal.get("reason", "")}
+                verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", jimgs, spec.name)
+            emit(spec.name, r["record_id"], "judge", verdict)
     log.info("answer_done %s elapsed_s=%.0f", json.dumps(counts), time.time() - t0)
     return counts
 
@@ -223,12 +236,19 @@ subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers>=4.5
 batches = [os.path.dirname(p) for p in glob.glob("/kaggle/input/**/batch.json", recursive=True)]
 if not batches:
     sys.exit("no batch.json under /kaggle/input; attach the batch dataset {batch_slug}")
-import logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s", stream=sys.stdout)
+import logging, traceback
+# The kernel log is only available after a run ends, and is empty when a run dies, so the same
+# lines and any traceback are also written to files in the output folder.
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s",
+                    handlers=[logging.StreamHandler(sys.stdout), logging.FileHandler("/kaggle/working/run.log")])
 from parallax.pipelines.annotation.kaggle_batch import run_batch_dir
 for b in glob.glob("/kaggle/input/**/BUILD.json", recursive=True)[:1]:
     print(open(b).read())
-counts = run_batch_dir(batches[0], "/kaggle/working")
+try:
+    counts = run_batch_dir(batches[0], "/kaggle/working")
+except BaseException:
+    open("/kaggle/working/error.txt", "w").write(traceback.format_exc())
+    raise
 print(json.dumps(counts))
 '''
 

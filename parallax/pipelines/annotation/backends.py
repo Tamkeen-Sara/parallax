@@ -187,7 +187,15 @@ class TransformersBackend(Backend):
 
     def _load(self, name: str) -> tuple[Any, Any]:
         if name not in self._models:
+            import gc
+
             import torch
+
+            # One model at a time: two 4B models in fp16 do not fit on one 15 GB GPU together.
+            self._models.clear()
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             from transformers import AutoModelForImageTextToText, AutoProcessor
 
             proc = AutoProcessor.from_pretrained(name, trust_remote_code=False)
