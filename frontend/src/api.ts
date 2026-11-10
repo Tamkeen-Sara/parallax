@@ -418,13 +418,24 @@ export interface ReviewItem {
   label_space: string[];
   evidence: Record<string, unknown>;
   scene: { camera_id?: string; hour?: number | null; location?: string };
-  media: { kind: string; url: string }[];
+  media: { kind: string; url: string; track?: number }[];
   position: number;
   completed: number;
   total: number;
   study_id: string;
   proposal?: { label: string; reason: string; confidence: number };
   judge?: { verdict: string; reason: string };
+}
+
+export interface Disagreement {
+  item_id: string;
+  labels: string[];
+  view: ReviewItem["view"];
+  task: string;
+  label_space: string[];
+  evidence: Record<string, unknown>;
+  scene: ReviewItem["scene"];
+  media: ReviewItem["media"];
 }
 
 export interface StudySummary {
@@ -492,6 +503,9 @@ export const annotate = {
     time_range?: { start_s: number; end_s: number };
   }) => request<{ review_id: string; seconds: number; idle_seconds: number }>("/api/annotate/submit", json(body)),
   undo: (studyId: string) => request<{ undone: string; item_id: string }>("/api/annotate/undo", json({ study_id: studyId })),
+  disagreements: (studyId: string) => request<Disagreement[]>(`/api/annotate/disagreements?study_id=${encodeURIComponent(studyId)}`),
+  adjudicate: (body: { study_id: string; item_id: string; final_label: string }) =>
+    request<{ review_id: string }>("/api/annotate/adjudicate", json(body)),
   dashboard: (studyId: string) => request<Record<string, unknown>>(`/api/annotate/dashboard?study_id=${encodeURIComponent(studyId)}`),
   exportCsv: (studyId: string) => request<{ file: string; note: string }>(`/api/annotate/export?study_id=${encodeURIComponent(studyId)}`),
 };

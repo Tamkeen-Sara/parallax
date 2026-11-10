@@ -3,11 +3,15 @@ import { Link, useSearchParams } from "react-router-dom";
 import { annotate, sessionToken, type ReviewItem, type StudySummary } from "../api";
 import { useSession } from "../session";
 
-// The annotation review screen (plan Task 2.3). It is fully keyboard driven, shows the position in
-// the queue but never why an item is there, and never marks gold items. Faces arrive blurred from
-// the server. Every key press and click is timed, so the server can leave idle pauses out.
+// The annotation review screen (plan Task 2.3), kept deliberately small. There is one list of
+// choices: the labels, then "Not sure". The machine's proposal is highlighted when there is one, so
+// pressing Enter accepts it and moving Up or Down and pressing Enter changes it. The mouse does the
+// same with a click, and Tab walks through the buttons. After a decision the next item opens at once.
+// It shows the position in the queue but never why an item is there, and never marks gold items.
+// Every key press and click is timed, so the server can leave idle pauses out.
 
 type Action = "accepted" | "edited" | "rejected" | "unsure";
+const UNSURE = "__unsure__";
 
 const LABEL_NAMES: Record<string, string> = {
   same: "Same person",
@@ -17,46 +21,122 @@ const LABEL_NAMES: Record<string, string> = {
   normal: "Normal",
   unsure: "Unsure",
 };
-const nice = (s: string) => LABEL_NAMES[s] ?? s.replace(/_/g, " ");
+export const nice = (s: string) => LABEL_NAMES[s] ?? s.replace(/_/g, " ");
 
-function useAuthedImage(url: string | undefined): string | null {
-  const [src, setSrc] = useState<string | null>(null);
+// Loads every image of a strip once, so playing does not flicker.
+function useAuthedImages(urls: string[]): (string | null)[] {
+  const key = urls.join("|");
+  const [srcs, setSrcs] = useState<(string | null)[]>([]);
   useEffect(() => {
-    if (!url) return;
-    let revoke: string | null = null;
     let live = true;
+    const made: string[] = [];
     const token = sessionToken();
-    fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => {
-        if (!live) return;
-        revoke = URL.createObjectURL(b);
-        setSrc(revoke);
-      })
-      .catch(() => live && setSrc(null));
+    setSrcs(urls.map(() => null));
+    urls.forEach((url, i) => {
+      fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => {
+          const u = URL.createObjectURL(b);
+          made.push(u);
+          if (live) setSrcs((s) => s.map((x, j) => (j === i ? u : x)));
+        })
+        .catch(() => undefined);
+    });
     return () => {
       live = false;
-      if (revoke) URL.revokeObjectURL(revoke);
+      made.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [url]);
-  return src;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return srcs;
 }
 
-function Evidence({ url, caption }: { url?: string; caption: string }) {
-  const src = useAuthedImage(url);
+export function Strip({ urls, frame, caption, playing, onToggle }: { urls: string[]; frame: number; caption: string; playing: boolean; onToggle: () => void }) {
+  const srcs = useAuthedImages(urls);
+  const n = urls.length;
+  const i = n ? ((frame % n) + n) % n : 0;
+  const src = srcs[i] ?? srcs.find((s) => s) ?? null;
   return (
     <figure className="review-media">
-      {src ? <img src={src} alt={`${caption}, face blurred`} /> : <div className="review-media-empty">No image for this item</div>}
-      <figcaption>{caption}</figcaption>
+      {n === 0 ? (
+        <div className="review-media-empty">No image for this item</div>
+      ) : (
+        <button type="button" className="review-media-button" onClick={onToggle} aria-label={n > 1 ? (playing ? "Pause" : "Play") : "Evidence image"}>
+          {src ? <img src={src} alt={caption} /> : <div className="review-media-empty">Loading</div>}
+          {n > 1 ? <span className="play-badge">{playing ? "Pause" : "Play"}</span> : null}
+        </button>
+      )}
+      <figcaption>
+        {caption}
+        {n > 1 ? <span className="muted num"> {i + 1} of {n}</span> : null}
+      </figcaption>
     </figure>
   );
 }
 
-function Facts({ evidence, scene }: { evidence: Record<string, unknown>; scene: ReviewItem["scene"] }) {
-  const rows = Object.entries(evidence).filter(([k]) => !k.startsWith("tracks[].attributes"));
+const fmtGap = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${(s / 3600).toFixed(1)} h`);
+
+// Plain language for the numbers behind a pair of tracklets, so a reviewer knows what each one says.
+export function pairFacts(ev: Record<string, unknown>): { name: string; value: string; help: string }[] {
+  const rows: { name: string; value: string; help: string }[] = [];
+  const sim = ev["pair.similarity"];
+  if (typeof sim === "number")
+    rows.push({
+      name: "How alike they look",
+      value: sim.toFixed(2),
+      help: "The model's appearance match, from 0 to 1. Higher means the clothes and build look more alike. It is the model's opinion, not a fact.",
+    });
+  const gap = ev["pair.gap_s"];
+  if (typeof gap === "number")
+    rows.push({
+      name: "Time between the two sightings",
+      value: gap === 0 ? "They overlap" : fmtGap(gap),
+      help: "How long after the first track ended the second one began. A short gap on far apart cameras would need an impossibly fast walk.",
+    });
+  if (typeof ev["pair.same_camera"] === "boolean")
+    rows.push({
+      name: "Same camera",
+      value: ev["pair.same_camera"] ? "Yes" : "No",
+      help: "On the same camera the two tracks are two separate visits. Across cameras the question is whether it is one person who walked between them.",
+    });
+  if (typeof ev["pair.co_occurring"] === "boolean")
+    rows.push({
+      name: "Visible at the same moment",
+      value: ev["pair.co_occurring"] ? "Yes" : "No",
+      help: "One person cannot be in two places at once. If both are on screen at the same time on different cameras, they are almost certainly two people.",
+    });
+  const cams = ev["tracks[].camera_id"];
+  const durs = ev["tracks[].duration_s"];
+  if (Array.isArray(cams))
+    rows.push({
+      name: "Cameras (first, second)",
+      value: cams.map(String).join(", "),
+      help: "Which camera recorded each tracklet.",
+    });
+  if (Array.isArray(durs))
+    rows.push({
+      name: "Length of each tracklet",
+      value: durs.map((d) => `${Number(d).toFixed(1)} s`).join(", "),
+      help: "Very short tracklets give little to compare, so be careful with Same on a few seconds of footage.",
+    });
+  return rows;
+}
+
+function Facts({ item }: { item: ReviewItem }) {
+  const { evidence, scene } = item;
+  const rows =
+    item.view === "identity_pair"
+      ? pairFacts(evidence)
+      : Object.entries(evidence)
+          .filter(([k]) => !k.startsWith("tracks[].attributes"))
+          .map(([k, v]) => ({
+            name: k.replace("tracks[].", "track ").replace("pair.", "").replace(/_/g, " "),
+            value: Array.isArray(v) ? v.map((x) => (typeof x === "number" ? x.toFixed(2) : String(x))).join(", ") : typeof v === "number" ? v.toFixed(3) : JSON.stringify(v),
+            help: "",
+          }));
   return (
-    <dl className="facts compact">
-      {scene.camera_id ? (
+    <dl className="facts compact explained">
+      {scene.camera_id && item.view !== "identity_pair" ? (
         <div>
           <dt>Camera</dt>
           <dd className="mono">{scene.camera_id}</dd>
@@ -64,14 +144,15 @@ function Facts({ evidence, scene }: { evidence: Record<string, unknown>; scene: 
       ) : null}
       {scene.hour !== null && scene.hour !== undefined ? (
         <div>
-          <dt>Hour</dt>
+          <dt>Hour of day</dt>
           <dd className="num">{String(scene.hour).padStart(2, "0")}:00</dd>
         </div>
       ) : null}
-      {rows.map(([k, v]) => (
-        <div key={k}>
-          <dt>{k.replace("tracks[].", "track ").replace("pair.", "pair ").replace(/_/g, " ")}</dt>
-          <dd className="num">{Array.isArray(v) ? v.map((x) => (typeof x === "number" ? x.toFixed(2) : String(x))).join(", ") : typeof v === "number" ? v.toFixed(3) : JSON.stringify(v)}</dd>
+      {rows.map((r) => (
+        <div key={r.name}>
+          <dt>{r.name}</dt>
+          <dd className="num">{r.value}</dd>
+          {r.help ? <dd className="fact-help">{r.help}</dd> : null}
         </div>
       ))}
     </dl>
@@ -79,15 +160,11 @@ function Facts({ evidence, scene }: { evidence: Record<string, unknown>; scene: 
 }
 
 const LEGEND: [string, string][] = [
-  ["A", "Accept the proposal"],
-  ["E", "Edit: choose another label (1 to 9, then Enter)"],
-  ["R", "Reject the proposal"],
-  ["U", "Unsure: send to an adjudicator"],
-  ["Space", "Play or pause the clip"],
-  ["J / K", "Step back or forward"],
-  ["N", "Next item after a decision"],
-  ["Z", "Undo your last decision"],
-  ["?", "Show or hide these keys"],
+  ["Up / Down", "Choose"],
+  ["Enter", "Confirm and open the next item"],
+  ["Left / Right", "Step through the footage"],
+  ["Space", "Play or pause"],
+  ["Tab", "Move between buttons"],
 ];
 
 export default function ReviewPage() {
@@ -97,14 +174,13 @@ export default function ReviewPage() {
   const [studyId, setStudyId] = useState("");
   const [item, setItem] = useState<ReviewItem | null>(null);
   const [finished, setFinished] = useState(false);
-  const [mode, setMode] = useState<"decide" | "edit" | "saved">("decide");
+  const busy = useRef(false);
   const [choice, setChoice] = useState(0);
   const [text, setText] = useState("");
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [replays, setReplays] = useState(0);
   const [range, setRange] = useState<{ start_s: number; end_s: number } | null>(null);
-  const [legend, setLegend] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("");
   const [elapsed, setElapsed] = useState(0);
@@ -139,7 +215,6 @@ export default function ReviewPage() {
       const it = next as ReviewItem;
       setItem(it);
       setFinished(false);
-      setMode("decide");
       setChoice(Math.max(0, it.label_space.indexOf(it.proposal?.label ?? "")));
       setText(it.proposal?.label ?? "");
       setFrame(0);
@@ -147,7 +222,6 @@ export default function ReviewPage() {
       setReplays(0);
       const r = it.unit.refs[0] as { start_s?: number; end_s?: number };
       setRange(it.view === "event_clip" && r && r.end_s !== undefined ? { start_s: r.start_s ?? 0, end_s: r.end_s } : null);
-      setStatus("");
       shownAt.current = performance.now();
       events.current = [0];
     } catch (e) {
@@ -165,14 +239,16 @@ export default function ReviewPage() {
   }, [item]);
 
   useEffect(() => {
-    if (!playing || !item || item.media.length < 2) return;
-    const t = setInterval(() => setFrame((f) => (f + 1) % item.media.length), 400);
+    if (!playing || !item || !item.media.some((m, _, all) => all.filter((x) => (x.track ?? 0) === (m.track ?? 0)).length > 1)) return;
+    const t = setInterval(() => setFrame((f) => f + 1), 400);
     return () => clearInterval(t);
   }, [playing, item]);
 
+  // Records one decision and opens the next item straight away; the status line offers an undo.
   const decide = useCallback(
     async (action: Action, finalLabel?: string | null) => {
-      if (!item || mode === "saved") return;
+      if (!item || busy.current) return;
+      busy.current = true;
       mark();
       try {
         const r = await annotate.submit({
@@ -184,13 +260,16 @@ export default function ReviewPage() {
           replays,
           ...(range ? { time_range: range } : {}),
         });
-        setMode("saved");
-        setStatus(`Saved: ${action}${finalLabel ? ` as ${nice(finalLabel)}` : ""}, ${r.seconds.toFixed(1)} s active. Press N for the next item or Z to undo.`);
+        const said = action === "unsure" ? "Not sure" : nice(finalLabel ?? action);
+        await load();
+        setStatus(`Saved ${said} (${r.seconds.toFixed(1)} s). You can undo it.`);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        busy.current = false;
       }
     },
-    [item, mode, replays, range],
+    [item, replays, range, load],
   );
 
   const undo = useCallback(async () => {
@@ -204,38 +283,53 @@ export default function ReviewPage() {
     }
   }, [studyId, load]);
 
+  // Confirms the highlighted choice. The proposed label counts as an acceptance, any other as an edit.
+  const confirm = useCallback(() => {
+    if (!item) return;
+    if (item.view !== "description" && choice >= item.label_space.length) return void decide("unsure");
+    const label = item.view === "description" ? text.trim() : item.label_space[choice];
+    if (label) void decide(item.proposal && label === item.proposal.label ? "accepted" : "edited", label);
+  }, [item, text, choice, decide]);
+
+  const togglePlay = useCallback(
+    () =>
+      setPlaying((p) => {
+        if (!p) setReplays((r) => r + 1);
+        return !p;
+      }),
+    [],
+  );
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const typing = (e.target as HTMLElement)?.tagName === "TEXTAREA" || (e.target as HTMLElement)?.tagName === "INPUT";
-      if (typing && e.key !== "Escape") return;
-      if (!item && !(e.key === "z" || e.key === "Z")) return;
+      const target = e.target as HTMLElement | null;
+      const typing = target?.tagName === "TEXTAREA" || target?.tagName === "INPUT" || target?.tagName === "SELECT";
+      if (typing) {
+        // In the description box Enter adds a line, so Ctrl or Cmd plus Enter confirms.
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) confirm();
+        return;
+      }
+      // A focused button keeps its own Enter and Space behaviour, so Tab then Enter presses it.
+      const onButton = target?.tagName === "BUTTON";
+      if (e.ctrlKey || e.metaKey || e.altKey || !item) return;
       mark();
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      const space = item?.label_space ?? [];
-      if (k === "?") setLegend((v) => !v);
-      else if (k === "z") void undo();
-      else if (k === "n" && mode === "saved") void load();
-      else if (k === " ") {
+      const n = item.view === "description" ? 0 : item.label_space.length + 1;
+      if (e.key === "ArrowDown" && n) {
         e.preventDefault();
-        setPlaying((p) => {
-          if (!p) setReplays((r) => r + 1);
-          return !p;
-        });
-      } else if (k === "j") setFrame((f) => Math.max(0, f - 1));
-      else if (k === "k") setFrame((f) => Math.min((item?.media.length ?? 1) - 1, f + 1));
-      else if (mode === "edit" && /^[1-9]$/.test(k)) setChoice(Math.min(space.length - 1, Number(k) - 1));
-      else if (mode === "edit" && k === "Enter") {
-        const label = item?.view === "description" ? text : space[choice];
-        if (label) void decide(item?.proposal && label === item.proposal.label ? "accepted" : "edited", label);
-      } else if (k === "Escape") setMode("decide");
-      else if (k === "a" && item?.proposal && mode === "decide") void decide("accepted");
-      else if (k === "e" && mode === "decide") setMode("edit");
-      else if (k === "r" && item?.proposal && mode === "decide") void decide("rejected");
-      else if (k === "u" && mode === "decide") void decide("unsure");
+        setChoice((c) => (c + 1) % n);
+      } else if (e.key === "ArrowUp" && n) {
+        e.preventDefault();
+        setChoice((c) => (c - 1 + n) % n);
+      } else if (e.key === "ArrowLeft") setFrame((f) => f - 1);
+      else if (e.key === "ArrowRight") setFrame((f) => f + 1);
+      else if (e.key === " " && !onButton) {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === "Enter" && !onButton) confirm();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [item, mode, choice, text, decide, undo, load]);
+  }, [item, confirm, togglePlay]);
 
   if (!session) {
     return (
@@ -257,8 +351,14 @@ export default function ReviewPage() {
   }
 
   const space = item?.label_space ?? [];
-  const media = item?.media ?? [];
-
+  // Images grouped by tracklet: a pair has two groups, any other view one.
+  const groups: string[][] = [];
+  for (const m of item?.media ?? []) {
+    const k = item?.view === "identity_pair" ? (m.track ?? 0) : 0;
+    (groups[k] ??= []).push(m.url);
+  }
+  for (let i = 0; i < groups.length; i++) groups[i] ??= [];
+  if (item?.view === "identity_pair") while (groups.length < 2) groups.push([]);
   return (
     <div className="page review" onMouseDown={mark}>
       <header className="review-head">
@@ -282,9 +382,11 @@ export default function ReviewPage() {
             </span>
           </div>
         ) : null}
-        <button type="button" className="btn btn-quiet" onClick={() => setLegend((v) => !v)} aria-expanded={legend}>
-          {legend ? "Hide keys" : "Show keys"}
-        </button>
+        {status ? (
+          <button type="button" className="btn btn-quiet" onClick={() => void undo()}>
+            Undo last
+          </button>
+        ) : null}
       </header>
 
       {error ? (
@@ -293,22 +395,38 @@ export default function ReviewPage() {
         </p>
       ) : null}
       {studies && studies.length === 0 ? <p className="muted">You have no study assigned yet. An administrator assigns studies.</p> : null}
-      {finished ? <p className="empty">Your share of this study is done. Thank you. Press Z if you need to undo the last decision.</p> : null}
+      {finished ? <p className="empty">Your share of this study is done. Thank you. Use Undo last if you need to change the last decision.</p> : null}
       {!item && !finished && studies && studies.length > 0 && !error ? <p className="muted">Loading the next item.</p> : null}
 
       {item ? (
         <div className="review-grid">
           <section className="review-item" aria-label="Item">
             <div className={`review-media-row view-${item.view}`}>
-              {item.view === "identity_pair" ? (
-                <>
-                  <Evidence url={media[0]?.url} caption="First tracklet" />
-                  <Evidence url={media[1]?.url} caption="Second tracklet" />
-                </>
-              ) : (
-                <Evidence url={media[frame]?.url} caption={media.length > 1 ? `Frame ${frame + 1} of ${media.length}${playing ? ", playing" : ""}` : "Evidence"} />
-              )}
+              {groups.map((urls, k) => (
+                <Strip
+                  key={k}
+                  urls={urls}
+                  frame={frame}
+                  playing={playing}
+                  onToggle={togglePlay}
+                  caption={item.view === "identity_pair" ? (k === 0 ? "First tracklet" : "Second tracklet") : "Evidence"}
+                />
+              ))}
             </div>
+            {groups.some((g) => g.length > 1) ? (
+              <div className="player-controls" role="group" aria-label="Playback">
+                <button type="button" className="btn btn-quiet" onClick={() => setFrame((f) => f - 1)} aria-label="Step back">
+                  Back
+                </button>
+                <button type="button" className="btn" onClick={togglePlay}>
+                  {playing ? "Pause" : "Play"}
+                </button>
+                <button type="button" className="btn btn-quiet" onClick={() => setFrame((f) => f + 1)} aria-label="Step forward">
+                  Forward
+                </button>
+                <span className="muted small">Plays the crops kept for each track, side by side.</span>
+              </div>
+            ) : null}
             {item.view === "event_clip" && range ? (
               <div className="range-adjust" aria-label="Event range">
                 <label>
@@ -321,7 +439,7 @@ export default function ReviewPage() {
                 </label>
               </div>
             ) : null}
-            <Facts evidence={item.evidence} scene={item.scene} />
+            <Facts item={item} />
           </section>
 
           <section className="review-decision" aria-label="Decision">
@@ -340,45 +458,47 @@ export default function ReviewPage() {
             ) : (
               <div className="proposal">
                 <h2>Your label</h2>
-                <p className="muted">Choose the label from the evidence. Press E, pick a number, then Enter.</p>
+                <p className="muted">Choose from the evidence. Use Up and Down, or click, then press Enter.</p>
               </div>
             )}
 
             {item.view === "description" ? (
               <label className="form-stack">
                 <span>Description</span>
-                <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setMode("edit")} />
-                <span className="muted">Check it does not contradict the clothing listed in the evidence. Press Enter in edit mode to save.</span>
+                <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+                <span className="muted">Check it does not contradict the clothing listed in the evidence. Press Ctrl+Enter to confirm.</span>
               </label>
             ) : (
-              <ol className={`label-list${mode === "edit" ? " editing" : ""}`} aria-label="Labels">
-                {space.map((l, i) => (
-                  <li key={l} className={mode === "edit" && i === choice ? "chosen" : ""}>
-                    <span className="key">{i + 1}</span> {nice(l)}
+              <ol className="label-list" aria-label="Choices" role="listbox">
+                {[...space, UNSURE].map((l, i) => (
+                  <li
+                    key={l}
+                    role="option"
+                    aria-selected={i === choice}
+                    className={i === choice ? "chosen" : ""}
+                    onClick={() => setChoice(i)}
+                    onDoubleClick={() => {
+                      setChoice(i);
+                      void (l === UNSURE ? decide("unsure") : decide(item.proposal && l === item.proposal.label ? "accepted" : "edited", l));
+                    }}
+                  >
+                    {l === UNSURE ? "Not sure (an adjudicator will decide)" : nice(l)}
+                    {item.proposal && l === item.proposal.label ? <span className="muted small"> (proposed)</span> : null}
                   </li>
                 ))}
               </ol>
             )}
 
             <div className="decision-buttons">
-              <button type="button" className="btn btn-primary" disabled={!item.proposal || mode !== "decide"} onClick={() => void decide("accepted")}>
-                <span className="key">A</span> Accept
+              <button type="button" className="btn btn-primary" disabled={item.view === "description" && !text.trim()} onClick={confirm}>
+                Confirm
               </button>
-              <button type="button" className="btn" disabled={mode === "saved"} onClick={() => setMode("edit")}>
-                <span className="key">E</span> Edit
-              </button>
-              <button type="button" className="btn" disabled={!item.proposal || mode !== "decide"} onClick={() => void decide("rejected")}>
-                <span className="key">R</span> Reject
-              </button>
-              <button type="button" className="btn" disabled={mode === "saved"} onClick={() => void decide("unsure")}>
-                <span className="key">U</span> Unsure
-              </button>
+              {item.view === "description" ? (
+                <button type="button" className="btn" onClick={() => void decide("unsure")}>
+                  Not sure
+                </button>
+              ) : null}
             </div>
-            {mode === "edit" && item.view !== "description" ? (
-              <p className="muted">
-                Chosen: <strong>{nice(space[choice] ?? "")}</strong>. Press Enter to save or Escape to go back.
-              </p>
-            ) : null}
             <p className="review-status" role="status">
               {status}
             </p>
@@ -386,15 +506,13 @@ export default function ReviewPage() {
         </div>
       ) : null}
 
-      {legend ? (
-        <aside className="key-legend" aria-label="Keyboard keys">
-          {LEGEND.map(([k, v]) => (
-            <div key={k}>
-              <span className="key">{k}</span> {v}
-            </div>
-          ))}
-        </aside>
-      ) : null}
+      <aside className="key-legend" aria-label="Keyboard keys">
+        {LEGEND.map(([k, v]) => (
+          <div key={k}>
+            <span className="key">{k}</span> {v}
+          </div>
+        ))}
+      </aside>
     </div>
   );
 }

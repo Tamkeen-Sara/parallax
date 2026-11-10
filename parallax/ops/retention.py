@@ -30,6 +30,7 @@ def referenced_refs(ctx: Any) -> set[str]:
     for t in ctx.store.query("tracklet", limit=1_000_000):
         if t.get("thumb_ref"):
             refs.add(str(t["thumb_ref"]))
+        refs.update(str(r) for r in t.get("crop_refs") or [])
     return refs
 
 

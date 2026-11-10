@@ -1,4 +1,4 @@
-// End to end on the review screen with the keyboard only: ten items of each view, against a mock
+// End to end on the review screen with the keyboard only (arrow keys and Enter, no edit mode): ten items of each view, against a mock
 // of the annotation API that records what the screen sends. It checks that every decision arrives
 // with input event times, that condition A shows no proposal, and that nothing marks gold.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -24,7 +24,7 @@ function makeItems(view: View) {
     label_space: SPACES[view],
     evidence: { "pair.similarity": 0.8 },
     scene: { camera_id: "cam01", hour: 9 },
-    media: [],
+    media: [] as { kind: string; track?: number; url: string }[],
     position: i + 1,
     completed: i,
     total: 10,
@@ -93,25 +93,75 @@ describe.each(["identity_pair", "attribute", "event_clip", "description"] as Vie
             fireEvent.change(box, { target: { value: "a person in a grey coat with a backpack" } });
           });
         }
-        await press("e");
         await press("Enter");
       } else if (item.proposal) {
-        await press(i % 2 === 0 ? "a" : "r");
+        // Enter accepts the highlighted proposal; Down then Enter changes it to the next label.
+        if (i % 2 === 0) await press("Enter");
+        else {
+          await press("ArrowDown");
+          await press("Enter");
+        }
       } else {
-        await press("e");
-        await press("2");
+        await press("ArrowDown");
         await press("Enter");
       }
       await waitFor(() => expect(submitted.length).toBe(i + 1));
-      await press("n");
     }
     await waitFor(() => expect(screen.getByText(/share of this study is done/)).toBeTruthy());
     expect(submitted).toHaveLength(10);
     for (const s of submitted) {
       expect((s.event_times_ms as number[]).length).toBeGreaterThanOrEqual(2);
-      expect(["accepted", "edited", "rejected", "unsure"]).toContain(s.action);
+      expect(["accepted", "edited", "unsure"]).toContain(s.action);
     }
     const editedInA = submitted.filter((_, i) => i % 3 === 0 && view !== "description");
     for (const s of editedInA) expect(s.final_label).toBe(SPACES[view][1]);
+  });
+});
+
+describe("mouse use and playable tracklets", () => {
+  it("lets the annotator click a label, save it, and play both tracklets", async () => {
+    queue = makeItems("identity_pair").map((it) => ({
+      ...it,
+      proposal: { label: "same", reason: "test", confidence: 0.7 },
+      media: [0, 0, 0, 1, 1, 1].map((track, i) => ({ kind: "image", track, url: `/api/annotate/media/x/${i}` })),
+    }));
+    render(
+      <MemoryRouter>
+        <SessionProvider>
+          <ReviewPage />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText("First tracklet")).toBeTruthy());
+    expect(screen.getByText("Second tracklet")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Play" }).length).toBeGreaterThan(0);
+    expect(screen.getByText(/How alike they look/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: /Different people/ }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    });
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0].action).toBe("edited");
+    expect(submitted[0].final_label).toBe("different");
+  });
+});
+
+describe("the one list of choices", () => {
+  it("ends with Not sure, which Up from the first choice reaches and Enter records", async () => {
+    queue = makeItems("attribute").map((it) => ({ ...it, proposal: { label: "none", reason: "test", confidence: 0.7 } }));
+    render(
+      <MemoryRouter>
+        <SessionProvider>
+          <ReviewPage />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByRole("option", { name: /Not sure/ })).toBeTruthy());
+    await press("ArrowUp");
+    await press("Enter");
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0].action).toBe("unsure");
   });
 });
