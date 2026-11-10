@@ -338,6 +338,12 @@ Work:
 - Export SkeletonGait from OpenGait as a `reid/gait` bundle tagged `research` and check the keypoint shift between RTMPose and the data it was trained on. Report the gait channel alone (rank 1 and mAP on CHIRLA cross camera) and fused. Routing weights come from calibration, not from hand set values. If gait does not help on the clothes changed subset, report that as a negative result and keep the heuristic as the fallback.
 - Acceptance: a table of appearance only, gait only and fused, per stratum, on the held out split from Task 1.11, with no number reported from a stand-in model.
 
+Silhouette experiment (see `docs/SILHOUETTE.md`). Skeleton gait comes first because RTMPose already runs. After the skeleton result is in, measure whether a silhouette channel adds anything, using the same held out split and the same strata:
+- Arms: skeleton gait alone, silhouette gait alone (a GaitBase style model on masks from a segmentation model), both fused, and appearance with each. Silhouettes are cut on stored tracklets of flagged people only, offline, never per frame in the live path.
+- Strata: same day, cross day, clothes changed, and the concealing garment tag of Task 2.12. Report rank 1 and mAP on public CHIRLA cross camera, and the share of queries where the channel abstains.
+- Pass rule, written before any run: the silhouette arm is adopted only if the fused result beats skeleton fusion by at least 3 points rank 1 on the clothes changed stratum with no loss on the concealing garment stratum. Otherwise report it as a negative result.
+- Both OpenGait derived models are tagged `research`; the product build refuses them.
+
 ### Task 2.11 Companion prior (co-occurrence over days)
 The current assignment uses co-occurrence only as a constraint: two tracklets in the same frame cannot be one person. This task adds the positive side. If person A has walked with B on three days and with C on three other days, and on day 7 the person beside a recognised A cannot be recognised because of viewpoint, clothing or blur, then B and C are likelier candidates than anyone else.
 - Record companion edges. Two identities are companions when their tracklets overlap on one camera and their boxes stay close, with similar speed and heading, for at least a set number of seconds. Store counts per pair: distinct days, total seconds, last seen, with decay.
