@@ -59,6 +59,7 @@ class Runtime:
         for m in (self.reid, self.anomaly, self.search):
             m.load(ctx)
         self.activity = ActivityLog(ctx, s.activity.window_seconds)
+        self.search.bind_appearance(self.reid)
         self.reid.listeners += [self.search.on_tracklet_closed, self.activity.on_tracklet]
         self.anomaly.tracklet_resolver = self.reid.tracklet_for
         tools: list[ToolSpec] = self.reid.tools() + self.anomaly.tools() + self.search.tools()

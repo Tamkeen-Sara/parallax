@@ -26,6 +26,7 @@ import numpy as np
 
 from parallax.modules.base import Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import HistogramEmbedder
+from parallax.modules.search.image_query import ImageSearcher, ImageSearchError
 
 # Reference colours in HSV-friendly BGR, named the way operators describe clothing.
 COLOUR_BGR = {
@@ -146,7 +147,13 @@ class SearchModule(Module):
             except Exception as e:  # pragma: no cover
                 ctx.log.append("module_warning", "search", {"error": str(e), "fallback": "attribute-baseline"})
         self.indexed = 0
+        self.reid = None
+        self.images = ImageSearcher(ctx, lambda: self.reid.embedder if self.reid is not None else None)
         ctx.log.append("module_loaded", "search", {"backend": self.backend})
+
+    def bind_appearance(self, reid) -> None:
+        """Share Module 2's appearance embedder, so a photo and the stored tracklets use one space."""
+        self.reid = reid
 
     def on_tracklet_closed(self, t: TrackletData) -> None:
         r = t.record
@@ -230,8 +237,55 @@ class SearchModule(Module):
                 {"type": "object", "properties": {"description": {"type": "string"}, "camera_id": {"type": "string"}, "ts_from": {"type": "number"}, "ts_to": {"type": "number"}}, "required": ["description"]},
                 self.tool_find,
                 "search",
-            )
+            ),
+            ToolSpec(
+                "search_by_image",
+                "Module 3. Find tracklets that look like a stored tracklet (its crops, with faces hidden), over a required time window and optional cameras. "
+                "A reason is required and the call is logged and rate limited. Results are visual similarity only: they never name anyone and never prove two tracklets are the same person.",
+                {
+                    "type": "object",
+                    "properties": {
+                        "tracklet_id": {"type": "string"},
+                        "reason": {"type": "string"},
+                        "ts_from": {"type": "number"},
+                        "ts_to": {"type": "number"},
+                        "camera_ids": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["tracklet_id", "reason", "ts_from", "ts_to"],
+                },
+                self.tool_image_search,
+                "search",
+            ),
         ]
+
+    def tool_image_search(self, tracklet_id: str, reason: str = "", ts_from: Optional[float] = None, ts_to: Optional[float] = None, camera_ids: Optional[list[str]] = None) -> dict[str, Any]:
+        """The agent's search by example. It queries with a stored tracklet, since the agent never receives a photo."""
+        try:
+            res = self.images.search("agent", self.images.tracklet_crops(tracklet_id), reason, ts_from, ts_to, camera_ids, k=5, source="tracklet", source_tracklet=tracklet_id)
+        except ImageSearchError as e:
+            return {"result": {"status": "refused", "reason": e.message}, "claims": []}
+        rows = res["results"]
+        claims = []
+        if rows:
+            top = rows[0]
+            # What Module 3 returned is a fact about the system and may be cited. That the person
+            # in a result is the person in the query is model inference, so it stays a candidate.
+            claims.append({
+                "text": f"Module 3 image search from tracklet {tracklet_id} ranked tracklet {top['tracklet_id']} on {top['camera_id']} most visually similar (similarity {top['score']:.2f}) out of {res['searched_tracklets']} tracklets in the window.",
+                "topic": f"image_search_rank:{tracklet_id}={top['tracklet_id']}",
+                "confidence": 1.0,
+                "direct_data": True,
+                "evidence_refs": [top["thumb_ref"]] if top.get("thumb_ref") else [],
+            })
+        for r in rows[:3]:
+            claims.append({
+                "text": f"Tracklet {r['tracklet_id']} on {r['camera_id']} at {_dt.datetime.fromtimestamp(r['ts']).strftime('%d %b %H:%M:%S')} looks similar to tracklet {tracklet_id} in clothing and build (similarity {r['score']:.2f}); this is not a confirmed match.",
+                "topic": f"image_search:{tracklet_id}={r['tracklet_id']}",
+                "confidence": max(0.0, min(1.0, float(r["score"]))),
+                "direct_data": False,
+                "evidence_refs": [r["thumb_ref"]] if r.get("thumb_ref") else [],
+            })
+        return {"result": res, "claims": claims}
 
     def tool_find(self, description: str, camera_id: Optional[str] = None, ts_from: Optional[float] = None, ts_to: Optional[float] = None) -> dict[str, Any]:
         res = self.search(description, camera_id, ts_from, ts_to, k=5)

@@ -36,11 +36,32 @@ running (`parallax serve`).
 | Live | The camera wall and the alert queue, sorted by severity. Acknowledge an alert here. |
 | Cases | Each case is the reasoning agent's write up of an uncertain event, with every sentence tied to evidence. Open one to read it, replay it from the log, or correct the verdict. |
 | Event page | One alert: its evidence frames, the tracklets involved and what the cascade decided. Reached from Live or a case. |
-| Search | Find a person by description ("red kameez, backpack"). Results are tracklets, never names. |
+| Search | Find a person by description ("red kameez, backpack"), or by photo (see "Search by photo" below). Results are tracklets, never names. |
 | Ask | Ask the agent a question in plain words. The answer cites the evidence it used, or says it cannot tell. |
 | People | The pseudonymous identities (P17 and so on) the system has built across cameras and days. |
 | Identity page | One identity: where and when it was seen, with a trajectory over the days. |
 | Activity | A summary per camera per time window, plus one entry per person seen, each linked to a frame. |
+
+### Search by photo
+
+Search, then "By photo". Use it when you have a photo of a person (for example from a lost property report) and want to see which
+tracklets look like them. It needs an operator or admin account.
+
+1. Drop a photo on the box, or choose one. The preview shows your photo as you gave it.
+2. Write a reason of at least 15 characters. It is stored in the audit log with your pseudonym.
+3. Set From and To. Both are required, and the window may not be longer than the site allows (72 hours by default). Tick cameras to
+   limit the search, or leave all unticked for every camera.
+4. Press "Search by photo". Results are the most similar tracklets first. "Watch clip" plays the original footage for that sighting.
+
+What the screen guarantees, and what it does not:
+
+* The head in your photo is blurred on the server before anything is compared, so a face is never used. Only clothing and body shape count.
+* The score is a visual similarity, not a probability, and a high score does not prove the same person. The identity chip on a result is the
+  Module 2 verdict for that tracklet (known, unknown or ambiguous), shown unchanged.
+* Each user may search a limited number of times per hour (`search.image_queries_per_hour`, 20 by default). The limit message says when to retry.
+* The log record holds who searched, why, the window, the cameras and the result ids with scores. It never holds the photo, only a short
+  fingerprint so a repeated photo can be noticed. The agent has the same search as a tool (`search_by_image`), but it can only start from a
+  stored tracklet, never from a photo, and it is held to the same reason, window, rate limit and logging rules.
 
 ## Annotator: labelling
 

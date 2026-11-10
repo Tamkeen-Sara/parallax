@@ -185,6 +185,35 @@ export interface SearchResponse {
   results: SearchHit[];
 }
 
+export interface ImageSearchHit {
+  tracklet_id: string;
+  score: number;
+  camera_id: string;
+  ts: number;
+  end_ts: number | null;
+  thumb_ref: string | null;
+  clip_url: string;
+  module2_verdict: IdentityVerdictKind | null;
+  module2_id: string | null;
+}
+
+export interface ImageSearchResponse {
+  results: ImageSearchHit[];
+  searched_tracklets: number;
+  faces_masked: boolean;
+  logged: boolean;
+  score_meaning: string;
+  embedder: string;
+}
+
+export interface ImageSearchRequest {
+  photo: File;
+  reason: string;
+  ts_from: number;
+  ts_to: number;
+  camera_ids: string[];
+}
+
 export interface ActivityEntry {
   camera_id: string;
   window_start: number;
@@ -300,7 +329,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
       headers: {
         Accept: "application/json",
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init?.headers,
       },
@@ -531,6 +560,16 @@ export const api = {
   tracklets: (p: { camera_id?: string; global_id?: string; limit?: number } = {}) =>
     request<Tracklet[]>(`/api/tracklets${qs(p)}`),
   search: (body: SearchRequest) => request<SearchResponse>("/api/search", post(body)),
+  searchByImage: (r: ImageSearchRequest) => {
+    // Multipart: the browser sets the content type and boundary itself, so no JSON header is sent.
+    const form = new FormData();
+    form.append("photo", r.photo);
+    form.append("reason", r.reason);
+    form.append("ts_from", String(r.ts_from));
+    form.append("ts_to", String(r.ts_to));
+    if (r.camera_ids.length) form.append("camera_ids", r.camera_ids.join(","));
+    return request<ImageSearchResponse>("/api/search/image", { method: "POST", body: form });
+  },
   activity: (p: { camera_id?: string; limit?: number } = {}) => request<ActivitySummary[]>(`/api/activity${qs(p)}`),
   registry: () => request<RegistryIndex | unknown[]>("/api/registry"),
   evalRuns: () => request<EvalRun[]>("/api/eval/runs"),

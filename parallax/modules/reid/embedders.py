@@ -24,6 +24,7 @@ class Embedder:
     name = "base"
     dim = 0
     calibration: dict[str, Any] = {}
+    can_embed_images = True  # False for an embedder that only replays cached vectors
 
     def embed(self, crops: list[np.ndarray]) -> np.ndarray:  # pragma: no cover
         raise NotImplementedError
