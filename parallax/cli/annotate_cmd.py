@@ -346,3 +346,40 @@ def kaggle_run_cmd(
 
     res = run_remote(batch, batch_slug, code_slug, kernel_slug, out)
     typer.echo(json.dumps(res))
+
+
+@annotate_app.command("auto")
+def auto_cmd(
+    site: str = typer.Option(DEFAULT_SITE, "--site", help="Site file whose cameras name the videos"),
+    out: Path = typer.Option(..., "--out", "-o", help="Output folder: labels/, event_records.jsonl, manifest.json and work/"),
+    start_s: float = typer.Option(0.0, "--start-s", help="Start of the window in each video, in seconds"),
+    end_s: Optional[float] = typer.Option(None, "--end-s", help="End of the window in each video, in seconds"),
+    max_videos: Optional[int] = typer.Option(None, "--max-videos"),
+    max_frames: Optional[int] = typer.Option(None, "--max-frames", help="Stop after this many sampled frames in total"),
+    chunk_s: float = typer.Option(60.0, "--chunk-s", help="Length of one clip Event Record in seconds"),
+    max_pairs: int = typer.Option(300, "--max-pairs", help="Most identity pairs to propose"),
+    sample_fps: Optional[float] = typer.Option(None, "--sample-fps"),
+    index: Optional[Path] = typer.Option(None, "--index", help="Footage index folder from parallax data index, instead of the site's cameras"),
+    footage_root: Optional[Path] = typer.Option(None, "--footage-root", help="Footage folder the index was built from (read only)"),
+    clips: Optional[Path] = typer.Option(None, "--clips", help="JSON Lines of video_id, start_s, end_s to limit an index run"),
+    vlm_base_url: Optional[str] = typer.Option(None, "--vlm-base-url", help="Vision language model server on the lab network"),
+    vlm_model: Optional[str] = typer.Option(None, "--vlm-model"),
+    seed: int = typer.Option(0, "--seed"),
+) -> None:
+    """Video in, every label of docs/LABELS.md out, with no person in the loop. Writes a manifest of what ran and what was skipped."""
+    from parallax.core.footage import FootageWriteRefused
+    from parallax.orchestrator.llm import EgressRefused
+    from parallax.pipelines.annotation.auto import AutoError, AutoOptions, run_auto
+
+    opts = AutoOptions(site=site, out=out, start_s=start_s, end_s=end_s, max_videos=max_videos, max_frames=max_frames, chunk_s=chunk_s,
+                       max_pairs=max_pairs, seed=seed, sample_fps=sample_fps, index=index, footage_root=footage_root, clips=clips,
+                       vlm_base_url=vlm_base_url, vlm_model=vlm_model)
+    try:
+        m = run_auto(opts)
+    except (AutoError, EgressRefused, FootageWriteRefused) as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"{m['frames_processed']} frames, {len(m['videos'])} videos, data_class {m['data_class']}")
+    for k, v in sorted(m["counts"].items()):
+        typer.echo(f"  {k:<18} {v}")
+    typer.echo(f"{len(m['skipped'])} items skipped, each with its reason, in {out / 'manifest.json'}")
