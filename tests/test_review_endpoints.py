@@ -13,6 +13,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from parallax.api.account_routes import account_router
 from parallax.api.annotation_routes import annotation_router
 from parallax.api.auth import create_user
 from parallax.core.privacy import blur_heads
@@ -50,6 +51,7 @@ def env(tmp_path):
                      ("adj01", ["adjudicator"]), ("boss", ["admin"])):
         create_user(ctx, p, PASSWORD, roles)
     app = FastAPI()
+    app.include_router(account_router(ctx))
     app.include_router(annotation_router(ctx, specs={spec.name: spec}, export_dir=str(tmp_path / "exports")))
     client = TestClient(app)
 

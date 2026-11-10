@@ -2,7 +2,6 @@
 
 Endpoints, all under ``/api``:
 
-* ``POST /auth/login``, ``POST /auth/logout``, ``GET /auth/me``
 * ``GET /annotate/studies``: the studies the caller takes part in
 * ``GET /annotate/next?study_id=``: the caller's next item, with no gold flag and no queue reason
 * ``POST /annotate/submit``: an action, a label and the input event times
@@ -20,10 +19,10 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import cv2
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from parallax.api.auth import AuthError, requirer, session_for, sign_in, sign_out
+from parallax.api.auth import requirer, session_for
 from parallax.core.privacy import blur_heads
 from parallax.pipelines.annotation import review_service as rs
 from parallax.pipelines.annotation.engine import EngineError
@@ -56,23 +55,6 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
 
     def fail(e: Exception, code: int = 400) -> HTTPException:
         return HTTPException(status_code=code, detail=str(e))
-
-    @router.post("/auth/login")
-    def login(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        try:
-            return sign_in(ctx, str(body.get("pseudonym", "")), str(body.get("password", "")))
-        except AuthError as e:
-            raise fail(e, 401)
-
-    @router.post("/auth/logout")
-    def logout(authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
-        if authorization and authorization.lower().startswith("bearer "):
-            sign_out(ctx, authorization.split(" ", 1)[1])
-        return {"ok": True}
-
-    @router.get("/auth/me")
-    def me(user: dict[str, Any] = Depends(require())) -> dict[str, Any]:
-        return {"pseudonym": user["pseudonym"], "roles": user["roles"]}
 
     @router.get("/annotate/studies")
     def studies(user: dict[str, Any] = Depends(require("annotator", "adjudicator"))) -> list[dict[str, Any]]:

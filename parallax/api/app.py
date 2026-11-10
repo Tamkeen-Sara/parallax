@@ -41,9 +41,27 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def audit(kind: str, actor: str, payload: dict[str, Any]) -> None:
         ctx.log.append(kind, actor, payload)
 
+    from parallax.api import auth as auth_mod
+    from parallax.api.account_routes import account_router
     from parallax.api.annotation_routes import annotation_router
 
+    app.include_router(account_router(ctx))
     app.include_router(annotation_router(ctx))
+
+    @app.middleware("http")
+    async def require_sign_in(request, call_next):
+        """With auth.required, every API path needs a session with a role allowed there."""
+        if ctx is None or not ctx.settings.auth.required:
+            return await call_next(request)
+        roles = auth_mod.allowed_roles(request.url.path, request.method)
+        if roles is None:
+            return await call_next(request)
+        s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.COOKIE)))
+        if s is None:
+            return JSONResponse({"detail": "Sign in first. Your session may have expired."}, status_code=401)
+        if not ({"admin", *roles} & set(s["roles"])):
+            return JSONResponse({"detail": "Your role does not allow this screen."}, status_code=403)
+        return await call_next(request)
 
     # Health and cameras.
     @app.get("/api/health")
@@ -407,6 +425,11 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     # WebSocket fan-out of the bus.
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:
+        if ctx is not None and ctx.settings.auth.required:
+            s = auth_mod.session_for(ctx, sock.cookies.get(auth_mod.COOKIE) or sock.query_params.get("token"))
+            if s is None or not ({"admin", "operator"} & set(s["roles"])):
+                await sock.close(code=4401)
+                return
         await sock.accept()
         q = ctx.bus.subscribe()
         loop = asyncio.get_running_loop()
