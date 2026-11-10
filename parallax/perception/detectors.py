@@ -86,6 +86,43 @@ class RFDETRDetector(Detector):
         return out.select(keep) if len(out) else out
 
 
+class YOLOXPersonDetector(Detector):
+    """YOLOX-m person detector from ``rtmlib`` (Apache-2.0), ONNX Runtime, runs on CPU.
+
+    This is the detector RTMPose itself is paired with in rtmlib, so it is already part of the
+    platform's perception dependencies. The published ONNX file has non maximum suppression built
+    in and returns boxes, scores and class ids; rtmlib's own wrapper drops the scores, which the
+    tracker needs, so the model is called directly and the person class (id 0) is kept. Weights
+    are downloaded by ``rtmlib`` on first use and cached.
+    """
+
+    name = "yolox"
+    DEFAULT_MODEL = "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.zip"
+
+    def __init__(self, threshold: float = 0.3, model: Optional[str] = None, device: str = "cpu", input_size: int = 640, nms_thr: float = 0.45):
+        try:
+            from rtmlib import YOLOX
+        except ImportError as e:  # pragma: no cover
+            raise RuntimeError("rtmlib is not installed. Run: pip install 'parallax[perception]'") from e
+        self.model = YOLOX(onnx_model=model or self.DEFAULT_MODEL, model_input_size=(input_size, input_size), score_thr=threshold, nms_thr=nms_thr, backend="onnxruntime", device=device)
+        self.threshold = threshold
+        self.nms_thr = nms_thr
+
+    def detect(self, frame: Frame) -> Detections:
+        m = self.model
+        img, ratio = m.preprocess(frame.image)
+        dets, labels = m.inference(img)
+        dets, labels = dets[0], labels[0]
+        keep = (labels == 0) & (dets[:, 4] >= self.threshold)
+        if not keep.any():
+            return Detections.empty()
+        h, w = frame.image.shape[:2]
+        boxes = (dets[keep, :4] / ratio).astype(np.float32)
+        boxes[:, [0, 2]] = boxes[:, [0, 2]].clip(0, w)
+        boxes[:, [1, 3]] = boxes[:, [1, 3]].clip(0, h)
+        return Detections(boxes, dets[keep, 4].astype(np.float32), ["person"] * int(keep.sum()))
+
+
 class MotionDetector(Detector):
     """Foreground blobs from a mixture-of-Gaussians background model.
 
@@ -219,6 +256,8 @@ class SidecarWithFallback(Detector):
 def build_detector(name: str, min_person_height: int = 40, threshold: float = 0.45, rfdetr_size: str = "base", fallback: Optional[str] = None) -> Detector:
     if name == "rfdetr":
         return RFDETRDetector(rfdetr_size, threshold)
+    if name == "yolox":
+        return YOLOXPersonDetector(threshold)
     if name == "sidecar":
         if fallback:
             return SidecarWithFallback(build_detector(fallback, min_person_height, threshold, rfdetr_size))

@@ -85,6 +85,24 @@ campus records again on its own. On the workstation, the same specs run directly
 `transformers` backend or with `openai_compatible --base-url` pointing at a lab server; a campus
 record sent to a host outside the lab is refused before any request.
 
+## Person boxes and tracks (Stage 1) and their correction
+
+Three annotators produce the tracks (`parallax/pipelines/data/annotate.py`, chosen with
+`annotate.annotator` in a data manifest): `motion` (no dependencies, a baseline), `perception` (the
+platform's detector plus ByteTrack, works on CPU) and `grounded_sam2` (open vocabulary masks,
+GPU). People correct boxes and tracks in CVAT and not in the Review screen, which is for decisions
+(`docs/CVAT.md`). Corrected tracks return to the store with the Stage 1 ids.
+
+Grounded SAM 2 on a public clip on a Kaggle GPU, with the same plumbing as the other Kaggle jobs:
+
+```bash
+parallax annotate gsam2-kaggle --clip <public clip> --clip-id avenue_01 --data-source "CUHK Avenue" --public --prompts "person. bag."
+```
+
+It refuses a clip that is not declared public, uploads the clip and the code wheel as private
+datasets, runs `scripts/kaggle_gsam2_kernel.py` on a GPU and downloads the MOT rows and a run
+report. Person annotator accuracy on CHIRLA is measured with `scripts/eval_person_annotators.py`.
+
 ## What the numbers mean
 
 Simulated reviews (`parallax annotate simulate`) test the measurement path and are never

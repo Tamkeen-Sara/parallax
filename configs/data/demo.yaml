@@ -46,7 +46,7 @@ restore:
   method: none           # or clahe_lowlight; judge it with run_restoration_bakeoff first
 
 annotate:
-  annotator: motion      # grounded_sam2 on the GPU workstation
+  annotator: motion      # perception on CPU or GPU, grounded_sam2 on the GPU workstation
   input: original
   events:
     loiter_seconds: 30
