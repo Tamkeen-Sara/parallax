@@ -151,7 +151,7 @@ def build_datasheet(manifest, work: Path, stages: dict[str, dict[str, Any]], rel
             "annotator": annotate.get("settings"),
             "perception_files": len(annotate.get("clips", {})),
             "perception_status": "auto_proposed: boxes and identities must be corrected in CVAT before use as ground truth",
-            "event_status_counts": review_status_counts(work) if review else {"proposed": 0, "accepted": 0, "rejected": 0},
+            "event_status_counts": review_status_counts(work) if review else {"proposed": 0, "accepted": 0, "edited": 0, "rejected": 0},
             "decisions_logged": len(read_jsonl(work / DECISIONS_FILE)),
         },
         "uses": {
@@ -231,7 +231,7 @@ def datasheet_markdown(ds: dict[str, Any]) -> str:
         "",
         f"- Perception annotator: {ds['labelling']['annotator']}",
         f"- Perception status: {ds['labelling']['perception_status']}",
-        f"- Event labels: {ds['labelling']['event_status_counts']}. Only accepted proposals are labels.",
+        f"- Event labels: {ds['labelling']['event_status_counts']}. Only accepted and edited proposals are labels.",
         f"- Human decisions logged: {ds['labelling']['decisions_logged']}",
         "",
         "## Uses",

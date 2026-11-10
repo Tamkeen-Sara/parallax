@@ -327,7 +327,7 @@ def propose_events(clip: dict[str, Any], rows: list[TrackRow], annotator: str, c
             d = np.hypot(np.diff(c[:, 0]), np.diff(c[:, 1])) / np.maximum(np.diff(c[:, 2]), 1) * fps
             speed = float(np.median(d))
             if speed >= fast:
-                found.append(("fast_motion", f"track {tid} moved at a median {speed:.0f} px/s, at or above {fast:.0f} px/s"))
+                found.append(("running", f"track {tid} moved at a median {speed:.0f} px/s, at or above {fast:.0f} px/s"))
         for kind, reason in found:
             body = {"clip_id": clip["clip_id"], "kind": kind, "track_ids": [tid], "frame_start": f0, "frame_end": f1}
             out.append({
@@ -419,39 +419,57 @@ def load_review(release_dir: str | Path) -> list[dict[str, Any]]:
     for p in proposals:
         d = latest.get(p["proposal_id"])
         if d:
-            out.append({**p, "status": d["decision"], "reviewer": d.get("reviewer"), "review_note": d.get("note", "")})
+            final = {"accepted": p["kind"], "edited": d.get("final_label"), "rejected": None}[d["decision"]]
+            out.append({**p, "status": d["decision"], "final_label": final, "reviewer": d.get("reviewer"),
+                        "review_note": d.get("note", "")})
         else:
-            out.append(p)
+            out.append({**p, "final_label": None})
     return out
 
 
 def apply_review(release_dir: str | Path, accept: Iterable[str] = (), reject: Iterable[str] = (),
-                 reviewer: str = "", note: str = "") -> list[dict[str, Any]]:
-    """Record human decisions. Only a named reviewer can turn a proposal into a label."""
+                 reviewer: str = "", note: str = "", edit: Optional[dict[str, str]] = None,
+                 extra: Optional[dict[str, dict[str, Any]]] = None) -> list[dict[str, Any]]:
+    """Record human decisions. Only a named reviewer can turn a proposal into a label.
+
+    ``accept`` keeps the proposed class, ``reject`` says the range is normal, and ``edit`` maps a
+    proposal id to the class the reviewer chose instead, which must be a schema anomaly class.
+    ``extra`` adds fields to a decision record, such as the seconds spent, keyed by proposal id.
+    """
+    from parallax.core.labels import ANOMALY_CLASSES
+
     if not reviewer.strip():
-        raise ValueError("a reviewer name is required to accept or reject a proposal")
+        raise ValueError("a reviewer name is required to accept, edit or reject a proposal")
     release_dir = Path(release_dir)
     known = {p["proposal_id"] for p in read_jsonl(release_dir / QUEUE_FILE)}
-    accept, reject = list(accept), list(reject)
-    both = set(accept) & set(reject)
-    if both:
-        raise ValueError(f"cannot both accept and reject: {sorted(both)}")
-    unknown = [pid for pid in accept + reject if pid not in known]
+    accept, reject, edit = list(accept), list(reject), dict(edit or {})
+    ids = accept + reject + list(edit)
+    repeated = sorted({pid for pid in ids if ids.count(pid) > 1})
+    if repeated:
+        raise ValueError(f"cannot take more than one decision on a proposal at once: {repeated}")
+    unknown = [pid for pid in ids if pid not in known]
     if unknown:
         raise ValueError(f"unknown proposal ids: {unknown}")
+    bad = {pid: lab for pid, lab in edit.items() if lab not in ANOMALY_CLASSES}
+    if bad:
+        raise ValueError(f"an edit must choose a schema anomaly class from {sorted(ANOMALY_CLASSES)}, got {bad}; "
+                         "reject the proposal instead if the range is normal")
     path = release_dir / DECISIONS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [(p, "accepted", None) for p in accept] + [(p, "rejected", None) for p in reject] + \
+        [(p, "edited", lab) for p, lab in edit.items()]
     written = []
     with path.open("a", encoding="utf-8") as f:
-        for pid, decision in [(p, "accepted") for p in accept] + [(p, "rejected") for p in reject]:
-            rec = {"proposal_id": pid, "decision": decision, "reviewer": reviewer, "note": note, "ts": time.time()}
+        for pid, decision, label in rows:
+            rec = {"proposal_id": pid, "decision": decision, "reviewer": reviewer, "note": note, "ts": time.time(),
+                   **({"final_label": label} if label else {}), **((extra or {}).get(pid) or {})}
             f.write(canonical_json(rec) + "\n")
             written.append(rec)
     return written
 
 
 def review_status_counts(release_dir: str | Path) -> dict[str, int]:
-    counts: dict[str, int] = {"proposed": 0, "accepted": 0, "rejected": 0}
+    counts: dict[str, int] = {"proposed": 0, "accepted": 0, "edited": 0, "rejected": 0}
     for p in load_review(release_dir):
         counts[p["status"]] = counts.get(p["status"], 0) + 1
     return counts
