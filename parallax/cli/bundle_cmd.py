@@ -120,9 +120,10 @@ def import_cmd(
     except BundleError as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(code=1)
-    ctx.log.append("bundle_imported", actor="operator", payload={"source": str(path), **res})
     module, component = res["key"].split("/")
-    typer.echo(f"staged {res['key']} version {res['version']} at {res['path']}")
+    tag = ctx.registry.licence_tag(module, component, res["version"])
+    ctx.log.append("bundle_imported", actor="operator", payload={"source": str(path), "licence_tag": tag, **res})
+    typer.echo(f"staged {res['key']} version {res['version']} ({tag} licence) at {res['path']}")
     if promote:
         gate = _try_gate(ctx, module, component, res["version"])
         if gate is None:
@@ -133,6 +134,29 @@ def import_cmd(
             )
             raise typer.Exit(code=2)
         _report_gate(gate)
+
+
+@bundle_app.command("tag")
+def tag_cmd(
+    module: str = typer.Argument(...),
+    component: str = typer.Argument(...),
+    version: str = typer.Argument(...),
+    tag: str = typer.Option(..., "--tag", help="product or research"),
+    reason: str = typer.Option(..., "--reason", help="Why, for example which licences you checked"),
+    site: str = SiteOption,
+) -> None:
+    """Set the licence tag of a version imported before tags existed. The change is logged."""
+    from parallax.core.bundle import BundleError
+
+    ctx = load_context(site)
+    try:
+        ctx.registry.set_licence_tag(module, component, version, tag)
+    except BundleError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(code=1)
+    ctx.log.append("bundle_tagged", actor="operator", payload={"module": module, "component": component, "version": version,
+                                                                "tag": tag, "reason": reason})
+    typer.echo(f"{module}/{component} {version} is now tagged {tag}")
 
 
 @bundle_app.command("list")

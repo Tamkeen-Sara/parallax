@@ -175,6 +175,13 @@ class AuthConfig(BaseModel):
 
 class Settings(BaseModel):
     site: str = "demo"
+    build: Literal["research", "product"] = Field(
+        default="research",
+        description=(
+            "research loads any bundle whose terms allow research use (the Final Year Project build). product loads "
+            "bundles tagged product only, and refuses any other at load time"
+        ),
+    )
     data_class: Literal["campus", "public"] = Field(
         default="campus",
         description=(

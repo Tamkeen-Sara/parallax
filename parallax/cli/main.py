@@ -63,6 +63,7 @@ def serve(
     reset: bool = typer.Option(True, help="Start from an empty store (the registry is kept)"),
     live: bool = typer.Option(True, help="Start the live pipeline on startup"),
     speed: float = typer.Option(1.0, help="Playback speed for recorded footage"),
+    build: str = typer.Option("", "--build", help="research (any bundle allowed for research) or product (product-tagged bundles only); default from the site file"),
 ) -> None:
     """Run the live pipeline, the API and the web application."""
     import uvicorn
@@ -80,9 +81,21 @@ def serve(
     if reset:
         reset_store(settings)
     settings.live.speed = speed
+    if build:
+        if build not in ("research", "product"):
+            typer.secho("--build must be research or product", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2)
+        settings.build = build  # type: ignore[assignment]
     ctx = Context.from_settings(settings)
-    typer.echo(f"Parallax on http://{host}:{port}  (site {settings.site}, {len(settings.cameras)} recordings)")
-    uvicorn.run(create_app(ctx, start_live=live), host=host, port=port, log_level="warning")
+    from parallax.core.bundle import BundleError
+
+    try:
+        app_ = create_app(ctx, start_live=live)
+    except BundleError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=3)
+    typer.echo(f"Parallax on http://{host}:{port}  (site {settings.site}, {settings.build} build, {len(settings.cameras)} recordings)")
+    uvicorn.run(app_, host=host, port=port, log_level="warning")
 
 
 @demo_app.command("footage")
