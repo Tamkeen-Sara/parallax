@@ -171,3 +171,23 @@ def test_kernel_entry_captions_then_answers_on_chunked_records_and_the_engine_re
 def test_transformers_captioner_cleans_the_reply():
     cap = TransformersCaptioner(FakeVLM(), "Qwen/Qwen3-VL-4B-Instruct", PROMPTS / "chunk_caption.txt")
     assert cap.caption([None] * 3, 0.0, 5.0) == "A person walks across the frame."
+
+
+def test_a_model_failure_on_one_item_becomes_a_recorded_unsure_answer(batch):
+    class Failing(FakeVLM):
+        def run(self, step, view, record, labels, role="proposer", images=None, task=""):
+            if role == "judge":
+                raise RuntimeError("CUDA out of memory")
+            return super().run(step, view, record, labels, role, images, task)
+
+    tmp, records, out = batch
+    run_batch_dir(out["dir"], tmp / "work", backend=Failing())
+    judged = [a["output"] for a in read_jsonl(tmp / "work" / "answers.jsonl") if a["role"] == "judge"]
+    assert judged and all(j["verdict"] == "unsure" and j["model_error"] for j in judged)
+
+
+def test_long_track_lists_are_cut_in_the_prompt():
+    from parallax.pipelines.annotation.backends import MAX_LIST, _shorten
+
+    cut = _shorten({"tracks[].duration_s": list(range(100))})["tracks[].duration_s"]
+    assert len(cut) == MAX_LIST + 1 and "70 more" in cut[-1]

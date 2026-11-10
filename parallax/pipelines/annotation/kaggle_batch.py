@@ -85,6 +85,16 @@ def export_batch(specs: Iterable[LabelTaskSpec], records: list[dict[str, Any]], 
     return {**manifest, "dir": str(out)}
 
 
+def _safe_run(model: Any, step: Any, view: Any, r: dict[str, Any], labels: list[str], role: str, imgs: list[Any], task: str) -> dict[str, Any]:
+    """One model call. A failure on one item (for example GPU memory) becomes an unsure answer that says so, not a crashed batch."""
+    try:
+        return model.run(step, view, r, labels, role, imgs, task)
+    except Exception as exc:  # noqa: BLE001  (logged, counted, and written into the answer)
+        log.error("model_error task=%s record=%s role=%s error=%s", task, r["record_id"], role, str(exc)[:200])
+        key = "verdict" if role == "judge" else "label"
+        return {key: "unsure", "reason": f"model error: {type(exc).__name__}", "confidence": 0.0, "model_error": True}
+
+
 def spread(items: list[Any], n: Optional[int]) -> list[Any]:
     """At most ``n`` items chosen evenly through the list, in order. ``None`` keeps them all."""
     if not n or len(items) <= n:
@@ -165,7 +175,7 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
                 else:
                     imgs = spread([cv2.imread(str(d / f)) for f in r.get("batch_images") or []], spec.proposer.params.get("max_images"))
                     emit(spec.name, r["record_id"], "proposer",
-                         model.run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", imgs, spec.name))
+                         _safe_run(model, spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", imgs, spec.name))
                 proposals[r["record_id"]] = answers[key]
             elif spec.proposer.backend == "rule":
                 # A rule proposal is recomputed locally on import; here it only gives the model judge something to judge.
@@ -187,10 +197,10 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
             jimgs = spread([cv2.imread(str(d / f)) for f in r.get("batch_images") or []], spec.judge.params.get("max_images"))
             if independent_mode(spec):
                 # The judge answers the task question without seeing the proposal; the engine compares.
-                verdict = model.run(spec.judge, view, r, [*spec.label_space, "unsure"], "proposer", jimgs, spec.name)
+                verdict = _safe_run(model, spec.judge, view, r, [*spec.label_space, "unsure"], "proposer", jimgs, spec.name)
             else:
                 jview = {**view, "proposal.label": proposal["label"], "proposal.reason": proposal.get("reason", "")}
-                verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", jimgs, spec.name)
+                verdict = _safe_run(model, spec.judge, jview, r, list(VERDICTS), "judge", jimgs, spec.name)
             emit(spec.name, r["record_id"], "judge", verdict)
     log.info("answer_done %s elapsed_s=%.0f", json.dumps(counts), time.time() - t0)
     return counts

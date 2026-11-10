@@ -64,6 +64,19 @@ def rule(name: str) -> Callable[[RuleFn], RuleFn]:
     return deco
 
 
+MAX_LIST = 30
+
+
+def _shorten(node: Any) -> Any:
+    """Keep prompts short: a list longer than ``MAX_LIST`` (a crowded clip has dozens of tracks) is cut and says so."""
+    if isinstance(node, list):
+        out = [_shorten(x) for x in node[:MAX_LIST]]
+        return out + [f"... {len(node) - MAX_LIST} more not shown"] if len(node) > MAX_LIST else out
+    if isinstance(node, dict):
+        return {k: _shorten(v) for k, v in node.items()}
+    return node
+
+
 def render_prompt(step: ModelStep, view: dict[str, Any], labels: list[str], prompt_dir: Path = PROMPT_DIR) -> str:
     """Fill a prompt template with the record view, the allowed labels and the step's parameters."""
     p = Path(step.prompt)
@@ -72,7 +85,7 @@ def render_prompt(step: ModelStep, view: dict[str, Any], labels: list[str], prom
     text = p.read_text(encoding="utf-8")
     for key, value in step.params.items():
         text = text.replace("{" + key + "}", str(value))
-    return text.replace("{record}", json.dumps(view, indent=1, sort_keys=True, default=str)).replace("{labels}", ", ".join(labels))
+    return text.replace("{record}", json.dumps(_shorten(view), separators=(",", ":"), sort_keys=True, default=str)).replace("{labels}", ", ".join(labels))
 
 
 def parse_reply(text: str, key: str, labels: list[str]) -> dict[str, Any]:
