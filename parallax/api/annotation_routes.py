@@ -96,7 +96,7 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
         try:
             r = rs.submit(ctx, task_specs, str(body["study_id"]), user["pseudonym"], str(body["item_id"]), str(body["action"]),
                           body.get("final_label"), body.get("event_times_ms") or [], int(body.get("replays", 0)),
-                          body.get("error_category"), str(body.get("note", ""))[:500])
+                          body.get("error_category"), str(body.get("note", ""))[:500], time_range=body.get("time_range"))
         except KeyError as e:
             raise fail(KeyError(f"missing field {e}"))
         except (rs.StudyError, EngineError) as e:

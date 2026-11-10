@@ -1,0 +1,91 @@
+/*
+ * Parallax themes. This file is the only place a colour value is written. Components use the
+ * semantic tokens below, never a colour, so switching theme is one attribute on <html>.
+ *
+ * parchment: the day console and the default (palette 2: muted sage grey, warm cream, deep burgundy).
+ * midnight:  the night theme for control rooms (palette 3: midnight navy and honey oak).
+ * ink:       slides, posters and demo material (palette 1: ink black, cream, burnt orange).
+ *
+ * scripts/check_contrast.py reads this file and fails the build when any text and surface pair
+ * is below 4.5 to 1, or any severity or status colour is below 3 to 1 against its surface.
+ */
+
+:root,
+:root[data-theme="parchment"] {
+  --surface: #f4eee2;
+  --surface-raised: #fbf7ee;
+  --surface-sunk: #eee7da;
+  --rule: #d5ccbb;
+  --rule-strong: #b9ad97;
+  --text: #2a2622;
+  --text-muted: #6b665d;
+  --accent: #6e1f2e;
+  --accent-text: #fbf7ee;
+  --secondary: #8c9a8e;
+  --focus: #6e1f2e;
+  --severity-low: #4d6757;
+  --severity-medium: #8a5200;
+  --severity-high: #6e1f2e;
+  --status-ok: #2e6a45;
+  --status-warn: #8a5200;
+  --status-error: #9c2a1f;
+  --overlay: rgba(42, 38, 34, 0.42);
+  color-scheme: light;
+}
+
+:root[data-theme="midnight"] {
+  --surface: #0f1829;
+  --surface-raised: #17233a;
+  --surface-sunk: #0a1120;
+  --rule: #2b3a57;
+  --rule-strong: #3d4f72;
+  --text: #ede6d6;
+  --text-muted: #a5a9b4;
+  --accent: #c99a4e;
+  --accent-text: #0f1829;
+  --secondary: #7f8fa8;
+  --focus: #e0b56a;
+  --severity-low: #8fb3a0;
+  --severity-medium: #e0b56a;
+  --severity-high: #ef8a7c;
+  --status-ok: #7fc29b;
+  --status-warn: #e0b56a;
+  --status-error: #f08f82;
+  --overlay: rgba(5, 9, 18, 0.6);
+  color-scheme: dark;
+}
+
+:root[data-theme="ink"] {
+  --surface: #f3ebdc;
+  --surface-raised: #fbf5e8;
+  --surface-sunk: #e9dfcc;
+  --rule: #cfc4ae;
+  --rule-strong: #b3a68d;
+  --text: #15120f;
+  --text-muted: #5e574d;
+  /* The plan starts from #c2571a, which is 3.8 to 1 on this surface and fails the 4.5 rule for link text. */
+  --accent: #a3420f;
+  --accent-text: #fbf5e8;
+  --secondary: #6f6a61;
+  --focus: #a3420f;
+  --severity-low: #4c5e52;
+  --severity-medium: #875000;
+  --severity-high: #a3360f;
+  --status-ok: #2c6643;
+  --status-warn: #875000;
+  --status-error: #9a2a1c;
+  --overlay: rgba(21, 18, 15, 0.42);
+  color-scheme: light;
+}
+
+/*
+ * Media tokens: colours drawn on top of camera footage (tile backgrounds, captions over video).
+ * Footage looks the same in every theme, so these do not change with the theme.
+ */
+:root {
+  --media-ground: #05090b;
+  --media-text: #ece8df;
+  --media-muted: #9aa5a8;
+  --media-alert: #f2a6a8;
+  --media-scrim: rgba(5, 9, 11, 0.72);
+}

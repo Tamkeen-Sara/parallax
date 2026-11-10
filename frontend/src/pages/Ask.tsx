@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Case } from "../api";
 import { CaseView } from "../components/CaseView";
-import { ErrorNote, Loading, PageHeader } from "../components/ui";
+import { ErrorNote, Loading, PageHeader, SearchTabs } from "../components/ui";
 import { fmtTime } from "../util";
 
 const EXAMPLES = [
@@ -45,6 +45,7 @@ export default function AskPage() {
 
   return (
     <div className="page">
+      <SearchTabs />
       <PageHeader title="Ask" sub="Ask the agent a question about the footage. It answers only with what it can cite from tracks, events and stored frames." />
       <form
         className="ask-form"

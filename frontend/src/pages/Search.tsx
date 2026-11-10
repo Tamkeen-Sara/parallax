@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type SearchResponse } from "../api";
 import { useSite } from "../cameras";
-import { Empty, ErrorNote, GidChip, Loading, PageHeader, Thumb } from "../components/ui";
+import { Empty, ErrorNote, GidChip, Loading, PageHeader, SearchTabs, Thumb } from "../components/ui";
 import { fmtDateTime, fmtPct } from "../util";
 
 function toTs(v: string): number | undefined {
@@ -54,6 +54,7 @@ export default function SearchPage() {
 
   return (
     <div className="page">
+      <SearchTabs />
       <PageHeader title="Search" sub="Describe a person in plain words. Results are ranked tracklets, one crop per sighting." />
       <form className="search-form" onSubmit={run}>
         <label className="field grow">

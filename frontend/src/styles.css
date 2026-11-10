@@ -1,76 +1,40 @@
-/* Parallax console styles. Dark is the default theme; light is set with data-theme on html. */
+/* Parallax console styles. Colours come only from theme/themes.css; see docs/UI.md. */
 
-:root,
-:root[data-theme="dark"] {
-  --ground: #0c1418;
-  --panel: #121d22;
-  --raised: #18262c;
-  --sunk: #091013;
-  --rule: #213239;
-  --rule-strong: #2d434c;
-  --ink: #d6e2e4;
-  --ink-2: #a8babe;
-  --muted: #7a9198;
-  --accent: #78a9d6;
-  --accent-soft: rgba(120, 169, 214, 0.14);
-  --accent-ink: #08121a;
-  --focus: #a6c9ee;
-
-  --red: #e5484d;
-  --red-soft: rgba(229, 72, 77, 0.16);
-  --amber: #e2a23b;
-  --amber-soft: rgba(226, 162, 59, 0.15);
-  --grey: #7a9198;
-  --grey-soft: rgba(122, 145, 152, 0.16);
-  --green: #3db37c;
-  --green-soft: rgba(61, 179, 124, 0.15);
-
-  --known: #3db37c;
-  --unknown: #ee8a3a;
-  --ambiguous: #e2557f;
-  --known-soft: rgba(61, 179, 124, 0.16);
-  --unknown-soft: rgba(238, 138, 58, 0.16);
-  --ambiguous-soft: rgba(226, 85, 127, 0.17);
-
-  --lit: rgba(120, 169, 214, 0.12);
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  color-scheme: dark;
-}
-
-:root[data-theme="light"] {
-  --ground: #edf1f2;
-  --panel: #ffffff;
-  --raised: #f5f8f8;
-  --sunk: #dfe6e8;
-  --rule: #d4dddf;
-  --rule-strong: #bccacd;
-  --ink: #13212a;
-  --ink-2: #3a4c54;
-  --muted: #5d7279;
-  --accent: #2b6aa3;
-  --accent-soft: rgba(43, 106, 163, 0.1);
-  --accent-ink: #ffffff;
-  --focus: #2b6aa3;
-
-  --red: #c42f2b;
-  --red-soft: rgba(196, 47, 43, 0.1);
-  --amber: #a26a08;
-  --amber-soft: rgba(196, 135, 20, 0.14);
-  --grey: #5d7279;
-  --grey-soft: rgba(93, 114, 121, 0.12);
-  --green: #1d8a58;
-  --green-soft: rgba(29, 138, 88, 0.11);
-
-  --known: #1d8a58;
-  --unknown: #c4601a;
-  --ambiguous: #bf3262;
-  --known-soft: rgba(29, 138, 88, 0.12);
-  --unknown-soft: rgba(196, 96, 26, 0.12);
-  --ambiguous-soft: rgba(191, 50, 98, 0.11);
-
-  --lit: rgba(43, 106, 163, 0.09);
-  --shadow: 0 12px 40px rgba(19, 33, 42, 0.18);
-  color-scheme: light;
+/*
+ * Older names used by the rules below, each an alias of a semantic token from theme/themes.css.
+ * No rule in this file names a colour; switching theme changes every surface at once.
+ */
+:root {
+  --ground: var(--surface);
+  --panel: var(--surface-raised);
+  --raised: var(--surface-raised);
+  --sunk: var(--surface-sunk);
+  --ink: var(--text);
+  --ink-2: color-mix(in srgb, var(--text) 80%, var(--text-muted));
+  --muted: var(--text-muted);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-ink: var(--accent-text);
+  --red: var(--status-error);
+  --red-soft: color-mix(in srgb, var(--status-error) 13%, transparent);
+  --amber: var(--status-warn);
+  --amber-soft: color-mix(in srgb, var(--status-warn) 14%, transparent);
+  --grey: var(--text-muted);
+  --grey-soft: color-mix(in srgb, var(--text-muted) 13%, transparent);
+  --green: var(--status-ok);
+  --green-soft: color-mix(in srgb, var(--status-ok) 13%, transparent);
+  --known: var(--status-ok);
+  --known-soft: color-mix(in srgb, var(--status-ok) 14%, transparent);
+  --unknown: var(--severity-medium);
+  --unknown-soft: color-mix(in srgb, var(--severity-medium) 14%, transparent);
+  --ambiguous: var(--severity-high);
+  --ambiguous-soft: color-mix(in srgb, var(--severity-high) 13%, transparent);
+  --lit: color-mix(in srgb, var(--accent) 9%, transparent);
+  /* Only menus cast a shadow. */
+  --shadow-menu: 0 6px 18px var(--overlay);
+  --radius: 4px;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-title: "Source Serif 4", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
 * {
@@ -87,10 +51,9 @@ body {
   margin: 0;
   background: var(--ground);
   color: var(--ink);
-  font-family: "Archivo Variable", "Archivo", system-ui, sans-serif;
-  font-size: 14px;
-  line-height: 1.45;
-  font-stretch: 100%;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -99,24 +62,24 @@ h1,
 h2,
 h3 {
   margin: 0;
-  font-stretch: 87.5%;
   letter-spacing: -0.005em;
   line-height: 1.2;
 }
 
 h1 {
-  font-size: 26px;
-  font-weight: 640;
+  font-family: var(--font-title);
+  font-size: 28px;
+  font-weight: 600;
 }
 
 h2 {
-  font-size: 16px;
-  font-weight: 620;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 h3 {
-  font-size: 14px;
-  font-weight: 620;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 p {
@@ -144,7 +107,7 @@ textarea {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .num {
@@ -156,13 +119,12 @@ textarea {
 .log,
 .log-json,
 .mono-list {
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .mono-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
-  font-stretch: 100%;
 }
 
 .muted {
@@ -170,7 +132,7 @@ textarea {
 }
 
 .small {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .visually-hidden {
@@ -237,12 +199,11 @@ textarea {
 .brand-name {
   font-size: 18px;
   font-weight: 680;
-  font-stretch: 87.5%;
   letter-spacing: 0.01em;
 }
 
 .brand-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -263,7 +224,7 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 7px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--ink-2);
   font-weight: 500;
   position: relative;
@@ -287,7 +248,7 @@ textarea {
   top: 7px;
   bottom: 7px;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: var(--radius);
   background: var(--accent);
 }
 
@@ -329,13 +290,12 @@ textarea {
 
 .status-site-name {
   font-weight: 620;
-  font-stretch: 87.5%;
   font-size: 15px;
   white-space: nowrap;
 }
 
 .status-site .muted {
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -353,7 +313,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 16px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .light {
@@ -373,7 +333,6 @@ textarea {
 
 .light.on .light-dot {
   background: var(--green);
-  box-shadow: 0 0 0 3px var(--green-soft);
 }
 
 .light.idle .light-dot {
@@ -382,7 +341,6 @@ textarea {
 
 .light.off .light-dot {
   background: var(--red);
-  box-shadow: 0 0 0 3px var(--red-soft);
 }
 
 .banner {
@@ -438,7 +396,7 @@ textarea {
   gap: 6px;
   height: 34px;
   padding: 0 14px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: 1px solid var(--rule-strong);
   background: var(--raised);
   color: var(--ink);
@@ -476,19 +434,19 @@ textarea {
 .btn-small {
   height: 28px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .theme-toggle {
   height: 28px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -508,10 +466,10 @@ select,
 textarea {
   background: var(--sunk);
   border: 1px solid var(--rule-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 0 10px;
   height: 34px;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--ink);
   min-width: 0;
 }
@@ -533,7 +491,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--focus);
 }
 
 .check {
@@ -556,7 +514,7 @@ textarea:focus {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--rule);
-  border-radius: 7px;
+  border-radius: var(--radius);
   background: var(--sunk);
 }
 
@@ -569,8 +527,8 @@ textarea:focus {
   border: 0;
   background: transparent;
   padding: 4px 10px;
-  border-radius: 5px;
-  font-size: 12.5px;
+  border-radius: var(--radius);
+  font-size: 13px;
   color: var(--ink-2);
   cursor: pointer;
   display: inline-flex;
@@ -609,7 +567,7 @@ textarea:focus {
 .panel {
   background: var(--panel);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 16px 18px;
 }
 
@@ -647,15 +605,14 @@ textarea:focus {
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .table th {
   text-align: left;
   font-weight: 560;
-  font-stretch: 87.5%;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   padding: 8px 10px;
   border-bottom: 1px solid var(--rule-strong);
   white-space: nowrap;
@@ -706,7 +663,7 @@ textarea:focus {
 }
 
 .row-sub.mono {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .row-prod td {
@@ -721,7 +678,7 @@ textarea:focus {
   gap: 6px;
   height: 22px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   font-size: 12px;
   font-weight: 580;
   white-space: nowrap;
@@ -731,7 +688,7 @@ textarea:focus {
 
 .sev-critical {
   background: var(--red);
-  color: #fff;
+  color: var(--accent-text);
 }
 
 .sev-high {
@@ -752,7 +709,7 @@ textarea:focus {
 }
 
 .verdict {
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 0 10px;
 }
 
@@ -760,7 +717,6 @@ textarea:focus {
   height: 32px;
   font-size: 15px;
   padding: 0 16px;
-  font-stretch: 87.5%;
 }
 
 .v-normal {
@@ -770,13 +726,13 @@ textarea:focus {
 
 .v-abnormal {
   background: var(--red);
-  color: #fff;
+  color: var(--accent-text);
 }
 
 .verdict-sev {
   font-weight: 500;
   padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.4);
+  border-left: 1px solid color-mix(in srgb, var(--accent-text) 40%, transparent);
 }
 
 .v-insufficient {
@@ -862,7 +818,7 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 580;
   white-space: nowrap;
 }
@@ -901,12 +857,11 @@ textarea:focus {
   display: inline-flex;
   align-items: stretch;
   height: 24px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--raised);
   border: 1px solid var(--rule-strong);
   font-weight: 640;
   font-size: 13px;
-  font-stretch: 87.5%;
   color: var(--ink);
   overflow: hidden;
   white-space: nowrap;
@@ -960,7 +915,7 @@ a.gid:hover {
   display: inline-block;
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--unknown);
   flex: none;
 }
@@ -985,8 +940,8 @@ a.gid:hover {
   align-items: center;
   height: 24px;
   padding: 0 9px;
-  border-radius: 4px;
-  font-size: 12.5px;
+  border-radius: var(--radius);
+  font-size: 13px;
   color: var(--ink-2);
   background: var(--grey-soft);
 }
@@ -995,7 +950,7 @@ a.gid:hover {
   border: 1px solid var(--rule-strong);
   background: var(--panel);
   color: var(--ink-2);
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 5px 12px;
   font-size: 13px;
   cursor: pointer;
@@ -1013,9 +968,9 @@ a.gid:hover {
 }
 
 .term {
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 1px 6px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--ink-2);
 }
@@ -1027,7 +982,7 @@ a.gid:hover {
   object-fit: cover;
   object-position: center top;
   background: var(--sunk);
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 
 .thumb-missing {
@@ -1051,7 +1006,7 @@ a.gid:hover {
   border: 0;
   background: none;
   cursor: zoom-in;
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 
 .thumb-sm {
@@ -1078,13 +1033,13 @@ a.gid:hover {
   width: 100%;
   aspect-ratio: 3 / 4;
   height: auto;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--radius);
 }
 
 .thumb-hero {
   width: 108px;
   height: 150px;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .thumb-row {
@@ -1097,7 +1052,7 @@ a.gid:hover {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(4, 8, 10, 0.78);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1108,17 +1063,16 @@ a.gid:hover {
   margin: 0;
   background: var(--panel);
   border: 1px solid var(--rule-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 10px;
   max-width: min(1100px, 92vw);
-  box-shadow: var(--shadow);
 }
 
 .lightbox img {
   display: block;
   max-width: 100%;
   max-height: 76vh;
-  border-radius: 4px;
+  border-radius: var(--radius);
   margin: 0 auto;
 }
 
@@ -1136,7 +1090,7 @@ a.gid:hover {
 
 .empty {
   border: 1px dashed var(--rule-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 22px 20px;
   color: var(--muted);
 }
@@ -1158,7 +1112,7 @@ a.gid:hover {
   justify-content: space-between;
   gap: 16px;
   padding: 10px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--red-soft);
   border: 1px solid var(--red);
   color: var(--ink);
@@ -1178,7 +1132,7 @@ a.gid:hover {
 .loading-bar {
   width: 36px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: linear-gradient(90deg, var(--accent) 0 40%, var(--rule) 40% 100%);
   background-size: 200% 100%;
   animation: loading 1s linear infinite;
@@ -1251,14 +1205,14 @@ a.gid:hover {
   margin: 0;
   background: var(--panel);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
 .tile-frame {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: #05090b;
+  background: var(--media-ground);
 }
 
 .tile-frame img {
@@ -1276,8 +1230,8 @@ a.gid:hover {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: #8ea3a9;
-  background: repeating-linear-gradient(135deg, #070c0e 0 10px, #0a1114 10px 20px);
+  color: var(--media-muted);
+  background: var(--media-ground);
 }
 
 .fps {
@@ -1288,13 +1242,13 @@ a.gid:hover {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(5, 9, 11, 0.72);
-  color: #d6e2e4;
+  border-radius: var(--radius);
+  background: var(--media-scrim);
+  color: var(--media-text);
 }
 
 .fps.stopped {
-  color: #f0b0b2;
+  color: var(--media-alert);
 }
 
 .tile figcaption {
@@ -1306,13 +1260,12 @@ a.gid:hover {
 
 .tile-name {
   font-weight: 620;
-  font-stretch: 87.5%;
   font-size: 15px;
 }
 
 .tile-loc {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1321,7 +1274,7 @@ a.gid:hover {
 
 .tile-count {
   margin-left: auto;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1331,7 +1284,7 @@ a.gid:hover {
   margin-top: 14px;
   background: var(--panel);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 12px 14px;
 }
 
@@ -1344,7 +1297,7 @@ a.gid:hover {
 }
 
 .inview-head h2 {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .inview-rows {
@@ -1397,9 +1350,9 @@ a.gid:hover {
   min-width: 22px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--red);
-  color: #fff;
+  color: var(--accent-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1422,7 +1375,7 @@ a.gid:hover {
 .qi {
   border: 1px solid var(--rule);
   border-left: 3px solid var(--grey);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--raised);
 }
 
@@ -1462,7 +1415,7 @@ a.gid:hover {
   border: 0;
   background: none;
   cursor: pointer;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--radius);
 }
 
 .qi-body:hover .qi-kind {
@@ -1478,7 +1431,6 @@ a.gid:hover {
 
 .qi-kind {
   font-weight: 640;
-  font-stretch: 87.5%;
   font-size: 15px;
 }
 
@@ -1486,7 +1438,7 @@ a.gid:hover {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-2);
 }
 
@@ -1519,7 +1471,7 @@ a.gid:hover {
   padding: 16px 18px;
   background: var(--panel);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .case-verdict-main {
@@ -1532,7 +1484,7 @@ a.gid:hover {
 }
 
 .case-question {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 520;
   line-height: 1.35;
 }
@@ -1551,7 +1503,7 @@ a.gid:hover {
 
 .case-facts dd {
   margin: 1px 0 0;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .explanation {
@@ -1566,7 +1518,7 @@ a.gid:hover {
 .explanation li {
   padding: 3px 6px;
   margin-left: -6px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   font-size: 15px;
   line-height: 1.55;
 }
@@ -1591,11 +1543,11 @@ a.gid:hover {
   height: 19px;
   padding: 0 5px;
   margin: 0 2px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   border: 1px solid var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 680;
   font-variant-numeric: tabular-nums;
   vertical-align: 2px;
@@ -1624,7 +1576,7 @@ a.gid:hover {
   padding: 10px 14px;
   border-left: 3px solid var(--amber);
   background: var(--amber-soft);
-  border-radius: 0 6px 6px 0;
+  border-radius: var(--radius);
 }
 
 .guardrails h3 {
@@ -1686,7 +1638,7 @@ a.gid:hover {
 .direct {
   display: inline-block;
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--green);
 }
 
@@ -1694,7 +1646,7 @@ a.gid:hover {
   display: block;
   width: 64px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--rule);
   margin: 6px 0 4px auto;
   overflow: hidden;
@@ -1738,7 +1690,7 @@ a.gid:hover {
   flex-direction: column;
   gap: 2px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: 13px;
   width: 100%;
 }
@@ -1851,7 +1803,7 @@ a.gid:hover {
   margin: 0 0 8px;
   padding: 10px 12px;
   background: var(--sunk);
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: 12px;
   line-height: 1.5;
   overflow-x: auto;
@@ -1863,7 +1815,7 @@ a.gid:hover {
 .mono-list {
   margin: 0;
   padding-left: 18px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .event-title {
@@ -1874,7 +1826,7 @@ a.gid:hover {
 }
 
 .event-title h2 {
-  font-size: 20px;
+  font-size: 22px;
 }
 
 .event-actions {
@@ -1901,7 +1853,7 @@ a.gid:hover {
 .ask-input {
   flex: 1;
   height: 44px;
-  font-size: 16px;
+  font-size: 18px;
   padding: 0 14px;
 }
 
@@ -1949,7 +1901,7 @@ a.gid:hover {
   padding: 14px 16px;
   background: var(--panel);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .parsed {
@@ -1969,7 +1921,7 @@ a.gid:hover {
 .result {
   background: var(--panel);
   border: 1px solid var(--rule);
-  border-radius: 7px;
+  border-radius: var(--radius);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -2050,8 +2002,8 @@ a.gid:hover {
 
 .identity-title .gid {
   height: 40px;
-  font-size: 24px;
-  border-radius: 6px;
+  font-size: 22px;
+  border-radius: var(--radius);
 }
 
 .identity-title .gid-notch {
@@ -2078,7 +2030,6 @@ a.gid:hover {
   margin: 0;
   font-size: 22px;
   font-weight: 600;
-  font-stretch: 87.5%;
 }
 
 .verdict-cell {
@@ -2090,7 +2041,7 @@ a.gid:hover {
 .legend {
   display: flex;
   gap: 16px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-2);
   margin-left: auto;
   flex-wrap: wrap;
@@ -2105,7 +2056,7 @@ a.gid:hover {
 .sw {
   width: 14px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--known);
 }
 
@@ -2133,15 +2084,14 @@ a.gid:hover {
 
 .traj-cam-name {
   font-weight: 600;
-  font-stretch: 87.5%;
-  font-size: 14px;
+  font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .traj-cam-loc {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2169,7 +2119,7 @@ a.gid:hover {
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 620;
   white-space: nowrap;
 }
@@ -2178,7 +2128,7 @@ a.gid:hover {
   position: absolute;
   bottom: 3px;
   transform: translateX(-50%);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2250,7 +2200,7 @@ a.gid:hover {
   min-width: 10px;
   border: 0;
   padding: 0;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--known);
   cursor: pointer;
   display: flex;
@@ -2275,9 +2225,9 @@ a.gid:hover {
 }
 
 .traj-seq {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
-  color: #06110c;
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -2290,7 +2240,7 @@ a.gid:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .handoffs li {
@@ -2298,7 +2248,7 @@ a.gid:hover {
   align-items: center;
   gap: 7px;
   padding: 3px 9px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--raised);
   border: 1px solid var(--rule);
 }
@@ -2337,7 +2287,7 @@ a.gid:hover {
 }
 
 .activity-day-label {
-  font-size: 14px;
+  font-size: 15px;
   color: var(--ink-2);
   margin-bottom: 8px;
 }
@@ -2348,7 +2298,7 @@ a.gid:hover {
   padding: 0;
   background: var(--panel);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
@@ -2395,7 +2345,7 @@ a.gid:hover {
 }
 
 .act-counts {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -2450,7 +2400,7 @@ a.gid:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .eval {
@@ -2471,7 +2421,7 @@ a.gid:hover {
   flex-direction: column;
   gap: 2px;
   padding: 10px 12px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   border: 1px solid var(--rule);
   background: var(--panel);
   color: var(--ink);
@@ -2492,7 +2442,7 @@ a.gid:hover {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .eval-detail-head {
@@ -2538,9 +2488,8 @@ a.gid:hover {
 }
 
 .chain-state {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 640;
-  font-stretch: 87.5%;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2564,7 +2513,6 @@ a.gid:hover {
 
 .chain-ok .chain-state::before {
   background: var(--green);
-  box-shadow: 0 0 0 4px var(--green-soft);
 }
 
 .chain-bad {
@@ -2598,9 +2546,8 @@ a.gid:hover {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 600;
-  font-stretch: 87.5%;
 }
 
 .sys-grid {
@@ -2641,7 +2588,7 @@ a.gid:hover {
 
 .bar-track {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--sunk);
   overflow: hidden;
 }
@@ -2650,7 +2597,7 @@ a.gid:hover {
   display: block;
   height: 100%;
   background: var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius);
   transition: width 0.4s ease;
 }
 
@@ -2757,8 +2704,8 @@ a.gid:hover {
   display: block;
   width: min(960px, 86vw);
   max-height: 72vh;
-  border-radius: 4px;
-  background: #000;
+  border-radius: var(--radius);
+  background: var(--media-ground);
 }
 
 .lightbox figure .loading,
@@ -2833,4 +2780,290 @@ a.gid:hover {
 .table.compact td {
   padding-top: 3px;
   padding-bottom: 3px;
+}
+
+/* Tables: dense, tabular figures, sticky headers. */
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-raised);
+  z-index: 1;
+}
+
+/* A visible focus ring for keyboard use, everywhere. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Top bar: site, camera filter, theme switch and the signed in role and name. */
+.topbar {
+  gap: 16px;
+}
+
+.topbar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-field select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.topbar-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: none;
+}
+
+.topbar-user {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Admin: one destination, sections as tabs. */
+.admin {
+  padding: 16px 28px 48px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 24px;
+}
+
+.tabs .tab {
+  padding: 8px 12px;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tabs .tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.section h1 {
+  margin-bottom: 8px;
+}
+
+.section h2 {
+  margin: 24px 0 8px;
+}
+
+.page.narrow {
+  max-width: 560px;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.form-stack label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+dl.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 24px;
+  margin: 16px 0;
+}
+
+dl.facts dt {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+dl.facts dd {
+  margin: 0;
+}
+
+dl.facts.compact {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 16px;
+  font-size: 13px;
+}
+
+/* Annotation review: item on the left, proposal and decision on the right. */
+.page.review {
+  max-width: none;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 16px;
+}
+
+.review-counter {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.review-item,
+.review-decision {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  padding: 16px;
+}
+
+.review-media-row {
+  display: flex;
+  gap: 16px;
+}
+
+.review-media {
+  margin: 0;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.review-media img {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  background: var(--media-ground);
+  border-radius: var(--radius);
+}
+
+.review-media-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 240px;
+  background: var(--media-ground);
+  color: var(--media-muted);
+  border-radius: var(--radius);
+}
+
+.review-media figcaption {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.range-adjust {
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.range-adjust label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.range-adjust input {
+  width: 110px;
+}
+
+.proposal h2 {
+  margin-bottom: 4px;
+}
+
+.proposal-label {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.proposal .judge {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.label-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label-list li {
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.label-list.editing li.chosen {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.key {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: center;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.decision-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-status {
+  min-height: 1.5em;
+  margin-top: 12px;
+  color: var(--status-ok);
+}
+
+.key-legend {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 24px;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--rule);
+  padding-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .review-grid {
+    grid-template-columns: 1fr;
+  }
 }

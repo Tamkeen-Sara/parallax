@@ -123,7 +123,9 @@ def next_item(ctx: Any, specs: dict[str, LabelTaskSpec], study_id: str, annotato
 
 def submit(ctx: Any, specs: dict[str, LabelTaskSpec], study_id: str, annotator: str, item_id: str, action: str,
            final_label: Optional[str], event_times_ms: Sequence[float], replays: int = 0,
-           error_category: Optional[str] = None, note: str = "", simulated: bool = False) -> dict[str, Any]:
+           error_category: Optional[str] = None, note: str = "", simulated: bool = False,
+           time_range: Optional[dict[str, float]] = None) -> dict[str, Any]:
+    """Record one decision. ``time_range`` is an event clip's corrected start and end, in seconds."""
     s = _study(ctx, study_id)
     slot = next((a for a in s["assignment"].get(annotator, []) if a["item_id"] == item_id), None)
     if slot is None:
@@ -132,9 +134,15 @@ def submit(ctx: Any, specs: dict[str, LabelTaskSpec], study_id: str, annotator: 
         raise StudyError("this item already has your decision; undo it first to change it")
     active, idle = active_seconds(event_times_ms)
     task = ctx.store.get("annotation_item", item_id)["task"]
-    return submit_review(ctx, specs[task], item_id, annotator, action, final_label, active, slot["condition"], replays,
-                         error_category, note, simulated, "simulated" if simulated else SCREEN_VERSION,
-                         study_id=study_id, idle_seconds=idle)
+    if time_range is not None and not (0 <= float(time_range["start_s"]) < float(time_range["end_s"])):
+        raise StudyError("a corrected range needs 0 <= start_s < end_s")
+    review = submit_review(ctx, specs[task], item_id, annotator, action, final_label, active, slot["condition"], replays,
+                           error_category, note, simulated, "simulated" if simulated else SCREEN_VERSION,
+                           study_id=study_id, idle_seconds=idle)
+    if time_range is not None:
+        review["time_range"] = {"start_s": float(time_range["start_s"]), "end_s": float(time_range["end_s"])}
+        ctx.store.put("review", review["review_id"], review, ts=review["ts"], status=item_id)
+    return review
 
 
 def undo_last(ctx: Any, study_id: str, annotator: str) -> Optional[dict[str, Any]]:
