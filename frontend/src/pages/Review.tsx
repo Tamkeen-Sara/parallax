@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { annotate, sessionToken, type ReviewItem, type StudySummary } from "../api";
 import { useSession } from "../session";
 
@@ -92,6 +92,7 @@ const LEGEND: [string, string][] = [
 
 export default function ReviewPage() {
   const { session, hasRole } = useSession();
+  const [params] = useSearchParams();
   const [studies, setStudies] = useState<StudySummary[] | null>(null);
   const [studyId, setStudyId] = useState("");
   const [item, setItem] = useState<ReviewItem | null>(null);
@@ -118,10 +119,12 @@ export default function ReviewPage() {
       .studies()
       .then((s) => {
         setStudies(s);
-        if (s[0]) setStudyId(s[0].study_id);
+        const wanted = params.get("study");
+        const pick = s.find((x) => x.study_id === wanted) ?? s.find((x) => (x.done ?? 0) < x.items) ?? s[0];
+        if (pick) setStudyId(pick.study_id);
       })
       .catch((e) => setError(String(e.message ?? e)));
-  }, [session, hasRole]);
+  }, [session, hasRole, params]);
 
   const load = useCallback(async () => {
     if (!studyId) return;
@@ -239,7 +242,7 @@ export default function ReviewPage() {
       <div className="page narrow">
         <h1>Review</h1>
         <p className="muted">
-          <Link to="/signin">Sign in</Link> with your annotator pseudonym to start reviewing.
+          <Link to="/signin?next=/review">Sign in</Link> with your annotator pseudonym to start reviewing.
         </p>
       </div>
     );

@@ -62,7 +62,8 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
         for s in ctx.store.query("study", status="open", limit=200):
             if user["pseudonym"] in s["annotators"] or "admin" in user["roles"] or "adjudicator" in user["roles"]:
                 mine = s["assignment"].get(user["pseudonym"], [])
-                out.append({"study_id": s["study_id"], "tasks": s["tasks"], "items": len(mine)})
+                done = sum(1 for a in mine if rs._mine(ctx, a["item_id"], user["pseudonym"], s["study_id"]))
+                out.append({"study_id": s["study_id"], "tasks": s["tasks"], "items": len(mine), "done": done})
         return out
 
     @router.get("/annotate/next")

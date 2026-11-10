@@ -1,6 +1,8 @@
 import { NavLink, Outlet } from "react-router-dom";
 
 const TABS = [
+  { to: "overview", label: "Overview" },
+  { to: "users", label: "Users" },
   { to: "registry", label: "Model registry" },
   { to: "training", label: "Training results" },
   { to: "eval", label: "Evaluation" },

@@ -104,3 +104,18 @@ def test_roles_are_enforced_across_the_api(ctx):
     assert client.get("/api/users").status_code == 200
     client.post("/api/auth/logout")
     assert client.get("/api/events").status_code == 401
+
+
+def test_accounts_survive_a_store_reset(tmp_path):
+    from parallax.core.context import Context
+    from parallax.demo.run import reset_store
+
+    c = make_ctx(tmp_path)
+    A.create_user(c, "admin01", PW, ["admin"])
+    c.store.put("tracklet", "cam01:1:0", {"tracklet_id": "cam01:1:0"})
+    settings = c.settings
+    c.store.engine.dispose()
+    reset_store(settings)
+    c2 = Context.from_settings(settings)
+    assert c2.store.get("tracklet", "cam01:1:0") is None
+    assert A.sign_in(c2, "admin01", PW)["roles"] == ["admin"]

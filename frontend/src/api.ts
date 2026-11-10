@@ -431,15 +431,51 @@ export interface StudySummary {
   study_id: string;
   tasks: string[];
   items: number;
+  done?: number;
 }
 
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
+export interface AuthConfig {
+  google_client_id: string | null;
+  allow_signup: boolean;
+  reset_delivery: "email" | "admin";
+  required: boolean;
+  allowed_email_domains: string[];
+  roles: string[];
+}
+
+export interface Account {
+  pseudonym: string;
+  roles: string[];
+  status: "pending" | "active" | "disabled";
+  email: string | null;
+  google: boolean;
+  created_at: number | null;
+  requested_role: string | null;
+}
+
 export const auth = {
+  config: () => request<AuthConfig>("/api/auth/config"),
   login: (pseudonym: string, password: string) =>
     request<Session & { token: string; expires: number }>("/api/auth/login", json({ pseudonym, password })),
+  google: (credential: string) => request<Session & { token: string; expires: number }>("/api/auth/google", json({ credential })),
+  signup: (body: { pseudonym: string; email: string; password: string; requested_role: string }) =>
+    request<{ pseudonym: string; status: string; message: string }>("/api/auth/signup", json(body)),
+  forgot: (identifier: string) => request<{ message: string }>("/api/auth/forgot", json({ identifier })),
+  reset: (token: string, password: string) => request<{ message: string }>("/api/auth/reset", json({ token, password })),
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   me: () => request<Session>("/api/auth/me"),
+};
+
+export const users = {
+  list: () => request<Account[]>("/api/users"),
+  create: (body: { pseudonym: string; password: string; roles: string[]; email?: string }) => request<Account>("/api/users", json(body)),
+  setRoles: (pseudonym: string, roles: string[]) => request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/roles`, json({ roles })),
+  setStatus: (pseudonym: string, status: "active" | "disabled") =>
+    request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/status`, json({ status })),
+  resets: () => request<{ pseudonym: string; requested_at: number }[]>("/api/users/resets"),
+  resetLink: (pseudonym: string) => request<{ link: string; note: string }>(`/api/users/${encodeURIComponent(pseudonym)}/reset-link`, { method: "POST" }),
 };
 
 export const annotate = {
