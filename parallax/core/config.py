@@ -200,6 +200,8 @@ class SearchConfig(BaseModel):
     image_max_window_hours: float = Field(default=72.0, description="Longest time window one search by photo may cover")
     image_max_upload_mb: float = Field(default=8.0, description="Largest photo accepted for a search by photo")
     image_max_results: int = Field(default=30, description="Most tracklets one search by photo returns")
+    mask_faces: bool = Field(default=True, description="Hide faces in a search photo before it is embedded. Masked is the default because it keeps the search about clothing and build")
+    allow_unmasked: bool = Field(default=True, description="Let an operator turn the mask off for one search. The choice is written to the event log with the search")
 
 
 class CvatConfig(BaseModel):

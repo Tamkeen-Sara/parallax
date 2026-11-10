@@ -130,3 +130,10 @@ def test_route_roles_keep_each_role_to_its_own_screens():
         assert allowed_roles(admin_only, "GET") == (), admin_only
     assert allowed_roles("/api/events", "GET") == ("operator",)
     assert allowed_roles("/api/health", "GET") is None
+
+
+def test_pipeline_tools_are_admin_only():
+    from parallax.api.auth import allowed_roles
+
+    for path in ("/api/pipeline/overview", "/api/pipeline/auto", "/api/pipeline/cvat/push", "/api/pipeline/companions"):
+        assert allowed_roles(path, "GET") == () == allowed_roles(path, "POST"), path

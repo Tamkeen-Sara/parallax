@@ -27,6 +27,7 @@ import TrainingPage from "./pages/admin/Training";
 import SystemPage from "./pages/admin/System";
 import ConcealingPage from "./pages/admin/Concealing";
 import AnnotationAdminPage from "./pages/admin/Annotation";
+import PipelinePage from "./pages/admin/Pipeline";
 
 
 function NotFound() {
@@ -78,6 +79,7 @@ export default function App() {
               <Route path="eval" element={<EvalPage />} />
               <Route path="eval/:runId" element={<EvalPage />} />
               <Route path="annotation" element={<AnnotationAdminPage />} />
+              <Route path="pipeline" element={<PipelinePage />} />
               <Route path="attire" element={<ConcealingPage />} />
               <Route path="system" element={<SystemPage />} />
             </Route>

@@ -20,6 +20,7 @@ export default function PhotoSearch() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [mask, setMask] = useState(true);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -61,7 +62,7 @@ export default function PhotoSearch() {
     setLoading(true);
     setError(null);
     try {
-      setRes(await api.searchByImage({ photo: file, reason: reason.trim(), ts_from: tsFrom, ts_to: tsTo, camera_ids: picked }));
+      setRes(await api.searchByImage({ photo: file, reason: reason.trim(), ts_from: tsFrom, ts_to: tsTo, camera_ids: picked, mask_faces: mask }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -74,9 +75,11 @@ export default function PhotoSearch() {
   return (
     <section className="photo-search" aria-label="Search by photo">
       <div className="photo-note" role="note">
-        <strong>Faces are hidden before the search.</strong> The head in your photo is blurred before it is compared, so only clothing and body
-        shape are used. Every search is written to the audit log with your name, your reason, the time window and the results. The photo itself
-        is not kept.
+        <strong>{mask ? "Faces are hidden before the search." : "Faces are NOT hidden for this search."}</strong>{" "}
+        {mask
+          ? "The head in your photo is blurred before it is compared, so only clothing and body shape are used, and strangers in the photo are protected."
+          : "The whole photo is compared, which finds people more reliably (about 8 points of rank-1 in our test) but also lets the face influence the match."}{" "}
+        Every search is written to the audit log with your name, your reason, whether faces were hidden, the time window and the results. The photo itself is not kept.
       </div>
       <form className="search-form photo-form" onSubmit={run}>
         <div
@@ -99,6 +102,9 @@ export default function PhotoSearch() {
           </button>
           <input ref={input} type="file" accept="image/*" hidden aria-label="Photo file" onChange={(e) => take(e.target.files?.[0])} />
         </div>
+        <label className="check photo-mask">
+          <input type="checkbox" checked={mask} onChange={(e) => setMask(e.target.checked)} /> Hide faces in this photo (recommended)
+        </label>
         <div className="photo-fields">
           <label className="field grow">
             <span>Reason (required, written to the audit log)</span>

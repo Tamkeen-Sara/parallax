@@ -212,6 +212,7 @@ export interface ImageSearchRequest {
   ts_from: number;
   ts_to: number;
   camera_ids: string[];
+  mask_faces?: boolean;
 }
 
 export interface ActivityEntry {
@@ -610,6 +611,45 @@ export const annotate = {
   exportCsv: (studyId: string) => request<{ file: string; note: string }>(`/api/annotate/export?study_id=${encodeURIComponent(studyId)}`),
 };
 
+export interface PipelineJob {
+  job_id: string;
+  kind: string;
+  label: string;
+  status: "running" | "done" | "failed";
+  started: number;
+  finished: number | null;
+  by: string;
+  result: Record<string, unknown> | null;
+  error: string | null;
+}
+
+export interface PipelineOverview {
+  sites: string[];
+  current_site: string;
+  jobs: PipelineJob[];
+  cvat: { base_url: string; configured: boolean; reachable: boolean; note: string };
+  companion: { enabled: boolean; edges: number; min_days: number; persistent: boolean };
+}
+
+export interface CompanionRow {
+  a: string;
+  b: string;
+  days: number;
+  seconds: number;
+  counts: boolean;
+}
+
+export const pipeline = {
+  overview: () => request<PipelineOverview>("/api/pipeline/overview"),
+  job: (id: string) => request<PipelineJob>(`/api/pipeline/jobs/${encodeURIComponent(id)}`),
+  runAuto: (body: Record<string, unknown>) => request<PipelineJob>("/api/pipeline/auto", json(body)),
+  cvatPush: (body: Record<string, unknown>) => request<PipelineJob>("/api/pipeline/cvat/push", json(body)),
+  cvatPull: (clipId: string) => request<Record<string, unknown>>("/api/pipeline/cvat/pull", json({ clip_id: clipId })),
+  cvatClips: () => request<{ clip_id: string; tracks: number; auto: number; corrected: number; new: number }[]>("/api/pipeline/cvat/clips"),
+  companions: () => request<{ enabled: boolean; edges: number; min_days: number; rows: CompanionRow[]; note: string }>("/api/pipeline/companions"),
+  setCompanion: (enabled: boolean) => request<PipelineOverview["companion"]>("/api/pipeline/companions/enable", json({ enabled })),
+};
+
 export const api = {
   health: () => request<Health>("/api/health"),
   cameras: () => request<CameraInfo[]>("/api/cameras"),
@@ -636,6 +676,7 @@ export const api = {
     form.append("ts_from", String(r.ts_from));
     form.append("ts_to", String(r.ts_to));
     if (r.camera_ids.length) form.append("camera_ids", r.camera_ids.join(","));
+    if (r.mask_faces !== undefined) form.append("mask_faces", String(r.mask_faces));
     return request<ImageSearchResponse>("/api/search/image", { method: "POST", body: form });
   },
   activity: (p: { camera_id?: string; limit?: number } = {}) => request<ActivitySummary[]>(`/api/activity${qs(p)}`),

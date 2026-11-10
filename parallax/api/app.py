@@ -47,6 +47,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     app.include_router(account_router(ctx))
     app.include_router(annotation_router(ctx))
+    from parallax.api.pipeline_routes import pipeline_router
+
+    app.include_router(pipeline_router(ctx))
 
     @app.middleware("http")
     async def require_sign_in(request, call_next):
@@ -246,6 +249,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         ts_to: Optional[float] = Form(default=None),
         camera_ids: Optional[str] = Form(default=None),
         k: Optional[int] = Form(default=None),
+        mask_faces: Optional[bool] = Form(default=None),
     ) -> dict[str, Any]:
         """Search by example: an uploaded photo or a stored tracklet, with a reason and a time window."""
         from parallax.modules.search.image_query import ImageSearchError, decode_image, digest
@@ -266,7 +270,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             else:
                 raise ImageSearchError(422, "Upload a photo or give a tracklet id.")
             cams = [c.strip() for c in (camera_ids or "").split(",") if c.strip()]
-            return searcher.search(actor, crops, reason, ts_from, ts_to, cams, k, source, source_tracklet, dg)
+            return searcher.search(actor, crops, reason, ts_from, ts_to, cams, k, source, source_tracklet, dg, mask=mask_faces)
         except ImageSearchError as e:
             raise HTTPException(e.status, e.message)
 

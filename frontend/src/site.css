@@ -941,3 +941,49 @@ a {
   flex-direction: column;
   gap: 4px;
 }
+
+/* Pipeline tools page and the photo search mask switch. */
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.status-ok {
+  color: var(--status-ok, var(--text));
+  font-weight: 600;
+}
+
+.job {
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.job-result {
+  margin: 8px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  background: var(--surface-sunk, var(--surface));
+  border-radius: var(--radius);
+}
+
+.photo-mask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}

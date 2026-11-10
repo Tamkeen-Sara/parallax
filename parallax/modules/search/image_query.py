@@ -140,9 +140,9 @@ class ImageSearcher:
             raise ImageSearchError(404, "That tracklet has no stored crop to search with.")
         return crops
 
-    def query_vector(self, crops: Iterable[np.ndarray]) -> np.ndarray:
-        """Mask every crop, embed the masked crops with Module 2's embedder and average them."""
-        masked = [mask_query_crop(c) for c in crops]
+    def query_vector(self, crops: Iterable[np.ndarray], mask: bool = True) -> np.ndarray:
+        """Mask every crop (unless told not to), embed them with Module 2's embedder and average them."""
+        masked = [mask_query_crop(c) if mask else c for c in crops]
         vecs = np.asarray(self.embedder().embed(masked), np.float32)
         v = vecs.mean(0)
         return v / (np.linalg.norm(v) + 1e-8)
@@ -160,8 +160,12 @@ class ImageSearcher:
         source_tracklet: Optional[str] = None,
         image_digest: Optional[str] = None,
         case_id: Optional[str] = None,
+        mask: Optional[bool] = None,
     ) -> dict[str, Any]:
         reason = self.validate(reason, ts_from, ts_to)
+        use_mask = self.cfg.mask_faces if mask is None else bool(mask)
+        if not use_mask and not self.cfg.allow_unmasked:
+            raise ImageSearchError(403, "This site masks faces in every search photo. An administrator can allow unmasked searches in the site file.")
         cams = sorted({c for c in (camera_ids or []) if c})
         k = max(1, min(int(k or self.cfg.image_max_results), self.cfg.image_max_results))
         log_base = {"source": source, "source_tracklet": source_tracklet, "reason": reason, "ts_from": ts_from, "ts_to": ts_to, "camera_ids": cams}
@@ -169,7 +173,7 @@ class ImageSearcher:
             self.ctx.log.append("search_by_image_refused", actor, {**log_base, "why": "rate limit"}, case_id=case_id)
             raise ImageSearchError(429, f"Search by photo is limited to {self.cfg.image_queries_per_hour} calls per hour per user. Try again later.")
         store = self.ctx.store
-        q = self.query_vector(crops)
+        q = self.query_vector(crops, use_mask)
         window = {d["tracklet_id"]: d for d in store.query("tracklet", ts_from=ts_from, ts_to=ts_to, limit=100000)}
         rows: list[dict[str, Any]] = []
         for hit in store.search("reid_tracklet", q, k=max(1, store.count("tracklet")) + 1):
@@ -182,14 +186,14 @@ class ImageSearcher:
         self.ctx.log.append(
             "search_by_image",
             actor,
-            {**log_base, "masked": True, "embedder": self._embedder_fn().name, "image_digest": image_digest, "candidates": len(window), "results": [{"tracklet_id": r["tracklet_id"], "score": r["score"]} for r in rows]},
+            {**log_base, "masked": use_mask, "embedder": self._embedder_fn().name, "image_digest": image_digest, "candidates": len(window), "results": [{"tracklet_id": r["tracklet_id"], "score": r["score"]} for r in rows]},
             case_id=case_id,
         )
         return {
             "results": rows,
             "searched_tracklets": len(window),
             "window": {"ts_from": ts_from, "ts_to": ts_to, "camera_ids": cams},
-            "faces_masked": True,
+            "faces_masked": use_mask,
             "logged": True,
             "score_meaning": SCORE_MEANING,
             "embedder": self._embedder_fn().name,
