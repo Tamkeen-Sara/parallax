@@ -2,16 +2,55 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { auth } from "../../api";
 import { homeFor, useSession } from "../../session";
+import { trackPointer } from "./widgets";
+
+// A decorative panel beside every account form: two camera tiles that follow one person across
+// cameras, drifting with the pointer. It carries no information, so screen readers skip it.
+function AuthArt() {
+  return (
+    <aside className="auth-art" aria-hidden="true">
+      <span className="auth-art-ring" />
+      <div className="auth-art-stage">
+        <div className="auth-art-tile one">
+          <span className="auth-art-scan" />
+          <span className="auth-art-box a">
+            <span>P17</span>
+          </span>
+          <span className="auth-art-name">Gate</span>
+        </div>
+        <div className="auth-art-tile two">
+          <span className="auth-art-scan" />
+          <span className="auth-art-box b">
+            <span>P17</span>
+          </span>
+          <span className="auth-art-name">Library</span>
+        </div>
+        <svg className="auth-art-link" viewBox="0 0 560 320" fill="none">
+          <path d="M80 150 C 200 60, 300 300, 420 200" />
+        </svg>
+      </div>
+      <p className="auth-art-title">
+        The same person,
+        <br />
+        across cameras and <em>days</em>.
+      </p>
+      <p className="auth-art-note">Accounts are approved by an administrator. No face recognition, no names.</p>
+    </aside>
+  );
+}
 
 function AuthCard({ title, lead, children, foot }: { title: string; lead?: string; children: ReactNode; foot?: ReactNode }) {
   return (
-    <div className="auth-wrap">
-      <div className="auth-card fade-in">
-        <h1>{title}</h1>
-        {lead ? <p className="muted">{lead}</p> : null}
-        {children}
+    <div className="auth-wrap" onMouseMove={trackPointer}>
+      <AuthArt />
+      <div className="auth-main">
+        <div className="auth-card fade-in">
+          <h1>{title}</h1>
+          {lead ? <p className="muted">{lead}</p> : null}
+          {children}
+        </div>
+        {foot ? <div className="auth-foot fade-in delay-1">{foot}</div> : null}
       </div>
-      {foot ? <div className="auth-foot fade-in delay-1">{foot}</div> : null}
     </div>
   );
 }

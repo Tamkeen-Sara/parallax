@@ -39,17 +39,17 @@
 
 :root[data-theme="midnight"],
 .theme-midnight {
-  --surface: #0f1829;
-  --surface-raised: #17233a;
-  --surface-sunk: #0a1120;
-  --rule: #2b3a57;
-  --rule-strong: #3d4f72;
+  --surface: #101b2f;
+  --surface-raised: #172540;
+  --surface-sunk: #0c1526;
+  --rule: #33384a;
+  --rule-strong: #5a4f3e;
   --text: #ede6d6;
-  --text-muted: #a5a9b4;
-  --accent: #c99a4e;
+  --text-muted: #aab0bd;
+  --accent: #d4a65a;
   --accent-text: #0f1829;
   --secondary: #7f8fa8;
-  --focus: #e0b56a;
+  --focus: #e3b96e;
   --severity-low: #8fb3a0;
   --severity-medium: #e0b56a;
   --severity-high: #ef8a7c;
@@ -93,4 +93,150 @@
   --media-muted: #9aa5a8;
   --media-alert: #f2a6a8;
   --media-scrim: rgba(5, 9, 11, 0.72);
+}
+
+/*
+ * Expressive tokens. Each theme is a complete mode, and these tokens give it layers: a base
+ * colour for the console sidebar, a hero colour for the top of public pages, a deep colour for
+ * bands, a frame colour for illustrations, and a card colour that sits on a contrasting base.
+ * The rule is that cards never share the colour of the band they sit on. They are declared
+ * without the borrowed theme classes on purpose, so a band keeps the colours of the page mode.
+ *
+ * Sage (parchment): cream pages, sage art on burgundy panels, burgundy cards on sage bands.
+ * Ink: ink black bands and frames, cream pages, burnt orange highlights.
+ * Midnight: layered navy lit by honey oak, with oak lines and a warm glow.
+ */
+:root,
+:root[data-theme="parchment"] {
+  --base: #47524a;
+  --base-text: #f4eee2;
+  --base-muted: #c9cfc5;
+  --base-hover: #6e1f2e;
+  --hero: #ece3cf;
+  --hero-raised: #f7f1e4;
+  --hero-text: #2a2622;
+  --hero-muted: #5f5a52;
+  --hero-accent: #6e1f2e;
+  --hero-line: #cfc4ae;
+  --deep: #5a1a27;
+  --deep-raised: #47524a;
+  --deep-text: #f7efe1;
+  --deep-muted: #e8ddd0;
+  --deep-accent: #f2d29b;
+  --deep-line: #6f7a71;
+  --frame: #5a1a27;
+  --frame-tile: #47524a;
+  --frame-text: #f4eee2;
+  --frame-muted: #e8ddd0;
+  --frame-line: #83404f;
+  --pop: #f2d29b;
+  --stat-base: #47524a;
+  --stat-card: #5a1a27;
+  --stat-text: #f7efe1;
+  --stat-muted: #e6cfd3;
+  --stat-accent: #f2d29b;
+  --stat-line: #83404f;
+  --band: #6e1f2e;
+  --band-text: #fbf7ee;
+  --glow: rgba(110, 31, 46, 0.12);
+  --sheen: radial-gradient(900px circle at 100% -20%, rgba(110, 31, 46, 0.07), transparent 60%);
+  --hero-sheen: radial-gradient(900px circle at 88% -10%, rgba(140, 154, 142, 0.26), transparent 60%),
+    radial-gradient(700px circle at 0% 110%, rgba(110, 31, 46, 0.06), transparent 60%);
+  --deep-sheen: radial-gradient(900px circle at 90% -10%, rgba(242, 210, 155, 0.12), transparent 60%);
+  --rail-sheen: radial-gradient(420px circle at 0% 100%, rgba(242, 210, 155, 0.18), transparent 70%);
+}
+
+:root[data-theme="ink"] {
+  --base: #14110e;
+  --base-text: #f3ebdc;
+  --base-muted: #a89e8c;
+  --base-hover: #2a241e;
+  --hero: #14110e;
+  --hero-raised: #1d1915;
+  --hero-text: #f3ebdc;
+  --hero-muted: #b4aa98;
+  --hero-accent: #e07a3f;
+  --hero-line: #3a332b;
+  --deep: #14110e;
+  --deep-raised: #1d1915;
+  --deep-text: #f3ebdc;
+  --deep-muted: #b4aa98;
+  --deep-accent: #e07a3f;
+  --deep-line: #3a332b;
+  --frame: #1d1915;
+  --frame-tile: #2a241e;
+  --frame-text: #f3ebdc;
+  --frame-muted: #b4aa98;
+  --frame-line: #3a332b;
+  --pop: #e07a3f;
+  --stat-base: #14110e;
+  --stat-card: #1d1915;
+  --stat-text: #f3ebdc;
+  --stat-muted: #b4aa98;
+  --stat-accent: #e07a3f;
+  --stat-line: #3a332b;
+  --band: #d2652a;
+  --band-text: #14110e;
+  --glow: rgba(210, 101, 42, 0.2);
+  --sheen: radial-gradient(900px circle at 100% -20%, rgba(210, 101, 42, 0.1), transparent 60%);
+  --hero-sheen: radial-gradient(900px circle at 88% -10%, rgba(210, 101, 42, 0.12), transparent 60%);
+  --deep-sheen: radial-gradient(900px circle at 88% -10%, rgba(210, 101, 42, 0.12), transparent 60%);
+  --rail-sheen: radial-gradient(420px circle at 0% 100%, rgba(210, 101, 42, 0.16), transparent 70%);
+}
+
+:root[data-theme="midnight"] {
+  --base: #080e1b;
+  --base-text: #ede6d6;
+  --base-muted: #97a0b3;
+  --base-hover: #16213a;
+  --hero: #0b1424;
+  --hero-raised: #132038;
+  --hero-text: #f1e9d8;
+  --hero-muted: #aab0bd;
+  --hero-accent: #e3b96e;
+  --hero-line: rgba(212, 166, 90, 0.24);
+  --deep: #0b1424;
+  --deep-raised: #132038;
+  --deep-text: #f1e9d8;
+  --deep-muted: #aab0bd;
+  --deep-accent: #e3b96e;
+  --deep-line: rgba(212, 166, 90, 0.24);
+  --frame: #132038;
+  --frame-tile: #1a2944;
+  --frame-text: #f1e9d8;
+  --frame-muted: #aab0bd;
+  --frame-line: rgba(212, 166, 90, 0.24);
+  --pop: #e3b96e;
+  --stat-base: #0b1424;
+  --stat-card: #132038;
+  --stat-text: #f1e9d8;
+  --stat-muted: #aab0bd;
+  --stat-accent: #e3b96e;
+  --stat-line: rgba(212, 166, 90, 0.24);
+  --band: linear-gradient(120deg, #8a5f1c, #d4a65a 55%, #ecd09a);
+  --band-text: #0f1829;
+  --glow: rgba(212, 166, 90, 0.24);
+  --sheen: radial-gradient(1000px circle at 100% -20%, rgba(212, 166, 90, 0.16), transparent 55%),
+    radial-gradient(700px circle at 0% 120%, rgba(138, 95, 28, 0.2), transparent 60%);
+  --hero-sheen: radial-gradient(1000px circle at 92% -10%, rgba(212, 166, 90, 0.18), transparent 55%),
+    radial-gradient(800px circle at -10% 110%, rgba(138, 95, 28, 0.22), transparent 60%);
+  --deep-sheen: var(--hero-sheen);
+  --rail-sheen: radial-gradient(460px circle at 0% 100%, rgba(212, 166, 90, 0.22), transparent 70%),
+    radial-gradient(300px circle at 100% 0%, rgba(138, 95, 28, 0.18), transparent 70%);
+}
+
+/*
+ * Theme independent effect colours: the shadow that lifts a card, the light of a camera scan
+ * line, and the two swatches that picture each mode in the mode switch.
+ */
+:root {
+  --shade: rgba(0, 0, 0, 0.55);
+  --shade-strong: rgba(0, 0, 0, 0.6);
+  --scan-light: rgba(255, 255, 255, 0.07);
+  --swatch-ink-base: #14110e;
+  --swatch-ink-accent: #d2652a;
+  --swatch-sage-base: #47524a;
+  --swatch-sage-accent: #6e1f2e;
+  --swatch-midnight-base: #0f1829;
+  --swatch-midnight-accent: #d4a65a;
 }

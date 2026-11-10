@@ -61,7 +61,7 @@ export default function WorkPage() {
       <section className="tips">
         <h2>Keys</h2>
         <p className="muted">
-          A accept, E edit, R reject, U unsure, N next, Z undo, Space play or pause, J and K step, ? shows every key. Faces are blurred for you.
+          Up and Down choose, and Enter confirms and opens the next item. The machine's proposal starts highlighted, so Enter alone accepts it. Left and Right step through the footage and Space plays it. The mouse and the Tab key do the same jobs.
         </p>
       </section>
     </div>

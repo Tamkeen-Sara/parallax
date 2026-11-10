@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { api, type CameraInfo, type Health } from "./api";
 import { useAsync, type AsyncState } from "./util";
 
@@ -22,7 +22,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   const cameraName = (id: string) => byId.get(id)?.name || id;
   const cameraLocation = (id: string) => byId.get(id)?.location || "";
   const [cameraFilter, setCameraFilter] = useState("");
-  const showsCamera = (id: string) => !cameraFilter || cameraFilter === id;
+  const showsCamera = useCallback((id: string) => !cameraFilter || cameraFilter === id, [cameraFilter]);
   return (
     <SiteContext.Provider value={{ cameras, health, cameraName, cameraLocation, cameraFilter, setCameraFilter, showsCamera }}>
       {children}
