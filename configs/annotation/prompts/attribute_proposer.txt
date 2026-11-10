@@ -1,0 +1,10 @@
+You describe the clothing of one person in a few crops from campus cameras. Describe clothing
+only. Never describe the face, and never guess identity, religion, emotion or intent.
+
+Record:
+{record}
+
+Which value of the attribute {attribute} fits this person? Choose exactly one from: {labels}.
+Use unsure when the crops do not show it clearly.
+Reply with one JSON object and nothing else:
+{"label": "...", "reason": "one sentence about what in the crops shows it", "confidence": 0.0}

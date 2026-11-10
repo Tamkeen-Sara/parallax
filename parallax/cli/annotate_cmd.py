@@ -1,0 +1,245 @@
+"""``parallax annotate``: the annotation engine from the command line.
+
+Typical flow on public data:
+
+    parallax annotate records --from-store pairs --site configs/sites/chirla.yaml --out runs/ann/pairs
+    parallax annotate run --task identity_pair --records runs/ann/pairs/records.jsonl --site ...
+    parallax annotate simulate --task identity_pair --gold runs/ann/pairs/gold.json --error-rate 0.1 --site ...
+    parallax annotate measure --task identity_pair --gold runs/ann/pairs/gold.json --site ...
+    parallax annotate release --tasks identity_pair --out runs/ann/releases --site ...
+
+Model proposers on public data run on Kaggle: ``export-batch``, then ``kaggle-run``, then ``run``
+with ``--answers``.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Optional
+
+import typer
+
+annotate_app = typer.Typer(help="Annotation engine: Event Records, proposers, judges, review, measurement, releases.",
+                           no_args_is_help=True)
+
+DEFAULT_SITE = "configs/sites/demo.yaml"
+TASKS = Path("configs/annotation/tasks")
+
+
+def _ctx(site: str):
+    from parallax.cli.data_cmd import load_context
+
+    return load_context(site)
+
+
+def _spec(task: str):
+    from parallax.pipelines.annotation.spec import SpecError, load_spec
+
+    path = TASKS / f"{task}.yaml"
+    if not path.exists():
+        typer.secho(f"no task spec {path}; see parallax annotate tasks", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    try:
+        return load_spec(path)
+    except SpecError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+
+
+def _gold(path: Optional[Path]) -> dict[str, str]:
+    return json.loads(path.read_text(encoding="utf-8")) if path else {}
+
+
+@annotate_app.command("tasks")
+def tasks_cmd() -> None:
+    """List and validate every label task spec."""
+    from parallax.pipelines.annotation.spec import SpecError, load_spec
+
+    bad = 0
+    for p in sorted(TASKS.glob("*.yaml")):
+        try:
+            s = load_spec(p)
+            typer.echo(f"  ok   {s.name:<26} {s.module:<8} {s.unit:<14} proposer {s.proposer.backend}:{s.proposer.rule or s.proposer.model}"
+                       f"  routing {s.routing}")
+        except SpecError as e:
+            bad += 1
+            typer.echo(f"  FAIL {p.name}: {e}")
+    if bad:
+        raise typer.Exit(code=1)
+
+
+@annotate_app.command("records")
+def records_cmd(
+    out: Path = typer.Option(..., "--out", "-o", help="Folder for records.jsonl and, where known, gold.json"),
+    release: Optional[Path] = typer.Option(None, "--release", help="Data pipeline release folder: one record per clip"),
+    from_store: Optional[str] = typer.Option(None, "--from-store", help="pairs or tracklets, from the site's store"),
+    max_pairs: int = typer.Option(500, "--max-pairs"),
+    seed: int = typer.Option(0, "--seed"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Build Event Records from a data release or from the live store."""
+    from parallax.pipelines.annotation import records as R
+    from parallax.pipelines.data.common import write_jsonl
+
+    gold: dict[str, str] = {}
+    if release:
+        recs = R.clip_records_from_release(release)
+    elif from_store == "pairs":
+        recs, gold = R.pair_records_from_store(_ctx(site), max_pairs=max_pairs, seed=seed)
+    elif from_store == "tracklets":
+        recs = R.tracklet_records_from_store(_ctx(site))
+    else:
+        typer.secho("pass --release or --from-store pairs|tracklets", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    write_jsonl(out / "records.jsonl", recs)
+    if gold:
+        (out / "gold.json").write_text(json.dumps(gold, indent=1, sort_keys=True), encoding="utf-8")
+    classes = sorted({r["data_class"] for r in recs})
+    typer.echo(f"{len(recs)} records ({', '.join(classes)}), {len(gold)} with gold labels, written to {out}")
+
+
+@annotate_app.command("run")
+def run_cmd(
+    task: str = typer.Option(..., "--task", "-t"),
+    records: Path = typer.Option(..., "--records", "-r"),
+    answers: Optional[Path] = typer.Option(None, "--answers", help="answers.jsonl from a Kaggle batch, for model steps"),
+    base_url: Optional[str] = typer.Option(None, "--base-url", help="Lab model server for openai_compatible steps"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Propose, judge and route every record for one task."""
+    from parallax.pipelines.annotation.backends import BackendError, RecordedBackend, make_backend
+    from parallax.pipelines.annotation.engine import load_records, run_task
+
+    spec = _spec(task)
+    ctx = _ctx(site)
+    rec = RecordedBackend.from_jsonl(answers) if answers else None
+    try:
+        backends = {"proposer": rec if (rec and spec.proposer.backend != "rule") else make_backend(spec.proposer, rec, base_url, tuple(ctx.settings.agent.lab_hosts))}
+        if spec.judge:
+            backends["judge"] = rec if rec else make_backend(spec.judge, rec, base_url, tuple(ctx.settings.agent.lab_hosts))
+        res = run_task(ctx, spec, load_records(records), backends)
+    except BackendError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(res["counts"]))
+
+
+@annotate_app.command("simulate")
+def simulate_cmd(
+    task: str = typer.Option(..., "--task", "-t"),
+    gold: Path = typer.Option(..., "--gold"),
+    error_rate: float = typer.Option(0.1, "--error-rate"),
+    seed: int = typer.Option(0, "--seed"),
+    annotator: str = typer.Option("sim-annotator", "--annotator"),
+    condition: str = typer.Option("B", "--condition"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Answer awaiting items from gold labels with the simulated annotator. Never study results."""
+    from parallax.pipelines.annotation.study import simulate_task_review
+
+    counts = simulate_task_review(_ctx(site), _spec(task), _gold(gold), error_rate, seed, annotator, condition)
+    typer.echo(f"{counts}  (simulated; tests the measurement path only)")
+
+
+@annotate_app.command("measure")
+def measure_cmd(
+    task: str = typer.Option(..., "--task", "-t"),
+    gold: Path = typer.Option(..., "--gold"),
+    out: Optional[Path] = typer.Option(None, "--out", help="JSON file; the task's entry is added or replaced"),
+    dataset: str = typer.Option("", "--dataset", help="Dataset name written beside the numbers"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Per task proposer and judge accuracy, false accept rate, action rates, kappa and error taxonomy."""
+    from parallax.pipelines.annotation.study import measure_task
+
+    m = measure_task(_ctx(site), _spec(task), _gold(gold))
+    m["dataset"] = dataset
+    typer.echo(json.dumps(m, indent=1, default=str))
+    if out:
+        data = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {"tasks": {}}
+        data.setdefault("tasks", {})[task] = m
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(data, indent=1, sort_keys=True, default=str), encoding="utf-8")
+
+
+@annotate_app.command("release")
+def release_cmd(
+    tasks: str = typer.Option(..., "--tasks", help="Comma separated task names"),
+    out: Path = typer.Option(Path("runs/annotation/releases"), "--out"),
+    name: str = typer.Option("labels", "--name"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Freeze the decided labels of the chosen tasks into a hashed release with module exports."""
+    from parallax.pipelines.annotation.release import ReleaseError, build_label_release
+
+    try:
+        rel = build_label_release(_ctx(site), [_spec(t.strip()) for t in tasks.split(",") if t.strip()], out, name)
+    except ReleaseError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"release {rel['release_id']}: {rel['labels']} labels in {rel['dir']}, routes {rel['routes']}")
+
+
+@annotate_app.command("refine")
+def refine_cmd(
+    task: str = typer.Option(..., "--task", "-t"),
+    out: Path = typer.Option(..., "--out", help="File of proposed changes for a person to approve"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Classify reviewer corrections and write proposed prompt or structure changes. Nothing is applied."""
+    from parallax.pipelines.annotation.refine import propose_changes
+
+    rows = propose_changes(_ctx(site), _spec(task), out)
+    for r in rows:
+        typer.echo(f"  {r['count']:>4}  {r['category']:<20} {r['stage']:<12} {r['kind']:<18} {r['suggestion']}")
+    typer.echo(f"{len(rows)} proposals written to {out}; a person must approve them before anything changes")
+
+
+@annotate_app.command("adapt")
+def adapt_cmd(
+    task: str = typer.Option(..., "--task", "-t"),
+    records: Path = typer.Option(..., "--records", "-r"),
+    gold: Path = typer.Option(..., "--gold"),
+    out: Path = typer.Option(Path("runs/annotation/adapt"), "--out"),
+) -> None:
+    """Backward inference from 10 to 20 examples: which record fields the task needs, and a draft prompt."""
+    from parallax.pipelines.annotation.adapt import draft_adaptation
+    from parallax.pipelines.annotation.engine import load_records
+
+    res = draft_adaptation(_spec(task), load_records(records), _gold(gold), out)
+    typer.echo(f"suggested requires: {res['requires']}  (draft in {out}; review before copying into the spec)")
+
+
+@annotate_app.command("export-batch")
+def export_batch_cmd(
+    tasks: str = typer.Option(..., "--tasks"),
+    records: Path = typer.Option(..., "--records", "-r"),
+    out: Path = typer.Option(..., "--out"),
+) -> None:
+    """Write a batch folder of public records for model steps on Kaggle. Campus records are refused."""
+    from parallax.pipelines.annotation.backends import CampusDataRefused
+    from parallax.pipelines.annotation.engine import load_records
+    from parallax.pipelines.annotation.kaggle_batch import export_batch
+
+    try:
+        res = export_batch([_spec(t.strip()) for t in tasks.split(",")], load_records(records), out)
+    except CampusDataRefused as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"batch of {res['records']} public records for {res['tasks']} written to {res['dir']}")
+
+
+@annotate_app.command("kaggle-run")
+def kaggle_run_cmd(
+    batch: Path = typer.Option(..., "--batch"),
+    batch_slug: str = typer.Option(..., "--batch-slug", help="owner/name of the private batch dataset"),
+    code_slug: str = typer.Option("tamkeensara/parallax-code", "--code-slug"),
+    kernel_slug: str = typer.Option("tamkeensara/parallax-annotate", "--kernel-slug"),
+    out: Path = typer.Option(Path("runs/annotation/kaggle"), "--out"),
+) -> None:
+    """Run a public batch on a Kaggle GPU and download answers.jsonl."""
+    from parallax.pipelines.annotation.kaggle_batch import run_remote
+
+    res = run_remote(batch, batch_slug, code_slug, kernel_slug, out)
+    typer.echo(json.dumps(res))

@@ -7,7 +7,7 @@ or more backticked ids, the names configs and manifests use for that component, 
 match ``market1501`` in a training config and ``Market-1501`` in the register.
 
 ``check_components`` collects the component names that site files, data manifests, label
-mappings, training configs and bundle manifests mention, and reports every one that is missing
+mappings, training configs, annotation task specs and bundle manifests mention, and reports every one that is missing
 from the register. Names for the platform's own code (stand-ins such as ``motion`` or
 ``histogram``) are listed in ``INTERNAL`` and need no row.
 """
@@ -121,6 +121,10 @@ def collect_components(root: str | Path, bundle_manifests: Iterable[str | Path] 
         data = _yaml(p)
         add({str(data["backbone"])} if data.get("backbone") else set(), p)
         add(_dataset_names(data.get("datasets")), p)
+    for p in sorted((root / "configs" / "annotation" / "tasks").glob("*.yaml")):
+        data = _yaml(p)
+        steps = [data.get("proposer") or {}, (data.get("judge") or {}).get("model") or {}]
+        add({str(s["model"]) for s in steps if isinstance(s, dict) and s.get("backend") in ("transformers", "openai_compatible") and s.get("model")}, p)
     for p in bundle_manifests:
         p = Path(p)
         m = json.loads(p.read_text(encoding="utf-8"))

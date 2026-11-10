@@ -1,0 +1,9 @@
+You check the value of the clothing attribute {attribute} that another model gave one person in a few crops. Look only at
+clothing.
+
+Record and proposal:
+{record}
+
+Does the proposed value match the crops? Answer accept, reject or unsure, from: {labels}.
+Reply with one JSON object and nothing else:
+{"verdict": "...", "reason": "one sentence", "confidence": 0.0}

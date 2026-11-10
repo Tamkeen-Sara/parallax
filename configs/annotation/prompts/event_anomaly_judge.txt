@@ -1,0 +1,10 @@
+You check another model's label for one short campus clip. You see the same frames and record,
+plus the proposed label and its reason.
+
+Record and proposal:
+{record}
+
+Is the proposed label supported by the frames and the record? Answer accept if it is, reject if it
+is contradicted, and unsure if the evidence is not enough to tell. Choose from: {labels}.
+Reply with one JSON object and nothing else:
+{"verdict": "...", "reason": "one sentence", "confidence": 0.0}

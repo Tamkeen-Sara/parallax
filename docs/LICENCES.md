@@ -41,8 +41,8 @@ the date. Do not rely on an unverified row for a product decision.
 | --- | --- | --- | --- | --- | --- | --- |
 | `qwen3:8b`, `qwen3`, `qwen3-8b` | Qwen3 family (Alibaba), served locally | 8B class, larger if VRAM allows | Apache 2.0 | product | Reasoning agent | unverified |
 | `Qwen/Qwen3-VL-2B-Instruct`, `qwen3-vl-2b` | Qwen3-VL-2B | 2B instruct | Apache 2.0 | product | Vision tool, annotation proposals (fallback size) | unverified |
-| `qwen3-vl-4b`, `qwen3-vl-8b` | Qwen3-VL-4B and 8B | instruct | Apache 2.0 | product | Annotation proposer (first choice) | unverified |
-| `internvl3.5` | InternVL3.5 | 4B and 8B | Apache 2.0 for the sizes the plan names; some sizes inherit their language model's licence | product | Annotation judge (different family from the proposer) | unverified |
+| `qwen3-vl-4b`, `qwen3-vl-8b`, `Qwen/Qwen3-VL-4B-Instruct`, `Qwen/Qwen3-VL-8B-Instruct` | Qwen3-VL-4B and 8B | instruct | Apache 2.0 | product | Annotation proposer (first choice) | unverified |
+| `internvl3.5`, `OpenGVLab/InternVL3_5-4B-HF`, `OpenGVLab/InternVL3_5-8B-HF` | InternVL3.5 (transformers format) | 4B and 8B | Apache 2.0 for the sizes the plan names; some sizes inherit their language model's licence | product | Annotation judge (different family from the proposer) | unverified |
 | `molmo2` | Molmo2 (Ai2) | to choose | Apache 2.0 as stated in the plan | product | Alternative judge | unverified |
 | `smolvlm2` | SmolVLM2 (Hugging Face) | small | Apache 2.0 | product | Cheap first pass judge | unverified |
 | `grounded-sam-2` | Grounded SAM 2 (IDEA Research) | repository | Apache 2.0; use local checkpoints only, never the Grounding DINO 1.5 or DINO-X cloud API | product | Annotation stage 1 boxes, masks and tracks | unverified |
