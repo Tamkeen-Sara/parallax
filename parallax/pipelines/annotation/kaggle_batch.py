@@ -270,7 +270,8 @@ def kernel_folder(batch_slug: str, code_slug: str, kernel_slug: str, out_dir: st
 
 
 def run_remote(batch_dir: str | Path, batch_slug: str, code_slug: str, kernel_slug: str, out_dir: str | Path,
-               cli: Optional[Any] = None, publish: bool = True, wait_seconds: float = 6 * 3600) -> dict[str, Any]:
+               cli: Optional[Any] = None, publish: bool = True, wait_seconds: float = 6 * 3600, settle_seconds: float = 90.0,
+               push_retries: int = 24, push_wait_seconds: float = 300.0) -> dict[str, Any]:
     """Upload the batch and the code, run the kernel, and download ``answers.jsonl``."""
     from parallax.pipelines.training.kaggle import KaggleCLI, download, publish_code, wait
 
@@ -288,7 +289,19 @@ def run_remote(batch_dir: str | Path, batch_slug: str, code_slug: str, kernel_sl
     except Exception:
         cli.run("datasets", "create", "-p", str(batch_dir), "--dir-mode", "zip")
     folder = kernel_folder(batch_slug, code_slug, kernel_slug, Path(out_dir) / "kernel")
-    cli.run("kernels", "push", "-p", str(folder))
+    # The Kaggle CLI exits with success when a push is refused (for example when two GPU sessions
+    # are already running), so the message is checked and the push retried until a slot is free.
+    for attempt in range(push_retries + 1):
+        pushed = str(cli.run("kernels", "push", "-p", str(folder)) or "")
+        if "push error" not in pushed.lower():
+            break
+        log.warning("kernel_push_refused attempt=%d message=%s", attempt + 1, pushed.strip()[:200])
+        if attempt == push_retries:
+            raise RuntimeError(f"Kaggle refused the kernel push {push_retries + 1} times: {pushed.strip()[:200]}")
+        time.sleep(push_wait_seconds)
+    # Kaggle keeps reporting the previous run's status for a short while after a push, so a failed
+    # earlier run would end the wait at once. Give the new version time to be queued first.
+    time.sleep(settle_seconds)
     final = wait(kernel_slug, cli=cli, timeout=wait_seconds)
     got = download(kernel_slug, Path(out_dir) / "output", cli=cli)
     answers = next(Path(got).rglob("answers.jsonl"), None)
