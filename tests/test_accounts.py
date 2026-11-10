@@ -119,3 +119,14 @@ def test_accounts_survive_a_store_reset(tmp_path):
     c2 = Context.from_settings(settings)
     assert c2.store.get("tracklet", "cam01:1:0") is None
     assert A.sign_in(c2, "admin01", PW)["roles"] == ["admin"]
+
+
+def test_route_roles_keep_each_role_to_its_own_screens():
+    from parallax.api.auth import allowed_roles
+
+    assert allowed_roles("/api/annotate/next", "GET") == ("annotator", "adjudicator")
+    assert "operator" not in allowed_roles("/api/annotate/submit", "POST")
+    for admin_only in ("/api/registry", "/api/eval/runs", "/api/eval/suites", "/api/training/results", "/api/users"):
+        assert allowed_roles(admin_only, "GET") == (), admin_only
+    assert allowed_roles("/api/events", "GET") == ("operator",)
+    assert allowed_roles("/api/health", "GET") is None

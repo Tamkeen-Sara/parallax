@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Reveal } from "../../motion";
 import { useSession } from "../../session";
-import { AutoTabs, ConsoleMock, CountUp, Marquee, RotatingWord, ScrollSteps, type Step, type Tab } from "./widgets";
+import { AutoTabs, ConsoleMock, CountUp, Marquee, RotatingWord, ScrollSteps, ScrollWords, magnet, trackPointer, type Step, type Tab } from "./widgets";
 
 // The public home page, open to everyone. Signed in, its calls to action lead back into the
 // console instead of to sign in. Every number on it is real and names its dataset.
@@ -189,7 +189,13 @@ const ROLES = [
 export default function HomePage() {
   return (
     <div className="lp">
-      <section className="lp-hero">
+      <section className="lp-hero" onMouseMove={trackPointer}>
+        <div className="lp-hero-fx" aria-hidden="true">
+          <span className="lp-spot" />
+          <span className="lp-ring lp-ring-a" />
+          <span className="lp-ring lp-ring-b" />
+          <span className="lp-cursor" />
+        </div>
         <div className="lp-hero-copy">
           <p className="lp-eyebrow fade-in">Agentic campus surveillance, built at NUST SEECS</p>
           <h1 className="lp-title fade-in delay-1">
@@ -201,7 +207,7 @@ export default function HomePage() {
             Parallax watches many cameras, flags what needs attention, follows people across cameras and days without faces, and answers questions
             with evidence you can check. All of it runs inside the lab.
           </p>
-          <div className="fade-in delay-3">
+          <div className="fade-in delay-3 lp-magnet" {...magnet}>
             <Actions />
           </div>
           <p className="lp-note fade-in delay-3">Accounts are approved by an administrator. No face recognition, no names.</p>
@@ -220,7 +226,9 @@ export default function HomePage() {
         <Reveal className="lp-head">
           <p className="lp-eyebrow">The platform</p>
           <h2>Three modules, one agent, one record</h2>
-          <p className="lp-sub">Modules never call each other. Each writes what it finds about a tracklet to a shared store, and the agent reads them as tools.</p>
+          <p className="lp-sub lp-manifesto">
+            <ScrollWords text="Modules never call each other. Each writes what it finds about a tracklet to a shared store, and the agent reads them as tools." />
+          </p>
         </Reveal>
         <Reveal>
           <AutoTabs tabs={TABS} />
@@ -263,7 +271,7 @@ export default function HomePage() {
         <ScrollSteps steps={STEPS} />
       </section>
 
-      <section className="lp-band theme-midnight" id="privacy">
+      <section className="lp-band lp-deep" id="privacy">
         <div className="lp-band-inner">
           <Reveal className="lp-head">
             <p className="lp-eyebrow">Privacy by design</p>

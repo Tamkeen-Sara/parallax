@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../../session";
+import { ThemeSwitch } from "../../theme/ThemeSwitch";
 
 export function BrandMark({ className = "brand-mark" }: { className?: string }) {
   return (
@@ -59,11 +60,32 @@ export default function PublicLayout() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
 
+  const siteRef = useRef<HTMLDivElement>(null);
+
+  // The scroll position is written to two CSS variables, --sy in pixels and --sp from 0 to 1,
+  // once per frame. Parallax layers and the progress line read them, so scrolling never
+  // re-renders the page.
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 12);
-    on();
+    let raf = 0;
+    const write = () => {
+      raf = 0;
+      const y = window.scrollY;
+      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      setScrolled(y > 12);
+      siteRef.current?.style.setProperty("--sy", String(Math.round(y)));
+      siteRef.current?.style.setProperty("--sp", (Math.min(1, y / max)).toFixed(4));
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(write);
+    };
+    write();
     window.addEventListener("scroll", on, { passive: true });
-    return () => window.removeEventListener("scroll", on);
+    window.addEventListener("resize", on);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+    };
   }, []);
   useEffect(() => {
     setOpen(false);
@@ -72,7 +94,8 @@ export default function PublicLayout() {
   }, [pathname, hash]);
 
   return (
-    <div className="site">
+    <div className="site" ref={siteRef}>
+      <div className="site-progress" aria-hidden="true" />
       <header className={`site-header${scrolled ? " scrolled" : ""}`}>
         <Link to="/" className="site-brand" aria-label="Parallax home page">
           <BrandMark />
@@ -86,6 +109,7 @@ export default function PublicLayout() {
           <Link to="/#how">How it works</Link>
           <Link to="/#privacy">Privacy</Link>
           <Link to="/#roles">Roles</Link>
+          <ThemeSwitch className="site-mode" />
           {session ? (
             <span className="site-account">
               <span className="avatar" aria-hidden="true">

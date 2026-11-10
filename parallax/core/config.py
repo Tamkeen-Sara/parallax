@@ -173,6 +173,13 @@ class AuthConfig(BaseModel):
     public_url: str = Field(default="", description="Address people use to reach this site, for links in reset emails")
 
 
+class AnnotationConfig(BaseModel):
+    blur_faces: bool = Field(
+        default=False,
+        description="Blur heads in the evidence an annotator sees. Off by default: annotators are vetted lab members and need to see people to judge a pair",
+    )
+
+
 class Settings(BaseModel):
     site: str = "demo"
     build: Literal["research", "product"] = Field(
@@ -199,6 +206,7 @@ class Settings(BaseModel):
     store: StoreConfig = Field(default_factory=StoreConfig)
     live: LiveConfig = Field(default_factory=LiveConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
+    annotation: AnnotationConfig = Field(default_factory=AnnotationConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,
         description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",

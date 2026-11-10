@@ -14,6 +14,8 @@ interface SessionState {
   signInWithGoogle: (credential: string) => Promise<Session>;
   signOut: () => Promise<void>;
   hasRole: (...roles: Role[]) => boolean;
+  /** True only when the account itself holds one of the roles. Admins do not count as everything. */
+  isRole: (...roles: Role[]) => boolean;
   home: () => string;
 }
 
@@ -24,7 +26,8 @@ export function homeFor(session: Session | null): string {
   const r = session.roles;
   if (r.includes("admin")) return "/admin/overview";
   if (r.includes("operator")) return "/live";
-  if (r.includes("annotator") || r.includes("adjudicator")) return "/work";
+  if (r.includes("annotator")) return "/work";
+  if (r.includes("adjudicator")) return "/adjudicate";
   return "/";
 }
 
@@ -72,8 +75,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [session],
   );
 
+  const isRole = useCallback((...roles: Role[]) => !!session && roles.some((r) => session.roles.includes(r)), [session]);
+
   return (
-    <Ctx.Provider value={{ session, checking, config, signIn, signInWithGoogle, signOut, hasRole, home: () => homeFor(session) }}>
+    <Ctx.Provider value={{ session, checking, config, signIn, signInWithGoogle, signOut, hasRole, isRole, home: () => homeFor(session) }}>
       {children}
     </Ctx.Provider>
   );

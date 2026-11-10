@@ -16,6 +16,8 @@ import IdentityPage from "./pages/Identity";
 import ActivityPage from "./pages/Activity";
 import WorkPage from "./pages/Work";
 import ReviewPage from "./pages/Review";
+import AdjudicatePage from "./pages/Adjudicate";
+import ProfilePage from "./pages/Profile";
 import AdminLayout from "./pages/admin/AdminLayout";
 import OverviewPage from "./pages/admin/Overview";
 import UsersPage from "./pages/admin/Users";
@@ -36,7 +38,8 @@ function NotFound() {
 }
 
 const operator = (el: JSX.Element) => <RequireRole roles={["operator"]}>{el}</RequireRole>;
-const annotator = (el: JSX.Element) => <RequireRole roles={["annotator", "adjudicator"]}>{el}</RequireRole>;
+const annotator = (el: JSX.Element) => <RequireRole roles={["annotator"]}>{el}</RequireRole>;
+const adjudicator = (el: JSX.Element) => <RequireRole roles={["adjudicator"]}>{el}</RequireRole>;
 const admin = (el: JSX.Element) => <RequireRole roles={["admin"]}>{el}</RequireRole>;
 
 export default function App() {
@@ -63,6 +66,8 @@ export default function App() {
             <Route path="/activity" element={operator(<ActivityPage />)} />
             <Route path="/work" element={annotator(<WorkPage />)} />
             <Route path="/review" element={annotator(<ReviewPage />)} />
+            <Route path="/adjudicate" element={adjudicator(<AdjudicatePage />)} />
+            <Route path="/profile" element={<ProfilePage />} />
             <Route path="/admin" element={admin(<AdminLayout />)}>
               <Route index element={<Navigate to="overview" replace />} />
               <Route path="overview" element={<OverviewPage />} />
