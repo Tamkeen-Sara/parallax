@@ -32,6 +32,17 @@ def safe_ref(tracklet_id: str) -> str:
     return tracklet_id.replace(":", "_")
 
 
+MAX_STRIP = 8  # crops kept per tracklet for playback in the review screen
+
+
+def _spread(items: list, n: int) -> list:
+    """At most n items spread evenly over the list, keeping the first and the last."""
+    if len(items) <= n:
+        return list(items)
+    step = (len(items) - 1) / (n - 1)
+    return [items[round(i * step)] for i in range(n)]
+
+
 def crop(image: np.ndarray, box: list[float], pad: float = 0.05) -> np.ndarray:
     h, w = image.shape[:2]
     x1, y1, x2, y2 = box
@@ -178,6 +189,13 @@ class ReIDModule(Module):
         if t.crops:
             thumb_ref = f"thumbs/{safe_ref(r.tracklet_id)}.jpg"
             self.ctx.store.save_image(thumb_ref, cv2.resize(t.crops[0], (64, 128)))
+        # A short strip of the kept crops, so a reviewer can play the tracklet instead of judging one still.
+        crop_refs = []
+        for i, crop in enumerate(_spread(t.crops, MAX_STRIP)):
+            ref = f"thumbs/{safe_ref(r.tracklet_id)}_f{i}.jpg"
+            self.ctx.store.save_image(ref, cv2.resize(crop, (96, 192)))
+            crop_refs.append(ref)
+        r.crop_refs = crop_refs
         day = _day(r.start_ts)
         if v.verdict == IdentityVerdictKind.unknown:
             ident = self.gallery.new_identity(r.start_ts, self._reserved_for_tracklet(r.tracklet_id))

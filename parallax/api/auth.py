@@ -370,11 +370,10 @@ def requirer(ctx: Any) -> Callable[..., Any]:
 # first match wins. Annotation endpoints check roles themselves.
 OPEN_PATHS = ("/api/health", "/api/auth/")
 ROUTE_ROLES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("/api/annotate/", "*", ("annotator", "adjudicator", "operator")),
+    ("/api/annotate/", "*", ("annotator", "adjudicator")),
     ("/api/users", "*", ()),
-    ("/api/registry", "POST", ()),
-    ("/api/eval/run", "*", ()),
-    ("/api/eval/jobs", "*", ()),
+    ("/api/registry", "*", ()),
+    ("/api/eval", "*", ()),
     ("/api/training", "*", ()),
     ("/api/log/verify", "*", ("operator",)),
     ("/api/", "*", ("operator",)),

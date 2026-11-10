@@ -67,10 +67,80 @@ export function CountUp({ to, decimals = 0, suffix = "", duration = 1400 }: { to
   );
 }
 
-// An endless horizontal strip. The items are rendered twice so the loop is seamless.
-export function Marquee({ items }: { items: string[] }) {
+// A sentence whose words light up one by one as it scrolls through the screen. Without
+// scrolling support, or under reduced motion, every word is lit.
+export function ScrollWords({ text }: { text: string }) {
+  const words = text.split(" ");
+  const ref = useRef<HTMLSpanElement>(null);
+  const [lit, setLit] = useState(words.length);
+  useEffect(() => {
+    if (prefersReducedMotion() || typeof window === "undefined" || !ref.current?.getBoundingClientRect) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const el = ref.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+      const p = Math.max(0, Math.min(1, (vh * 0.85 - r.top) / (r.height + vh * 0.35)));
+      setLit(Math.round(p * words.length));
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+    };
+  }, [words.length]);
   return (
-    <div className="lp-marquee" aria-label={items.join(", ")}>
+    <span ref={ref} className="lp-words">
+      {words.map((w, i) => (
+        <span key={i} className={i < lit ? "on" : ""}>
+          {w}{" "}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// Writes the pointer position inside an element to the CSS variables --mx and --my (pixels)
+// and --px and --py (fractions), for spotlights and cursor rings, without re-rendering.
+export function trackPointer(e: React.MouseEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  el.style.setProperty("--mx", `${Math.round(x)}px`);
+  el.style.setProperty("--my", `${Math.round(y)}px`);
+  el.style.setProperty("--px", (x / Math.max(1, r.width)).toFixed(3));
+  el.style.setProperty("--py", (y / Math.max(1, r.height)).toFixed(3));
+}
+
+// Buttons inside the element lean a little toward the pointer, and settle back when it leaves.
+export const magnet = {
+  onMouseMove(e: React.MouseEvent<HTMLElement>) {
+    if (prefersReducedMotion()) return;
+    const btn = (e.target as HTMLElement).closest(".btn") as HTMLElement | null;
+    e.currentTarget.querySelectorAll<HTMLElement>(".btn").forEach((b) => b !== btn && b.style.removeProperty("translate"));
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    btn.style.translate = `${Math.round((e.clientX - r.left - r.width / 2) * 0.22)}px ${Math.round((e.clientY - r.top - r.height / 2) * 0.32)}px`;
+  },
+  onMouseLeave(e: React.MouseEvent<HTMLElement>) {
+    e.currentTarget.querySelectorAll<HTMLElement>(".btn").forEach((b) => b.style.removeProperty("translate"));
+  },
+};
+
+// An endless horizontal strip. The items are rendered twice so the loop is seamless. A reversed
+// strip runs the other way, and the outline variant draws the words as strokes.
+export function Marquee({ items, reverse = false, outline = false }: { items: string[]; reverse?: boolean; outline?: boolean }) {
+  return (
+    <div className={`lp-marquee${reverse ? " reverse" : ""}${outline ? " outline" : ""}`} aria-label={items.join(", ")}>
       <div className="lp-marquee-track" aria-hidden="true">
         {[...items, ...items].map((x, i) => (
           <span key={i} className="lp-marquee-item">
@@ -209,7 +279,8 @@ export interface Step {
   visual: ReactNode;
 }
 
-// Scroll-driven steps: the visual on the left stays in place and changes as each step passes.
+// Scroll-driven steps: every step carries its own visual, so picture and text travel down the
+// page together. The step nearest the middle of the screen is lit and the others rest dimmed.
 export function ScrollSteps({ steps }: { steps: Step[] }) {
   const [active, setActive] = useState(0);
   const refs = useRef<(HTMLDivElement | null)[]>([]);
@@ -225,26 +296,24 @@ export function ScrollSteps({ steps }: { steps: Step[] }) {
     return () => io.disconnect();
   }, []);
   return (
-    <div className="lp-scrolly">
-      <div className="lp-scrolly-visual" aria-hidden="true">
-        <div className="lp-scrolly-frame" key={active}>
-          {steps[active].visual}
-        </div>
-        <div className="lp-scrolly-dots">
-          {steps.map((_, i) => (
-            <span key={i} className={i === active ? "on" : ""} />
-          ))}
-        </div>
-      </div>
-      <div className="lp-scrolly-steps">
-        {steps.map((s, i) => (
-          <div key={s.title} ref={(el) => (refs.current[i] = el)} data-i={i} className={`lp-scrolly-step${i === active ? " active" : ""}`}>
+    <div className="lp-scrolly lp-flow">
+      {steps.map((s, i) => (
+        <div key={s.title} ref={(el) => (refs.current[i] = el)} data-i={i} className={`lp-flow-row${i === active ? " active" : ""}`}>
+          <div className="lp-scrolly-visual" aria-hidden="true">
+            <div className="lp-scrolly-frame">{s.visual}</div>
+            <div className="lp-scrolly-dots">
+              {steps.map((_, j) => (
+                <span key={j} className={j <= i ? "on" : ""} />
+              ))}
+            </div>
+          </div>
+          <div className={`lp-scrolly-step${i === active ? " active" : ""}`}>
             <span className="lp-step-n">{String(i + 1).padStart(2, "0")}</span>
             <h3>{s.title}</h3>
             <p>{s.text}</p>
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
     </div>
   );
 }

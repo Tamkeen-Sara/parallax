@@ -165,7 +165,11 @@ def undo_last(ctx: Any, study_id: str, annotator: str) -> Optional[dict[str, Any
 
 
 def disagreements(ctx: Any, study_id: str) -> list[dict[str, Any]]:
-    """Doubly annotated items whose annotators disagree and that no adjudicator has settled."""
+    """Items an adjudicator must settle, none of which has been settled yet.
+
+    Two kinds: doubly annotated items whose annotators chose different labels, and items where
+    any annotator pressed "Not sure". An unsure item has no other path to a final label.
+    """
     s = _study(ctx, study_id)
     owners: dict[str, list[str]] = defaultdict(list)
     for annotator, slots in s["assignment"].items():
@@ -173,14 +177,16 @@ def disagreements(ctx: Any, study_id: str) -> list[dict[str, Any]]:
             owners[a["item_id"]].append(annotator)
     out = []
     for iid, who in owners.items():
-        if len(who) < 2:
-            continue
         rs = [r for r in active_reviews(ctx, iid) if r.get("study_id") == study_id]
         if any(r.get("adjudication") for r in rs):
             continue
-        finals = {r["annotator"]: r["final_label"] for r in rs if not r.get("adjudication")}
-        if len(finals) >= 2 and len(set(finals.values())) > 1:
-            out.append({"item_id": iid, "labels": sorted(set(str(v) for v in finals.values()))})
+        human = [r for r in rs if not r.get("adjudication")]
+        unsure = any(r["action"] == "unsure" for r in human)
+        finals = {r["annotator"]: r["final_label"] for r in human if r["action"] != "unsure"}
+        differ = len(who) >= 2 and len(finals) >= 2 and len(set(finals.values())) > 1
+        if unsure or differ:
+            labels = sorted(set(str(v) for v in finals.values()))
+            out.append({"item_id": iid, "labels": (["unsure"] if unsure else []) + labels, "reason": "unsure" if unsure else "disagreement"})
     return out
 
 

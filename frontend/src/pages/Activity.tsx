@@ -8,8 +8,9 @@ import { fmtDateTime, fmtDay, fmtShortTime, fmtTime, useAsync } from "../util";
 const key = (a: ActivitySummary) => `${a.camera_id}:${a.window_start}`;
 
 export default function ActivityPage() {
-  const { cameras, cameraName } = useSite();
-  const [camera, setCamera] = useState("");
+  // The page's camera buttons and the top bar's camera filter are one setting, so choosing a
+  // camera in either place shows the same thing in both.
+  const { cameras, cameraName, cameraFilter: camera, setCameraFilter: setCamera } = useSite();
   const state = useAsync(() => api.activity({ camera_id: camera || undefined, limit: 300 }), [camera]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [box, setBox] = useState<{ ref: string; caption: string } | null>(null);

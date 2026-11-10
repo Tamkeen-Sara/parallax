@@ -126,6 +126,7 @@ class Tracklet(BaseModel):
     global_id: Optional[str] = None
     verdict: Optional[IdentityVerdictKind] = None
     thumb_ref: Optional[str] = None
+    crop_refs: list[str] = Field(default_factory=list)
     gt_identity: Optional[str] = None
     attributes: dict[str, Any] = Field(default_factory=dict)
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type IdentitySummary } from "../api";
 import { useSite } from "../cameras";
+import { CameraFilterNote } from "../components/CameraFilterNote";
 import { AsyncBlock, Empty, GidChip, PageHeader, Thumb } from "../components/ui";
 import { useLiveTopic } from "../useLive";
 import { fmtDateTime, useAsync } from "../util";
@@ -18,7 +19,7 @@ type Sort = "last_seen" | "sightings" | "cameras";
 
 export default function PeoplePage() {
   const state = useAsync(() => api.identities(500), []);
-  const { cameraName } = useSite();
+  const { cameraName, cameraFilter } = useSite();
   const navigate = useNavigate();
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<Sort>("last_seen");
@@ -33,11 +34,15 @@ export default function PeoplePage() {
 
   const sorted = useMemo(() => {
     const list = (state.data ?? []).filter(
-      (i) => (!hideProvisional || !i.provisional) && (!filter || i.global_id.toLowerCase().includes(filter.toLowerCase())),
+      (i) =>
+        (!hideProvisional || !i.provisional) &&
+        (!filter || i.global_id.toLowerCase().includes(filter.toLowerCase())) &&
+        // The top bar's camera filter keeps people seen on that camera at least once.
+        (!cameraFilter || i.cameras.includes(cameraFilter)),
     );
     const key = (i: IdentitySummary) => (sort === "last_seen" ? i.last_seen : sort === "sightings" ? i.sightings : i.cameras.length);
     return list.sort((a, b) => key(b) - key(a));
-  }, [state.data, filter, sort, hideProvisional]);
+  }, [state.data, filter, sort, hideProvisional, cameraFilter]);
 
   const multiCam = (state.data ?? []).filter((i) => i.cameras.length > 1).length;
   const multiDay = (state.data ?? []).filter((i) => dayCount(i.days) > 1).length;
@@ -52,6 +57,7 @@ export default function PeoplePage() {
             : "Identities linked across cameras and days by re-identification."
         }
       />
+      <CameraFilterNote>The list keeps everyone seen on this camera at least once.</CameraFilterNote>
       <div className="toolbar">
         <label className="field inline">
           <span>Find</span>

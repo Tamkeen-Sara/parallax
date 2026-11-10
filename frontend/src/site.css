@@ -587,7 +587,6 @@ a {
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
   font-size: 12px;
-  color: var(--text-muted);
 }
 
 .small {
@@ -752,4 +751,71 @@ a {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   margin-bottom: 12px;
+}
+
+/* Review screen: clickable labels, playable tracklets and explained facts. */
+.label-list li {
+  cursor: pointer;
+  user-select: none;
+}
+
+.label-list li:hover {
+  background: var(--accent-soft);
+}
+
+.label-list li.chosen {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.label-list li.locked {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.review-media-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.review-media-button .play-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--rule-strong);
+}
+
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.facts.explained .fact-help {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 52ch;
+}
+
+.review-media video.clip {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  background: var(--media-ground);
+  border-radius: var(--radius);
 }
