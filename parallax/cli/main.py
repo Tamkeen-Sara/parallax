@@ -23,6 +23,7 @@ from parallax.cli.data_cmd import data_app
 from parallax.cli.eval_cmd import eval_app
 from parallax.cli.train_cmd import train_app
 from parallax.cli.users_cmd import users_app
+from parallax.cli.ops_cmd import ops_app
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 
@@ -43,6 +44,7 @@ app.add_typer(bundle_app, name="bundle")
 app.add_typer(eval_app, name="eval")
 app.add_typer(annotate_app, name="annotate")
 app.add_typer(users_app, name="users")
+app.add_typer(ops_app, name="ops")
 demo_app = typer.Typer(help="Synthetic demo footage, site calibration and a headless end-to-end run.", no_args_is_help=True)
 reid_app = typer.Typer(help="Module 2 utilities.", no_args_is_help=True)
 case_app = typer.Typer(help="Agent cases.", no_args_is_help=True)
