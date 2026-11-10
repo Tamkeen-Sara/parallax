@@ -1,6 +1,6 @@
 # Module 2 identity pairs with a model judge from a different family than the proposer. The
 # proposer is Module 2's appearance decision; InternVL3.5 looks at one crop of each tracklet and
-# accepts, rejects or abstains. Its false accept rate is measured on public pairs (CHIRLA) with
+# answers same, different or cannot tell on its own. Its false accept rate is measured on public pairs (CHIRLA) with
 # parallax annotate judge-eval before it may let any pair skip a person.
 name: identity_pair_vlm
 module: reid
@@ -19,6 +19,11 @@ judge:
     backend: transformers
     model: OpenGVLab/InternVL3_5-4B-HF
     prompt: identity_pair_judge.txt
+    # Independent mode: the judge answers same, different or cannot tell without seeing the
+    # proposal, and the engine compares the two answers. The first run, which asked the model to
+    # accept or reject the proposal, failed because the model rejected correct "different"
+    # proposals; results/annotation_engine.json keeps that run as a finding.
+    params: {mode: independent}
 routing:
   mode: auto_accept
   max_false_accept: 0.02

@@ -1,5 +1,34 @@
 {
  "description": "Per task proposer and judge measurements against public ground truth. Simulated reviews are marked as such and are never reported as annotation results.",
+ "findings": {
+  "identity_pair_vlm_v1_prompt_gap": {
+   "agreement": 0.3516666666666667,
+   "diagnosis": "The judge prompt asked InternVL3.5 to accept or reject Module 2's proposal. It answered whether the two crops showed the same person instead, so it rejected 261 of 267 correct 'different' proposals. Category: misinformation at the judge stage, a prompt gap. Fix: the judge now answers same, different or cannot tell without seeing the proposal, and code compares the answers (judge params mode: independent).",
+   "false_accept_rate": 0.5598086124401914,
+   "false_reject_rate": 0.6956521739130435,
+   "items": 600,
+   "note": "Kept as a refinement loop finding. These numbers describe the faulty prompt, not the judge model.",
+   "verdicts_by_proposal_and_truth": {
+    "cannot_tell proposed": {
+     "accept": 105,
+     "reject": 2
+    },
+    "different proposed, truth different": {
+     "accept": 6,
+     "reject": 261
+    },
+    "different proposed, truth same": {
+     "accept": 11,
+     "reject": 89
+    },
+    "same proposed, truth same": {
+     "accept": 113,
+     "reject": 11
+    }
+   }
+  }
+ },
+ "judges": {},
  "tasks": {
   "identity_pair": {
    "accepted_when_wrong": 5,

@@ -30,7 +30,7 @@ import cv2
 from parallax.pipelines.annotation import rules as _rules  # noqa: F401  (registers rule proposers)
 from parallax.pipelines.annotation.backends import CampusDataRefused, RuleBackend, TransformersBackend, check_location
 from parallax.pipelines.annotation.event_record import view_of
-from parallax.pipelines.annotation.judge import VERDICTS
+from parallax.pipelines.annotation.judge import VERDICTS, independent_mode
 from parallax.pipelines.annotation.spec import LabelTaskSpec, load_spec
 from parallax.pipelines.data.common import read_jsonl, write_json, write_jsonl
 
@@ -111,8 +111,12 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
                 # A rule proposal is recomputed locally on import; here it only gives the model judge something to judge.
                 proposal = RuleBackend().run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", None, spec.name)
             if spec.judge is not None and spec.judge.backend in ("transformers", "openai_compatible") and proposal:
-                jview = {**view, "proposal.label": proposal["label"], "proposal.reason": proposal.get("reason", "")}
-                verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", imgs, spec.name)
+                if independent_mode(spec):
+                    # The judge answers the task question without seeing the proposal; the engine compares.
+                    verdict = model.run(spec.judge, view, r, [*spec.label_space, "unsure"], "proposer", imgs, spec.name)
+                else:
+                    jview = {**view, "proposal.label": proposal["label"], "proposal.reason": proposal.get("reason", "")}
+                    verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", imgs, spec.name)
                 answers.append({"task": spec.name, "record_id": r["record_id"], "role": "judge", "output": verdict})
                 counts["judge"] += 1
     write_jsonl(out_path, answers)

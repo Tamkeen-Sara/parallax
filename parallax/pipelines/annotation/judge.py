@@ -17,6 +17,26 @@ from parallax.pipelines.annotation.event_record import view_of
 from parallax.pipelines.annotation.spec import LabelTaskSpec
 
 VERDICTS = ("accept", "reject", "unsure")
+ABSTAIN = ("unsure", "cannot_tell")
+
+
+def independent_mode(spec: LabelTaskSpec) -> bool:
+    """True when the model judge answers the task itself instead of grading the proposal.
+
+    In this mode the judge never sees the proposal: it answers the same question (for example
+    same, different or cannot tell) from the evidence, and code compares the two answers. The
+    first identity pair run showed why: asked to accept or reject a "different" proposal, the
+    model rejected correct ones, answering "not the same person" instead of "the proposal is
+    wrong". Asking the task question directly removes that confusion and also keeps the judge
+    from anchoring on the proposal.
+    """
+    return bool(spec.judge and spec.judge.params.get("mode") == "independent")
+
+
+def verdict_from_answer(answer: str, proposed: str) -> str:
+    if answer in ABSTAIN:
+        return "unsure"
+    return "accept" if answer == proposed else "reject"
 
 CheckFn = Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], Optional[str]]
 CHECKS: dict[str, CheckFn] = {}
@@ -101,7 +121,14 @@ def judge(spec: LabelTaskSpec, proposal: dict[str, Any], record: dict[str, Any],
         return {"verdict": "accept" if spec.judge_rules else "unsure",
                 "reason": "every rule check passed" if spec.judge_rules else "no judge is configured",
                 "confidence": 0.5 if spec.judge_rules else 0.0, "judge": "rules", **rule_part}
+    name = f"{spec.judge.backend}:{spec.judge.model or spec.judge.rule}"
+    if independent_mode(spec):
+        out = backend.run(spec.judge, view_of(record, spec.requires), record, [*spec.label_space, "unsure"], role="judge",
+                          task=spec.name)
+        answer = out.get("label", out.get("verdict", "unsure"))
+        return {"verdict": verdict_from_answer(answer, proposal["label"]), "judge_answer": answer,
+                "reason": out.get("reason", ""), "confidence": float(out.get("confidence", 0.5)), "judge": name, **rule_part}
     view = {**view_of(record, spec.requires), "proposal.label": proposal["label"], "proposal.reason": proposal["reason"]}
     out = backend.run(spec.judge, view, record, list(VERDICTS), role="judge", task=spec.name)
     return {"verdict": out["verdict"], "reason": out.get("reason", ""), "confidence": float(out.get("confidence", 0.5)),
-            "judge": f"{spec.judge.backend}:{spec.judge.model or spec.judge.rule}", **rule_part}
+            "judge": name, **rule_part}

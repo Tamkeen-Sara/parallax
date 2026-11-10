@@ -103,3 +103,25 @@ def test_cli_exits_1_when_auto_accept_fails(tmp_path):
                                             "--site", str(site), "--out", str(tmp_path / "judges.json")])
     assert res.exit_code == 1 and "false accept" in res.output
     assert json.loads((tmp_path / "judges.json").read_text())["judges"]["identity_pair"]["auto_accept_allowed"] is False
+
+
+def test_independent_judge_compares_its_own_answer_with_the_proposal(tmp_path):
+    """The judge answers the task question without the proposal; code turns it into a verdict."""
+    from parallax.pipelines.annotation.judge import verdict_from_answer
+
+    assert verdict_from_answer("different", "different") == "accept"
+    assert verdict_from_answer("same", "different") == "reject"
+    assert verdict_from_answer("cannot_tell", "same") == "unsure"
+    ctx = make_ctx(tmp_path)
+    raw = yaml.safe_load((ROOT / "configs/annotation/tasks/identity_pair_vlm.yaml").read_text())
+    raw["judge"]["model"] = {"backend": "recorded", "params": {"mode": "independent"}}
+    p = tmp_path / "ind.yaml"
+    p.write_text(yaml.safe_dump(raw))
+    spec = load_spec(p)
+    recs, gold = pairs_with_gold(20)
+    # A judge that always gives the true identity answer.
+    answers = {("identity_pair_vlm", r["record_id"], "judge"): {"label": gold[r["record_id"]], "reason": "", "confidence": 0.9}
+               for r in recs}
+    run_task(ctx, spec, recs, backends={"judge": RecordedBackend(answers)})
+    res = evaluate_judge(ctx, spec, gold, "synthetic")
+    assert res["agreement"] == 1.0 and res["false_accept_rate"] == 0.0
