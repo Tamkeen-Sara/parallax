@@ -145,7 +145,8 @@ def run_task(ctx: Any, spec: LabelTaskSpec, records: Iterable[dict[str, Any]],
 def submit_review(ctx: Any, spec: LabelTaskSpec, iid: str, annotator: str, action: str,
                   final_label: Optional[str] = None, seconds: float = 0.0, condition: str = "B",
                   replays: int = 0, error_category: Optional[str] = None, note: str = "",
-                  simulated: bool = False, screen_version: str = "api", adjudication: bool = False) -> dict[str, Any]:
+                  simulated: bool = False, screen_version: str = "api", adjudication: bool = False,
+                  study_id: Optional[str] = None, idle_seconds: float = 0.0) -> dict[str, Any]:
     """Record one review of an item and update the item's status.
 
     ``accepted`` keeps the proposed label, ``edited`` replaces it with ``final_label``,
@@ -155,7 +156,7 @@ def submit_review(ctx: Any, spec: LabelTaskSpec, iid: str, annotator: str, actio
     """
     if action not in REVIEW_ACTIONS:
         raise EngineError(f"action must be one of {REVIEW_ACTIONS}")
-    if condition not in CONDITIONS:
+    if condition not in CONDITIONS and not (adjudication and condition == "adjudication"):
         raise EngineError(f"condition must be one of {CONDITIONS}")
     if not annotator.strip():
         raise EngineError("an annotator pseudonym is required")
@@ -179,7 +180,8 @@ def submit_review(ctx: Any, spec: LabelTaskSpec, iid: str, annotator: str, actio
               "action": action, "proposed_label": proposal["label"], "final_label": final, "seconds": round(seconds, 2),
               "replays": replays, "condition": condition, "error_category": error_category, "note": note,
               "schema_version": SCHEMA_VERSION, "screen_version": screen_version, "simulated": simulated,
-              "adjudication": adjudication, "ts": time.time()}
+              "adjudication": adjudication, "study_id": study_id, "idle_seconds": round(idle_seconds, 2),
+              "undone": False, "ts": time.time()}
     ctx.store.put("review", review["review_id"], review, ts=review["ts"], status=iid)
     item["status"] = {"unsure": "needs_adjudication"}.get(action, "reviewed")
     ctx.store.put("annotation_item", iid, item, camera_id=(item.get("unit") or {}).get("camera_id"), ts=item["created_at"],
@@ -196,7 +198,7 @@ def final_label_of(ctx: Any, iid: str) -> tuple[Optional[str], str]:
         raise EngineError(f"unknown item {iid}")
     if item["status"] == "auto_accepted":
         return ctx.store.get("proposal", f"p-{iid}")["label"], "auto"
-    reviews = sorted(ctx.store.query("review", status=iid, limit=10_000), key=lambda r: r["ts"])
+    reviews = active_reviews(ctx, iid)
     adjudicated = [r for r in reviews if r.get("adjudication")]
     if adjudicated:
         return adjudicated[-1]["final_label"], "adjudication"
@@ -204,6 +206,12 @@ def final_label_of(ctx: Any, iid: str) -> tuple[Optional[str], str]:
     if decided:
         return decided[-1]["final_label"], "review"
     return None, "pending"
+
+
+def active_reviews(ctx: Any, iid: str) -> list[dict[str, Any]]:
+    """An item's reviews in time order, without the ones their author undid."""
+    return sorted((r for r in ctx.store.query("review", status=iid, limit=10_000) if not r.get("undone")),
+                  key=lambda r: r["ts"])
 
 
 def load_records(path: str | Path) -> list[dict[str, Any]]:

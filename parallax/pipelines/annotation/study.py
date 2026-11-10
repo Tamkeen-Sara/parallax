@@ -19,7 +19,7 @@ import random
 from collections import Counter
 from typing import Any, Optional
 
-from parallax.pipelines.annotation.engine import final_label_of, submit_review
+from parallax.pipelines.annotation.engine import active_reviews, final_label_of, submit_review
 from parallax.pipelines.annotation.spec import LabelTaskSpec
 from parallax.pipelines.data.measure import agreement, cohen_kappa
 
@@ -69,7 +69,7 @@ def measure_task(ctx: Any, spec: LabelTaskSpec, gold: dict[str, str]) -> dict[st
         p = ctx.store.get("proposal", f"p-{item['item_id']}")
         j = ctx.store.get("judgement", f"j-{item['item_id']}")
         final, how = final_label_of(ctx, item["item_id"])
-        reviews = [r for r in ctx.store.query("review", status=item["item_id"], limit=1000) if not r.get("adjudication")]
+        reviews = [r for r in active_reviews(ctx, item["item_id"]) if not r.get("adjudication")]
         rows.append({"item": item, "gold": g, "proposed": p["label"], "judge": j["verdict"], "final": final, "how": how,
                      "action": reviews[-1]["action"] if reviews else None, "seconds": reviews[-1]["seconds"] if reviews else None})
     n = len(rows)

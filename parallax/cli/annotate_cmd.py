@@ -187,6 +187,48 @@ def gold_cmd(
     typer.echo(f"{len(picked)} of {len(items)} items held as hidden gold for {task}")
 
 
+@annotate_app.command("study")
+def study_cmd(
+    queue_id: str = typer.Option(..., "--queue", help="Queue id from parallax data queue"),
+    annotators: str = typer.Option(..., "--annotators", help="Comma separated pseudonyms, such as ann01,ann02,ann03"),
+    seed: int = typer.Option(0, "--seed"),
+    double_fraction: float = typer.Option(0.2, "--double-fraction", help="Share of items given to a second annotator"),
+    name: str = typer.Option("study", "--name"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Create an annotation study: assignment, Latin square conditions and double annotation, from a fixed seed."""
+    from parallax.pipelines.annotation.review_service import StudyError, create_study
+
+    try:
+        s = create_study(_ctx(site), queue_id, [a.strip() for a in annotators.split(",") if a.strip()], seed, double_fraction, name)
+    except StudyError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"study {s['study_id']}: {', '.join(f'{a} {len(v)} items' for a, v in s['assignment'].items())}, "
+               f"{s['double_items']} doubly annotated")
+
+
+@annotate_app.command("add-user")
+def add_user_cmd(
+    pseudonym: str = typer.Option(..., "--pseudonym", help="One word such as ann03; never a real name"),
+    roles: str = typer.Option("annotator", "--roles", help="Comma separated: operator, annotator, adjudicator, admin"),
+    password_env: str = typer.Option("PARALLAX_NEW_PASSWORD", "--password-env", help="Environment variable holding the password"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Create a local account. The password is read from an environment variable, never from the command line."""
+    import os
+
+    from parallax.api.auth import AuthError, create_user
+
+    password = os.environ.get(password_env, "")
+    try:
+        u = create_user(_ctx(site), pseudonym, password, [r.strip() for r in roles.split(",") if r.strip()])
+    except AuthError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"account {u['pseudonym']} with roles {u['roles']}")
+
+
 @annotate_app.command("judge-eval")
 def judge_eval_cmd(
     task: str = typer.Option(..., "--task", "-t"),

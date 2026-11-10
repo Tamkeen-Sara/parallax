@@ -73,7 +73,7 @@ def classify(spec: LabelTaskSpec, proposal: dict[str, Any], judgement: dict[str,
 def classify_reviews(ctx: Any, spec: LabelTaskSpec) -> dict[str, Any]:
     rows = []
     for review in ctx.store.query("review", limit=1_000_000, newest_first=False):
-        if review["task"] != spec.name or review.get("adjudication"):
+        if review["task"] != spec.name or review.get("adjudication") or review.get("undone"):
             continue
         iid = review["item_id"]
         item = ctx.store.get("annotation_item", iid)

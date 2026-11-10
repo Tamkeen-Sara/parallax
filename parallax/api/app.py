@@ -41,6 +41,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def audit(kind: str, actor: str, payload: dict[str, Any]) -> None:
         ctx.log.append(kind, actor, payload)
 
+    from parallax.api.annotation_routes import annotation_router
+
+    app.include_router(annotation_router(ctx))
+
     # Health and cameras.
     @app.get("/api/health")
     def health() -> dict[str, Any]:
