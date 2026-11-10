@@ -82,16 +82,36 @@ frames counted from 1) and as a zip that CVAT imports with its "MOT 1.1" format.
 in CVAT and export them back as MOT to replace the automatic files.
 
 Event labels are scene dependent, so the machine only proposes them, with a written reason and
-`status: proposed`. A named reviewer accepts or rejects them:
+`status: proposed`. Proposals use the classes of the label schema (`docs/LABELS.md`). A named
+reviewer accepts a proposal, edits it to another schema class, or rejects it as normal:
 
 ```bash
 parallax data review --release data/releases/parallax-demo
 parallax data review --release data/releases/parallax-demo --accept prop-1a2b3c4d5e6f --reviewer tamkeen --note "clear fall"
+parallax data review --release data/releases/parallax-demo --edit prop-9f8e7d6c5b4a=fight --reviewer sana
 parallax data run --manifest configs/data/demo.yaml --stages release
 ```
 
 Decisions are appended to `annotations/review_decisions.jsonl` and never overwritten. Cutting a
 new release after reviewing gives a new release id, because decisions are part of the content.
+Accepted and edited proposals are labels; rejected ones are reviewed normal ranges.
+
+### Simulated annotator
+
+`parallax data simulate-review` answers the review queue from a ground truth label file, with a
+set error rate, so the measurement path (decisions, releases, agreement, Cohen's kappa, and the
+accepted, edited and rejected counts) runs without people:
+
+```bash
+parallax data simulate-review --release data/releases/parallax-demo --truth truth.jsonl --error-rate 0.1 --seed 0
+```
+
+The truth file holds `anomaly` labels whose `source` names the `clip_id` and a frame range in the
+proposals' numbering. A proposal's gold label is the class of the range that overlaps it most,
+or `normal`. With probability one minus the error rate the simulator gives the gold label,
+otherwise another label chosen uniformly; its seconds per item are placeholders. It writes the
+same study table columns as the review screen will (`parallax/pipelines/data/measure.py`).
+These numbers test the measurement code and are never reported as annotation results.
 
 ## Restoration bake-off
 

@@ -1,0 +1,117 @@
+// End to end on the review screen with the keyboard only: ten items of each view, against a mock
+// of the annotation API that records what the screen sends. It checks that every decision arrives
+// with input event times, that condition A shows no proposal, and that nothing marks gold.
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ReviewPage from "./Review";
+import { SessionProvider } from "../session";
+
+type View = "identity_pair" | "attribute" | "event_clip" | "description";
+const SPACES: Record<View, string[]> = {
+  identity_pair: ["same", "different", "cannot_tell", "bad_tracklet"],
+  attribute: ["none", "jacket", "coat", "shawl"],
+  event_clip: ["fall", "fight", "running", "normal"],
+  description: [],
+};
+
+function makeItems(view: View) {
+  return Array.from({ length: 10 }, (_, i) => ({
+    item_id: `${view}:${i}`,
+    task: `t_${view}`,
+    view,
+    unit: { kind: "x", refs: [{ tracklet_id: "c1:1:0", start_s: 0, end_s: 4 }] },
+    label_space: SPACES[view],
+    evidence: { "pair.similarity": 0.8 },
+    scene: { camera_id: "cam01", hour: 9 },
+    media: [],
+    position: i + 1,
+    completed: i,
+    total: 10,
+    study_id: "s1",
+    // Every third item is condition A: no proposal at all.
+    ...(i % 3 === 0 ? {} : { proposal: { label: SPACES[view][0] ?? "a person in a red kameez", reason: "test", confidence: 0.7 } }),
+  }));
+}
+
+let queue: ReturnType<typeof makeItems> = [];
+let submitted: Record<string, unknown>[] = [];
+
+function mockFetch() {
+  return vi.fn(async (url: string, init?: RequestInit) => {
+    const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (url.startsWith("/api/auth/me")) return ok({ pseudonym: "ann01", roles: ["annotator"] });
+    if (url.startsWith("/api/annotate/studies")) return ok([{ study_id: "s1", tasks: ["t"], items: queue.length }]);
+    if (url.startsWith("/api/annotate/next")) return ok(queue[submitted.length] ?? { done: true, study_id: "s1" });
+    if (url.startsWith("/api/annotate/submit")) {
+      submitted.push(JSON.parse(String(init?.body)));
+      return ok({ review_id: `r${submitted.length}`, seconds: 1.5, idle_seconds: 0 });
+    }
+    return new Response("{}", { status: 404 });
+  });
+}
+
+const press = async (key: string) => {
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+  });
+};
+
+beforeEach(() => {
+  submitted = [];
+  sessionStorage.setItem("parallax-session", "token");
+  vi.stubGlobal("fetch", mockFetch());
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe.each(["identity_pair", "attribute", "event_clip", "description"] as View[])("keyboard only, %s view", (view) => {
+  it("reviews ten items with the keyboard", async () => {
+    queue = makeItems(view);
+    render(
+      <MemoryRouter>
+        <SessionProvider>
+          <ReviewPage />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    for (let i = 0; i < 10; i++) {
+      await waitFor(() =>
+        expect(document.querySelector(".review-counter")?.textContent?.replace(/\s+/g, " ")).toContain(`Item ${i + 1} of 10`),
+      );
+      const item = queue[i];
+      const text = document.body.textContent ?? "";
+      expect(text.toLowerCase()).not.toContain("gold");
+      if (!item.proposal) expect(screen.queryByText("Proposal")).toBeNull();
+      if (view === "description") {
+        // In condition A there is no proposed text, so the annotator writes one first.
+        if (!item.proposal) {
+          const box = document.querySelector("textarea") as HTMLTextAreaElement;
+          await act(async () => {
+            fireEvent.change(box, { target: { value: "a person in a grey coat with a backpack" } });
+          });
+        }
+        await press("e");
+        await press("Enter");
+      } else if (item.proposal) {
+        await press(i % 2 === 0 ? "a" : "r");
+      } else {
+        await press("e");
+        await press("2");
+        await press("Enter");
+      }
+      await waitFor(() => expect(submitted.length).toBe(i + 1));
+      await press("n");
+    }
+    await waitFor(() => expect(screen.getByText(/share of this study is done/)).toBeTruthy());
+    expect(submitted).toHaveLength(10);
+    for (const s of submitted) {
+      expect((s.event_times_ms as number[]).length).toBeGreaterThanOrEqual(2);
+      expect(["accepted", "edited", "rejected", "unsure"]).toContain(s.action);
+    }
+    const editedInA = submitted.filter((_, i) => i % 3 === 0 && view !== "description");
+    for (const s of editedInA) expect(s.final_label).toBe(SPACES[view][1]);
+  });
+});

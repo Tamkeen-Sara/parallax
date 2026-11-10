@@ -5,21 +5,41 @@ PowerShell on Windows from the repository root, with the virtual environment in 
 
 ## 1. One-time setup
 
+You need Python 3.11 or newer, Node 22 and Git. FFmpeg is optional.
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip install -e ".[serve,dev,train]"
-cd frontend; npm install; npm run build; cd ..
-copy .env.example .env      # then fill in the keys, see below
+cd frontend; npm install; npm run build; npm test; cd ..
+copy .env.example .env      # optional, see below
+.\.venv\Scripts\python -m pytest -q
 ```
 
 - The reasoning agent is a local Qwen3 model behind an OpenAI-compatible server on the lab
-  workstation. On public-data sites only (`data_class: public`), `.env` may hold
-  `GROQ_API_KEYS` (comma separated free-tier keys; the agent rotates them, rests a rate-limited
-  key and drops a rejected one) for the hosted-model experiment. A campus site refuses hosted
-  providers whatever keys are set. `.env` is git-ignored; never commit it.
-- Kaggle: `C:\Users\<you>\.kaggle\kaggle.json` from kaggle.com, Settings, API, Create New Token.
-- Set `$env:PYTHONUTF8 = 1` in any shell that runs Kaggle commands (the Kaggle CLI otherwise
-  fails on Windows with a charmap error).
+  workstation (for example `ollama serve` with `qwen3:8b`, or vLLM). Set `agent.provider:
+  openai_compatible` and `agent.base_url` in the site file. On public-data sites only
+  (`data_class: public`), `.env` may hold `GROQ_API_KEYS` (comma separated free-tier keys; the
+  agent rotates them, rests a rate-limited key and drops a rejected one) for the hosted-model
+  experiment. A campus site refuses hosted providers whatever keys are set. `.env` is
+  git-ignored; never commit it.
+- On the workstation that holds campus footage, set `PARALLAX_FOOTAGE_ROOTS` to the footage
+  folder (system environment variable) and deny write rights on it with `icacls`. Every
+  Parallax command then refuses to write or delete there.
+- Kaggle: save the API token from kaggle.com, Settings, API, Create New Token, in
+  `C:\Users\<you>\.kaggle\`. Set `$env:PYTHONUTF8 = 1` in any shell that runs Kaggle commands
+  (the Kaggle CLI otherwise fails on Windows with a charmap error). Parallax calls the Kaggle CLI
+  as `python -m kaggle.cli`, so a moved virtual environment still works.
+- Accounts for the review screen and the admin pages. The password is read from an environment
+  variable so it never appears in the shell history:
+
+  ```powershell
+  $env:PARALLAX_NEW_PASSWORD = "a long passphrase"
+  .\.venv\Scripts\parallax annotate add-user --pseudonym ann01 --roles annotator --site configs/sites/campus.yaml
+  .\.venv\Scripts\parallax annotate add-user --pseudonym admin01 --roles admin --site configs/sites/campus.yaml
+  Remove-Item Env:PARALLAX_NEW_PASSWORD
+  ```
+
+  Roles are operator, annotator, adjudicator and admin. Use pseudonyms, never real names.
 
 ## 2. Running the demo
 
@@ -48,15 +68,21 @@ Headless check of the whole chain, with a printed summary and the evaluation sui
 
 ### What to look at in the web app
 
-- **Live wall**: camera tiles with a box and id on every person, and the alert queue. An id with
-  a question mark is tentative; it becomes final when the person leaves the camera.
+The left rail has six destinations, plus Review for annotators. The top bar holds the site, a
+camera filter shared by the pages, the theme (parchment for day, midnight for night, ink for
+slides) and the signed-in pseudonym.
+
+- **Live**: camera tiles with a box and id on every person, and the alert queue. An id with a
+  question mark is tentative; it becomes final when the person leaves the camera.
 - **Cases**: the agent's investigation of each alert, every sentence citing evidence. "Watch
   clip" plays the footage with the tracked boxes and ids.
-- **Ask**: a free question to the agent about what is already in the store.
-- **Search**: describe a person in words ("woman in a red jacket"); Module 3 ranks the crops.
+- **Search**: describe a person in words ("woman in a red jacket") on the first tab, or ask the
+  agent a question about what is already in the store on the second.
 - **People**: each identity with its sightings across cameras and days.
-- **Activity log**: the hash-chained event log.
-- **Model registry, Evaluation, System**: bundle versions and gates, evaluation runs, metrics.
+- **Activity**: the hash-chained event log.
+- **Admin**: model registry, training results, evaluation, the annotation study dashboard (with
+  the study table export) and system health, as tabs.
+- **Review**: the annotation review screen, after signing in as an annotator. Press ? for the keys.
 
 ## 3. Models: import, check, make live
 

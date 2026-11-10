@@ -1,0 +1,19 @@
+# Module 1: clips that open-set discovery clustered as an unknown kind. A person either names the
+# cluster (an edit to a schema class, or a note that proposes a new class for the next schema
+# version) or rejects it as normal.
+name: unknown_cluster
+module: anomaly
+unit: clip
+label_type: anomaly
+schema_version: "0.1"
+requires: ["scene.camera_id", "scene.hour", "tracks[].duration_s", "tracks[].median_speed_px_s"]
+proposer:
+  backend: rule
+  rule: keep_unknown
+judge:
+  rules: [track_geometry, time_order]
+default_severity: low
+routing:
+  mode: always_human
+view: event_clip
+quality: [action_rates, final_kappa]

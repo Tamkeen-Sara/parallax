@@ -41,6 +41,8 @@ train = ["torch>=2.2", "torchvision>=0.17", "open_clip_torch>=2.24", "onnx>=1.15
 data = ["kaggle>=1.6", "huggingface_hub>=0.23"]
 # Postgres with pgvector instead of the default SQLite store.
 postgres = ["psycopg[binary]>=3.1", "pgvector>=0.2"]
+# Google sign in (optional; off unless auth.google_client_id is set).
+auth = ["google-auth>=2.30", "requests>=2.31"]
 dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "uvicorn>=0.29"]
 
 [project.scripts]

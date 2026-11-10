@@ -59,24 +59,29 @@ def review(
     release: Path = typer.Option(..., "--release", "-r", help="Release folder, for example data/releases/parallax-demo"),
     accept: list[str] = typer.Option([], "--accept", "-a", help="Proposal id to accept (repeatable)"),
     reject: list[str] = typer.Option([], "--reject", "-x", help="Proposal id to reject (repeatable)"),
+    edit: list[str] = typer.Option([], "--edit", "-e", help="ID=CLASS: replace the proposed class (repeatable)"),
     reviewer: str = typer.Option("", "--reviewer", help="Name of the person deciding; required with --accept or --reject"),
     note: str = typer.Option("", "--note", help="Optional note stored with the decision"),
     show_all: bool = typer.Option(False, "--all", help="List decided proposals too"),
 ) -> None:
-    """List event labels awaiting a human decision, and accept or reject them by id."""
+    """List event labels awaiting a human decision, and accept, edit or reject them by id."""
     from parallax.pipelines.data.annotate import apply_review, load_review
 
     if not (release / "annotations").exists():
         typer.secho(f"{release} has no annotations; run the annotate stage first", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
-    if accept or reject:
+    if accept or reject or edit:
         try:
-            written = apply_review(release, accept=accept, reject=reject, reviewer=reviewer, note=note)
+            edits = dict(e.split("=", 1) for e in edit if "=" in e)
+            if len(edits) != len(edit):
+                raise ValueError("--edit takes ID=CLASS, for example --edit prop-1a2b3c=fall")
+            written = apply_review(release, accept=accept, reject=reject, edit=edits, reviewer=reviewer, note=note)
         except ValueError as e:
             typer.secho(str(e), fg=typer.colors.RED, err=True)
             raise typer.Exit(code=2)
         for w in written:
-            typer.echo(f"{w['proposal_id']}: {w['decision']} by {w['reviewer']}")
+            label = f" as {w['final_label']}" if w.get("final_label") else ""
+            typer.echo(f"{w['proposal_id']}: {w['decision']}{label} by {w['reviewer']}")
         typer.echo("Run 'parallax data run --stages release' to cut a release that includes these decisions.")
         return
     items = load_review(release)
@@ -88,7 +93,7 @@ def review(
         typer.echo(f"{p['proposal_id']}  [{p['status']}]  {p['kind']:<12} clip {p['clip_id']} frames {p['frame_start']} to {p['frame_end']}")
         typer.echo(f"    reason: {p['reason']}")
     pending = sum(1 for p in items if p["status"] == "proposed")
-    typer.echo(f"{pending} proposal(s) awaiting a decision. Use --accept ID or --reject ID with --reviewer NAME.")
+    typer.echo(f"{pending} proposal(s) awaiting a decision. Use --accept ID, --edit ID=CLASS or --reject ID with --reviewer NAME.")
 
 
 @data_app.command("index")
@@ -137,6 +142,60 @@ def resolve_bare_names_cmd(
 
     counts = resolve_bare_names(bare_csv, out, timezone)
     typer.echo(f"resolver written to {out}: {counts}")
+
+
+@data_app.command("simulate-review")
+def simulate_review_cmd(
+    release: Path = typer.Option(..., "--release", "-r", help="Release folder whose review queue to answer"),
+    truth: Path = typer.Option(..., "--truth", help="Ground truth label file (anomaly records anchored to clip_id)"),
+    error_rate: float = typer.Option(0.0, "--error-rate", help="Share of items the simulated annotator gets wrong"),
+    seed: int = typer.Option(0, "--seed"),
+    reviewer: str = typer.Option("sim-annotator", "--reviewer", help="Pseudonym recorded with each decision"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Measure only; write no decisions"),
+    site: Optional[str] = typer.Option(None, "--site", help="Site config whose event log records the run"),
+) -> None:
+    """Answer the review queue from ground truth, to test the annotation measurements without people.
+
+    The numbers describe the simulator, not annotators, and are never reported as study results.
+    """
+    from parallax.core.labels import LabelError
+    from parallax.pipelines.data.simulate import load_truth, simulate_review
+
+    try:
+        truths = load_truth(truth)
+        res = simulate_review(release, truths, error_rate, seed, reviewer, write=not dry_run,
+                              ctx=load_context(site) if site else None)
+    except (LabelError, ValueError, OSError) as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    m = res["metrics"]
+    if not m.get("items"):
+        typer.echo("nothing awaiting review")
+        return
+    typer.echo(f"{m['items']} items, error rate {error_rate}: gold accuracy {m['gold_accuracy']:.3f}, "
+               f"kappa {m['kappa_vs_gold']:.3f}, proposer accuracy {m['proposer_accuracy']:.3f}")
+    typer.echo(f"  actions: {m['actions']}  accepted when wrong: {m['accepted_when_wrong']}")
+    typer.echo("Simulated numbers test the measurement code; they are not annotation results.")
+
+
+@data_app.command("queue")
+def queue_cmd(
+    tasks: str = typer.Option(..., "--tasks", help="Comma separated label task names"),
+    size: int = typer.Option(100, "--size", help="Items in the queue, hidden gold included"),
+    seed: int = typer.Option(0, "--seed"),
+    name: str = typer.Option("queue", "--name"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Build the review queue: 40 percent uncertain, 30 percent diverse, 20 percent disagreement, 10 percent random, 5 percent hidden gold."""
+    from parallax.cli.annotate_cmd import _spec
+    from parallax.pipelines.annotation.queue import QueueError, build_queue
+
+    try:
+        q = build_queue(load_context(site), [_spec(t.strip()) for t in tasks.split(",") if t.strip()], size, seed, name)
+    except QueueError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"queue {q['queue_id']}: {len(q['item_ids'])} items {q['counts']}")
 
 
 @data_app.command("validate-mapping")

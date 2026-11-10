@@ -1,0 +1,25 @@
+# Module 2: are two tracklets the same person? The proposer is Module 2's own appearance decision
+# (its calibrated accept and reject thresholds), so a person reviewing these pairs is auditing the
+# re-identification model directly. Rule checks reject a "same" that breaks the non-overlap of
+# cameras or needs a faster walk than is possible.
+name: identity_pair
+module: reid
+unit: tracklet_pair
+label_type: identity_pair
+schema_version: "0.1"
+requires: ["pair.similarity", "pair.gap_s", "pair.same_camera", "pair.co_occurring", "tracks[].camera_id", "tracks[].duration_s"]
+proposer:
+  backend: rule
+  rule: identity_pair_by_similarity
+  params: {accept: 0.72, reject: 0.55}
+judge:
+  rules: [track_geometry, time_order, co_occurrence, camera_plausibility]
+  params: {min_transit_s: 0}
+routing:
+  # Auto accept is allowed only after the judge's false accept rate on public pairs is measured
+  # at or below this value (parallax annotate judge-eval). Until then every pair goes to a person.
+  mode: auto_accept
+  max_false_accept: 0.02
+  min_confidence: 0.7
+view: identity_pair
+quality: [proposer_accuracy, judge_false_accept_rate, final_kappa, action_rates, median_seconds]

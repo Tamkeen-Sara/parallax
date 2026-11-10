@@ -1,0 +1,10 @@
+Write one sentence that would help an operator find this person by text search, from the crops
+and the record. Mention clothing colours and types (local words such as shalwar kameez, dupatta,
+abaya or chador where they fit), carried items and visible build. Never mention the face, skin,
+age, religion, emotion or intent, and never guess identity.
+
+Record:
+{record}
+
+Reply with one JSON object and nothing else:
+{"label": "the sentence", "reason": "which crops and fields it rests on", "confidence": 0.0}

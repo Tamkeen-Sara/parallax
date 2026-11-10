@@ -1,0 +1,21 @@
+# Module 1: does this clip contain an anomaly, and of which class? This version proposes from
+# stage 1 motion only (speed and dwell against the camera's baseline), the transparent baseline
+# that the vision language model version (event_anomaly_vlm) must beat. Anomaly labels are always
+# decided by a person.
+name: event_anomaly
+module: anomaly
+unit: clip
+label_type: anomaly
+schema_version: "0.1"
+requires: ["scene.camera_id", "scene.hour", "scene.baseline", "tracks[].duration_s", "tracks[].median_speed_px_s"]
+proposer:
+  backend: rule
+  rule: anomaly_from_motion
+  params: {fast_speed_px_s: 250, loiter_seconds: 20}
+judge:
+  rules: [track_geometry, time_order, motion_supports_class]
+default_severity: medium
+routing:
+  mode: always_human
+view: event_clip
+quality: [proposer_accuracy, judge_accuracy, final_kappa, action_rates, accepted_when_wrong]

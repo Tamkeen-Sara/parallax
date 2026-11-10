@@ -157,6 +157,22 @@ class LiveConfig(BaseModel):
     stream_max_width: int = 640
 
 
+class AuthConfig(BaseModel):
+    required: bool = Field(
+        default=False,
+        description="Require sign in and enforce roles on the whole API. Site files for real use set it to true",
+    )
+    allow_signup: bool = Field(default=True, description="People may request an account, which an admin approves")
+    session_hours: float = 12.0
+    google_client_id: Optional[str] = Field(
+        default=None, description="OAuth client id for Google sign in; Google sign in is off when this is empty"
+    )
+    allowed_email_domains: list[str] = Field(
+        default_factory=list, description="Only emails at these domains may sign up or use Google sign in, for example seecs.edu.pk"
+    )
+    public_url: str = Field(default="", description="Address people use to reach this site, for links in reset emails")
+
+
 class Settings(BaseModel):
     site: str = "demo"
     data_class: Literal["campus", "public"] = Field(
@@ -175,6 +191,7 @@ class Settings(BaseModel):
     activity: ActivityConfig = Field(default_factory=ActivityConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
     live: LiveConfig = Field(default_factory=LiveConfig)
+    auth: AuthConfig = Field(default_factory=AuthConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,
         description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",

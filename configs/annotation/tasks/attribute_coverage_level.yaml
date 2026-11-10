@@ -1,0 +1,24 @@
+# Modules 2 and 3: how much of the person is covered (open, partial, full). The value feeds the
+# concealing attire evaluation stratum, which decision code never reads.
+name: attribute_coverage_level
+module: search
+unit: tracklet
+label_type: attributes
+attribute: coverage_level
+schema_version: "0.1"
+requires: ["tracks[].attributes", "tracks[].duration_s"]
+proposer:
+  backend: transformers
+  model: Qwen/Qwen3-VL-4B-Instruct
+  prompt: attribute_proposer.txt
+  params: {attribute: coverage_level}
+judge:
+  rules: [track_geometry]
+  model:
+    backend: transformers
+    model: OpenGVLab/InternVL3_5-4B-HF
+    prompt: attribute_judge.txt
+routing:
+  mode: always_human
+view: attribute
+quality: [proposer_accuracy, judge_false_accept_rate, final_kappa, action_rates]

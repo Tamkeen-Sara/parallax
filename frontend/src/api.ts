@@ -272,12 +272,38 @@ export class ApiError extends Error {
   }
 }
 
+// The session token from sign in, kept for this browser tab only (sessionStorage).
+const TOKEN_KEY = "parallax-session";
+
+export function sessionToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage blocked: the session lasts until the page reloads.
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
+  const token = sessionToken();
   try {
     res = await fetch(path, {
       ...init,
-      headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+      headers: {
+        Accept: "application/json",
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init?.headers,
+      },
     });
   } catch {
     throw new ApiError(0, "The Parallax server is not reachable. Check that the backend is running on port 8000.");
@@ -378,6 +404,97 @@ export interface EvalJob {
 const enc = encodeURIComponent;
 
 export const OPERATOR = "operator";
+
+export interface Session {
+  pseudonym: string;
+  roles: string[];
+}
+
+export interface ReviewItem {
+  item_id: string;
+  task: string;
+  view: "identity_pair" | "attribute" | "event_clip" | "description" | "cvat";
+  unit: { kind: string; refs: Record<string, unknown>[] };
+  label_space: string[];
+  evidence: Record<string, unknown>;
+  scene: { camera_id?: string; hour?: number | null; location?: string };
+  media: { kind: string; url: string }[];
+  position: number;
+  completed: number;
+  total: number;
+  study_id: string;
+  proposal?: { label: string; reason: string; confidence: number };
+  judge?: { verdict: string; reason: string };
+}
+
+export interface StudySummary {
+  study_id: string;
+  tasks: string[];
+  items: number;
+  done?: number;
+}
+
+const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+export interface AuthConfig {
+  google_client_id: string | null;
+  allow_signup: boolean;
+  reset_delivery: "email" | "admin";
+  required: boolean;
+  allowed_email_domains: string[];
+  roles: string[];
+}
+
+export interface Account {
+  pseudonym: string;
+  roles: string[];
+  status: "pending" | "active" | "disabled";
+  email: string | null;
+  google: boolean;
+  created_at: number | null;
+  requested_role: string | null;
+}
+
+export const auth = {
+  config: () => request<AuthConfig>("/api/auth/config"),
+  login: (pseudonym: string, password: string) =>
+    request<Session & { token: string; expires: number }>("/api/auth/login", json({ pseudonym, password })),
+  google: (credential: string) => request<Session & { token: string; expires: number }>("/api/auth/google", json({ credential })),
+  signup: (body: { pseudonym: string; email: string; password: string; requested_role: string }) =>
+    request<{ pseudonym: string; status: string; message: string }>("/api/auth/signup", json(body)),
+  forgot: (identifier: string) => request<{ message: string }>("/api/auth/forgot", json({ identifier })),
+  reset: (token: string, password: string) => request<{ message: string }>("/api/auth/reset", json({ token, password })),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  me: () => request<Session>("/api/auth/me"),
+};
+
+export const users = {
+  list: () => request<Account[]>("/api/users"),
+  create: (body: { pseudonym: string; password: string; roles: string[]; email?: string }) => request<Account>("/api/users", json(body)),
+  setRoles: (pseudonym: string, roles: string[]) => request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/roles`, json({ roles })),
+  setStatus: (pseudonym: string, status: "active" | "disabled") =>
+    request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/status`, json({ status })),
+  resets: () => request<{ pseudonym: string; requested_at: number }[]>("/api/users/resets"),
+  resetLink: (pseudonym: string) => request<{ link: string; note: string }>(`/api/users/${encodeURIComponent(pseudonym)}/reset-link`, { method: "POST" }),
+};
+
+export const annotate = {
+  studies: () => request<StudySummary[]>("/api/annotate/studies"),
+  next: (studyId: string) => request<ReviewItem | { done: true; study_id: string }>(`/api/annotate/next?study_id=${encodeURIComponent(studyId)}`),
+  submit: (body: {
+    study_id: string;
+    item_id: string;
+    action: "accepted" | "edited" | "rejected" | "unsure";
+    final_label?: string | null;
+    event_times_ms: number[];
+    replays: number;
+    note?: string;
+    time_range?: { start_s: number; end_s: number };
+  }) => request<{ review_id: string; seconds: number; idle_seconds: number }>("/api/annotate/submit", json(body)),
+  undo: (studyId: string) => request<{ undone: string; item_id: string }>("/api/annotate/undo", json({ study_id: studyId })),
+  dashboard: (studyId: string) => request<Record<string, unknown>>(`/api/annotate/dashboard?study_id=${encodeURIComponent(studyId)}`),
+  exportCsv: (studyId: string) => request<{ file: string; note: string }>(`/api/annotate/export?study_id=${encodeURIComponent(studyId)}`),
+};
 
 export const api = {
   health: () => request<Health>("/api/health"),

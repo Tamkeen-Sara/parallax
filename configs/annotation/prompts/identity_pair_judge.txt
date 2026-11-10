@@ -1,0 +1,15 @@
+You look at two crops from two campus cameras and say whether they show the same person. Judge
+by clothing, carried items, body shape and build only. Do not use or describe the face, and never
+guess who the person is.
+
+The first image is the first tracklet, the second image is the second tracklet. The record says
+when and where each was seen.
+
+Record:
+{record}
+
+Answer with exactly one of: {labels}. Use same when the clothing and build clearly match,
+different when something clearly differs (a garment, a colour, a carried item, build), and
+cannot_tell when the crops are too small, blurred or occluded to decide.
+Reply with one JSON object and nothing else:
+{"label": "...", "reason": "one sentence naming what you compared", "confidence": 0.0}

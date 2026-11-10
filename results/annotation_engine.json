@@ -1,0 +1,143 @@
+{
+ "description": "Per task proposer and judge measurements against public ground truth. Simulated reviews are marked as such and are never reported as annotation results.",
+ "findings": {
+  "identity_pair_vlm_v1_prompt_gap": {
+   "agreement": 0.3516666666666667,
+   "diagnosis": "The judge prompt asked InternVL3.5 to accept or reject Module 2's proposal. It answered whether the two crops showed the same person instead, so it rejected 261 of 267 correct 'different' proposals. Category: misinformation at the judge stage, a prompt gap. Fix: the judge now answers same, different or cannot tell without seeing the proposal, and code compares the answers (judge params mode: independent).",
+   "false_accept_rate": 0.5598086124401914,
+   "false_reject_rate": 0.6956521739130435,
+   "items": 600,
+   "note": "Kept as a refinement loop finding. These numbers describe the faulty prompt, not the judge model.",
+   "verdicts_by_proposal_and_truth": {
+    "cannot_tell proposed": {
+     "accept": 105,
+     "reject": 2
+    },
+    "different proposed, truth different": {
+     "accept": 6,
+     "reject": 261
+    },
+    "different proposed, truth same": {
+     "accept": 11,
+     "reject": 89
+    },
+    "same proposed, truth same": {
+     "accept": 113,
+     "reject": 11
+    }
+   }
+  }
+ },
+ "judges": {
+  "identity_pair_vlm": {
+   "agreement": 0.7245409015025042,
+   "auto_accept_allowed": false,
+   "by_confidence": [
+    {
+     "agreement": 1.0,
+     "confidence": "0.0 to 0.5",
+     "false_accept_rate": 0.0,
+     "false_reject_rate": 0.0,
+     "items": 107,
+     "unsure_rate": 0.009345794392523364,
+     "wrong_proposals_ruled": 106
+    },
+    {
+     "agreement": 0.42483660130718953,
+     "confidence": "0.5 to 0.7",
+     "false_accept_rate": 0.94,
+     "false_reject_rate": 0.39805825242718446,
+     "items": 153,
+     "unsure_rate": 0.0,
+     "wrong_proposals_ruled": 50
+    },
+    {
+     "agreement": 0.6527777777777778,
+     "confidence": "0.7 to 0.9",
+     "false_accept_rate": 1.0,
+     "false_reject_rate": 0.1896551724137931,
+     "items": 144,
+     "unsure_rate": 0.0,
+     "wrong_proposals_ruled": 28
+    },
+    {
+     "agreement": 0.8622448979591837,
+     "confidence": "0.9 to 1.0",
+     "false_accept_rate": 1.0,
+     "false_reject_rate": 0.01744186046511628,
+     "items": 196,
+     "unsure_rate": 0.0,
+     "wrong_proposals_ruled": 24
+    }
+   ],
+   "dataset": "chirla-cross-camera-pairs",
+   "false_accept_rate": 0.47596153846153844,
+   "false_reject_rate": 0.16879795396419436,
+   "items": 600,
+   "judges": [
+    "rules",
+    "transformers:OpenGVLab/InternVL3_5-4B-HF"
+   ],
+   "note": "Judge OpenGVLab/InternVL3_5-4B-HF run on a Kaggle GPU over one stored crop per tracklet; proposer is Module 2's calibrated decision; gold is CHIRLA identities.",
+   "proposer_accuracy_committed": 0.7931034482758621,
+   "reason": "false accept rate 0.476 is above the threshold 0.020; items stay with people",
+   "routing_requested": "auto_accept",
+   "task": "identity_pair_vlm",
+   "threshold": 0.02,
+   "unsure_rate": 0.0016666666666666668,
+   "wrong_proposals_ruled": 208
+  }
+ },
+ "tasks": {
+  "identity_pair": {
+   "accepted_when_wrong": 5,
+   "action_rates": {
+    "accepted": 0.6083333333333333,
+    "edited": 0.39166666666666666
+   },
+   "actions": {
+    "accepted": 365,
+    "edited": 235
+   },
+   "auto_accepted": 0,
+   "auto_accepted_wrong": 0,
+   "dataset": "CHIRLA office cameras cam01 to cam03 (public, CC BY 4.0), cross-camera tracklet pairs",
+   "engine_counts": {
+    "auto_accepted": 0,
+    "awaiting_review": 600,
+    "items": 600,
+    "skipped_existing": 0
+   },
+   "error_taxonomy": {
+    "identity_error": 235
+   },
+   "final_gold_accuracy": 0.92,
+   "final_kappa": 0.8473767885532593,
+   "generated_at": "2026-11-10 11:28:49",
+   "items_with_gold": 600,
+   "judge": "rule checks: track_geometry, time_order, co_occurrence, camera_plausibility",
+   "judge_accuracy": 0.635,
+   "judge_false_accept_rate": 1.0,
+   "judge_unsure_rate": 0.0,
+   "median_seconds": 5.95,
+   "pairs": 600,
+   "pairs_with_gold": 600,
+   "proposer": "Module 2 appearance decision, onnx:clip-reid-vitb16-chirla@2026.10.07-182420, accept 0.5669, reject 0.3669",
+   "proposer_abstain_rate": 0.17833333333333334,
+   "proposer_accuracy": 0.6516666666666666,
+   "proposer_accuracy_committed": 0.7931034482758621,
+   "same_pairs": 300,
+   "simulated_review": {
+    "counts": {
+     "accepted": 365,
+     "edited": 235
+    },
+    "error_rate": 0.1,
+    "note": "Review columns come from the simulated annotator and test the measurement path only. They are not human annotation results.",
+    "seed": 0
+   },
+   "task": "identity_pair"
+  }
+ },
+ "title": "Annotation engine on public data"
+}

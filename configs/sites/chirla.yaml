@@ -80,3 +80,7 @@ store:
 live:
   realtime: true
   speed: 1.0
+auth:
+  # Sign in and roles on the whole API. Create the first administrator with parallax users add.
+  required: true
+  allow_signup: true

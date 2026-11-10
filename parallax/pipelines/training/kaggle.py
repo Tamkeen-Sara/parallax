@@ -16,11 +16,13 @@ The round trip, as ``run_remote`` performs it:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -84,11 +86,17 @@ class KaggleCLI:
         self.check_credentials = check_credentials
         self.timeout = timeout
         self._checked = runner is not None and not check_credentials
+        # Call the CLI as a module of this Python when it is installed here. A virtual environment
+        # that was moved keeps console scripts such as kaggle.exe pointing at the old path, where
+        # they fail without a word; the module form always uses the running interpreter.
+        self._prefix = [executable]
+        if runner is None and executable == "kaggle" and importlib.util.find_spec("kaggle") is not None:
+            self._prefix = [sys.executable, "-m", "kaggle.cli"]
 
     def ensure_available(self) -> None:
         if self._checked:
             return
-        if self.runner is _default_runner and shutil.which(self.executable) is None:
+        if self.runner is _default_runner and len(self._prefix) == 1 and shutil.which(self.executable) is None:
             raise KaggleError(
                 f"the '{self.executable}' command was not found. Install it on this machine with: pip install kaggle "
                 "(or pip install 'parallax[data]'), then open a new shell."
@@ -102,7 +110,7 @@ class KaggleCLI:
 
     def run(self, *args: str, timeout: Optional[float] = None) -> str:
         self.ensure_available()
-        cmd = [self.executable, *args]
+        cmd = [*self._prefix, *args]
         try:
             proc = self.runner(cmd, timeout or self.timeout)
         except FileNotFoundError as e:
