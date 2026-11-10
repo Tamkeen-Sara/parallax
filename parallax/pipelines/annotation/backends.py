@@ -206,22 +206,52 @@ class TransformersBackend(Backend):
         return self._models[name]
 
     def complete(self, model_name: str, prompt: str, images: Optional[list[Any]] = None, max_tokens: int = 300) -> str:
-        """Greedy generation for one prompt and its images, returning the raw reply text."""
+        """Greedy generation for one prompt and its images, returning the raw reply text.
+
+        Images are limited to ``MAX_SIDE`` pixels on the longest side. If the GPU still runs out of
+        memory the images are halved and the request is retried once, then the error is raised.
+        """
+        import gc
+
         import torch
 
         proc, model = self._load(model_name)
-        content: list[dict[str, Any]] = [{"type": "image", "image": _to_pil(img)} for img in images or []]
-        content.append({"type": "text", "text": prompt})
-        inputs = proc.apply_chat_template([{"role": "user", "content": content}], add_generation_prompt=True,
-                                          tokenize=True, return_dict=True, return_tensors="pt").to(model.device)
-        with torch.no_grad():
-            out = model.generate(**inputs, max_new_tokens=int(max_tokens), do_sample=False)
-        return proc.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+        imgs = [_limit(i, MAX_SIDE) for i in images or []]
+        for attempt in (0, 1):
+            try:
+                content: list[dict[str, Any]] = [{"type": "image", "image": _to_pil(img)} for img in imgs]
+                content.append({"type": "text", "text": prompt})
+                inputs = proc.apply_chat_template([{"role": "user", "content": content}], add_generation_prompt=True,
+                                                  tokenize=True, return_dict=True, return_tensors="pt").to(model.device)
+                with torch.no_grad():
+                    out = model.generate(**inputs, max_new_tokens=int(max_tokens), do_sample=False)
+                return proc.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+            except torch.OutOfMemoryError:
+                inputs = out = None
+                gc.collect()
+                torch.cuda.empty_cache()
+                if attempt:
+                    raise
+                imgs = [_limit(i, max(64, int(max(i.shape[:2]) * 0.5))) for i in imgs]
+        raise AssertionError("unreachable")
 
     def run(self, step, view, record, labels, role="proposer", images=None, task=""):
         check_location(record)
         text = self.complete(step.model, render_prompt(step, view, labels), images, int(step.params.get("max_tokens", 300)))
         return parse_reply(text, "label" if role == "proposer" else "verdict", labels)
+
+
+MAX_SIDE = 640
+
+
+def _limit(img: Any, side: int) -> Any:
+    import cv2
+
+    h, w = img.shape[:2]
+    if max(h, w) <= side:
+        return img
+    k = side / max(h, w)
+    return cv2.resize(img, (max(1, int(w * k)), max(1, int(h * k))), interpolation=cv2.INTER_AREA)
 
 
 def _jpeg_b64(img: Any) -> str:
