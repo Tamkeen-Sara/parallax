@@ -8,54 +8,111 @@ Three analysis modules share one perception layer: anomaly detection (falls, fig
 objects), long-term open-set person re-identification across cameras and days (appearance plus
 gait), and natural-language person search. A three-tier cascade keeps cost low, and a reasoning
 agent handles only uncertain cases and operator questions, citing verified evidence for every
-sentence. Four automated pipelines (data, training, live, evaluation) connect only through
-versioned artifacts and a shared store.
+sentence. Four pipelines (data, training, live, evaluation) connect only through versioned
+artifacts and a shared store, and an annotation engine labels footage for every module.
+
+## Rules the code enforces
+
+- The campus footage folder is read only. Every tool refuses to write inside it, and the data
+  tools snapshot the tree before and after a run and report any change.
+- Nothing derived from campus footage leaves the lab. A site file declares `data_class: campus`
+  (the default) or `public`; a campus site refuses every model host outside the lab network.
+  Kaggle and Hugging Face are for public data only.
+- No face recognition, no names, only pseudonymous ids. Faces are blurred in the interface.
+- Every significant step is written to a hash-chained event log, so decisions replay exactly.
+
+`CLAUDE.md` holds the full list of decisions and `docs/IMPLEMENTATION_PLAN.md` the task plan.
+
+## Setup
+
+You need Python 3.11 or newer, Node 22 and Git. FFmpeg is optional (ffprobe is used when
+present; PyAV is the fallback). On Windows, run the commands in PowerShell from the repository
+root.
+
+```bash
+python -m venv .venv
+# Windows: .\.venv\Scripts\activate    Linux and macOS: source .venv/bin/activate
+pip install -e ".[serve,dev]"            # add [train] to train, [perception] on the GPU workstation
+cd frontend && npm install && npm run build && cd ..
+cp .env.example .env                     # optional; see the comments inside
+python -m pytest -q                      # CPU only, no network
+cd frontend && npm test && cd ..         # keyboard-only review screen test
+```
+
+On the lab workstation, also:
+
+- set `PARALLAX_FOOTAGE_ROOTS` to the campus footage folder, so every command refuses to write
+  there, and deny write rights on that folder with `icacls`;
+- run the reasoning model locally, for example `ollama serve` with `qwen3:8b` or vLLM, and set
+  `agent.provider: openai_compatible` and `agent.base_url` in the site file;
+- for Kaggle runs, save the API token in `~/.kaggle/` and set `PYTHONUTF8=1` on Windows.
+
+Create accounts for the review screen and the admin pages (passwords come from an environment
+variable, never the command line):
+
+```bash
+PARALLAX_NEW_PASSWORD='a long passphrase' parallax annotate add-user --pseudonym ann01 --roles annotator
+PARALLAX_NEW_PASSWORD='another passphrase' parallax annotate add-user --pseudonym admin01 --roles admin
+```
 
 ## Quick start
 
 ```bash
-pip install -e '.[serve,dev]'
-cd frontend && npm install && npm run build && cd ..
 parallax demo footage        # synthetic 3-camera, 2-day footage with ground truth (about 1.5 minutes)
 parallax serve               # open http://localhost:8000
+parallax demo run            # headless: every tier, evaluation and replay, with a printed summary
 ```
 
 `parallax serve` calibrates Module 2 on the first recording day if needed, then replays the
-footage as live cameras. The web app shows the camera wall with identities drawn on every person,
-the alert queue, agent cases with cited evidence, people with their cross-camera and cross-day
-trajectories, search, the activity log, and the admin views (model registry, evaluation runs,
-system metrics).
+footage as live cameras. The web app has a left rail with Live, Cases, Search, People, Activity
+and Admin, and Review for annotators. The top bar holds the site, a camera filter, the theme
+(parchment, midnight or ink) and the signed-in pseudonym. `docs/UI.md` describes the design
+rules.
 
-For a headless run with a printed summary and the evaluation suites:
+## What is real today
+
+| Part | State |
+|---|---|
+| Module 2 appearance | CLIP-ReID recipe on CLIP ViT-B/16, trained on Kaggle: rank-1 0.939 and mAP 0.878 on Market-1501; staged in the registry, not yet promoted |
+| Module 1 falls | Pose-window classifier trained on Le2i and checked on UR Fall; in production |
+| Module 3 search | CLIP ViT-B/32 fine-tuned on RSTPReid, rank-1 0.48 on its test set; in production |
+| Gait | Heuristic stand-in until a SkeletonGait bundle exists (research licence only) |
+| Reasoning agent | Local Qwen3 model through an OpenAI-compatible server; without one, a scripted planner that is labelled on every case and never reported as results |
+| Annotation engine | Running on public CHIRLA pairs: Module 2 abstains on 17.8 percent and is right on 79.3 percent of the pairs it commits to (`results/annotation_engine.json`) |
+
+Numbers on the synthetic demo footage are tests of the integrated system, not research results,
+and numbers on public data are never reported as campus results. `CLAUDE.md` lists every
+stand-in and how it is replaced.
+
+## Working with campus footage
 
 ```bash
-parallax demo run
+python scripts/footage/audit_footage.py "D:/footage" --out work/audit
+python scripts/footage/inspect_bare_names.py "D:/footage" --out work/bare
+parallax data resolve-bare-names work/bare/bare_names.csv --out work/resolver.csv
+parallax data index "D:/footage" --out work/index --resolver work/resolver.csv
 ```
 
-## What the prototype shows today
+The index records each video's start time and where it came from, and applies the per-camera
+clock offsets in `configs/sites/campus_clock_offsets.yaml`. Clips are references into the
+original files; pixels are copied into the work area only when a stage needs them. See
+`docs/REAL_FOOTAGE.md`.
 
-On the synthetic demo footage (three non-overlapping cameras, two days, seven people, several in
-view at once, three people changing clothes overnight, one newcomer on day 2, a left bag and a
-fall), with Module 2 calibrated on day 1 only:
+## Annotation
 
-| Measure | Result |
-|---|---|
-| Multi-camera identity, IDF1 over all cameras and both days | 0.87 |
-| Identity precision (wrong-id rate) | 0.999 (0.001) |
-| Newcomers given a new id instead of an existing one | 1.0 |
-| People keeping their id across days, including after a change of clothes | 1.0 |
-| Fall detected, confirmed at Tier 2, alerted, explained by the agent | yes |
-| Left bag escalated to the agent, owner identified and traced | yes |
-| Agent sentences citing only verified evidence | 1.0 |
-| Cases replayed exactly from the hash-chained log | 5 of 5 |
-| Pipeline latency per frame on a laptop CPU (ground-truth boxes) | about 1.3 ms |
+Label tasks are YAML specs in `configs/annotation/tasks/`. Machines propose, a judge checks, and
+people decide in the review screen; anomaly labels are never accepted automatically.
 
-These numbers are a working test of the integrated system, not research results. The footage
-is synthetic, detection uses ground-truth boxes, and the appearance and gait models are
-weight-free stand-ins until the trained bundles arrive. With background-subtraction detection
-instead of ground-truth boxes, the colour baseline drops sharply (IDF1 0.27), which is why the
-production stack is RF-DETR with the fine-tuned CLIP-ReID bundle. `CLAUDE.md` lists every
-stand-in and how it is replaced.
+```bash
+parallax annotate tasks                                      # list and validate the task specs
+parallax annotate run --task identity_pair --records records.jsonl
+parallax data queue --tasks identity_pair --size 200         # 40 / 30 / 20 / 10 sampling, 5 percent hidden gold
+parallax annotate study --queue <queue id> --annotators ann01,ann02,ann03
+```
+
+Model proposers and judges run on Kaggle GPUs for public data (`annotate export-batch` and
+`annotate kaggle-run`) and on the lab workstation for campus data. See `docs/ANNOTATION.md` and
+`docs/LABELS.md`.
 
 ## How Kaggle training plugs in
 
@@ -68,34 +125,39 @@ parallax bundle import bundle.zip --promote                                    #
 ```
 
 The gate runs the module's evaluation suites and promotes the bundle only if every gate suite
-passes without regression; the live pipeline then loads it. See `docs/TRAINING.md`.
+passes without regression. Every model, tool and dataset is listed with its licence in
+`docs/LICENCES.md`, and `python scripts/check_licences.py` fails if a config names one that is
+not. See `docs/TRAINING.md`.
 
 ## Repository map
 
 ```
-parallax/core/          shared spine: schemas, store, hash-chained log, bundles and registry, bus
+parallax/core/          spine: schemas, store, hash-chained log, bundles, labels, footage guard, licences
 parallax/perception/    video feeds, RF-DETR and fallback detectors, ByteTrack, RTMPose
 parallax/modules/       Module 1 anomaly, Module 2 reid, Module 3 search
 parallax/live/          live runtime (three tiers) and the activity log
 parallax/orchestrator/  reasoning agent, evidence board, model clients, guardrails, replay
-parallax/pipelines/     data, training and evaluation pipelines
-parallax/api/           FastAPI REST and WebSocket
-parallax/demo/          synthetic footage and the headless demo
-frontend/               React, TypeScript and Vite operator console
-configs/                sites, evaluation suites, data manifests, training configs
-notebooks/kaggle/       thin training notebooks and export cells for existing notebooks
-docs/                   contracts, Module 2 design, training, data, evaluation, real footage
+parallax/pipelines/     data (footage index, reference clips), annotation, training, evaluation
+parallax/api/           FastAPI REST and WebSocket, sign in, annotation review endpoints
+frontend/               React, TypeScript and Vite web app (theme in src/theme)
+configs/                sites, annotation tasks, label mappings, suites, data manifests, training
+scripts/                footage audit, annotation runs, licence and contrast checks
+notebooks/kaggle/       training notebooks and export cells
+docs/                   plan, contracts, labels, annotation, UI, licences, operating guide
 ```
 
 ## Documentation
 
-- `CLAUDE.md`: decisions, architecture map, stand-ins, next work.
-- `docs/CONTRACTS.md`: interfaces between parts, the bundle contract, the API.
-- `docs/MODULE2.md`: multi-person, long-term Re-ID design and how to read its results.
-- `docs/TRAINING.md`, `docs/DATA.md`, `docs/EVALUATION.md`: the offline pipelines.
-- `docs/REAL_FOOTAGE.md`: running on CHIRLA, CUHK Avenue and the two campus sites.
+- `CLAUDE.md`: rules, decisions, architecture map, stand-ins, next work.
+- `docs/IMPLEMENTATION_PLAN.md`: phases and tasks with their acceptance tests.
+- `docs/OPERATING.md`: runbook for running, importing models and retraining.
+- `docs/CONTRACTS.md`: interfaces between parts, the bundle contract, the API, time.
+- `docs/LABELS.md`, `docs/ANNOTATION.md`: the label schema and the annotation engine.
+- `docs/UI.md`: the design system and the review screen.
+- `docs/LICENCES.md`: the licence register.
+- `docs/MODULE2.md`, `docs/TRAINING.md`, `docs/DATA.md`, `docs/EVALUATION.md`, `docs/REAL_FOOTAGE.md`.
 
 ## Licence
 
-Code under Apache-2.0. Public datasets are used under their own research terms and are never
-committed. Footage of real people from either institution never enters this repository.
+Code under Apache-2.0. Public datasets are used under their own terms and are never committed.
+Footage of real people from either institution never enters this repository.
