@@ -120,13 +120,21 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
 
 
 KERNEL_SCRIPT = '''"""Parallax annotation batch on a Kaggle GPU. Public data only; written by parallax annotate kaggle-run."""
-import glob, json, subprocess, sys
-wheels = glob.glob("/kaggle/input/{code_name}/*.whl")
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", wheels[0]], check=True)
+import glob, json, os, subprocess, sys
+# Kaggle mounts attached datasets under /kaggle/input, and the layout below it has changed over
+# time, so the wheel and the batch are found by searching rather than by a fixed path.
+wheels = sorted(glob.glob("/kaggle/input/**/parallax-*.whl", recursive=True))
+if not wheels:
+    sys.exit("no parallax wheel under /kaggle/input; attach the code dataset {code_slug}")
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", wheels[-1]], check=True)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers>=4.57", "accelerate", "pydantic>=2.6", "typer", "sqlalchemy", "httpx", "python-dotenv", "av"], check=True)
+batches = [os.path.dirname(p) for p in glob.glob("/kaggle/input/**/batch.json", recursive=True)]
+if not batches:
+    sys.exit("no batch.json under /kaggle/input; attach the batch dataset {batch_slug}")
 from parallax.pipelines.annotation.kaggle_batch import answer_batch
-print(open(glob.glob("/kaggle/input/{code_name}/BUILD.json")[0]).read())
-counts = answer_batch("/kaggle/input/{batch_name}", "/kaggle/working/answers.jsonl")
+for b in glob.glob("/kaggle/input/**/BUILD.json", recursive=True)[:1]:
+    print(open(b).read())
+counts = answer_batch(batches[0], "/kaggle/working/answers.jsonl")
 print(json.dumps(counts))
 '''
 
@@ -139,8 +147,7 @@ def kernel_folder(batch_slug: str, code_slug: str, kernel_slug: str, out_dir: st
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    (out / SCRIPT_FILE).write_text(KERNEL_SCRIPT.format(code_name=code_slug.split("/", 1)[1],
-                                                        batch_name=batch_slug.split("/", 1)[1]), encoding="utf-8")
+    (out / SCRIPT_FILE).write_text(KERNEL_SCRIPT.format(code_slug=code_slug, batch_slug=batch_slug), encoding="utf-8")
     meta = {"id": kernel_slug, "title": kernel_slug.split("/", 1)[1], "code_file": SCRIPT_FILE, "language": "python",
             "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
             "dataset_sources": [batch_slug, code_slug], "competition_sources": [], "kernel_sources": [], "model_sources": []}

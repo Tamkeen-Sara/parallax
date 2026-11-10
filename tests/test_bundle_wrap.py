@@ -207,5 +207,6 @@ def test_cli_kaggle_errors_are_clean(monkeypatch):
     from parallax.pipelines.training import kaggle as kg
 
     monkeypatch.setattr(kg.shutil, "which", lambda name: None)
+    monkeypatch.setattr(kg.importlib.util, "find_spec", lambda name: None)
     r = runner.invoke(train_app, ["kaggle-status", "--slug", "tamkeensara/parallax-reid-train"])
     assert r.exit_code == 1 and "pip install kaggle" in r.output

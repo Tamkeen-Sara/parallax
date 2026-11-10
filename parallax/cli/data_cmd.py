@@ -178,6 +178,26 @@ def simulate_review_cmd(
     typer.echo("Simulated numbers test the measurement code; they are not annotation results.")
 
 
+@data_app.command("queue")
+def queue_cmd(
+    tasks: str = typer.Option(..., "--tasks", help="Comma separated label task names"),
+    size: int = typer.Option(100, "--size", help="Items in the queue, hidden gold included"),
+    seed: int = typer.Option(0, "--seed"),
+    name: str = typer.Option("queue", "--name"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Build the review queue: 40 percent uncertain, 30 percent diverse, 20 percent disagreement, 10 percent random, 5 percent hidden gold."""
+    from parallax.cli.annotate_cmd import _spec
+    from parallax.pipelines.annotation.queue import QueueError, build_queue
+
+    try:
+        q = build_queue(load_context(site), [_spec(t.strip()) for t in tasks.split(",") if t.strip()], size, seed, name)
+    except QueueError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"queue {q['queue_id']}: {len(q['item_ids'])} items {q['counts']}")
+
+
 @data_app.command("validate-mapping")
 def validate_mapping_cmd(
     paths: list[Path] = typer.Argument(None, help="Mapping files; default is every file in configs/data/mappings"),

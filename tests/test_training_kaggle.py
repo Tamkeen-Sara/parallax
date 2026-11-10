@@ -237,6 +237,8 @@ def test_run_remote_downloads_log_on_failure(tmp_path):
 
 def test_missing_cli_and_credentials_give_actionable_errors(tmp_path, monkeypatch):
     monkeypatch.setattr(kg.shutil, "which", lambda name: None)
+    # The CLI is missing only when neither the console script nor the Python module is installed.
+    monkeypatch.setattr(kg.importlib.util, "find_spec", lambda name: None)
     with pytest.raises(kg.KaggleError, match="pip install kaggle"):
         kg.status(SLUG)
     monkeypatch.setattr(kg.shutil, "which", lambda name: "/usr/bin/kaggle")

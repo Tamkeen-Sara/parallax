@@ -163,6 +163,30 @@ def measure_cmd(
         out.write_text(json.dumps(data, indent=1, sort_keys=True, default=str), encoding="utf-8")
 
 
+@annotate_app.command("gold")
+def gold_cmd(
+    task: str = typer.Option(..., "--task", "-t"),
+    gold: Path = typer.Option(..., "--gold", help="Record id to label, from public ground truth or adjudication"),
+    fraction: float = typer.Option(0.1, "--fraction", help="Share of the task's items with gold to hold as hidden gold"),
+    seed: int = typer.Option(0, "--seed"),
+    source: str = typer.Option("public ground truth", "--source"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Hold back a sample of items with known labels as hidden gold for the review queue."""
+    import random
+
+    from parallax.pipelines.annotation.queue import register_gold
+    from parallax.pipelines.annotation.study import items_of
+
+    ctx = _ctx(site)
+    g = _gold(gold)
+    items = sorted((it for it in items_of(ctx, task, "awaiting_review") if it["record_id"] in g), key=lambda r: r["item_id"])
+    picked = random.Random(seed).sample(items, round(len(items) * fraction))
+    for it in picked:
+        register_gold(ctx, it["item_id"], g[it["record_id"]], source)
+    typer.echo(f"{len(picked)} of {len(items)} items held as hidden gold for {task}")
+
+
 @annotate_app.command("judge-eval")
 def judge_eval_cmd(
     task: str = typer.Option(..., "--task", "-t"),
