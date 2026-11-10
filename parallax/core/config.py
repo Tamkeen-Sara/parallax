@@ -157,6 +157,12 @@ class ActivityConfig(BaseModel):
     window_seconds: float = 300.0
 
 
+class AnalysisConfig(BaseModel):
+    interval_minutes: float = Field(default=30.0, description="Site time between two attire analysis reports (Task 2.12); 0 turns the job off")
+    min_stratum_size: int = Field(default=5, description="Fewest tracklets in a stratum before rates are reported without a small sample warning")
+    proposal_min_confidence: float = Field(default=0.8, description="A model proposed tag counts in the analysis only at or above this confidence")
+
+
 class StoreConfig(BaseModel):
     url: str = "sqlite:///runs/parallax.db"
     evidence_dir: str = "runs/evidence"
@@ -222,6 +228,7 @@ class Settings(BaseModel):
     live: LiveConfig = Field(default_factory=LiveConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
     annotation: AnnotationConfig = Field(default_factory=AnnotationConfig)
+    analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,
         description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",

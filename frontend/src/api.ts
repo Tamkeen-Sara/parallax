@@ -248,6 +248,71 @@ export interface EvalRun {
   [key: string]: unknown;
 }
 
+export interface AttireProportion {
+  value: number | null;
+  low: number | null;
+  high: number | null;
+  k: number;
+  n: number;
+}
+
+export interface AttireMean {
+  value: number | null;
+  low: number | null;
+  high: number | null;
+  n: number;
+}
+
+export interface AttireChannel {
+  availability: number;
+  mean_score: number | null;
+  usable: number;
+}
+
+export interface AttireStratum {
+  tracklets: number;
+  abstention_rate: AttireProportion;
+  ambiguous_rate: AttireProportion;
+  known_share: AttireProportion;
+  unknown_share: AttireProportion;
+  mean_reliability: AttireMean;
+  new_provisional_ids_per_hour: number | null;
+  gold_tracklets: number;
+  accuracy: AttireProportion;
+  wrong_id_rate: AttireProportion;
+  channels: { appearance: AttireChannel; gait: AttireChannel; routes: Record<string, number>; weakest: string | null };
+}
+
+export interface AttireDifference {
+  diff: number;
+  low: number;
+  high: number;
+  significant: boolean;
+}
+
+export interface AttireScope {
+  strata: Record<"concealing" | "open" | "unknown", AttireStratum>;
+  unknown_tag_share: number | null;
+  labelled_tracklets: number;
+  concealing_minus_open: Record<string, AttireDifference | null>;
+  weakest_channel: Record<string, string | null>;
+}
+
+export interface AttireReport {
+  report_id: string;
+  ts: number;
+  window: { from: number; to: number; hours: number; tracklets: number };
+  in_window: AttireScope;
+  cumulative: AttireScope;
+  limit_note: string;
+}
+
+export interface AttireAnalysis {
+  interval_minutes: number;
+  limit_note: string;
+  reports: AttireReport[];
+}
+
 export interface LogVerify {
   ok: boolean;
   records: number;
@@ -542,6 +607,7 @@ export const api = {
     request<EvalJob>(`/api/registry/${enc(module)}/${enc(component)}/${enc(version)}/gate`, post({})),
   evalJobs: () => request<EvalJob[]>("/api/eval/jobs"),
   evalJob: (id: string) => request<EvalJob>(`/api/eval/jobs/${enc(id)}`),
+  attireAnalysis: (limit = 96) => request<AttireAnalysis>(`/api/analysis/attire${qs({ limit })}`),
   logVerify: () => request<LogVerify>("/api/log/verify"),
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
 };
