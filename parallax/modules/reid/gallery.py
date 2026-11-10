@@ -32,6 +32,7 @@ from scipy.optimize import linear_sum_assignment
 from parallax.core.config import ReIDConfig
 from parallax.core.schemas import ChannelScores, IdentityVerdict, IdentityVerdictKind
 from parallax.modules.base import TrackletData
+from parallax.modules.reid.companion import CompanionGraph, make_trace, shared_walking_seconds
 from parallax.modules.reid.embedders import l2n
 from parallax.modules.reid.gait import GaitEncoder
 
@@ -115,6 +116,7 @@ class Gallery:
         self.cam_n: dict[str, int] = {}
         self.group_of = {cam: i for i, group in enumerate(cfg.overlap_groups) for cam in group}
         self.zone_of = {cam: zone for zone, cams in cfg.zones.items() for cam in cams}
+        self.companions = CompanionGraph(cfg)
 
     def too_far(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """The identity was in another zone too recently (or too soon after) to have walked here."""
@@ -189,9 +191,12 @@ class Gallery:
         self.ids[gid] = ident
         return ident
 
-    def absorb(self, ident: Identity, t: TrackletData, app: Optional[np.ndarray], day: str, thumb_ref: Optional[str]) -> None:
+    def absorb(self, ident: Identity, t: TrackletData, app: Optional[np.ndarray], day: str, thumb_ref: Optional[str], learn: bool = True) -> None:
+        """Add a tracklet to an identity. With ``learn`` false (a verdict that rested on the companion
+        prior) the sighting is recorded but the appearance and gait profiles are left unchanged, so
+        weak evidence never teaches the profile."""
         r = t.record
-        if app is not None:
+        if app is not None and learn:
             sims = [float(app @ o.vec) for o in ident.outfits]
             if sims and max(sims) >= self.cfg.outfit_merge_sim:
                 o = ident.outfits[int(np.argmax(sims))]
@@ -203,7 +208,7 @@ class Gallery:
                 if len(ident.outfits) > self.cfg.max_outfits:
                     ident.outfits.sort(key=lambda o: o.last_ts)
                     ident.outfits.pop(0)
-        if t.gait is not None:
+        if t.gait is not None and learn:
             w = t.gait_reliability
             if ident.gait is None:
                 ident.gait = t.gait.copy()
@@ -313,6 +318,7 @@ class Gallery:
                     channels=sc.channels,
                     candidates=cands,
                     reason=reason,
+                    reliability=_reliability(t, app),
                 )
             else:
                 ch = ChannelScores()
@@ -334,7 +340,92 @@ class Gallery:
                     channels=ch,
                     candidates=cands,
                     reason="no reliable channel" if abstained else ("no identity above the reject threshold" if feas else "gallery empty or all candidates seen elsewhere at the same time"),
+                    reliability=0.0 if abstained else _reliability(t, app),
                 )
+        self._companion_pass(items, ids, S, verdicts)
+
+    def _trace(self, t: TrackletData, gid: str, reliable: bool = True):
+        r = t.record
+        return make_trace(r.tracklet_id, gid, r.camera_id, r.start_ts, r.end_ts, t.boxes, t.timestamps, reliable)
+
+    def note_decision(self, t: TrackletData, v: IdentityVerdict) -> list[tuple[str, str]]:
+        """Feed a decided tracklet to the companion graph; returns edges that just started to count."""
+        if not self.cfg.companion_prior or not v.global_id:
+            return []
+        trace = self._trace(t, v.global_id, reliable=not v.companion_supported)
+        return self.companions.record(trace, _day(t.record.start_ts)) if trace is not None else []
+
+    def _companion_pass(self, items, ids: list[Identity], S: np.ndarray, verdicts: dict[str, IdentityVerdict]) -> None:
+        """Lift ambiguous tracklets that walk with a reliably identified anchor (see companion.py).
+
+        The bonus goes only to identities that are companions of the anchor, is capped at
+        ``companion_bonus_steps`` calibrated steps (one step is the ambiguity margin), applies only
+        when the raw score is already a plausible match, and never to an identity another tracklet in
+        the component took. It cannot enrol anyone: a tracklet that matches nobody stays unknown.
+        """
+        if not self.cfg.companion_prior or not ids:
+            return
+        step = self.cfg.companion_bonus_steps * self.margin
+        known = {tid: v for tid, v in verdicts.items() if v.verdict == IdentityVerdictKind.known and v.global_id}
+        taken = {v.global_id for v in known.values()}
+        traces = {}
+        for t, _ in items:
+            tr = self._trace(t, "", reliable=False)
+            if tr is not None:
+                traces[t.record.tracklet_id] = tr
+        for i, (t, _) in enumerate(items):
+            r = t.record
+            v = verdicts[r.tracklet_id]
+            tr = traces.get(r.tracklet_id)
+            if v.verdict != IdentityVerdictKind.ambiguous or v.channels.route == "abstain" or tr is None:
+                continue
+            anchors: dict[str, tuple[str, float]] = {}
+            for t2, _ in items:
+                v2 = known.get(t2.record.tracklet_id)
+                tr2 = traces.get(t2.record.tracklet_id)
+                if v2 is None or tr2 is None or t2.record.tracklet_id == r.tracklet_id or v2.companion_supported:
+                    continue
+                secs = shared_walking_seconds(tr, tr2, self.cfg)
+                if secs > 0 and v2.global_id not in anchors:
+                    anchors[v2.global_id] = (t2.record.tracklet_id, secs)
+            for other, secs in self.companions.anchors_for(tr):
+                if other.gid in self.ids and other.gid not in anchors:
+                    anchors[other.gid] = (other.tracklet_id, secs)
+            if not anchors:
+                continue
+            boosted: dict[int, tuple[float, dict]] = {}
+            for j, ident in enumerate(ids):
+                if S[i, j] <= INFEASIBLE / 4:
+                    continue
+                best: Optional[tuple[float, dict]] = None
+                if ident.gid not in taken and ident.gid not in anchors and S[i, j] >= self.tau_reject:
+                    for agid, (atid, secs) in anchors.items():
+                        st = self.companions.strength(agid, ident.gid, r.start_ts)
+                        if st["counts"] and (best is None or st["weight"] > best[1]["edge_weight"]):
+                            best = (step * st["weight"], {"anchor_global_id": agid, "anchor_tracklet": atid, "shared_seconds_now": round(secs, 1), "edge_days": st["days"], "edge_seconds": st["seconds"], "edge_weight": st["weight"]})
+                boosted[j] = (float(S[i, j]) + (best[0] if best else 0.0), best[1] if best else {})
+            winners = [(sc, j, info) for j, (sc, info) in boosted.items() if info and sc >= self.tau_accept]
+            if not winners:
+                continue
+            sc, j, info = max(winners, key=lambda w: w[0])
+            others = [b[0] for k, b in boosted.items() if k != j]
+            runner_up = max(others) if others else None
+            if runner_up is not None and runner_up >= self.tau_accept and sc - runner_up < self.margin:
+                continue
+            raw = float(S[i, j])
+            verdicts[r.tracklet_id] = v.model_copy(
+                update={
+                    "verdict": IdentityVerdictKind.known,
+                    "global_id": ids[j].gid,
+                    "score": sc,
+                    "margin": float(sc - runner_up) if runner_up is not None else 1.0,
+                    "reason": "companion supported match",
+                    "companion_supported": True,
+                    "reliability": round(v.reliability * self.cfg.companion_reliability_factor, 4),
+                    "companion": {**info, "raw_score": round(raw, 4), "bonus": round(sc - raw, 4)},
+                }
+            )
+            taken.add(ids[j].gid)
 
     def merge_provisional(self) -> list[tuple[str, str, float]]:
         """Merge identities that are clearly the same person and were never seen at the same time.
@@ -373,11 +464,19 @@ class Gallery:
             keep.gait_count += gone.gait_count
         keep.intervals += gone.intervals
         keep.sightings += gone.sightings
+        self.companions.remap(gone.gid, keep.gid)
         keep.cameras |= gone.cameras
         keep.days |= gone.days
         keep.provisional = keep.sightings < 2
         keep.merged_from.append(gone.gid)
         del self.ids[gone.gid]
+
+
+def _reliability(t: TrackletData, app: Optional[np.ndarray]) -> float:
+    """The better of the two channels' reliability for this tracklet, between 0 and 1."""
+    a = float(t.appearance_reliability) if app is not None else 0.0
+    g = float(t.gait_reliability) if t.gait is not None else 0.0
+    return round(max(0.0, min(1.0, max(a, g))), 4)
 
 
 def _overlap(a0: float, a1: float, b0: float, b1: float, tol: float = 0.2) -> bool:

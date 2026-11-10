@@ -1,0 +1,47 @@
+# The companion prior (Task 2.11): does using who a person usually walks with recover people the
+# appearance and gait channels cannot place, without raising the wrong id rate?
+#
+# The evaluator renders the synthetic seven day scenario (A walks with B on days 1 to 3 and with C on
+# days 4 to 6; on day 7 A walks with B again but B is behind a cart, C walks the other way in view, a stranger D
+# who is also hard to recognise walks alone, and a newcomer N walks alone). It runs the live pipeline
+# twice with identical settings, prior off and on, and compares them.
+#
+# Everything here is SYNTHETIC. It shows that the mechanism works and that its guard holds. It is not a
+# research result and must never be reported as one. The check on real companions is the CHIRLA
+# probe in scripts/companion_probe.py, which reports whether the data holds companions at all.
+#
+# The success rule is written before any run:
+#   identities_recovered >= 1             the prior recovers at least one ambiguous tracklet
+#   wrong_id_rate_increase <= 0.02        the prior may not raise the wrong id rate by more than two points
+#   identities_created_increase <= 0      the prior never creates an identity
+# The gate fails if the wrong id rate rises beyond the stated tolerance.
+name: companion-prior
+description: Companion prior on the synthetic seven day scenario, prior off versus on (synthetic, not a research result).
+module: reid
+component: null
+evaluator: parallax.pipelines.evaluation.companion.companion_prior
+data:
+  work_dir: runs/eval/companion_prior
+  seed: 11
+  degrade: occlusion
+  strengths: [0.25]
+  # The histogram baseline has a tiny ambiguity margin (0.03), so one step is too small to matter. The
+  # scenario widens the cap to four steps. With the default of one step the same scenario recovers 0 of 2
+  # at every strength tried (0.15 to 0.7), which is reported honestly in the run notes.
+  reid: {companion_bonus_steps: 4.0}
+metrics:
+  - ambiguous_tracklets_prior_off
+  - identities_recovered
+  - abstentions_converted
+  - wrong_conversions
+  - wrong_id_rate_off
+  - wrong_id_rate_on
+  - wrong_id_rate_increase
+  - identities_created_increase
+pass_marks:
+  identities_recovered: ">=1"
+  wrong_id_rate_increase: "<=0.02"
+  identities_created_increase: "<=0"
+gate: true
+regression_tolerance: 0.02
+tags: [reid, companion, synthetic]

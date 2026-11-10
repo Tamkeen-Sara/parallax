@@ -153,6 +153,10 @@ class Store:
         with self.engine.connect() as conn:
             return len(conn.execute(select(docs.c.id).where(docs.c.kind == kind)).all())
 
+    def delete(self, kind: str, id: str) -> None:
+        with self._lock, self.engine.begin() as conn:
+            conn.execute(delete(docs).where(and_(docs.c.kind == kind, docs.c.id == id)))
+
     def delete_kind(self, kind: str) -> None:
         with self._lock, self.engine.begin() as conn:
             conn.execute(delete(docs).where(docs.c.kind == kind))

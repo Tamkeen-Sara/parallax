@@ -30,6 +30,7 @@ from parallax.modules.search.module import SearchModule
 from parallax.orchestrator.agent import Orchestrator
 from parallax.perception.pipeline import Perception
 from parallax.perception.video import Feed, merged_feeds
+from parallax.pipelines.evaluation.attire import AttireAnalysis
 
 SEVERITY_BGR = {"critical": (40, 40, 230), "high": (40, 60, 230), "medium": (30, 160, 240), "low": (160, 160, 160), "info": (160, 160, 160)}
 
@@ -60,6 +61,7 @@ class Runtime:
             m.load(ctx)
         self.activity = ActivityLog(ctx, s.activity.window_seconds)
         self.search.bind_appearance(self.reid)
+        self.analysis = AttireAnalysis(ctx)
         self.reid.listeners += [self.search.on_tracklet_closed, self.activity.on_tracklet]
         self.anomaly.tracklet_resolver = self.reid.tracklet_for
         tools: list[ToolSpec] = self.reid.tools() + self.anomaly.tools() + self.search.tools()
@@ -135,6 +137,7 @@ class Runtime:
                     self._after_tier2(ev)
                 for s in self.activity.tick(last_ts, force=True):
                     pass
+                self.analysis.tick(last_ts, force=True)
                 self.ctx.log.append("session_end", "live", {"cameras": [c.camera_id for c in cams], "sim_time": last_ts})
         finally:
             self.running = False
@@ -160,6 +163,7 @@ class Runtime:
         t3 = time.perf_counter()
         self.activity.observe_camera(fr.camera_id, fr.ts)
         self.activity.tick(fr.ts)
+        self.analysis.tick(fr.ts)
         self.sim_time = fr.ts
         jpeg = self._render(fr, fc, res)
         t4 = time.perf_counter()

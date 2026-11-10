@@ -203,12 +203,16 @@ class ReIDModule(Module):
             v.global_id = ident.gid
         elif v.verdict == IdentityVerdictKind.known:
             ident = self.gallery.ids[v.global_id]
-            self.gallery.absorb(ident, t, app, day, thumb_ref)
+            self.gallery.absorb(ident, t, app, day, thumb_ref, learn=not v.companion_supported)
         r.global_id = v.global_id
         r.verdict = v.verdict
         r.thumb_ref = thumb_ref
-        r.attributes.update({"identity": v.model_dump(mode="json")})
+        # The anchor and edge strength go to the event log only, never to the tracklet document that
+        # the API serves, because a companion edge is not a statement operators should see.
+        r.attributes.update({"identity": v.model_dump(mode="json", exclude={"companion"})})
         self.stats["tracklets"] += 1
+        if v.companion_supported:
+            self.stats["companion_supported"] = self.stats.get("companion_supported", 0) + 1
         self.stats[v.verdict.value] += 1
         if v.global_id:
             self.track_to_gid[(r.camera_id, r.local_track_id)] = v.global_id
@@ -228,8 +232,9 @@ class ReIDModule(Module):
         self.ctx.log.append(
             "reid_verdict",
             "reid",
-            {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3]},
+            {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3], "reliability": v.reliability, "companion_supported": v.companion_supported, "companion": v.companion},
         )
+        self.gallery.note_decision(t, v)
         for fn in self.listeners:
             fn(t)
 
@@ -285,6 +290,11 @@ class ReIDModule(Module):
                 if gid == gone:
                     self.tracklet_gid[k] = keep
             self.ctx.log.append("reid_merge", "reid", {"kept": keep, "absorbed": gone, "similarity": sim})
+        for key, doc in self.gallery.companions.flush_dirty():
+            if doc is None:
+                self.ctx.store.delete("companion_edge", f"{key[0]}|{key[1]}")
+            else:
+                self.ctx.store.put("companion_edge", f"{key[0]}|{key[1]}", doc)
         for ident in self.gallery.ids.values():
             doc = ident.to_doc()
             self.ctx.store.put("identity", ident.gid, doc, ts=ident.first_ts, global_id=ident.gid, status="provisional" if ident.provisional else "confirmed")

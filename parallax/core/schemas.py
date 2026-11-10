@@ -110,6 +110,12 @@ class IdentityVerdict(BaseModel):
     channels: ChannelScores = Field(default_factory=ChannelScores)
     candidates: list[tuple[str, float]] = Field(default_factory=list)
     reason: str = ""
+    reliability: float = Field(default=1.0, description="How far the evidence behind this verdict can be trusted, between 0 and 1")
+    companion_supported: bool = Field(default=False, description="True when the companion prior lifted this verdict from ambiguous to known")
+    companion: Optional[dict] = Field(
+        default=None,
+        description="The anchor tracklet and the edge strength behind a companion supported verdict; kept in the event log, never shown to operators",
+    )
 
 
 class Tracklet(BaseModel):

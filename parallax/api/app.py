@@ -429,6 +429,17 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             raise HTTPException(404, "unknown job")
         return eval_jobs[job_id]
 
+    @app.get("/api/analysis/attire")
+    def attire_analysis(limit: int = 96) -> dict[str, Any]:
+        """The periodic attire analysis reports, newest first. Administrators only (see ROUTE_ROLES).
+
+        The reports hold per stratum rates for evaluation. Nothing here feeds a decision.
+        """
+        from parallax.pipelines.evaluation.attire import LIMIT_NOTE
+
+        reports = ctx.store.query("analysis_report", status="attire", limit=max(1, min(limit, 500)))
+        return {"interval_minutes": ctx.settings.analysis.interval_minutes, "limit_note": LIMIT_NOTE, "reports": reports}
+
     @app.get("/api/log/verify")
     def log_verify() -> dict[str, Any]:
         return ctx.log.verify()
