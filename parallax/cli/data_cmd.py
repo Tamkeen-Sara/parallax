@@ -253,7 +253,11 @@ def validate_labels_cmd(paths: list[Path] = typer.Argument(..., help="Label file
     from parallax.core.labels import LabelError, validate_label_file
 
     failed = 0
+    expanded: list[Path] = []
     for p in paths:
+        # A folder means every label file below it, such as the output of parallax annotate auto.
+        expanded += sorted(p.rglob("*.jsonl")) if p.is_dir() else [p]
+    for p in expanded:
         try:
             n = validate_label_file(p)
             typer.echo(f"  ok   {p}: {n} labels")

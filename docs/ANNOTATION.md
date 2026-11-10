@@ -90,3 +90,70 @@ record sent to a host outside the lab is refused before any request.
 Simulated reviews (`parallax annotate simulate`) test the measurement path and are never
 annotation results. Rule proposers are baselines. Numbers from public data describe the public
 data and are never reported as campus results.
+
+## From video to labels: the automatic run
+
+`parallax annotate auto` takes video and writes every label type of `docs/LABELS.md` without a
+person in the loop. It is for getting a first, fully traceable set of machine labels that people
+then review. Nothing it writes is final, except that boxes, tracks and poses are marked `auto`
+because the schema says they are automated and audited.
+
+```bash
+parallax demo footage                                   # the synthetic demo videos, once
+parallax annotate auto --site configs/sites/demo.yaml --out runs/auto_demo
+parallax annotate auto --site configs/sites/campus_auto_chirla.yaml --out runs/auto_chirla --start-s 60 --end-s 90
+parallax annotate auto --index <index folder> --footage-root <footage> --clips clips.jsonl --out <work area>/auto
+parallax data validate-labels runs/auto_demo/labels      # accepts a folder
+```
+
+Options limit the work: `--start-s` and `--end-s` give a window in every video, `--max-videos` and
+`--max-frames` cap the run, and `--vlm-base-url` points at a vision language model server on the
+lab network (without it the model steps are skipped and the manifest says so). A site whose
+`data_class` is `campus` refuses any model host outside the lab network before anything is read,
+and the output folder may never be inside a footage folder.
+
+### What happens, in order
+
+1. Frames are sampled from each video. Shared perception finds people (and carried objects), a
+   tracker gives each person a track id, and a pose model gives 17 keypoints.
+2. Module 2 cuts each track into pure tracklets (it checks that one track is one person), embeds
+   them and gives each a verdict: `known` (matched an existing id), `unknown` (a new provisional
+   id such as P17 is created) or `ambiguous` (two ids fit about equally, so no id is given).
+3. The cascade watches for falls and abandoned objects and records the events it flags.
+4. Event Records are built: one per clip chunk of each video and one per tracklet. Every label is
+   derived from a record and carries its id (`event_record_id`).
+5. The engine runs its proposers and judges on the records (identity pairs, anomaly clips and,
+   with a lab model server, attributes and descriptions), routes each item, and builds the review
+   queue.
+6. Labels are written to `labels/machine/<type>.jsonl`, checked against the schema, and listed with
+   a SHA-256 in `manifest.json`. A label a person decided in the review screen goes to
+   `labels/human/` with status `human_final`; the two folders are never mixed.
+
+Every stage and every skipped step is an entry in the hash-chained event log in `work/eventlog.jsonl`.
+
+### Which stage and model produces which label
+
+| Label | Stage | Produced by | Status |
+| --- | --- | --- | --- |
+| `person_box` | 1 perception | The site's detector (RF-DETR, or ground truth boxes on CHIRLA and the demo, or motion as fallback) | auto |
+| `track` | 1 perception | ByteTrack on those boxes | auto |
+| `pose` | 1 perception | RTMPose (or ground truth keypoints on the demo) | auto |
+| `object` | 1 perception | The detector's carried object classes | auto |
+| `identity` | 2 Module 2 | Appearance embedder plus gait, with the verdict, score, margin and channel reliability | proposed |
+| `tracklet_purity` | 2 Module 2 | The purity check: a cut where appearance jumps near another person | proposed |
+| `identity_pair` | 5 engine | Rule on Module 2's own calibrated similarity, then rule judges | proposed (auto only after the judge is measured) |
+| `attributes` | 2 and 5 | Colours from the foreground mask of the crops; `coverage_level` and `outer_layer` need a lab model | proposed |
+| `description` | 5 engine | A template over the colours; a lab Qwen3-VL model when configured | proposed |
+| `anomaly` | 3 cascade and 5 engine | Tier 1 and Tier 2 rules, and the motion rule over clip records | proposed, never final |
+| `search_query` | none | Not produced: an operator question with known positives needs a person | skipped |
+
+Ambiguous identities are not written as labels (the schema needs an id). They are listed in
+`withheld.jsonl` with their candidate ids, so none is lost.
+
+### What the manifest tells you
+
+The manifest lists the videos, window and sampling, the models that ran and which of them are
+stand-ins (histogram appearance, heuristic gait, the persistence fall rule, ground truth boxes),
+every stage with its counts and time, every skipped step with its reason, and every file with its
+count, status counts and hash. Labels from stand-ins and from synthetic footage test the pipeline;
+they are never results.

@@ -1,0 +1,32 @@
+# Short CHIRLA slice for `parallax annotate auto`, adapted from campus.yaml. Public data only
+# (CHIRLA, CC BY 4.0), so data_class is public. The three office cameras of recording seq_000 are
+# used. CHIRLA ships ground truth boxes beside each video, so the detector is the ground truth
+# boxes protocol with motion as the fallback; pose comes from RTMPose on the CPU. Footage is read
+# from data/chirla, and the stores are written under the output folder of the run.
+site: campus-auto-chirla
+data_class: public
+cameras:
+- {camera_id: cam01, name: CHIRLA camera 1, location: Office camera 1, site: campus, source: data/chirla/videos/seq_000/camera_1_2023-06-02-11-14-25.avi, start_time: '2023-06-02T11:14:25'}
+- {camera_id: cam02, name: CHIRLA camera 2, location: Office camera 2, site: campus, source: data/chirla/videos/seq_000/camera_2_2023-06-02-11-14-26.avi, start_time: '2023-06-02T11:14:26'}
+- {camera_id: cam03, name: CHIRLA camera 3, location: Office camera 3, site: campus, source: data/chirla/videos/seq_000/camera_3_2023-06-02-11-14-26.avi, start_time: '2023-06-02T11:14:26'}
+perception:
+  detector: sidecar
+  fallback_detector: motion
+  pose: rtmpose
+  device: cpu
+  tracker: bytetrack
+  sample_fps: 5
+  min_person_height: 40
+  track_lost_seconds: 1.5
+reid:
+  # The office cameras overlap: a person can be on two of them at once.
+  overlap_groups: [[cam01, cam02, cam03]]
+  embedder: auto
+  max_tracklet_seconds: 40
+cascade:
+  fall_drop_fraction: 0.15
+store:
+  url: sqlite:///runs/auto_chirla/work/parallax.db
+  evidence_dir: runs/auto_chirla/work/evidence
+  eventlog_path: runs/auto_chirla/work/eventlog.jsonl
+  artifacts_dir: artifacts
