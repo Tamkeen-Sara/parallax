@@ -1,8 +1,10 @@
 """The gait channel of Module 2.
 
 Gait comes from pose keypoints rather than pixels, so it survives a change of clothes. The
-production encoder is SkeletonGait exported to ONNX as a ``reid/gait`` bundle. Until that bundle
-exists, ``HeuristicGait`` computes a small, interpretable descriptor from COCO-17 keypoints:
+production encoder is SkeletonGait exported to ONNX as a ``reid/gait`` bundle (licence tag
+``research``, because OpenGait is academic use only; the product build refuses it at load time, so
+a product site runs the heuristic by not promoting one). ``build_gait`` loads the promoted bundle when there is one, with no other code change.
+Until a bundle is promoted, ``HeuristicGait`` computes a small, interpretable descriptor from COCO-17 keypoints:
 body proportions, stride frequency, stride amplitude and arm swing, all normalised by body height.
 It is view dependent and much weaker than a learned model on real footage; it is a baseline that
 keeps the two-channel design testable end to end.
@@ -126,6 +128,12 @@ class OnnxGait(GaitEncoder):
         self.seq_len = int(io.get("sequence_length", 30))
         self.input_name = io.get("input") or self.sess.get_inputs()[0].name
         self.name = f"onnx:{m.get('name')}@{m.get('version')}"
+        # Reference keypoint statistics of the data the model was trained on, if the bundle ships
+        # them, so that a shift in the pose estimator can be reported (see keypoint_shift.py).
+        self.reference_stats: Optional[dict] = None
+        ref = bundle_dir / io.get("keypoint_stats", "keypoint_stats.json")
+        if ref.exists():
+            self.reference_stats = json.loads(ref.read_text())
         self.prepare = None
         prep = bundle_dir / io.get("preprocess", "preprocess.py")
         if prep.exists():
@@ -135,6 +143,14 @@ class OnnxGait(GaitEncoder):
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)  # type: ignore[union-attr]
             self.prepare = mod.prepare
+
+    def keypoint_shift(self, sequences: list[np.ndarray]) -> Optional[dict]:
+        """How far this site's keypoints sit from the training keypoints, or None without a reference."""
+        if self.reference_stats is None:
+            return None
+        from parallax.modules.reid.keypoint_shift import shift_report
+
+        return shift_report(self.reference_stats, sequences)
 
     def encode(self, kps: list[np.ndarray], fps: float) -> Optional[np.ndarray]:
         seq = [k for k in kps if k is not None]
@@ -154,7 +170,8 @@ class OnnxGait(GaitEncoder):
         return (out / (np.linalg.norm(out) + 1e-8)).astype(np.float32)
 
     def raw_similarity(self, a: np.ndarray, b: np.ndarray) -> float:
-        return float(a @ b)
+        # Identity signatures are running means of unit vectors, so they are not unit length.
+        return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-8))
 
     def set_calibration(self, centre: float, scale: float) -> None:
         self.centre, self.scale = float(centre), max(float(scale), 1e-4)
