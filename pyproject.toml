@@ -31,7 +31,7 @@ dependencies = [
 [project.optional-dependencies]
 # Live system and API.
 # tokenizers reads the search bundle's tokenizer.json.
-serve = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "tokenizers>=0.15"]
+serve = ["fastapi>=0.110", "python-multipart>=0.0.9", "uvicorn[standard]>=0.29", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "tokenizers>=0.15"]
 # Real perception models. Install on the GPU workstation, not needed for the synthetic demo.
 perception = ["rfdetr>=1.2", "rtmlib>=0.0.13", "onnxruntime-gpu>=1.17"]
 # Training inside Kaggle or on the workstation.
@@ -43,7 +43,7 @@ data = ["kaggle>=1.6", "huggingface_hub>=0.23"]
 postgres = ["psycopg[binary]>=3.1", "pgvector>=0.2"]
 # Google sign in (optional; off unless auth.google_client_id is set).
 auth = ["google-auth>=2.30", "requests>=2.31"]
-dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "uvicorn>=0.29"]
+dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "python-multipart>=0.0.9", "uvicorn>=0.29"]
 
 [project.scripts]
 parallax = "parallax.cli.main:app"

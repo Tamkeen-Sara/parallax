@@ -160,6 +160,8 @@ class CachedEmbedder:
     ``owner`` is the Re-ID module, whose ``_due`` lists which people of the frame it embeds now.
     """
 
+    can_embed_images = False  # it replays the cache, so it cannot embed an arbitrary photo
+
     def __init__(self, cache: PerceptionCache, calibration: Optional[dict[str, Any]] = None):
         self.cache = cache
         self.name = cache.meta["embedder"]

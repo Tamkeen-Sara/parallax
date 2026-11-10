@@ -94,6 +94,7 @@ regression_tolerance: 0.01
 | `GET /api/identities/{global_id}` | `{identity, trajectory: [Tracklet]}` |
 | `GET /api/tracklets?camera_id=&global_id=&limit=` | `[Tracklet]` |
 | `POST /api/search` body `{query, camera_id?, ts_from?, ts_to?, k?}` | `{parsed, results: [{tracklet_id, global_id, camera_id, ts, score, thumb_ref, matched}]}` |
+| `POST /api/search/image` multipart `photo` or `tracklet_id`, `reason`, `ts_from`, `ts_to`, `camera_ids?` (comma separated), `k?` | `{results: [{tracklet_id, score, camera_id, ts, end_ts, thumb_ref, clip_url, module2_verdict, module2_id}], searched_tracklets, window, faces_masked, logged, score_meaning, embedder}`. Operators and admins only. Faces are masked before embedding, a reason and a window are required (422), calls are limited per user (429), and every call is written to the event log as `search_by_image` |
 | `GET /api/activity?camera_id=&limit=` | `[ActivitySummary]` |
 | `GET /api/evidence/{ref}` | JPEG evidence image |
 | `GET /api/registry` | registry entries |

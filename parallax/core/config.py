@@ -173,6 +173,14 @@ class AuthConfig(BaseModel):
     public_url: str = Field(default="", description="Address people use to reach this site, for links in reset emails")
 
 
+class SearchConfig(BaseModel):
+    image_queries_per_hour: int = Field(default=20, description="Search by photo calls one user (or the agent) may make per hour")
+    image_min_reason_chars: int = Field(default=15, description="Shortest reason an operator must give for a search by photo")
+    image_max_window_hours: float = Field(default=72.0, description="Longest time window one search by photo may cover")
+    image_max_upload_mb: float = Field(default=8.0, description="Largest photo accepted for a search by photo")
+    image_max_results: int = Field(default=30, description="Most tracklets one search by photo returns")
+
+
 class AnnotationConfig(BaseModel):
     blur_faces: bool = Field(
         default=False,
@@ -207,6 +215,7 @@ class Settings(BaseModel):
     live: LiveConfig = Field(default_factory=LiveConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
     annotation: AnnotationConfig = Field(default_factory=AnnotationConfig)
+    search: SearchConfig = Field(default_factory=SearchConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,
         description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",

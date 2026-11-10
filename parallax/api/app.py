@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -235,6 +235,40 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         out = rt.search.search(q, body.get("camera_id") or None, body.get("ts_from"), body.get("ts_to"), int(body.get("k") or 20))
         audit("search", "operator", {"query": q, "results": len(out["results"])})
         return out
+
+    @app.post("/api/search/image")
+    def search_image(
+        request: Request,
+        photo: Optional[UploadFile] = File(default=None),
+        tracklet_id: Optional[str] = Form(default=None),
+        reason: Optional[str] = Form(default=None),
+        ts_from: Optional[float] = Form(default=None),
+        ts_to: Optional[float] = Form(default=None),
+        camera_ids: Optional[str] = Form(default=None),
+        k: Optional[int] = Form(default=None),
+    ) -> dict[str, Any]:
+        """Search by example: an uploaded photo or a stored tracklet, with a reason and a time window."""
+        from parallax.modules.search.image_query import ImageSearchError, decode_image, digest
+
+        actor = "operator"
+        if ctx.settings.auth.required:
+            sess = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.COOKIE)))
+            actor = sess["pseudonym"] if sess else "operator"
+        searcher = rt.search.images
+        try:
+            searcher.validate(reason, ts_from, ts_to)
+            if photo is not None and photo.filename:
+                limit = int(ctx.settings.search.image_max_upload_mb * 1024 * 1024)
+                data = photo.file.read(limit + 1)
+                crops, source, source_tracklet, dg = [decode_image(data, limit)], "upload", None, digest(data)
+            elif tracklet_id:
+                crops, source, source_tracklet, dg = searcher.tracklet_crops(tracklet_id), "tracklet", tracklet_id, None
+            else:
+                raise ImageSearchError(422, "Upload a photo or give a tracklet id.")
+            cams = [c.strip() for c in (camera_ids or "").split(",") if c.strip()]
+            return searcher.search(actor, crops, reason, ts_from, ts_to, cams, k, source, source_tracklet, dg)
+        except ImageSearchError as e:
+            raise HTTPException(e.status, e.message)
 
     @app.get("/api/activity")
     def activity(camera_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:

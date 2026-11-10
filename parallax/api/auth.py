@@ -376,6 +376,7 @@ ROUTE_ROLES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("/api/eval", "*", ()),
     ("/api/training", "*", ()),
     ("/api/log/verify", "*", ("operator",)),
+    ("/api/search/image", "POST", ("operator",)),
     ("/api/", "*", ("operator",)),
     ("/ws", "*", ("operator",)),
     ("/metrics", "*", ("operator",)),
