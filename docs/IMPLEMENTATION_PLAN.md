@@ -356,6 +356,19 @@ Performance on people in concealing garments is a project objective, so it is me
 - No public dataset has full face and body concealment (Section 3, Task 1.9). Add a controlled stress test that masks the face and hair region of open attire images and reports how much each channel degrades, and state this limit in every report.
 - Acceptance: the job runs on schedule during a replay, a test with synthetic tagged data shows different abstention rates by stratum, and the decision code scan passes.
 
+### Task 1.13 Campus video run, 7 to 60 minutes
+One command takes a video of 7 to 60 minutes (and later a folder of them) through the whole system: index, pre-screen, frame sampling, perception, Module 2, annotation engine, review queue, then the evaluation and live replay of the same material.
+- `parallax campus run --video <path>` (or `--index`): never extracts every frame to disk. Frames are decoded as a stream and sampled at the site's rate, with a per stage progress line, a resume file so a stopped run continues, and a disk budget check before it starts. The footage root stays read only.
+- Stages run on CPU when no GPU is present and say how long they will take before they start (measured frames per second per stage on this machine, not guessed). A 60 minute video at 5 sampled frames per second is 18,000 frames.
+- Campus data never leaves the lab network. Training on the result waits for an annotated dataset release id and runs on the lab workstation only.
+- Acceptance: a 10 minute public video runs end to end and resumes after a forced stop, with a timing table per stage; the same command accepts a campus site file.
+
+### Task 1.14 Train the proposers on public splits
+The annotation models are zero-shot today. Where public data has ground truth, split it by identity (or by scene for anomalies) into train and test, fine-tune the proposer on the train split (LoRA, on Kaggle), and score its proposals on the test split against ground truth. Report zero-shot against fine-tuned on the same test split, and then the gap on campus labels once annotators have produced some (research question RQ2). Never train on a test split, and never train on campus data off the lab workstation.
+
+### Task 2.14 Real models by default
+Stand-ins (histogram appearance, heuristic gait, motion detection, scripted planner, template descriptions, ground truth boxes on CHIRLA) must not run silently. Add a `strict_models` setting, on by default for any site that is not the synthetic demo: if a real model is missing, the run stops with a message that says which model and how to get it. When a stand-in is allowed, every output and the web app say so. Install and use the real CPU capable models here (rtmlib person detector and RTMPose, the promoted appearance bundle) and run the heavy ones (RF-DETR, Qwen3-VL, InternVL, Grounded SAM 2) on Kaggle for public data and on the lab workstation for campus data.
+
 ### Task 2.13 Simple review screen (done)
 One list of choices: the labels, then Not sure. The proposal is highlighted. Up, Down and Enter do everything, the mouse does the same with a click, Tab moves between buttons, Left and Right step through footage, Space plays. A decision opens the next item at once, with an Undo last button.
 

@@ -72,65 +72,31 @@ export default function IdentityPage() {
   );
 }
 
-interface DayBand {
+// A stay is a run of consecutive tracklets on one camera with almost no gap between them. The tracker
+// cuts a long stay into chunks (so a person who sits in view still gets an id), so several chunks in a
+// row mean "still there", not "moved". Only a change of camera, or a long gap, starts a new step.
+const STAY_GAP_S = 10;
+const COL = 96;
+const LANE_H = 56;
+const PAD_X = 28;
+
+interface Stay {
   key: string;
-  label: string;
+  camera: string;
+  items: { t: Tracklet; seq: number }[];
   start: number;
   end: number;
-  x0: number;
-  x1: number;
 }
 
-const ROW_H = 44;
-const MIN_BLOCK_PCT = 0.9;
-
-// Days are laid side by side, each covering only its active span, so overnight gaps do not
-// squeeze every sighting into a sliver. Width is proportional to the square root of the span.
-function buildDays(traj: Tracklet[]): DayBand[] {
-  const groups = new Map<string, { start: number; end: number }>();
-  for (const t of traj) {
-    const k = dayKey(t.start_ts);
-    const g = groups.get(k);
-    if (g) {
-      g.start = Math.min(g.start, t.start_ts);
-      g.end = Math.max(g.end, t.end_ts);
-    } else groups.set(k, { start: t.start_ts, end: t.end_ts });
-  }
-  const list = [...groups.entries()].map(([key, g]) => {
-    const span = Math.max(g.end - g.start, 60);
-    const pad = Math.max(span * 0.06, 20);
-    return { key, start: g.start - pad, end: g.end + pad };
+function buildStays(traj: Tracklet[]): Stay[] {
+  const out: Stay[] = [];
+  traj.forEach((t, i) => {
+    const last = out[out.length - 1];
+    if (last && last.camera === t.camera_id && t.start_ts - last.end <= STAY_GAP_S) {
+      last.items.push({ t, seq: i + 1 });
+      last.end = Math.max(last.end, t.end_ts);
+    } else out.push({ key: t.tracklet_id, camera: t.camera_id, items: [{ t, seq: i + 1 }], start: t.start_ts, end: t.end_ts });
   });
-  list.sort((a, b) => a.start - b.start);
-  const raw = list.map((d) => Math.sqrt(d.end - d.start));
-  const rawTotal = raw.reduce((a, b) => a + b, 0) || 1;
-  // No day gets less than an even share's 60 percent, so a short morning stays readable.
-  const floor = list.length > 1 ? 0.6 / list.length : 0;
-  const weights = raw.map((w) => Math.max(w / rawTotal, floor));
-  const total = weights.reduce((a, b) => a + b, 0) || 1;
-  const gap = list.length > 1 ? 1.6 : 0;
-  const usable = 100 - gap * (list.length - 1);
-  let x = 0;
-  return list.map((d, i) => {
-    const w = (weights[i] / total) * usable;
-    const band = { ...d, label: fmtDay(d.start + (d.end - d.start) / 2), x0: x, x1: x + w };
-    x += w + gap;
-    return band;
-  });
-}
-
-function xOf(ts: number, days: DayBand[]): number {
-  const d = days.find((b) => ts >= b.start && ts <= b.end) ?? days.find((b) => dayKey(ts) === b.key) ?? days[days.length - 1];
-  const f = (ts - d.start) / (d.end - d.start || 1);
-  return d.x0 + Math.max(0, Math.min(1, f)) * (d.x1 - d.x0);
-}
-
-function ticks(d: DayBand): number[] {
-  const span = d.end - d.start;
-  const steps = [60, 300, 600, 900, 1800, 3600, 7200, 10800];
-  const step = steps.find((s) => span / s <= 4) ?? 21600;
-  const out: number[] = [];
-  for (let t = Math.ceil(d.start / step) * step; t <= d.end; t += step) out.push(t);
   return out;
 }
 
@@ -141,25 +107,23 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
   const [clip, setClip] = useState<Tracklet | null>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
 
-  const days = useMemo(() => buildDays(traj), [traj]);
   const rows = useMemo(() => {
     const seen = new Set(traj.map((t) => t.camera_id));
     const order = [...(cameras.data ?? []).map((c) => c.camera_id), ...cameraOrder, ...traj.map((t) => t.camera_id)];
     return [...new Set(order)].filter((c) => seen.has(c));
   }, [traj, cameraOrder, cameras.data]);
   const rowIndex = (cam: string) => rows.indexOf(cam);
-  const height = rows.length * ROW_H;
-
-  const blocks = traj.map((t, i) => {
-    const x0 = xOf(t.start_ts, days);
-    const x1 = Math.max(xOf(t.end_ts, days), x0 + MIN_BLOCK_PCT);
-    return { t, i, x0, x1, y: rowIndex(t.camera_id) * ROW_H + ROW_H / 2 };
+  const stays = useMemo(() => buildStays(traj), [traj]);
+  const height = rows.length * LANE_H;
+  const width = stays.length * COL + PAD_X * 2;
+  const cx = (i: number) => PAD_X + i * COL + COL / 2;
+  const cy = (cam: string) => rowIndex(cam) * LANE_H + LANE_H / 2;
+  const steps = stays.slice(1).map((b, k) => {
+    const a = stays[k];
+    const gap = b.start - a.end;
+    return { a, b, k, gap, move: a.camera !== b.camera, newDay: dayKey(a.end) !== dayKey(b.start) };
   });
-
-  const handoffs = blocks.slice(1).map((b, k) => {
-    const a = blocks[k];
-    return { a, b, gap: b.t.start_ts - a.t.end_ts, sameDay: dayKey(a.t.end_ts) === dayKey(b.t.start_ts) };
-  });
+  const hoverStay = (s: Stay) => s.items.some((x) => x.t.tracklet_id === hover);
 
   const counts = { known: 0, unknown: 0, ambiguous: 0 } as Record<string, number>;
   traj.forEach((t) => (counts[t.verdict ?? "unknown"] = (counts[t.verdict ?? "unknown"] ?? 0) + 1));
@@ -186,82 +150,90 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
             </span>
           </div>
         </div>
-        <div className="traj">
-          <div className="traj-labels" style={{ paddingTop: 34 }}>
+        <p className="muted small traj-note">
+          Each pill is one stay on a camera. Several tracklets in a row on the same camera are one stay that the tracker cut into pieces, so they do not mean the person moved. A line between two pills means they were seen next, and the time under a pill is when the stay began.
+        </p>
+        <div className="traj2">
+          <div className="traj-labels" style={{ paddingTop: 30 }}>
             {rows.map((c) => (
-              <div key={c} className="traj-cam" style={{ height: ROW_H }}>
+              <div key={c} className="traj-cam" style={{ height: LANE_H }}>
                 <span className="traj-cam-name">{cameraName(c)}</span>
                 <span className="traj-cam-loc">{cameraLocation(c)}</span>
               </div>
             ))}
           </div>
-          <div className="traj-plot">
-            <div className="traj-days">
-              {days.map((d) => (
-                <div key={d.key} className="traj-day" style={{ left: `${d.x0}%`, width: `${d.x1 - d.x0}%` }}>
-                  <span className="traj-day-label">{d.label}</span>
-                  {ticks(d).map((t) => (
-                    <span key={t} className="traj-tick" style={{ left: `${((t - d.start) / (d.end - d.start)) * 100}%` }}>
-                      {fmtShortTime(t)}
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="traj-body" style={{ height }}>
-              {rows.map((c, i) => (
-                <div key={c} className="traj-lane" style={{ top: i * ROW_H, height: ROW_H }} />
-              ))}
-              {days.map((d) => (
-                <div key={d.key} className="traj-dayband" style={{ left: `${d.x0}%`, width: `${d.x1 - d.x0}%` }} />
-              ))}
-              <svg className="traj-links" viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" aria-hidden="true">
-                {handoffs.map(({ a, b, sameDay }) => {
-                  const xa = a.x1;
-                  const xb = b.x0;
-                  const mid = (xa + xb) / 2;
-                  const lit = hover === a.t.tracklet_id || hover === b.t.tracklet_id;
+          <div className="traj2-scroll">
+            <div className="traj2-canvas" style={{ width }}>
+              {stays.map((s, i) =>
+                i === 0 || dayKey(stays[i - 1].end) !== dayKey(s.start) ? (
+                  <span key={`d${s.key}`} className="traj2-day" style={{ left: PAD_X + i * COL }}>
+                    {fmtDay(s.start)}
+                  </span>
+                ) : null,
+              )}
+              <div className="traj-body" style={{ height, marginTop: 30 }}>
+                {rows.map((c, i) => (
+                  <div key={c} className="traj-lane" style={{ top: i * LANE_H, height: LANE_H }} />
+                ))}
+                <svg className="traj2-links" width={width} height={height} aria-hidden="true">
+                  {steps.map(({ a, b, k, newDay }) => {
+                    const x1 = cx(k) + 31;
+                    const x2 = cx(k + 1) - 31;
+                    const y1 = cy(a.camera);
+                    const y2 = cy(b.camera);
+                    const mid = (x1 + x2) / 2;
+                    const lit = hoverStay(a) || hoverStay(b);
+                    return <path key={k} d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`} className={`traj-link${newDay ? " overnight" : ""}${lit ? " lit" : ""}`} />;
+                  })}
+                </svg>
+                {stays.map((s, i) => {
+                  const first = s.items[0];
+                  const verdict = s.items.some((x) => x.t.verdict === "ambiguous") ? "ambiguous" : s.items.every((x) => x.t.verdict === "known") ? "known" : s.items[0].t.verdict ?? "unknown";
+                  const label = s.items.length > 1 ? `${first.seq} to ${s.items[s.items.length - 1].seq}` : `${first.seq}`;
                   return (
-                    <path
-                      key={`${a.t.tracklet_id}-${b.t.tracklet_id}`}
-                      d={`M ${xa} ${a.y} C ${mid} ${a.y}, ${mid} ${b.y}, ${xb} ${b.y}`}
-                      className={`traj-link${sameDay ? "" : " overnight"}${lit ? " lit" : ""}`}
-                      vectorEffect="non-scaling-stroke"
-                    />
+                    <button
+                      key={s.key}
+                      type="button"
+                      className={`traj-block traj2-pill idv-${verdict}${hoverStay(s) ? " lit" : ""}`}
+                      style={{ left: cx(i) - 31, width: 62, top: cy(s.camera) - 11 }}
+                      onMouseEnter={() => setHover(first.t.tracklet_id)}
+                      onMouseLeave={() => setHover(null)}
+                      onFocus={() => setHover(first.t.tracklet_id)}
+                      onBlur={() => setHover(null)}
+                      onClick={() => focus(first.t.tracklet_id)}
+                      aria-label={`Stay ${label} on ${cameraName(s.camera)} from ${fmtDateTime(s.start)}, ${verdict}`}
+                      title={`${cameraName(s.camera)}, ${fmtDateTime(s.start)} for ${fmtDuration(s.end - s.start)} (${s.items.length} tracklet${s.items.length > 1 ? "s" : ""})`}
+                    >
+                      <span className="traj-seq">{label}</span>
+                    </button>
                   );
                 })}
-              </svg>
-              {blocks.map(({ t, i, x0, x1, y }) => (
-                <button
-                  key={t.tracklet_id}
-                  type="button"
-                  className={`traj-block idv-${t.verdict ?? "unknown"}${hover === t.tracklet_id ? " lit" : ""}`}
-                  style={{ left: `${x0}%`, width: `${x1 - x0}%`, top: y - 9 }}
-                  onMouseEnter={() => setHover(t.tracklet_id)}
-                  onMouseLeave={() => setHover(null)}
-                  onFocus={() => setHover(t.tracklet_id)}
-                  onBlur={() => setHover(null)}
-                  onClick={() => focus(t.tracklet_id)}
-                  aria-label={`Sighting ${i + 1} on ${cameraName(t.camera_id)} at ${fmtDateTime(t.start_ts)}, ${t.verdict ?? "unknown"}`}
-                  title={`${i + 1}. ${cameraName(t.camera_id)}, ${fmtDateTime(t.start_ts)} for ${fmtDuration(t.end_ts - t.start_ts)}`}
-                >
-                  <span className="traj-seq">{i + 1}</span>
-                </button>
-              ))}
+              </div>
+              <div className="traj2-times" style={{ width }}>
+                {stays.map((s, i) => (
+                  <span key={s.key} className="traj2-time num" style={{ left: cx(i) }}>
+                    {fmtShortTime(s.start)}
+                    {i > 0 && s.start - stays[i - 1].end > 60 ? <em>{fmtDuration(s.start - stays[i - 1].end)} later</em> : null}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         </div>
-        {handoffs.length > 0 ? (
-          <ol className="handoffs" aria-label="Camera handoffs">
-            {handoffs.map(({ a, b, gap, sameDay }, k) => (
-              <li key={k} className={hover === a.t.tracklet_id || hover === b.t.tracklet_id ? "lit" : undefined}>
-                <span className="num">{k + 1}</span>
-                <span>{cameraName(a.t.camera_id)}</span>
-                <span className="handoff-arrow" aria-hidden="true" />
-                <span>{cameraName(b.t.camera_id)}</span>
-                <span className="muted">{sameDay ? `after ${fmtDuration(Math.max(0, gap))}` : `next day, ${fmtDay(b.t.start_ts)}`}</span>
-              </li>
-            ))}
+        {steps.some((s) => s.move) ? (
+          <ol className="handoffs" aria-label="Camera changes">
+            {steps
+              .filter((s) => s.move)
+              .map(({ a, b, gap, newDay }, k) => (
+                <li key={k} className={hoverStay(a) || hoverStay(b) ? "lit" : undefined}>
+                  <span>{cameraName(a.camera)}</span>
+                  <span className="handoff-arrow" aria-hidden="true" />
+                  <span>{cameraName(b.camera)}</span>
+                  <span className="muted">
+                    {newDay ? `next day, ${fmtDay(b.start)}` : gap <= 2 ? "at the same moment, the cameras overlap" : `after ${fmtDuration(Math.max(0, gap))}`}
+                  </span>
+                </li>
+              ))}
           </ol>
         ) : null}
       </section>

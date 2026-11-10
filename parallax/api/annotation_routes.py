@@ -133,6 +133,46 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
         ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
         return Response(content=buf.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
+    @router.get("/annotate/study-options")
+    def study_options(user: dict[str, Any] = Depends(require("admin"))) -> dict[str, Any]:
+        """What the Create study form offers: tasks with items awaiting review, and active annotators."""
+        from parallax.pipelines.annotation.study import items_of
+
+        tasks = [{"name": n, "awaiting": len(items_of(ctx, n, "awaiting_review"))} for n in sorted(task_specs)]
+        annotators = sorted(u["pseudonym"] for u in ctx.store.query("user", limit=100_000)
+                            if "annotator" in (u.get("roles") or []) and u.get("status", "active") == "active")
+        return {"tasks": [t for t in tasks if t["awaiting"] > 0], "annotators": annotators}
+
+    @router.post("/annotate/study")
+    def create_a_study(body: dict[str, Any] = Body(...), user: dict[str, Any] = Depends(require("admin"))) -> dict[str, Any]:
+        """Build a review queue from the chosen tasks and open a study on it. Admins only."""
+        from parallax.pipelines.annotation.queue import QueueError, build_queue
+
+        tasks = [str(t) for t in body.get("tasks") or []]
+        annotators = [str(a) for a in body.get("annotators") or []]
+        unknown = [t for t in tasks if t not in task_specs]
+        if not tasks or unknown:
+            raise HTTPException(status_code=400, detail=f"Choose at least one known task. Unknown: {unknown}")
+        if not annotators:
+            raise HTTPException(status_code=400, detail="Choose at least one annotator.")
+        have = {u["pseudonym"] for u in ctx.store.query("user", limit=100_000) if "annotator" in (u.get("roles") or [])}
+        if [a for a in annotators if a not in have]:
+            raise HTTPException(status_code=400, detail="Every chosen account must have the annotator role.")
+        try:
+            size = max(1, min(int(body.get("size", 80)), 5000))
+            double = min(max(float(body.get("double_fraction", 0.2)), 0.0), 1.0)
+            seed = int(body.get("seed", 0))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Size, double fraction and seed must be numbers.")
+        name = str(body.get("name") or "study")[:60]
+        try:
+            q = build_queue(ctx, [task_specs[t] for t in tasks], size, seed, name)
+            s = rs.create_study(ctx, q["queue_id"], annotators, seed, double, name)
+        except (QueueError, rs.StudyError) as e:
+            raise fail(e)
+        ctx.log.append("annotation.study_created", "annotation_engine", {"study_id": s["study_id"], "by": user["pseudonym"], "tasks": tasks, "annotators": annotators, "size": size})
+        return {"study_id": s["study_id"], "queue_id": q["queue_id"], "counts": q.get("counts"), "annotators": annotators}
+
     @router.get("/annotate/clip/{item_id}/{track}")
     def clip(item_id: str, track: int, user: dict[str, Any] = Depends(require("annotator", "adjudicator"))) -> FileResponse:
         """The original recording around one tracklet, with that person boxed and no identity drawn."""

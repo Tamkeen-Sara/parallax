@@ -17,6 +17,90 @@ type Dash = {
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "n/a" : `${(v * 100).toFixed(1)} percent`);
 const secs = (v: number | null | undefined) => (v === null || v === undefined ? "n/a" : `${v.toFixed(1)} s`);
 
+function CreateStudy({ onCreated }: { onCreated: (id: string) => void }) {
+  const [opts, setOpts] = useState<{ tasks: { name: string; awaiting: number }[]; annotators: string[] } | null>(null);
+  const [tasks, setTasks] = useState<string[]>([]);
+  const [annotators, setAnnotators] = useState<string[]>([]);
+  const [size, setSize] = useState(80);
+  const [double, setDouble] = useState(20);
+  const [name, setName] = useState("study");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    annotate
+      .studyOptions()
+      .then(setOpts)
+      .catch((e) => setErr(String(e.message ?? e)));
+  }, []);
+
+  const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const r = await annotate.createStudy({ tasks, annotators, size, double_fraction: double / 100, name });
+      setMsg(`Study ${r.study_id} created for ${r.annotators.join(", ")}.`);
+      onCreated(r.study_id);
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : String(x));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="panel form-stack" onSubmit={submit} aria-label="Create a study">
+      <h2 className="panel-title">Create a study</h2>
+      <p className="muted small">
+        A study takes items that are waiting for review, shares them out between the annotators you pick, and gives each person the evidence in a fixed mix of conditions. Items shared between two people are how agreement is measured.
+      </p>
+      {opts && opts.tasks.length === 0 ? <p className="muted">No task has items waiting for review yet. Run the annotation engine first (parallax annotate auto, or annotate run).</p> : null}
+      <fieldset>
+        <legend>Tasks (items waiting)</legend>
+        {(opts?.tasks ?? []).map((t) => (
+          <label key={t.name} className="check">
+            <input type="checkbox" checked={tasks.includes(t.name)} onChange={() => toggle(tasks, setTasks, t.name)} /> {t.name.replace(/_/g, " ")} <span className="muted num">{t.awaiting}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>Annotators</legend>
+        {(opts?.annotators ?? []).map((a) => (
+          <label key={a} className="check">
+            <input type="checkbox" checked={annotators.includes(a)} onChange={() => toggle(annotators, setAnnotators, a)} /> <span className="mono">{a}</span>
+          </label>
+        ))}
+        {opts && opts.annotators.length === 0 ? <p className="muted">No active annotator accounts yet. Approve one under Users.</p> : null}
+      </fieldset>
+      <div className="form-row">
+        <label>
+          <span>Items in the queue</span>
+          <input type="number" min={1} max={5000} value={size} onChange={(e) => setSize(Number(e.target.value))} />
+        </label>
+        <label>
+          <span>Shared with a second annotator (percent)</span>
+          <input type="number" min={0} max={100} value={double} onChange={(e) => setDouble(Number(e.target.value))} />
+        </label>
+        <label>
+          <span>Name</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+        </label>
+      </div>
+      {annotators.length < 2 && double > 0 ? <p className="muted small">With one annotator nothing can be shared, so agreement cannot be measured. Pick two or more for that.</p> : null}
+      {err ? <p className="form-error" role="alert">{err}</p> : null}
+      {msg ? <p role="status">{msg}</p> : null}
+      <button type="submit" className="btn btn-primary" disabled={busy || tasks.length === 0 || annotators.length === 0}>
+        {busy ? "Creating" : "Create study"}
+      </button>
+    </form>
+  );
+}
+
 export default function AnnotationAdminPage() {
   const { hasRole, session } = useSession();
   const [studies, setStudies] = useState<StudySummary[] | null>(null);
@@ -72,10 +156,16 @@ export default function AnnotationAdminPage() {
         results.
       </p>
       {error ? <p className="form-error">{error}</p> : null}
+      <CreateStudy
+        onCreated={(id) => {
+          annotate.studies().then((s) => {
+            setStudies(s);
+            setStudyId(id);
+          });
+        }}
+      />
       {studies === null ? <p className="muted">Loading studies.</p> : null}
-      {studies && studies.length === 0 ? (
-        <p className="muted">No study yet. Build a queue with parallax data queue, then create one with parallax annotate study.</p>
-      ) : null}
+      {studies && studies.length === 0 ? <p className="muted">No study yet. Create one above.</p> : null}
       {studies && studies.length > 0 ? (
         <div className="toolbar">
           <label className="topbar-field">

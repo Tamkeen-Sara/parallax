@@ -600,6 +600,9 @@ export const annotate = {
     time_range?: { start_s: number; end_s: number };
   }) => request<{ review_id: string; seconds: number; idle_seconds: number }>("/api/annotate/submit", json(body)),
   undo: (studyId: string) => request<{ undone: string; item_id: string }>("/api/annotate/undo", json({ study_id: studyId })),
+  studyOptions: () => request<{ tasks: { name: string; awaiting: number }[]; annotators: string[] }>("/api/annotate/study-options"),
+  createStudy: (body: { tasks: string[]; annotators: string[]; size: number; double_fraction: number; name: string }) =>
+    request<{ study_id: string; queue_id: string; annotators: string[] }>("/api/annotate/study", json(body)),
   disagreements: (studyId: string) => request<Disagreement[]>(`/api/annotate/disagreements?study_id=${encodeURIComponent(studyId)}`),
   adjudicate: (body: { study_id: string; item_id: string; final_label: string }) =>
     request<{ review_id: string }>("/api/annotate/adjudicate", json(body)),

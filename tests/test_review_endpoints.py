@@ -226,3 +226,17 @@ def test_a_not_sure_item_reaches_the_adjudicator_even_with_one_annotator(env):
     assert mine and mine[0]["reason"] == "unsure" and mine[0]["labels"][0] == "unsure"
     assert client.post("/api/annotate/adjudicate", headers=adj, json={"study_id": sid, "item_id": item["item_id"], "final_label": spec.label_space[0]}).status_code == 200
     assert item["item_id"] not in {d["item_id"] for d in client.get("/api/annotate/disagreements", params={"study_id": sid}, headers=adj).json()}
+
+
+def test_an_admin_can_create_a_study_from_the_api_and_others_cannot(env):
+    ctx, spec, study, gold, client, login, _ = env
+    boss, ann = login("boss"), login("ann01")
+    body = {"tasks": [spec.name], "annotators": ["ann01", "ann02"], "size": 10, "double_fraction": 0.5, "name": "web"}
+    assert client.post("/api/annotate/study", json=body, headers=ann).status_code == 403
+    opts = client.get("/api/annotate/study-options", headers=boss).json()
+    assert "ann01" in opts["annotators"] and all("name" in t for t in opts["tasks"])
+    bad = client.post("/api/annotate/study", json={**body, "annotators": ["adj01"]}, headers=boss)
+    assert bad.status_code == 400
+    ok = client.post("/api/annotate/study", json=body, headers=boss)
+    assert ok.status_code == 200 and ok.json()["study_id"].startswith("s-")
+    assert ctx.log.records(kind="annotation.study_created")
