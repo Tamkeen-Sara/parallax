@@ -26,6 +26,7 @@ from parallax.pipelines.annotation.event_record import view_of
 from parallax.pipelines.annotation.spec import LabelTaskSpec
 from parallax.pipelines.annotation.study import items_of
 
+MODEL_SCORE_FIELDS = ("similarity", "confidence", "score")
 SHARES = {"uncertainty": 0.40, "diversity": 0.30, "disagreement": 0.20, "random": 0.10}
 GOLD_FRACTION = 0.05
 
@@ -150,6 +151,10 @@ def item_payload(ctx: Any, spec: LabelTaskSpec, item_id: str, condition: str, po
         "evidence": view_of(record, spec.requires), "scene": {k: record["scene"].get(k) for k in ("camera_id", "hour", "location")},
         "media": media or [], "schema_version": item["schema_version"],
     }
+    if condition == "A":
+        # The blind condition shows evidence only, so scores a model computed (an appearance
+        # similarity, a confidence) are left out too; they would reveal the model's opinion.
+        out["evidence"] = {k: v for k, v in out["evidence"].items() if not any(m in k for m in MODEL_SCORE_FIELDS)}
     if position is not None:
         out["position"] = position
     if condition in ("B", "C"):

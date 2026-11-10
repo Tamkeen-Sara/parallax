@@ -6,12 +6,16 @@
  * midnight:  the night theme for control rooms (palette 3: midnight navy and honey oak).
  * ink:       slides, posters and demo material (palette 1: ink black, cream, burnt orange).
  *
+ * A section can borrow a theme with the class theme-midnight or theme-parchment, for example
+ * the dark privacy band on the public home page.
+ *
  * scripts/check_contrast.py reads this file and fails the build when any text and surface pair
  * is below 4.5 to 1, or any severity or status colour is below 3 to 1 against its surface.
  */
 
 :root,
-:root[data-theme="parchment"] {
+:root[data-theme="parchment"],
+.theme-parchment {
   --surface: #f4eee2;
   --surface-raised: #fbf7ee;
   --surface-sunk: #eee7da;
@@ -33,7 +37,8 @@
   color-scheme: light;
 }
 
-:root[data-theme="midnight"] {
+:root[data-theme="midnight"],
+.theme-midnight {
   --surface: #0f1829;
   --surface-raised: #17233a;
   --surface-sunk: #0a1120;

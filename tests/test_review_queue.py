@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+from pathlib import Path
 
 import pytest
 
@@ -98,3 +99,17 @@ def test_payload_carries_no_gold_flag_reason_or_status(queued):
 def test_empty_pool_is_an_error(tmp_path):
     with pytest.raises(QueueError, match="no items"):
         build_queue(make_ctx(tmp_path), [parse_spec(DEMO_SPEC)], size=10)
+
+
+def test_condition_a_hides_model_scores_from_the_evidence(tmp_path):
+    from parallax.pipelines.annotation.spec import load_spec
+    from tests.test_annotation_engine import pair_record
+
+    ctx = make_ctx(tmp_path)
+    spec = load_spec(Path(__file__).resolve().parents[1] / "configs/annotation/tasks/identity_pair.yaml")
+    rec = pair_record(1, 0.9)
+    run_task(ctx, spec, [rec])
+    iid = f"identity_pair:{rec['record_id']}"
+    assert "pair.similarity" not in item_payload(ctx, spec, iid, "A")["evidence"]
+    assert "pair.gap_s" in item_payload(ctx, spec, iid, "A")["evidence"]
+    assert "pair.similarity" in item_payload(ctx, spec, iid, "B")["evidence"]

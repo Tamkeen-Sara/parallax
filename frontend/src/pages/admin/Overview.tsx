@@ -12,7 +12,7 @@ export default function OverviewPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [resets, setResets] = useState<number>(0);
   const [studies, setStudies] = useState<StudySummary[] | null>(null);
-  const [registry, setRegistry] = useState<number | null>(null);
+  const [registry, setRegistry] = useState<string | null>(null);
 
   useEffect(() => {
     users.list().then(setAccounts).catch(() => setAccounts([]));
@@ -21,10 +21,12 @@ export default function OverviewPage() {
     api
       .registry()
       .then((r: unknown) => {
-        const entries = (r as { entries?: Record<string, unknown> })?.entries;
-        setRegistry(entries ? Object.keys(entries).length : Array.isArray(r) ? r.length : null);
+        // The registry is an object keyed by "module/component", each with its production version.
+        const raw = r as Record<string, { production?: string | null }> & { entries?: Record<string, { production?: string | null }> };
+        const comps = Object.values(raw.entries ?? raw).filter((v) => v && typeof v === "object");
+        setRegistry(`${comps.filter((c) => c.production).length} of ${comps.length}`);
       })
-      .catch(() => setRegistry(null));
+      .catch(() => setRegistry("n/a"));
   }, []);
 
   const pending = (accounts ?? []).filter((a) => a.status === "pending");
@@ -36,7 +38,7 @@ export default function OverviewPage() {
     { label: "Active accounts", value: accounts === null ? "..." : String(active.length), to: "/admin/users", tone: "ok" },
     { label: "Cameras", value: cameras.data ? String(cameras.data.length) : "...", to: "/live", tone: h?.running ? "ok" : "warn" },
     { label: "Annotation studies", value: studies === null ? "..." : String(studies.length), to: "/admin/annotation", tone: "ok" },
-    { label: "Model components", value: registry === null ? "..." : String(registry), to: "/admin/registry", tone: "ok" },
+    { label: "Model components in production", value: registry ?? "...", to: "/admin/registry", tone: "ok" },
   ];
 
   return (

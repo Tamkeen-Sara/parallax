@@ -35,16 +35,24 @@ describe("roles", () => {
   it("shows the public home page when signed out, and sends console pages to sign in", async () => {
     serve(null);
     at("/");
-    await waitFor(() => expect(screen.getByText("Every alert says what it rests on.")).toBeTruthy());
+    await waitFor(() => expect(document.querySelector(".lp-title")?.textContent).toContain("says what it rests on."));
+    expect(screen.getAllByText("Request access").length).toBeGreaterThan(0);
     cleanup();
     serve(null);
     at("/live");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy());
   });
 
-  it("sends an annotator to My work and keeps them off the desk", async () => {
+  it("keeps the home page open when signed in, with a way back into the console", async () => {
     serve({ pseudonym: "ann01", roles: ["annotator"] });
     at("/");
+    await waitFor(() => expect(screen.getAllByText("Open the console").length).toBeGreaterThan(0));
+    expect(screen.queryByText("Request access")).toBeNull();
+  });
+
+  it("gives an annotator My work and keeps them off the desk", async () => {
+    serve({ pseudonym: "ann01", roles: ["annotator"] });
+    at("/work");
     await waitFor(() => expect(screen.getByText("Hello, ann01")).toBeTruthy());
     await waitFor(() => expect(document.querySelector(".study-card")?.textContent).toContain("3 of 10 reviewed"));
     const rail = document.querySelector(".sidebar")?.textContent ?? "";

@@ -35,12 +35,12 @@ function RailItem({ to, label, icon }: { to: string; label: string; icon: string
 }
 
 function Rail() {
-  const { hasRole } = useSession();
+  const { hasRole, home } = useSession();
   const operator = hasRole("operator");
   const annotator = hasRole("annotator", "adjudicator");
   return (
     <nav className="sidebar" aria-label="Main">
-      <Link to="/" className="brand" aria-label="Parallax home">
+      <Link to={home()} className="brand" aria-label="Your home screen">
         <BrandMark />
         <div className="brand-name">Parallax</div>
       </Link>
@@ -120,7 +120,7 @@ function UserMenu() {
       {open ? (
         <div className="menu" role="menu">
           <Link role="menuitem" to="/" onClick={() => setOpen(false)}>
-            Parallax home page
+            Home page
           </Link>
           <button
             role="menuitem"

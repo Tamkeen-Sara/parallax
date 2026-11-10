@@ -10,6 +10,7 @@ import "@fontsource/source-serif-4/600.css";
 import "./theme/themes.css";
 import "./styles.css";
 import "./site.css";
+import "./landing.css";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 

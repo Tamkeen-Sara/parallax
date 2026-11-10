@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ToastProvider } from "./motion";
-import { SessionProvider, useSession } from "./session";
+import { SessionProvider } from "./session";
 import { AppShell, RequireRole } from "./shell";
 import PublicLayout from "./pages/public/PublicLayout";
 import HomePage from "./pages/public/Home";
@@ -25,12 +25,6 @@ import TrainingPage from "./pages/admin/Training";
 import SystemPage from "./pages/admin/System";
 import AnnotationAdminPage from "./pages/admin/Annotation";
 
-// Signed out, "/" is the public home page. Signed in, it opens the home screen of your role.
-function Root() {
-  const { session, checking, home } = useSession();
-  if (checking) return <div className="boot">Loading</div>;
-  return session ? <Navigate to={home()} replace /> : <HomePage />;
-}
 
 function NotFound() {
   return (
@@ -51,7 +45,7 @@ export default function App() {
       <ToastProvider>
         <Routes>
           <Route element={<PublicLayout />}>
-            <Route path="/" element={<Root />} />
+            <Route path="/" element={<HomePage />} />
             <Route path="/signin" element={<SignInPage />} />
             <Route path="/signup" element={<SignUpPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />

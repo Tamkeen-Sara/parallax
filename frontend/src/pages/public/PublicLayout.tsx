@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../../session";
 
 export function BrandMark({ className = "brand-mark" }: { className?: string }) {
@@ -11,6 +11,48 @@ export function BrandMark({ className = "brand-mark" }: { className?: string }) 
   );
 }
 
+const PLATFORM = [
+  { to: "/#platform", title: "Anomaly detection", text: "Falls, fights and left objects, with a second look before an alert" },
+  { to: "/#platform", title: "Re-identification", text: "One pseudonymous id across cameras and days, never from faces" },
+  { to: "/#platform", title: "Person search", text: "Describe someone in plain words and get ranked sightings" },
+  { to: "/#platform", title: "Reasoning agent", text: "Uncertain cases explained, every sentence citing evidence" },
+];
+
+function PlatformMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, []);
+  return (
+    <div className="lp-menu" ref={ref} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" className="lp-menu-button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)}>
+        Platform
+        <svg viewBox="0 0 12 12" aria-hidden="true" className={`lp-caret${open ? " up" : ""}`}>
+          <path d="M2 4l4 4 4-4" />
+        </svg>
+      </button>
+      {open ? (
+        <div className="lp-mega">
+          {PLATFORM.map((p) => (
+            <Link key={p.title} to={p.to} className="lp-mega-item" onClick={() => setOpen(false)}>
+              <strong>{p.title}</strong>
+              <span>{p.text}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function PublicLayout() {
   const { session, home } = useSession();
   const { pathname, hash } = useLocation();
@@ -18,45 +60,50 @@ export default function PublicLayout() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 8);
+    const on = () => setScrolled(window.scrollY > 12);
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
   useEffect(() => {
     setOpen(false);
-    if (hash) document.querySelector(hash)?.scrollIntoView({ behavior: "smooth" });
-    else window.scrollTo({ top: 0 });
+    if (hash) document.querySelector(hash)?.scrollIntoView?.({ behavior: "smooth" });
+    else window.scrollTo?.({ top: 0 });
   }, [pathname, hash]);
 
   return (
     <div className="site">
       <header className={`site-header${scrolled ? " scrolled" : ""}`}>
-        <Link to="/" className="site-brand" aria-label="Parallax home">
+        <Link to="/" className="site-brand" aria-label="Parallax home page">
           <BrandMark />
           <span>Parallax</span>
         </Link>
-        <button type="button" className="site-menu-toggle" aria-expanded={open} aria-controls="site-nav" onClick={() => setOpen((v) => !v)}>
-          Menu
+        <button type="button" className="btn btn-quiet site-menu-toggle" aria-expanded={open} aria-controls="site-nav" onClick={() => setOpen((v) => !v)}>
+          {open ? "Close" : "Menu"}
         </button>
         <nav id="site-nav" className={`site-nav${open ? " open" : ""}`} aria-label="Site">
-          <Link to="/#modules">Modules</Link>
+          <PlatformMenu />
           <Link to="/#how">How it works</Link>
           <Link to="/#privacy">Privacy</Link>
-          <Link to="/#roles">Who uses it</Link>
+          <Link to="/#roles">Roles</Link>
           {session ? (
-            <Link to={home()} className="btn btn-primary">
-              Open the console
-            </Link>
+            <span className="site-account">
+              <span className="avatar" aria-hidden="true">
+                {session.pseudonym.slice(0, 2).toUpperCase()}
+              </span>
+              <Link to={home()} className="btn btn-primary">
+                Open the console
+              </Link>
+            </span>
           ) : (
-            <>
-              <NavLink to="/signin" className="site-nav-quiet">
+            <span className="site-account">
+              <Link to="/signin" className="site-nav-quiet">
                 Sign in
-              </NavLink>
+              </Link>
               <Link to="/signup" className="btn btn-primary">
                 Request access
               </Link>
-            </>
+            </span>
           )}
         </nav>
       </header>
@@ -64,16 +111,40 @@ export default function PublicLayout() {
         <Outlet />
       </main>
       <footer className="site-footer">
-        <div className="site-footer-inner">
-          <div className="site-brand">
-            <BrandMark />
-            <span>Parallax</span>
+        <div className="site-footer-grid">
+          <div>
+            <Link to="/" className="site-brand">
+              <BrandMark />
+              <span>Parallax</span>
+            </Link>
+            <p className="muted">An automated agentic platform for campus surveillance. Final Year Project, BS Data Science, NUST SEECS, MachVis lab.</p>
           </div>
-          <p className="muted">
-            An automated agentic platform for campus surveillance. Final Year Project, BS Data Science, NUST SEECS, MachVis lab, 2026 to 2027.
-          </p>
-          <p className="muted">Runs inside the lab network. No face recognition, no names, every decision on the record.</p>
+          <div>
+            <h4>Platform</h4>
+            <Link to="/#platform">Modules</Link>
+            <Link to="/#how">How it works</Link>
+            <Link to="/#privacy">Privacy</Link>
+          </div>
+          <div>
+            <h4>Account</h4>
+            {session ? (
+              <Link to={home()}>Open the console</Link>
+            ) : (
+              <>
+                <Link to="/signin">Sign in</Link>
+                <Link to="/signup">Request access</Link>
+                <Link to="/forgot-password">Forgot password</Link>
+              </>
+            )}
+          </div>
+          <div>
+            <h4>Commitments</h4>
+            <span className="muted">No face recognition</span>
+            <span className="muted">Footage stays in the lab</span>
+            <span className="muted">Every decision on the record</span>
+          </div>
         </div>
+        <p className="site-footer-base muted">2026 to 2027, NUST SEECS. Supervised by Dr. Muhammad Moazam Fraz.</p>
       </footer>
     </div>
   );
