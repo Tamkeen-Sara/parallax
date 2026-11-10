@@ -13,6 +13,13 @@ import { useSession } from "../session";
 type Action = "accepted" | "edited" | "rejected" | "unsure";
 const UNSURE = "__unsure__";
 
+const clipVideos = () => Array.from(document.querySelectorAll<HTMLVideoElement>("video.clip"));
+const systemNote = (item: ReviewItem, k: number) => {
+  const s = item.system_labels?.find((x) => x.track === k);
+  if (!s) return undefined;
+  return s.id ? `System label: ${s.id} (${s.verdict ?? "decided"})` : `System label: none yet (${s.verdict ?? "undecided"})`;
+};
+
 const LABEL_NAMES: Record<string, string> = {
   same: "Same person",
   different: "Different people",
@@ -51,11 +58,23 @@ function useAuthedImages(urls: string[]): (string | null)[] {
   return srcs;
 }
 
-export function Strip({ urls, frame, caption, playing, onToggle }: { urls: string[]; frame: number; caption: string; playing: boolean; onToggle: () => void }) {
-  const srcs = useAuthedImages(urls);
+export function Strip({ urls, clipUrl, frame, caption, note, playing, onToggle }: { urls: string[]; clipUrl?: string; frame: number; caption: string; note?: string; playing: boolean; onToggle: () => void }) {
+  const [clipFailed, setClipFailed] = useState(false);
+  const useClip = !!clipUrl && !clipFailed;
+  const srcs = useAuthedImages(useClip ? [] : urls);
   const n = urls.length;
   const i = n ? ((frame % n) + n) % n : 0;
   const src = srcs[i] ?? srcs.find((s) => s) ?? null;
+  if (useClip)
+    return (
+      <figure className="review-media">
+        <video className="clip" src={clipUrl} autoPlay loop muted playsInline controls onError={() => setClipFailed(true)} aria-label={caption} />
+        <figcaption>
+          {caption}
+          {note ? <span className="muted"> {note}</span> : null}
+        </figcaption>
+      </figure>
+    );
   return (
     <figure className="review-media">
       {n === 0 ? (
@@ -69,6 +88,7 @@ export function Strip({ urls, frame, caption, playing, onToggle }: { urls: strin
       <figcaption>
         {caption}
         {n > 1 ? <span className="muted num"> {i + 1} of {n}</span> : null}
+        {note ? <span className="muted"> {note}</span> : null}
       </figcaption>
     </figure>
   );
@@ -239,7 +259,8 @@ export default function ReviewPage() {
   }, [item]);
 
   useEffect(() => {
-    if (!playing || !item || !item.media.some((m, _, all) => all.filter((x) => (x.track ?? 0) === (m.track ?? 0)).length > 1)) return;
+    const imgs = item?.media.filter((m) => m.kind === "image") ?? [];
+    if (!playing || !item || clipVideos().length || !imgs.some((m, _, all) => all.filter((x) => (x.track ?? 0) === (m.track ?? 0)).length > 1)) return;
     const t = setInterval(() => setFrame((f) => f + 1), 400);
     return () => clearInterval(t);
   }, [playing, item]);
@@ -291,14 +312,25 @@ export default function ReviewPage() {
     if (label) void decide(item.proposal && label === item.proposal.label ? "accepted" : "edited", label);
   }, [item, text, choice, decide]);
 
-  const togglePlay = useCallback(
-    () =>
-      setPlaying((p) => {
-        if (!p) setReplays((r) => r + 1);
-        return !p;
-      }),
-    [],
-  );
+  const togglePlay = useCallback(() => {
+    const vids = clipVideos();
+    if (vids.length) {
+      const start = vids[0].paused;
+      vids.forEach((v) => (start ? void v.play() : v.pause()));
+      if (start) setReplays((r) => r + 1);
+      return;
+    }
+    setPlaying((p) => {
+      if (!p) setReplays((r) => r + 1);
+      return !p;
+    });
+  }, []);
+
+  const step = useCallback((dir: number) => {
+    const vids = clipVideos();
+    if (vids.length) vids.forEach((v) => (v.pause(), (v.currentTime = Math.max(0, v.currentTime + dir * 0.5))));
+    else setFrame((f) => f + dir);
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -320,8 +352,8 @@ export default function ReviewPage() {
       } else if (e.key === "ArrowUp" && n) {
         e.preventDefault();
         setChoice((c) => (c - 1 + n) % n);
-      } else if (e.key === "ArrowLeft") setFrame((f) => f - 1);
-      else if (e.key === "ArrowRight") setFrame((f) => f + 1);
+      } else if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
       else if (e.key === " " && !onButton) {
         e.preventDefault();
         togglePlay();
@@ -329,7 +361,7 @@ export default function ReviewPage() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [item, confirm, togglePlay]);
+  }, [item, confirm, togglePlay, step]);
 
   if (!session) {
     return (
@@ -353,10 +385,13 @@ export default function ReviewPage() {
   const space = item?.label_space ?? [];
   // Images grouped by tracklet: a pair has two groups, any other view one.
   const groups: string[][] = [];
+  const clips: (string | undefined)[] = [];
   for (const m of item?.media ?? []) {
     const k = item?.view === "identity_pair" ? (m.track ?? 0) : 0;
-    (groups[k] ??= []).push(m.url);
+    if (m.kind === "clip") clips[k] = m.url;
+    else (groups[k] ??= []).push(m.url);
   }
+  const hasClips = clips.some(Boolean);
   for (let i = 0; i < groups.length; i++) groups[i] ??= [];
   if (item?.view === "identity_pair") while (groups.length < 2) groups.push([]);
   return (
@@ -406,25 +441,29 @@ export default function ReviewPage() {
                 <Strip
                   key={k}
                   urls={urls}
+                  clipUrl={clips[k]}
                   frame={frame}
                   playing={playing}
                   onToggle={togglePlay}
+                  note={systemNote(item, k)}
                   caption={item.view === "identity_pair" ? (k === 0 ? "First tracklet" : "Second tracklet") : "Evidence"}
                 />
               ))}
             </div>
-            {groups.some((g) => g.length > 1) ? (
+            {hasClips || groups.some((g) => g.length > 1) ? (
               <div className="player-controls" role="group" aria-label="Playback">
-                <button type="button" className="btn btn-quiet" onClick={() => setFrame((f) => f - 1)} aria-label="Step back">
+                <button type="button" className="btn btn-quiet" onClick={() => step(-1)} aria-label="Step back">
                   Back
                 </button>
                 <button type="button" className="btn" onClick={togglePlay}>
-                  {playing ? "Pause" : "Play"}
+                  {playing || hasClips ? "Play or pause" : "Play"}
                 </button>
-                <button type="button" className="btn btn-quiet" onClick={() => setFrame((f) => f + 1)} aria-label="Step forward">
+                <button type="button" className="btn btn-quiet" onClick={() => step(1)} aria-label="Step forward">
                   Forward
                 </button>
-                <span className="muted small">Plays the crops kept for each track, side by side.</span>
+                <span className="muted small">
+                  {hasClips ? "Orange box: the person this tracklet is about. Grey boxes: other people in view." : "Plays the crops kept for each track, side by side."}
+                </span>
               </div>
             ) : null}
             {item.view === "event_clip" && range ? (

@@ -424,12 +424,15 @@ export interface ReviewItem {
   total: number;
   study_id: string;
   proposal?: { label: string; reason: string; confidence: number };
+  /** What the system decided for each tracklet. Only sent when the proposal is shown too. */
+  system_labels?: { track: number; id: string | null; verdict: string | null }[];
   judge?: { verdict: string; reason: string };
 }
 
 export interface Disagreement {
   item_id: string;
   labels: string[];
+  reason?: "unsure" | "disagreement";
   view: ReviewItem["view"];
   task: string;
   label_space: string[];

@@ -211,3 +211,18 @@ def test_a_pair_item_exposes_each_tracklets_crop_strip_in_order(tmp_path):
     got = media_entries(ctx, "i1")
     assert [k for k, _ in got] == [0, 0, 0, 1, 1, 2], "frames are grouped by tracklet, a track without a strip falls back to its thumbnail"
     assert got[-1][1] == "thumbs/c3.jpg"
+
+
+def test_a_not_sure_item_reaches_the_adjudicator_even_with_one_annotator(env):
+    ctx, spec, study, gold, client, login, _ = env
+    sid = study["study_id"]
+    ann = login("ann01")
+    item = client.get("/api/annotate/next", params={"study_id": sid}, headers=ann).json()
+    body = {"study_id": sid, "item_id": item["item_id"], "action": "unsure", "final_label": None, "event_times_ms": [0, 500]}
+    assert client.post("/api/annotate/submit", json=body, headers=ann).status_code == 200
+    adj = login("adj01")
+    open_items = client.get("/api/annotate/disagreements", params={"study_id": sid}, headers=adj).json()
+    mine = [d for d in open_items if d["item_id"] == item["item_id"]]
+    assert mine and mine[0]["reason"] == "unsure" and mine[0]["labels"][0] == "unsure"
+    assert client.post("/api/annotate/adjudicate", headers=adj, json={"study_id": sid, "item_id": item["item_id"], "final_label": spec.label_space[0]}).status_code == 200
+    assert item["item_id"] not in {d["item_id"] for d in client.get("/api/annotate/disagreements", params={"study_id": sid}, headers=adj).json()}

@@ -165,3 +165,30 @@ describe("the one list of choices", () => {
     expect(submitted[0].action).toBe("unsure");
   });
 });
+
+describe("real clips", () => {
+  it("plays a clip for each tracklet and shows the system label only with a proposal", async () => {
+    queue = makeItems("identity_pair").map((it, i) => ({
+      ...it,
+      media: [
+        { kind: "clip", track: 0, url: "/api/annotate/clip/x/0" },
+        { kind: "clip", track: 1, url: "/api/annotate/clip/x/1" },
+      ] as { kind: string; track?: number; url: string }[],
+      ...(i === 0 ? {} : { system_labels: [{ track: 0, id: "P7", verdict: "known" }, { track: 1, id: "P7", verdict: "known" }] }),
+    })) as typeof queue;
+    render(
+      <MemoryRouter>
+        <SessionProvider>
+          <ReviewPage />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(document.querySelectorAll("video.clip").length).toBe(2));
+    // Item 1 is the blind condition: no system label may appear.
+    expect(document.body.textContent).not.toContain("System label");
+    expect(screen.getByText(/Orange box/)).toBeTruthy();
+    await press("Enter");
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    await waitFor(() => expect(document.body.textContent).toContain("System label: P7 (known)"));
+  });
+});

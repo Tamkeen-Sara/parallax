@@ -810,3 +810,12 @@ a {
   color: var(--text-muted);
   max-width: 52ch;
 }
+
+.review-media video.clip {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  background: var(--media-ground);
+  border-radius: var(--radius);
+}

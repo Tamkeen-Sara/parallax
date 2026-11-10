@@ -83,7 +83,12 @@ export default function AdjudicatePage() {
   }, [item, space.length, save]);
 
   const groups: string[][] = [];
-  for (const m of item?.media ?? []) (groups[item?.view === "identity_pair" ? (m.track ?? 0) : 0] ??= []).push(m.url);
+  const clips: (string | undefined)[] = [];
+  for (const m of item?.media ?? []) {
+    const k = item?.view === "identity_pair" ? (m.track ?? 0) : 0;
+    if (m.kind === "clip") clips[k] = m.url;
+    else (groups[k] ??= []).push(m.url);
+  }
   for (let i = 0; i < groups.length; i++) groups[i] ??= [];
 
   return (
@@ -111,13 +116,15 @@ export default function AdjudicatePage() {
         <div className="review-grid">
           <section className="review-item" aria-label="Evidence">
             <p className="muted">
-              {items?.length} left. The two annotators chose: <strong>{item.labels.map(nice).join(" and ")}</strong>.
+              {items?.length} left. {item.reason === "unsure" ? "An annotator was not sure." : "The annotators disagreed."} They chose:{" "}
+              <strong>{item.labels.map((l) => (l === "unsure" ? "Not sure" : nice(l))).join(" and ")}</strong>.
             </p>
             <div className={`review-media-row view-${item.view}`}>
               {groups.map((urls, k) => (
                 <Strip
                   key={k}
                   urls={urls}
+                  clipUrl={clips[k]}
                   frame={frame}
                   playing={playing}
                   onToggle={() => setPlaying((p) => !p)}

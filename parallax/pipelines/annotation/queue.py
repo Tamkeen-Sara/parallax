@@ -158,6 +158,14 @@ def item_payload(ctx: Any, spec: LabelTaskSpec, item_id: str, condition: str, po
     if position is not None:
         out["position"] = position
     if condition in ("B", "C"):
+        # What the system decided for each tracklet. Condition A leaves it out: two equal ids would give the answer away.
+        systems = []
+        for k, ref in enumerate(item["unit"]["refs"]):
+            doc = ctx.store.get("tracklet", ref.get("tracklet_id", "")) if ref.get("tracklet_id") else None
+            if doc:
+                systems.append({"track": k, "id": doc.get("global_id"), "verdict": doc.get("verdict")})
+        if systems:
+            out["system_labels"] = systems
         p = ctx.store.get("proposal", f"p-{item_id}")
         out["proposal"] = {"label": p["label"], "reason": p["reason"], "confidence": round(p["confidence"], 2)}
     if condition == "C":
