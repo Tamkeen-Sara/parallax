@@ -383,3 +383,84 @@ def auto_cmd(
     for k, v in sorted(m["counts"].items()):
         typer.echo(f"  {k:<18} {v}")
     typer.echo(f"{len(m['skipped'])} items skipped, each with its reason, in {out / 'manifest.json'}")
+
+
+@annotate_app.command("cvat-push")
+def cvat_push_cmd(
+    video: Path = typer.Option(..., "--video", help="Source video. Opened for reading only"),
+    clip_id: str = typer.Option(..., "--clip-id"),
+    mot: Path = typer.Option(..., "--mot", help="Stage 1 tracks as a MOT file written by the annotators"),
+    work: Path = typer.Option(..., "--work", help="Work area for proxies and CVAT files. Must be outside the footage root"),
+    start_s: float = typer.Option(0.0, "--start-s"),
+    end_s: float = typer.Option(0.0, "--end-s", help="0 means to the end of the video"),
+    annotator: str = typer.Option("unknown", "--annotator", help="Name of the annotator that produced the MOT file, recorded as provenance"),
+    fmt: str = typer.Option("xml", "--format", help="xml (CVAT for video 1.1, ids preserved by attribute) or mot (MOT 1.1)"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Write a proxy clip and the Stage 1 tracks, create a CVAT task and upload them."""
+    from parallax.pipelines.annotation import cvat as cv
+    from parallax.pipelines.data.annotate import read_mot
+    from parallax.pipelines.data.common import sha256_file
+    from parallax.pipelines.data.video import probe
+
+    ctx = _ctx(site)
+    info = probe(video)
+    fps = info.get("fps") or 25.0
+    n = info.get("frame_count_header") or 0
+    end = end_s or n / fps
+    clip = {"clip_id": clip_id, "video_id": video.stem, "start_s": start_s, "end_s": end, "fps": fps,
+            "start_frame": int(start_s * fps), "end_frame": int(end * fps)}
+    try:
+        client = cv.CvatClient(**vars(cv.resolve_config(ctx.settings)))
+        manifest = cv.prepare_clip(clip, video, read_mot(mot), work, ctx.store, ctx.log,
+                                   {"annotator": annotator, "mot_sha256": sha256_file(mot)},
+                                   max_width=ctx.settings.annotation.cvat.proxy_width, label=ctx.settings.annotation.cvat.label)
+        task = cv.push_clip(client, manifest, work, ctx.store, ctx.log, cv.XML_FORMAT if fmt == "xml" else cv.MOT_FORMAT)
+    except Exception as e:  # noqa: BLE001 - report any refusal or CVAT error to the person at the terminal
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"CVAT task {task} created for clip {clip_id} at {ctx.settings.annotation.cvat.base_url}/tasks/{task}")
+
+
+@annotate_app.command("cvat-pull")
+def cvat_pull_cmd(
+    clip_id: str = typer.Option(..., "--clip-id"),
+    reviewer: str = typer.Option("", "--reviewer", help="Pseudonym of the person who corrected the task"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Export the corrected task from CVAT and write the tracks to the store."""
+    from parallax.pipelines.annotation import cvat as cv
+
+    ctx = _ctx(site)
+    try:
+        client = cv.CvatClient(**vars(cv.resolve_config(ctx.settings)))
+        summary = cv.import_corrected(client, clip_id, ctx.store, ctx.log, reviewer)
+    except Exception as e:  # noqa: BLE001
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(summary))
+
+
+@annotate_app.command("gsam2-kaggle")
+def gsam2_kaggle_cmd(
+    clip: Path = typer.Option(..., "--clip", help="A clip from a PUBLIC dataset"),
+    clip_id: str = typer.Option(..., "--clip-id"),
+    data_source: str = typer.Option(..., "--data-source", help="Name and licence of the public dataset, written into the run report"),
+    public: bool = typer.Option(False, "--public", help="Confirm the clip is from a public dataset. Campus footage is refused"),
+    clip_slug: str = typer.Option("tamkeensara/parallax-gsam2-clip", "--clip-slug"),
+    code_slug: str = typer.Option("tamkeensara/parallax-code", "--code-slug"),
+    kernel_slug: str = typer.Option("tamkeensara/parallax-gsam2", "--kernel-slug"),
+    prompts: str = typer.Option("person.", "--prompts", help='For example "person. bag."'),
+    max_frames: int = typer.Option(150, "--max-frames"),
+    out: Path = typer.Option(Path("runs/kaggle/gsam2"), "--out"),
+) -> None:
+    """Run the Grounded SAM 2 annotator on one public clip on a Kaggle GPU and download the tracks and the run report."""
+    from parallax.pipelines.data.grounded_sam2_kaggle import PublicDataOnly, run_remote
+
+    try:
+        res = run_remote(clip, clip_id, data_source, "public" if public else "campus", clip_slug, code_slug, kernel_slug, out,
+                         prompts=prompts, max_frames=max_frames)
+    except PublicDataOnly as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(res, indent=2))

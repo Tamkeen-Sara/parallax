@@ -241,34 +241,222 @@ class MotionAnnotator(Annotator):
         return self._tracker.finish()
 
 
+_DETECTOR_CACHE: dict[tuple, Any] = {}
+
+
+def rfdetr_available() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("rfdetr") is not None
+
+
+class PerceptionAnnotator(Annotator):
+    """Person boxes and tracks from the platform's own shared perception, on CPU or GPU.
+
+    It uses the same detector and tracker classes as the live pipeline (``parallax.perception``):
+    a person detector followed by ByteTrack from ``supervision``. With ``detector: auto`` the best
+    detector that is installed is chosen in this order: RF-DETR (the production detector), then the
+    YOLOX person detector that ships with ``rtmlib`` (ONNX, runs on CPU), then the motion detector.
+    Falling back to motion is never silent: a ``RuntimeWarning`` is raised and the detector that
+    was really used is written to ``describe()`` so it lands in the release manifest.
+
+    ``stride`` runs the detector on every n-th frame only, which is how a CPU keeps up on long
+    clips. The rows keep the real frame numbers, and ByteTrack is told the reduced frame rate.
+    """
+
+    name = "perception"
+
+    def __init__(self, detector: str = "auto", threshold: float = 0.3, stride: int = 1, device: str = "cpu",
+                 min_hits: int = 3, rfdetr_size: str = "base", min_height_frac: float = 0.0):
+        super().__init__(detector=detector, threshold=threshold, stride=stride, device=device, min_hits=min_hits,
+                         rfdetr_size=rfdetr_size, min_height_frac=min_height_frac)
+        self.resolved = self._resolve(detector)
+
+    def _resolve(self, requested: str) -> str:
+        import importlib.util
+        import warnings
+
+        if requested != "auto":
+            return requested
+        if rfdetr_available():
+            return "rfdetr"
+        if importlib.util.find_spec("rtmlib") is not None:
+            return "yolox"
+        warnings.warn("neither rfdetr nor rtmlib is installed, so the perception annotator is falling back to the motion "
+                      "detector, which finds moving blobs and not people; install 'parallax[perception]'",
+                      RuntimeWarning, stacklevel=3)
+        return "motion"
+
+    def describe(self) -> dict[str, Any]:
+        d = super().describe()
+        d["params"]["resolved_detector"] = self.resolved
+        return d
+
+    def _build(self):
+        from parallax.perception.detectors import YOLOXPersonDetector, build_detector
+
+        p = self.params
+        if self.resolved == "motion":
+            return build_detector("motion")
+        key = (self.resolved, float(p["threshold"]), str(p["device"]), str(p["rfdetr_size"]))
+        if key not in _DETECTOR_CACHE:
+            if self.resolved == "yolox":
+                _DETECTOR_CACHE[key] = YOLOXPersonDetector(float(p["threshold"]), device=str(p["device"]))
+            else:
+                _DETECTOR_CACHE[key] = build_detector(self.resolved, threshold=float(p["threshold"]), rfdetr_size=str(p["rfdetr_size"]))
+        return _DETECTOR_CACHE[key]
+
+    def start(self, fps: float, frame_size: tuple[int, int]) -> None:
+        from parallax.perception.tracking import PersonTracker
+
+        self._det = self._build()
+        self._fps = fps
+        self._stride = max(1, int(self.params["stride"]))
+        self._tracker = PersonTracker("bytetrack", frame_rate=max(1.0, fps / self._stride), lost_seconds=1.5)
+        if self._tracker.backend != "bytetrack":
+            raise RuntimeError(f"ByteTrack is unavailable ({self._tracker.fallback_reason}); refusing to annotate with the weaker IoU tracker")
+        self._min_h = float(self.params["min_height_frac"]) * frame_size[0]
+        self._i = 0
+        self._rows: dict[int, list[TrackRow]] = {}
+        self._cam = f"annot-{id(self)}"
+
+    def update(self, frame_bgr: np.ndarray) -> None:
+        from parallax.perception.video import Frame
+
+        self._i += 1
+        if (self._i - 1) % self._stride:
+            return
+        det = self._det.detect(Frame(self._cam, self._i - 1, (self._i - 1) / self._fps, frame_bgr, self._fps, None, 0.0))
+        if len(det):
+            keep = np.array([lbl == "person" and (b[3] - b[1]) >= self._min_h for lbl, b in zip(det.labels, det.xyxy)], dtype=bool)
+            det = det.select(keep)
+        ids = self._tracker.update(det, (self._i - 1) / self._fps)
+        for b, c, tid in zip(det.xyxy, det.scores, ids):
+            if int(tid) > 0:
+                self._rows.setdefault(int(tid), []).append(
+                    TrackRow(self._i, int(tid), float(b[0]), float(b[1]), float(b[2] - b[0]), float(b[3] - b[1]), float(c)))
+
+    def finish(self) -> list[TrackRow]:
+        kept = sorted(t for t, r in self._rows.items() if len(r) >= int(self.params["min_hits"]))
+        remap = {t: i + 1 for i, t in enumerate(kept)}
+        out = [TrackRow(r.frame, remap[t], r.x, r.y, r.w, r.h, r.conf) for t in kept for r in self._rows[t]]
+        out.sort(key=lambda r: (r.frame, r.track_id))
+        return out
+
+
+def mask_to_xywh(mask: np.ndarray) -> Optional[tuple[float, float, float, float]]:
+    """Tight box (x, y, w, h) around a boolean mask, or None for an empty mask."""
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0:
+        return None
+    x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    return float(x0), float(y0), float(x1 - x0), float(y1 - y0)
+
+
 class GroundedSAM2Annotator(Annotator):
-    """Open-vocabulary detection with mask propagation (Grounded SAM 2). GPU workstation only."""
+    """Open-vocabulary boxes and masks, propagated through the clip with SAM 2 (Grounded SAM 2).
+
+    Grounding DINO finds the prompted classes on the first frame of every chunk, SAM 2 turns those
+    boxes into masks and propagates them through the chunk's frames, and each mask becomes a MOT
+    row through its tight bounding box. Chunking bounds memory and lets people who enter later be
+    found again at the next chunk. An object keeps its id across chunks when its first box in a
+    chunk overlaps (IoU at least ``match_iou``) the last box of an object from the previous chunk.
+
+    Persons use ids 1, 2, ...; carried bags, when ``prompts`` contains ``bag.``, use ids from
+    ``bag_id_offset`` upward so they can be told apart in the one MOT file.
+
+    The models are imported lazily and need a GPU and checkpoints, so this class runs on the lab
+    workstation or on Kaggle (see ``scripts/kaggle_grounded_sam2.py``), not on a laptop. A
+    ``backend`` object with the methods of ``GroundedSAM2Backend`` can be passed in, which is how
+    the conversion logic is unit tested without any model.
+    """
 
     name = "grounded_sam2"
 
-    def __init__(self, **params: Any):
-        super().__init__(**params)
-        raise RuntimeError(
-            "The Grounded SAM 2 annotator is not enabled in this environment. On the GPU workstation: "
-            "1) clone https://github.com/IDEA-Research/Grounded-SAM-2 and install it with its CUDA requirements; "
-            "2) download the SAM 2.1 and Grounding DINO checkpoints listed in its README; "
-            "3) implement GroundedSAM2Annotator.annotate to prompt with 'person.' (plus 'bag.' or 'vehicle.' as needed), "
-            "propagate masks across the clip and convert them to MOT rows; "
-            "4) set annotate.annotator: grounded_sam2 in the data manifest. "
-            "Use annotator: motion to run the pipeline without a GPU."
-        )
+    def __init__(self, prompts: str = "person.", box_threshold: float = 0.35, text_threshold: float = 0.25, chunk: int = 60,
+                 stride: int = 1, match_iou: float = 0.4, min_hits: int = 3, bag_id_offset: int = 10000, device: str = "cuda",
+                 sam2_config: str = "configs/sam2.1/sam2.1_hiera_l.yaml", sam2_checkpoint: str = "checkpoints/sam2.1_hiera_large.pt",
+                 gdino_model: str = "IDEA-Research/grounding-dino-tiny", backend: Any = None):
+        super().__init__(prompts=prompts, box_threshold=box_threshold, text_threshold=text_threshold, chunk=chunk, stride=stride,
+                         match_iou=match_iou, min_hits=min_hits, bag_id_offset=bag_id_offset, device=device,
+                         sam2_config=sam2_config, sam2_checkpoint=sam2_checkpoint, gdino_model=gdino_model)
+        self._backend = backend
 
-    def start(self, fps: float, frame_size: tuple[int, int]) -> None:  # pragma: no cover
-        raise NotImplementedError
+    def _get_backend(self):
+        if self._backend is None:
+            from parallax.pipelines.data.grounded_sam2 import RealGroundedSAM2Backend
 
-    def update(self, frame_bgr: np.ndarray) -> None:  # pragma: no cover
-        raise NotImplementedError
+            p = self.params
+            self._backend = RealGroundedSAM2Backend(p["sam2_config"], p["sam2_checkpoint"], p["gdino_model"], p["device"])
+        return self._backend
 
-    def finish(self) -> list[TrackRow]:  # pragma: no cover
-        raise NotImplementedError
+    def start(self, fps: float, frame_size: tuple[int, int]) -> None:
+        self._be = self._get_backend()
+        self._stride = max(1, int(self.params["stride"]))
+        self._buf: list[tuple[int, np.ndarray]] = []
+        self._i = 0
+        self._rows: dict[int, list[TrackRow]] = {}
+        self._last: dict[int, tuple[float, float, float, float]] = {}
+        self._next = {"person": 1, "bag": int(self.params["bag_id_offset"])}
+
+    def update(self, frame_bgr: np.ndarray) -> None:
+        self._i += 1
+        if (self._i - 1) % self._stride == 0:
+            self._buf.append((self._i, frame_bgr.copy()))
+        if len(self._buf) >= int(self.params["chunk"]):
+            self._flush()
+
+    def _new_id(self, cls: str) -> int:
+        v = self._next[cls]
+        self._next[cls] += 1
+        return v
+
+    def _flush(self) -> None:
+        if not self._buf:
+            return
+        nums, frames = [n for n, _ in self._buf], [f for _, f in self._buf]
+        self._buf = []
+        p = self.params
+        dets = self._be.detect(frames[0], str(p["prompts"]), float(p["box_threshold"]), float(p["text_threshold"]))
+        if not dets:
+            self._last = {}
+            return
+        masks = self._be.segment(frames[0], [d["xyxy"] for d in dets])
+        init: dict[int, np.ndarray] = {}
+        used: set[int] = set()
+        offset = int(p["bag_id_offset"])
+        for d, m in zip(dets, masks):
+            cls = "bag" if d["label"].strip().lower().startswith(("bag", "backpack", "handbag", "suitcase")) else "person"
+            box = mask_to_xywh(m)
+            best, best_iou = None, float(p["match_iou"])
+            if box is not None:
+                for tid, last in self._last.items():
+                    if tid in used or (tid >= offset) != (cls == "bag"):
+                        continue
+                    v = iou_xywh(box, last)
+                    if v >= best_iou:
+                        best, best_iou = tid, v
+            tid = best if best is not None else self._new_id(cls)
+            used.add(tid)
+            init[tid] = m
+        self._last = {}
+        for local_idx, per_obj in self._be.propagate(frames, init):
+            for tid, m in per_obj.items():
+                box = mask_to_xywh(m)
+                if box is None:
+                    continue
+                self._last[tid] = box
+                self._rows.setdefault(tid, []).append(TrackRow(nums[local_idx], tid, *box, 1.0))
+
+    def finish(self) -> list[TrackRow]:
+        self._flush()
+        kept = sorted(t for t, r in self._rows.items() if len(r) >= int(self.params["min_hits"]))
+        out = [r for t in kept for r in self._rows[t]]
+        out.sort(key=lambda r: (r.frame, r.track_id))
+        return out
 
 
-ANNOTATORS: dict[str, type[Annotator]] = {"motion": MotionAnnotator, "grounded_sam2": GroundedSAM2Annotator}
+ANNOTATORS: dict[str, type[Annotator]] = {"motion": MotionAnnotator, "perception": PerceptionAnnotator, "grounded_sam2": GroundedSAM2Annotator}
 
 
 def make_annotator(name: str, params: Optional[dict[str, Any]] = None) -> Annotator:

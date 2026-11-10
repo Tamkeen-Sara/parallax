@@ -1,0 +1,18 @@
+# CVAT beside the platform, for correcting boxes and tracks (plan Task 1.10).
+#
+# This file pulls in the official CVAT compose file at a pinned release tag, so nothing from CVAT
+# is copied into this repository. CVAT needs about ten containers (server, workers, Postgres,
+# two Redis style stores, OPA, Traefik and others), which is why it is its own project.
+#
+#   docker compose -f docker-compose.cvat.yml up -d
+#   docker compose -f docker-compose.cvat.yml exec cvat_server python3 manage.py createsuperuser
+#
+# CVAT is then at http://localhost:8080. Set annotation.cvat.base_url (or the environment variable
+# PARALLAX__ANNOTATION__CVAT__BASE_URL) to that address, and CVAT_USERNAME and CVAT_PASSWORD to the
+# superuser. The platform never mounts the footage folder into CVAT: it uploads proxy clips that
+# were written to the work area. See docs/CVAT.md.
+#
+# To upgrade, change the tag below after reading the CVAT release notes and run the round trip
+# test in docs/CVAT.md again. CVAT_VERSION (an environment variable) must match the tag.
+include:
+  - path: https://github.com/cvat-ai/cvat.git#v2.82.0

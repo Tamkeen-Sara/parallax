@@ -202,7 +202,17 @@ class SearchConfig(BaseModel):
     image_max_results: int = Field(default=30, description="Most tracklets one search by photo returns")
 
 
+class CvatConfig(BaseModel):
+    base_url: str = Field(
+        default="http://localhost:8080",
+        description="Address of the self hosted CVAT. On a campus site it must be on the lab network. Credentials are read from the CVAT_USERNAME and CVAT_PASSWORD environment variables, never from a file",
+    )
+    proxy_width: int = Field(default=640, description="Proxy clips are downscaled to this width before upload, and boxes are scaled back on import")
+    label: str = "person"
+
+
 class AnnotationConfig(BaseModel):
+    cvat: CvatConfig = Field(default_factory=CvatConfig)
     blur_faces: bool = Field(
         default=False,
         description="Blur heads in the evidence an annotator sees. Off by default: annotators are vetted lab members and need to see people to judge a pair",
