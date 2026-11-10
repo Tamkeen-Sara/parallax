@@ -27,7 +27,8 @@ from typing import Any, Callable, Iterable, Optional
 
 import cv2
 
-from parallax.pipelines.annotation.backends import CampusDataRefused, TransformersBackend, check_location
+from parallax.pipelines.annotation import rules as _rules  # noqa: F401  (registers rule proposers)
+from parallax.pipelines.annotation.backends import CampusDataRefused, RuleBackend, TransformersBackend, check_location
 from parallax.pipelines.annotation.event_record import view_of
 from parallax.pipelines.annotation.judge import VERDICTS
 from parallax.pipelines.annotation.spec import LabelTaskSpec, load_spec
@@ -77,8 +78,8 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
                  backend: Optional[Any] = None) -> dict[str, int]:
     """Run each task's model proposer and model judge over the batch and write recorded answers.
 
-    This is the function the Kaggle kernel calls. Rule steps are skipped: the engine runs them
-    locally when the answers are imported.
+    This is the function the Kaggle kernel calls. Rule proposals are computed here only so a model judge
+    has a proposal to judge; the engine recomputes them locally when the answers are imported.
     """
     d = Path(batch_dir)
     specs = [load_spec(p) for p in sorted((d / "tasks").glob("*.yaml"))]
@@ -106,6 +107,9 @@ def answer_batch(batch_dir: str | Path, out_path: str | Path, device: str = "cud
                 proposal = model.run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", imgs, spec.name)
                 answers.append({"task": spec.name, "record_id": r["record_id"], "role": "proposer", "output": proposal})
                 counts["proposer"] += 1
+            elif spec.proposer.backend == "rule":
+                # A rule proposal is recomputed locally on import; here it only gives the model judge something to judge.
+                proposal = RuleBackend().run(spec.proposer, view, r, labels + (["unsure"] if labels else []), "proposer", None, spec.name)
             if spec.judge is not None and spec.judge.backend in ("transformers", "openai_compatible") and proposal:
                 jview = {**view, "proposal.label": proposal["label"], "proposal.reason": proposal.get("reason", "")}
                 verdict = model.run(spec.judge, jview, r, list(VERDICTS), "judge", imgs, spec.name)

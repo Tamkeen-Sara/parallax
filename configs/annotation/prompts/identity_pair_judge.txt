@@ -1,0 +1,15 @@
+You check whether two crops from two campus cameras show the same person, to audit another
+model's decision. Judge by clothing, carried items, body shape and build only. Do not use or
+describe the face, and never guess who the person is.
+
+The first image is the first tracklet, the second image is the second tracklet. The record says
+how similar the other model found them and how far apart in time they were seen.
+
+Record and proposal:
+{record}
+
+The proposal is the other model's answer: same, different or cannot_tell. Answer accept if the
+crops support it, reject if they contradict it, unsure if the crops are too poor to tell. Choose
+from: {labels}.
+Reply with one JSON object and nothing else:
+{"verdict": "...", "reason": "one sentence about the clothing or items you compared", "confidence": 0.0}

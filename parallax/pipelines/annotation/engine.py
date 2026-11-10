@@ -56,7 +56,9 @@ def prompt_version(spec_step: Any) -> str:
 def measured_false_accept(ctx: Any, task: str) -> Optional[float]:
     """The latest false accept rate measured for this task's judge, from ``judge_eval`` documents."""
     rows = ctx.store.query("judge_eval", status=task, limit=1)
-    return rows[0]["false_accept_rate"] if rows else None
+    if not rows or rows[0].get("wrong_proposals_ruled", 1) == 0:
+        return None  # a rate measured on no wrong proposals says nothing
+    return rows[0]["false_accept_rate"]
 
 
 def label_record(spec: LabelTaskSpec, record: dict[str, Any], label: str, produced_by: dict[str, Any],

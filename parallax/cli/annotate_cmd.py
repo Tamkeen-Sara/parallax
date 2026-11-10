@@ -163,6 +163,43 @@ def measure_cmd(
         out.write_text(json.dumps(data, indent=1, sort_keys=True, default=str), encoding="utf-8")
 
 
+@annotate_app.command("judge-eval")
+def judge_eval_cmd(
+    task: str = typer.Option(..., "--task", "-t"),
+    dataset: str = typer.Option(..., "--dataset", help="Public dataset the gold labels come from"),
+    gold: Path = typer.Option(..., "--gold"),
+    out: Optional[Path] = typer.Option(None, "--out", help="JSON file; the task's judge table is added or replaced"),
+    site: str = typer.Option(DEFAULT_SITE, "--site"),
+) -> None:
+    """Measure a task's judge on public data: agreement, false accept rate, and by confidence band.
+
+    Exits with code 1 when the spec asks for auto accept but the judge fails its threshold, so the
+    task stays with people.
+    """
+    from parallax.pipelines.annotation.judge_eval import JudgeEvalError, evaluate_judge
+
+    spec = _spec(task)
+    try:
+        r = evaluate_judge(_ctx(site), spec, _gold(gold), dataset)
+    except JudgeEvalError as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    fmt = lambda v: "n/a" if v is None else f"{v:.3f}"  # noqa: E731
+    typer.echo(f"{task} on {dataset}, judges {r['judges']}: {r['items']} items")
+    typer.echo(f"  {'band':<12} {'items':>6} {'agreement':>10} {'false accept':>13} {'false reject':>13} {'unsure':>7}")
+    for b in [{"confidence": "all", **r}] + r["by_confidence"]:
+        typer.echo(f"  {b['confidence']:<12} {b['items']:>6} {fmt(b['agreement']):>10} {fmt(b['false_accept_rate']):>13} "
+                   f"{fmt(b['false_reject_rate']):>13} {fmt(b['unsure_rate']):>7}")
+    typer.echo(f"  {r['reason']}")
+    if out:
+        data = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {"tasks": {}}
+        data.setdefault("judges", {})[task] = {k: v for k, v in r.items() if k != "measured_at"}
+        out.write_text(json.dumps(data, indent=1, sort_keys=True, default=str), encoding="utf-8")
+    if spec.routing == "auto_accept" and not r["auto_accept_allowed"]:
+        typer.secho("auto accept refused for this task; every item goes to a person", fg=typer.colors.YELLOW, err=True)
+        raise typer.Exit(code=1)
+
+
 @annotate_app.command("release")
 def release_cmd(
     tasks: str = typer.Option(..., "--tasks", help="Comma separated task names"),

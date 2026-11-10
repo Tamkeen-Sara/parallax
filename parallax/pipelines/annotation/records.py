@@ -84,6 +84,23 @@ def tracklet_records_from_store(ctx: Any, data_class: Optional[str] = None, limi
     return out
 
 
+def thumb_images(ctx: Any) -> Any:
+    """An image provider for model steps: the stored crop of each tracklet a record refers to."""
+    import cv2
+
+    def provider(record: dict[str, Any]) -> list[Any]:
+        out = []
+        for ref in record["unit"]["refs"]:
+            doc = ctx.store.get("tracklet", ref.get("tracklet_id", ""))
+            if doc and doc.get("thumb_ref"):
+                img = cv2.imread(str(ctx.store.evidence_path(doc["thumb_ref"])))
+                if img is not None:
+                    out.append(img)
+        return out
+
+    return provider
+
+
 def pair_records_from_store(ctx: Any, max_pairs: int = 500, seed: int = 0, cross_camera_only: bool = True,
                             positive_share: float = 0.5, data_class: Optional[str] = None) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Pairs of stored tracklets with their appearance similarity, and gold labels where known.
