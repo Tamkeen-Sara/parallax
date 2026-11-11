@@ -35,3 +35,10 @@ frontend/dist/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Campus footage. Never committed, never copied into other folders, never sent to any service.
+/data/Footage/
+**/Footage/
+*.mp4
+*.avi
+*.mkv
