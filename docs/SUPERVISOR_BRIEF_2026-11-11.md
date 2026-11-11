@@ -23,10 +23,10 @@ Shared: person box, track, pose (automated, audited). Module 1: anomaly class an
 - Re-identification replay with the clean model: identity score about 0.5, wrong ids 43 to 45 percent.
 
 ## An honest correction
-The CHIRLA-tuned appearance model had trained on 12 of the 13 identities used in our site tests. Our earlier site numbers and the 600-pair proposer numbers are therefore contaminated and are withdrawn. A clean model with a written split rule is being trained. The 0.92 label accuracy in our results file comes from a simulated annotator and is not a result. No human study has run yet.
+The CHIRLA-tuned appearance model had trained on 12 of the 13 identities used in our site tests. Our earlier site numbers and the 600-pair proposer numbers are therefore contaminated and are withdrawn. A clean model, trained on identities that do not overlap the test set, is now promoted for campus use without the full gate (Celeb-reID is not downloaded), so its site numbers still need re-measuring. The 0.92 label accuracy in our results file comes from a simulated annotator and is not a result. No human study has run yet.
 
 ## Weak spots and plan
-Re-identification fails on clothes changes and across days. The heuristic gait channel adds nothing. Next: SkeletonGait on Kaggle, a silhouette channel test, the companion prior, a concealing garment analysis every 30 minutes, and real models instead of stand-ins everywhere.
+Re-identification fails on clothes changes and across days. The heuristic gait channel adds nothing. Next: SkeletonGait on Kaggle, a silhouette channel test, the companion prior, a concealing garment analysis every 30 minutes, and real models instead of stand-ins everywhere. Done so far: the clean appearance model is promoted, the campus site file uses RF-DETR for detection and RTMPose for pose, and local Qwen3-VL-2B and Qwen3-4B servers (CPU, in Docker) are being set up. Still stand-ins: the gait channel, the aggression detector and the text-to-person matcher is a baseline.
 
 ## Decisions we need from you
 1. Agree to the companion prior (links identities that walk together on several days). It stays off until you agree.

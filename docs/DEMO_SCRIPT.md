@@ -37,13 +37,13 @@ Sign in as the adjudicator. Adjudicate: the "Not sure" item appears with the rea
 1. Overview and Users: approve a sign up and set roles. Say: sign up creates a pending account with no role.
 2. Annotation: Create a study. Pick the task, annotators, queue size and the share given to a second annotator. Then show the dashboard: progress, agreement (kappa), results by condition A, B and C, per annotator, and the export. Say: conditions measure whether showing the machine's guess makes people lazy.
 3. Pipeline tools: the automatic labelling run (do not start a long one), CVAT (it will say it is not reachable until CVAT is started), and the companion prior (status, edges, switch). Say: the switch lasts until a restart and needs the supervisor's agreement for campus data.
-4. Models: the registry, licence tags and the promotion gate. Say: no appearance bundle is promoted yet because the one we used was contaminated.
+4. Models: the registry, licence tags and the promotion gate. Say: the clean appearance bundle is promoted for campus use (forced past the gate, Celeb-reID missing). The contaminated one stays staged and unused.
 5. Evaluation and Training results: open one report.
 6. Attire analysis: the concealing garment trend page. Say: this group is an evaluation stratum only and no decision code reads it; tests enforce that.
 7. System health: event log integrity, throughput, latency.
 
 ## Part 5. Campus slice (3 minutes, if it ran)
-Open the manifest of the run and the labelled clip. Show the counts per label type, the skipped steps with their reasons, and which models were stand-ins. Say: this slice finds problems, it is not an accuracy result, because there are no campus labels yet.
+The slice runs with RF-DETR, RTMPose and the clean appearance model, and with the vision-language steps only if the local Qwen3-VL container is up. Open the manifest of the run and the labelled clip. Show the counts per label type, the skipped steps with their reasons, and which models were stand-ins. Say: this slice finds problems, it is not an accuracy result, because there are no campus labels yet.
 
 ## If something breaks
 Say what it is, switch to the screenshots, and move on. Do not fix live. Note it and add it to the list of things the slice taught us.
