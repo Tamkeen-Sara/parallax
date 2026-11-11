@@ -32,38 +32,31 @@ A site file says which videos to play and where its store lives. A store is a da
 log and a folder of evidence images, and it also holds that site's accounts. Two sites never share
 accounts or results.
 
-    Site file                              Store folder                     What it holds
-    configs/sites/demo.yaml                runs/demo                        Synthetic footage, the default demo.
-    configs/sites/campus.yaml              runs/campus                      Public datasets (CHIRLA office cameras
-                                                                            and CUHK Avenue). Accounts: admin01,
-                                                                            ann01, op01, adj01.
-    configs/sites/campus_real_view.yaml    runs/auto_campus_real/work       Results of the labelling run on the real
-                                                                            campus recording: tracklets, labels,
-                                                                            review items. Account: campus_admin.
-    configs/sites/campus_real_live.yaml    runs/campus_real_live            Live wall replay of the real campus
-                                                                            recording from the perception cache.
+    Site file                       Store folder                     What it holds
+    configs/sites/demo.yaml         runs/demo                        Synthetic footage, the default demo.
+    configs/sites/campus.yaml       runs/campus                      Public datasets (CHIRLA office cameras and
+                                                                     CUHK Avenue). Accounts: admin01, ann01, op01,
+                                                                     adj01.
+    configs/sites/campus_real.yaml  runs/auto_campus_real_v3/work    The real campus recording. ONE site for
+                                                                     everything: the labelling results, the review
+                                                                     pages and the live wall, all reading the same
+                                                                     perception cache and the same store.
 
-The two campus_real files are kept out of git because they contain the real file name.
-
-Why the live replay has its own store: starting a live replay resets its store, and the replay writes
-its own tracklets, activity summaries and events as it plays. Keeping it apart protects the labelling
-run's results and the review studies from being wiped or duplicated. It is a choice, not a
-requirement: both site files may point at one store if you start the live one with --no-reset.
+campus_real.yaml is kept out of git because it contains the real file name.
 
 
 3. COMMANDS TO RUN EACH STORE
 -----------------------------
-Original store, public datasets (accounts admin01, ann01, op01, adj01):
+Public datasets store (accounts admin01, ann01, op01, adj01):
 
     python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
 
-Real campus recording, labelling results (account campus_admin):
+Real campus recording, everything in one server (stored results AND the live wall replay):
 
-    python -m parallax.cli.main serve --site configs/sites/campus_real_view.yaml --no-reset --no-live --port 8001
+    python -m parallax.cli.main serve --site configs/sites/campus_real.yaml --no-reset --speed 1 --port 8001
 
-Live wall replay of the real campus recording (needs the perception cache, see section 6):
-
-    python -m parallax.cli.main serve --site configs/sites/campus_real_live.yaml --speed 1 --port 8002
+The live wall needs the perception cache (section 6). Add --no-live to skip the replay and only
+browse the stored results.
 
 Flags:
     --no-reset   keep the store as it is. Without it the store is wiped (tracklets, studies, events)
@@ -122,15 +115,15 @@ promoted appearance model, once). About 14 seconds per frame at the settings in 
 Step 2. Run the labelling pipeline from the cache, with the vision model for descriptions
 (start the vlm container first):
 
-    python -m parallax.cli.main annotate auto --site configs/sites/campus_real_live.yaml --out runs/auto_campus_real_v3 --start-s 0 --end-s 300 --vlm-base-url http://localhost:8081/v1 --vlm-model qwen3-vl-2b
+    python -m parallax.cli.main annotate auto --site configs/sites/campus_real.yaml --out runs/auto_campus_real_v3 --start-s 0 --end-s 300 --vlm-base-url http://localhost:8081/v1 --vlm-model qwen3-vl-2b
 
 It writes labels, Event Records and a manifest to runs/auto_campus_real_v3 and its store to
-runs/auto_campus_real_v3/work. To browse it, point a copy of the viewer site file at that work
-folder (the store url, evidence_dir and eventlog_path lines) and serve it as in section 3.
+runs/auto_campus_real_v3/work, which is the store campus_real.yaml already points at. Create an
+admin account for that store (section 4), then serve it as in section 3.
 
 Step 3. Render an annotated video with a box, an id and a description on everyone in view:
 
-    python -m parallax.cli.main annotate render-video --site campus_real_view_v3.yaml --camera cr01 --start-s 0 --end-s 300 --run runs/auto_campus_real_v3 --out runs/auto_campus_real_v3/annotated_cr01.webm
+    python -m parallax.cli.main annotate render-video --site configs/sites/campus_real.yaml --camera cr01 --start-s 0 --end-s 300 --run runs/auto_campus_real_v3 --out runs/auto_campus_real_v3/annotated_cr01.webm
 
 Play the .webm in a browser or VLC. Boxes are drawn for everyone the system tracked, labelled with
 the pseudonymous id and, when available, a description.

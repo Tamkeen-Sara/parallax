@@ -77,23 +77,19 @@ setup, accounts, model servers and troubleshooting, are in `running instructions
 | Site file | Store | What it holds |
 | --- | --- | --- |
 | `configs/sites/campus.yaml` | `runs/campus` | Public datasets (CHIRLA and Avenue). Accounts admin01, ann01, op01, adj01. |
-| `configs/sites/campus_real_view.yaml` | `runs/auto_campus_real/work` | Results of the labelling run on the real campus recording. Local only, not in git. |
-| `configs/sites/campus_real_live.yaml` | `runs/campus_real_live` | Live wall replay of the real recording from a perception cache. Local only. |
+| `configs/sites/campus_real.yaml` | `runs/auto_campus_real_v3/work` | The real campus recording: labelling results, review pages and the live wall, all from one perception cache and one store. Local only, not in git. |
 
 ```bash
 # the store of the public datasets (keep it, no replay)
 python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
-# the real campus recording, labelling results
-python -m parallax.cli.main serve --site configs/sites/campus_real_view.yaml --no-reset --no-live --port 8001
-# live replay of the real campus recording
-python -m parallax.cli.main serve --site configs/sites/campus_real_live.yaml --speed 1 --port 8002
+# the real campus recording: stored results and the live wall replaying the same footage
+python -m parallax.cli.main serve --site configs/sites/campus_real.yaml --no-reset --speed 1 --port 8001
 # local vision and reasoning models in Docker (CPU)
 docker compose -f docker-compose.models.yml up -d vlm llm
 ```
 
 `--no-reset` keeps the store and `--no-live` skips the replay. Without `--no-reset` a server wipes its
-store on start and keeps only the accounts. The live replay has its own store so that it never wipes
-the labelling results or the review studies. Login cookies are shared between ports on one host name,
+store on start and keeps only the accounts. Login cookies are shared between ports on one host name,
 so use a second browser profile when two stores are open.
 
 The real recording lives in `data/Footage`, which is read only and ignored by git. Build the
