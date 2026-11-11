@@ -69,6 +69,38 @@ and Admin, and Review for annotators. The top bar holds the site, a camera filte
 (parchment, midnight or ink) and the signed-in pseudonym. `docs/UI.md` describes the design
 rules.
 
+## Running the stores and servers
+
+Every site has its own store (database, event log, evidence and accounts). Full details, including
+setup, accounts, model servers and troubleshooting, are in `running instructions.txt`.
+
+| Site file | Store | What it holds |
+| --- | --- | --- |
+| `configs/sites/campus.yaml` | `runs/campus` | Public datasets (CHIRLA and Avenue). Accounts admin01, ann01, op01, adj01. |
+| `configs/sites/campus_real_view.yaml` | `runs/auto_campus_real/work` | Results of the labelling run on the real campus recording. Local only, not in git. |
+| `configs/sites/campus_real_live.yaml` | `runs/campus_real_live` | Live wall replay of the real recording from a perception cache. Local only. |
+
+```bash
+# the store of the public datasets (keep it, no replay)
+python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
+# the real campus recording, labelling results
+python -m parallax.cli.main serve --site configs/sites/campus_real_view.yaml --no-reset --no-live --port 8001
+# live replay of the real campus recording
+python -m parallax.cli.main serve --site configs/sites/campus_real_live.yaml --speed 1 --port 8002
+# local vision and reasoning models in Docker (CPU)
+docker compose -f docker-compose.models.yml up -d vlm llm
+```
+
+`--no-reset` keeps the store and `--no-live` skips the replay. Without `--no-reset` a server wipes its
+store on start and keeps only the accounts. The live replay has its own store so that it never wipes
+the labelling results or the review studies. Login cookies are shared between ports on one host name,
+so use a second browser profile when two stores are open.
+
+The real recording lives in `data/Footage`, which is read only and ignored by git. Build the
+perception cache with `scripts/build_window_cache.py`, label it with `parallax annotate auto`, and
+render an annotated video with `parallax annotate render-video`. Nothing derived from it leaves this
+machine.
+
 ## What is real today
 
 | Part | State |

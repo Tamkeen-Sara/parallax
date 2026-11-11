@@ -1,0 +1,175 @@
+PARALLAX RUNNING INSTRUCTIONS
+=============================
+
+Run every command from the project folder (D:\parallax\parallax) in PowerShell. The command line
+tool is started as "python -m parallax.cli.main", which this file shortens to PARALLAX below:
+
+    $env:PYTHONUTF8 = "1"
+    $PARALLAX = ".\.venv\Scripts\python.exe -m parallax.cli.main"
+    # then:  & $PARALLAX serve --site configs/sites/campus.yaml ...
+    # or write the full form each time.
+
+
+1. ONE TIME SETUP
+-----------------
+    py -3.13 -m venv .venv
+    .\.venv\Scripts\activate
+    pip install -e ".[serve,dev]"
+
+Build the web app once, and again after any change in frontend\src (Node 22 or newer):
+
+    cd frontend
+    npm install
+    npm run build
+    cd ..
+
+After a rebuild, restart the server and press Ctrl+Shift+R in the browser.
+
+
+2. THE SITES AND THEIR STORES
+-----------------------------
+A site file says which videos to play and where its store lives. A store is a database, an event
+log and a folder of evidence images, and it also holds that site's accounts. Two sites never share
+accounts or results.
+
+    Site file                              Store folder                     What it holds
+    configs/sites/demo.yaml                runs/demo                        Synthetic footage, the default demo.
+    configs/sites/campus.yaml              runs/campus                      Public datasets (CHIRLA office cameras
+                                                                            and CUHK Avenue). Accounts: admin01,
+                                                                            ann01, op01, adj01.
+    configs/sites/campus_real_view.yaml    runs/auto_campus_real/work       Results of the labelling run on the real
+                                                                            campus recording: tracklets, labels,
+                                                                            review items. Account: campus_admin.
+    configs/sites/campus_real_live.yaml    runs/campus_real_live            Live wall replay of the real campus
+                                                                            recording from the perception cache.
+
+The two campus_real files are kept out of git because they contain the real file name.
+
+Why the live replay has its own store: starting a live replay resets its store, and the replay writes
+its own tracklets, activity summaries and events as it plays. Keeping it apart protects the labelling
+run's results and the review studies from being wiped or duplicated. It is a choice, not a
+requirement: both site files may point at one store if you start the live one with --no-reset.
+
+
+3. COMMANDS TO RUN EACH STORE
+-----------------------------
+Original store, public datasets (accounts admin01, ann01, op01, adj01):
+
+    python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
+
+Real campus recording, labelling results (account campus_admin):
+
+    python -m parallax.cli.main serve --site configs/sites/campus_real_view.yaml --no-reset --no-live --port 8001
+
+Live wall replay of the real campus recording (needs the perception cache, see section 6):
+
+    python -m parallax.cli.main serve --site configs/sites/campus_real_live.yaml --speed 1 --port 8002
+
+Flags:
+    --no-reset   keep the store as it is. Without it the store is wiped (tracklets, studies, events)
+                 and rebuilt. Accounts are kept either way.
+    --no-live    do not replay the footage. Review, People and Admin pages work from stored data.
+    --speed N    replay speed. 1 is real time, 2 is twice as fast.
+    --port N     the port. Two servers cannot share one. Open http://localhost:N
+
+Stop a server with Ctrl+C, or free a port that is stuck:
+
+    Get-NetTCPConnection -LocalPort 8000 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+
+Browser note: login cookies are shared between ports on the same host name. If two stores are open
+in one browser you may be signed out of one when you sign in to the other. Use a second browser
+profile, or open one of them as http://127.0.0.1:PORT and the other as http://localhost:PORT.
+
+
+4. ACCOUNTS
+-----------
+Every store has its own accounts. Passwords are read from an environment variable, never from the
+command line, and are not written in this repository.
+
+    $env:PARALLAX_NEW_PASSWORD = "choose a long password"
+    python -m parallax.cli.main users add --pseudonym alice --roles admin,operator --password-env PARALLAX_NEW_PASSWORD --site configs/sites/campus.yaml
+    python -m parallax.cli.main users list --site configs/sites/campus.yaml
+
+Roles: operator (live desk), annotator (Review), adjudicator (settles disputes), admin (everything,
+including Create study under Admin, Annotation).
+
+
+5. LOCAL MODEL SERVERS (DOCKER, CPU)
+------------------------------------
+Start Docker Desktop first. The model files are in the "models" folder (ignored by git):
+
+    docker compose -f docker-compose.models.yml up -d vlm      # Qwen3-VL-2B vision model, http://localhost:8081
+    docker compose -f docker-compose.models.yml up -d llm      # Qwen3-4B reasoning model, http://localhost:8082
+    docker compose -f docker-compose.models.yml down          # stop both
+
+Each needs about 1 to 3 GB of memory. On this machine (15.7 GB) close other programs before starting
+both. A vision answer takes about 8 seconds per image on the CPU. The servers listen on localhost only.
+Models were downloaded from Hugging Face; nothing from the campus recording is ever sent to them
+over the internet, because they run on this machine.
+
+
+6. PROCESSING THE REAL CAMPUS RECORDING
+---------------------------------------
+The recording sits in data\Footage. That folder is read only and ignored by git. Never copy it,
+upload it, or paste frames from it into a chat or a document.
+
+Step 1. Build the perception cache for a time window (real detection with tiles, tracking and the
+promoted appearance model, once). About 14 seconds per frame at the settings in campus_real.yaml
+(0.5 frames per second, 3x2 tiles), so a 5 minute window takes about 40 minutes on this CPU:
+
+    python scripts/build_window_cache.py --site configs/sites/campus_real.yaml --start-s 0 --end-s 300 --out runs/perception_cache/campus_real/cache.pkl
+
+Step 2. Run the labelling pipeline from the cache, with the vision model for descriptions
+(start the vlm container first):
+
+    python -m parallax.cli.main annotate auto --site configs/sites/campus_real_live.yaml --out runs/auto_campus_real_v3 --start-s 0 --end-s 300 --vlm-base-url http://localhost:8081/v1 --vlm-model qwen3-vl-2b
+
+It writes labels, Event Records and a manifest to runs/auto_campus_real_v3 and its store to
+runs/auto_campus_real_v3/work. To browse it, point a copy of the viewer site file at that work
+folder (the store url, evidence_dir and eventlog_path lines) and serve it as in section 3.
+
+Step 3. Render an annotated video with a box, an id and a description on everyone in view:
+
+    python -m parallax.cli.main annotate render-video --site campus_real_view_v3.yaml --camera cr01 --start-s 0 --end-s 300 --run runs/auto_campus_real_v3 --out runs/auto_campus_real_v3/annotated_cr01.webm
+
+Play the .webm in a browser or VLC. Boxes are drawn for everyone the system tracked, labelled with
+the pseudonymous id and, when available, a description.
+
+Step 4. Create a study so people can review proposals: sign in as an admin, open Admin, Annotation,
+Create a study. Review items appear only when a task has items waiting.
+
+
+7. TESTS AND CHECKS
+-------------------
+    python -m pytest -q -p no:warnings                 # whole suite, CPU only, about 20 minutes
+    python -m pytest -q -p no:warnings tests/test_clips.py tests/test_review_endpoints.py
+    cd frontend; npx tsc --noEmit; npx vitest run      # type check and the web app tests
+
+Always read the exit code before committing.
+
+
+8. TROUBLESHOOTING
+------------------
+Page looks old or a new button is missing: rebuild the frontend (section 1), restart the server,
+press Ctrl+Shift+R.
+
+"The Parallax server did not respond": the server is not running on that port, or it crashed. Look at
+the last lines of runs\serve_*.log, and start it again.
+
+Docker will not start or "docker info" hangs: quit Docker Desktop from the tray, run "wsl --shutdown",
+start Docker Desktop and wait until the whale icon says running.
+
+Out of memory or everything is slow: free memory is the limit when the detector, the vision model and
+the browser run together. Stop the model containers you are not using.
+
+Training results page shows an error: update to the latest code; a bundle with a text training
+config used to break it.
+
+
+9. RULES THAT APPLY TO EVERYTHING ABOVE
+---------------------------------------
+- The campus footage folder is read only. No command writes, moves or deletes anything in it.
+- Nothing derived from campus footage goes to an external service. Kaggle and Hugging Face are for
+  public data only. The model servers above run on this machine.
+- Pseudonymous ids only (P1, P2). No names, no face recognition.
+- Never commit datasets, footage, weights, evidence crops or passwords.
