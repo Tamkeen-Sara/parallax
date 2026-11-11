@@ -42,3 +42,9 @@ frontend/dist/
 *.mp4
 *.avi
 *.mkv
+
+# Local model weights are never committed.
+/models/
+
+# Site file with real campus file names stays local.
+/configs/sites/campus_real.yaml
