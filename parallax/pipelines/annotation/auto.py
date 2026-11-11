@@ -86,6 +86,7 @@ class AutoOptions:
     clips: Optional[Path] = None
     vlm_base_url: Optional[str] = None
     vlm_model: Optional[str] = None
+    vlm_tasks: Optional[tuple[str, ...]] = None  # limit the vision tasks to these; None runs all of VLM_TASKS
     tasks_dir: Optional[Path] = None
 
 
@@ -646,7 +647,7 @@ def run_auto(opts: AutoOptions) -> dict[str, Any]:
 
             backend = OpenAICompatBackend(opts.vlm_base_url, tuple(ctx.settings.agent.lab_hosts))
             tracklets = [r for r in er["records"].values() if r["unit"]["kind"] == "tracklet"]
-            for name in VLM_TASKS:
+            for name in opts.vlm_tasks or VLM_TASKS:
                 spec = _vlm_spec(_spec(opts, name), opts.vlm_model)
                 res = run_task(ctx, spec, tracklets, {"proposer": backend}, thumb_images(ctx))
                 labels[spec.label_type] += _engine_labels(ctx, spec, res["item_ids"])

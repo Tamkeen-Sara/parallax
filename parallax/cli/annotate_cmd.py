@@ -364,6 +364,7 @@ def auto_cmd(
     clips: Optional[Path] = typer.Option(None, "--clips", help="JSON Lines of video_id, start_s, end_s to limit an index run"),
     vlm_base_url: Optional[str] = typer.Option(None, "--vlm-base-url", help="Vision language model server on the lab network"),
     vlm_model: Optional[str] = typer.Option(None, "--vlm-model"),
+    vlm_tasks: Optional[str] = typer.Option(None, "--vlm-tasks", help="Comma separated vision tasks to run, for example search_description. Default runs all three. Fewer tasks finish much sooner on a CPU"),
     seed: int = typer.Option(0, "--seed"),
 ) -> None:
     """Video in, every label of docs/LABELS.md out, with no person in the loop. Writes a manifest of what ran and what was skipped."""
@@ -373,7 +374,8 @@ def auto_cmd(
 
     opts = AutoOptions(site=site, out=out, start_s=start_s, end_s=end_s, max_videos=max_videos, max_frames=max_frames, chunk_s=chunk_s,
                        max_pairs=max_pairs, seed=seed, sample_fps=sample_fps, index=index, footage_root=footage_root, clips=clips,
-                       vlm_base_url=vlm_base_url, vlm_model=vlm_model)
+                       vlm_base_url=vlm_base_url, vlm_model=vlm_model,
+                       vlm_tasks=tuple(x.strip() for x in vlm_tasks.split(",") if x.strip()) if vlm_tasks else None)
     try:
         m = run_auto(opts)
     except (AutoError, EgressRefused, FootageWriteRefused) as e:
