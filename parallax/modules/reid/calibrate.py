@@ -108,6 +108,87 @@ def fit_gait(encoder, tracklets: list[TrackletData]) -> Optional[dict[str, Any]]
     }
 
 
+def _auc(genuine: np.ndarray, impostor: np.ndarray) -> float:
+    """Probability that a genuine pair outscores an impostor pair (ties count half)."""
+    if len(genuine) == 0 or len(impostor) == 0:
+        return float("nan")
+    g, i = genuine[:, None], impostor[None, :]
+    return float((g > i).mean() + 0.5 * (g == i).mean())
+
+
+def _logistic_weights(x: np.ndarray, y: np.ndarray, l2: float = 1.0, iters: int = 50) -> np.ndarray:
+    """Logistic regression by Newton steps. Returns ``[bias, w_appearance, w_gait]``."""
+    a = np.concatenate([np.ones((len(x), 1)), x], axis=1)
+    w = np.zeros(a.shape[1])
+    reg = l2 * np.eye(a.shape[1])
+    reg[0, 0] = 0.0
+    for _ in range(iters):
+        p = 1.0 / (1.0 + np.exp(-np.clip(a @ w, -30, 30)))
+        grad = a.T @ (p - y) + reg @ w
+        hess = (a * (p * (1 - p))[:, None]).T @ a + reg + 1e-6 * np.eye(a.shape[1])
+        step = np.linalg.solve(hess, grad)
+        w -= step
+        if np.abs(step).max() < 1e-6:
+            break
+    return w
+
+
+def fit_routing(gallery: Gallery, tracklets: list[TrackletData], long_gap_hours: float = 6.0, min_pairs: int = 20) -> Optional[dict[str, Any]]:
+    """Derive the largest share of the decision that gait may take from labelled pairs.
+
+    Every earlier and later tracklet pair that has both an appearance vector and a gait signature
+    contributes its two scores. A logistic regression on the two scores learns how much each one
+    is worth for telling the same person from a different person, and the gait share is
+    ``w_gait / (w_appearance + w_gait)``, kept between 0.1 and 0.9. Pairs more than
+    ``long_gap_hours`` apart are the ones where clothes may have changed, so when there are
+    enough of them the share is fitted on those alone; otherwise on all pairs. The decay of
+    appearance with time (``routing_half_life_hours``) needs several days of labelled data to
+    estimate and stays a configuration value; the report says which source set the share.
+    """
+    items = [(t, gallery.normalise(t.appearance, t.record.camera_id, update=False)) for t in tracklets
+             if t.record.gt_identity and t.appearance is not None and t.gait is not None]
+    items.sort(key=lambda x: x[0].record.start_ts)
+    rows = []
+    for i, (probe, app) in enumerate(items):
+        for gal, gapp in items[:i]:
+            if gal.record.end_ts > probe.record.start_ts or len(gal.gait) != len(probe.gait):
+                continue
+            gap_h = (probe.record.start_ts - gal.record.end_ts) / 3600.0
+            rows.append((float(app @ gapp), gallery.gait.similarity(probe.gait, gal.gait), gap_h, float(gal.record.gt_identity == probe.record.gt_identity)))
+    if not rows:
+        return None
+    r = np.array(rows)
+
+    def fit(mask: np.ndarray) -> Optional[dict[str, Any]]:
+        y = r[mask, 3]
+        if (y == 1).sum() < min_pairs or (y == 0).sum() < min_pairs:
+            return None
+        w = _logistic_weights(r[mask][:, :2], y)
+        pos = np.maximum(w[1:], 0.0)
+        share = float(pos[1] / pos.sum()) if pos.sum() > 1e-9 else 0.0
+        fused = r[mask][:, :2] @ w[1:]
+        return {
+            "pairs": {"genuine": int((y == 1).sum()), "impostor": int((y == 0).sum())},
+            "weights": {"appearance": round(float(w[1]), 3), "gait": round(float(w[2]), 3)},
+            "gait_share": round(share, 4),
+            "auc": {
+                "appearance": round(_auc(r[mask & (r[:, 3] == 1)][:, 0], r[mask & (r[:, 3] == 0)][:, 0]), 4),
+                "gait": round(_auc(r[mask & (r[:, 3] == 1)][:, 1], r[mask & (r[:, 3] == 0)][:, 1]), 4),
+                "fused": round(_auc(fused[y == 1], fused[y == 0]), 4),
+            },
+        }
+
+    allp, longp = fit(np.ones(len(r), bool)), fit(r[:, 2] >= long_gap_hours)
+    chosen, source = (longp, f"pairs at least {long_gap_hours:g} h apart") if longp else (allp, "all pairs")
+    if chosen is None:
+        return None
+    return {
+        "gait_weight_max": round(float(min(0.9, max(0.1, chosen["gait_share"]))), 4),
+        "routing_source": source,
+        "routing_fit": {"all_pairs": allp, "long_gap_pairs": longp},
+    }
+
+
 def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, float], window_s: float = 4.0, wrong_cost: float = WRONG_ID_COST) -> tuple[float, float, float]:
     """Replay the gallery's decisions over the calibration tracklets with the given thresholds.
 
@@ -121,6 +202,7 @@ def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, flo
 
     g = Gallery(gallery.cfg, gallery.gait, cal)
     g.cam_mean, g.cam_n = gallery.cam_mean, gallery.cam_n
+    g.gait_weight_max = gallery.gait_weight_max
     order = sorted(tracklets, key=lambda t: t.record.end_ts)
     gid_of: dict[str, str] = {}
     k = 0
@@ -199,6 +281,9 @@ def calibrate(gallery: Gallery, tracklets: list[TrackletData]) -> dict[str, Any]
     gait_cal = fit_gait(gallery.gait, tracklets) if getattr(gallery.gait, "calibratable", False) else None
     if gait_cal:
         gallery.gait.set_calibration(gait_cal["gait_centre"], gait_cal["gait_scale"])
+    routing = fit_routing(gallery, tracklets) if gallery.gait.kind != "none" else None
+    if routing:
+        gallery.gait_weight_max = routing["gait_weight_max"]
     # Per-camera normalisation helps weak embedders and can hurt a trained one, so the site keeps
     # whichever setting gives better replayed decisions on the calibration data.
     trials = []
@@ -232,6 +317,7 @@ def calibrate(gallery: Gallery, tracklets: list[TrackletData]) -> dict[str, Any]
         "genuine_mean": round(float(g.mean()), 4),
         "impostor_mean": round(float(i.mean()), 4),
         **(gait_cal or {}),
+        **(routing or {}),
     }
 
 

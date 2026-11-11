@@ -110,6 +110,9 @@ class Gallery:
         self.tau_reject = float(cal.get("tau_reject", cfg.tau_reject))
         self.margin = float(cal.get("margin_ambiguous", cfg.margin_ambiguous))
         self.lam = float(cal.get("camera_norm_lambda", cfg.camera_norm_lambda))
+        # The largest share gait may take of the decision: fitted at calibration when labelled
+        # pairs with both channels exist, otherwise the configured value.
+        self.gait_weight_max = float(cal.get("gait_weight_max", cfg.gait_weight_max))
         self.ids: dict[str, Identity] = {}
         self.next_no = 1
         self.cam_mean: dict[str, np.ndarray] = {}
@@ -163,7 +166,7 @@ class Gallery:
         dt_h = max(0.0, (r.start_ts - ident.last_ts) / 3600.0)
         w_t = 0.5 ** (dt_h / max(1e-3, self.cfg.routing_half_life_hours))
         a_w = (t.appearance_reliability * max(0.1, w_t)) if s_app is not None else 0.0
-        g_w = (t.gait_reliability * self.cfg.gait_weight_max * (1.0 - 0.5 * w_t)) if s_gait is not None else 0.0
+        g_w = (t.gait_reliability * self.gait_weight_max * (1.0 - 0.5 * w_t)) if s_gait is not None else 0.0
         ch.appearance, ch.gait = s_app, s_gait
         if a_w + g_w < 1e-3:
             ch.route = "abstain"
