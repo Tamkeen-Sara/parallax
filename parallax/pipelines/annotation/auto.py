@@ -262,7 +262,10 @@ def run_perception(ctx: Context, opts: AutoOptions, windows: dict[str, tuple[flo
     for m in (reid, anomaly, search):
         m.load(ctx)
     cap = _Capture()
-    reid.listeners += [search.on_tracklet_closed, lambda t: cap.tracklet_data.__setitem__(t.record.tracklet_id, t)]
+    from parallax.live.activity import ActivityLog
+
+    activity = ActivityLog(ctx, s.activity.window_seconds)
+    reid.listeners += [search.on_tracklet_closed, activity.on_tracklet, lambda t: cap.tracklet_data.__setitem__(t.record.tracklet_id, t)]
     anomaly.tracklet_resolver = reid.tracklet_for
 
     # A purity cut is the moment the tracker's id passes from one person to another. The builder
@@ -326,11 +329,14 @@ def run_perception(ctx: Context, opts: AutoOptions, windows: dict[str, tuple[flo
                         cap.objects.append({"camera_id": ob.camera_id, "local": ob.local_track_id, "frame": fr.frame_idx, "ts": fr.ts,
                                             "video_id": src.video_id if src else "", "bbox": box, "label": ob.label, "score": round(ob.score, 3)})
                 reid.on_frame(fc)
+                activity.observe_camera(fr.camera_id, fr.ts)
+                activity.tick(fr.ts)
                 anomaly.on_frame(fc)
                 anomaly.due_second_looks(fr.ts)
             for f in feeds:
                 f.close()
             reid.flush(last_ts + 1)
+            activity.tick(last_ts + s.activity.window_seconds + 1, force=True)
             anomaly.due_second_looks(last_ts + 60)
             ctx.log.append("annotate_auto.session_end", ACTOR_AUTO, {"day": day, "frames": cap.frames})
             if stop:
@@ -408,7 +414,7 @@ def build_event_records(ctx: Context, cap: _Capture, opts: AutoOptions) -> dict[
         for tid, ps in tracks.items():
             attrs = {} if tid in doc_by_id else {"tracklet": False}
             summaries.append(track_summary(tid, cam, rows_of(ps), ps[0]["fps"] or 1.0, attrs))
-        rec = build_record("clip", [ref], scene_summary(cam, s.site, start_time), summaries, dc, s.site,
+        rec = build_record("clip", [ref], scene_summary(cam, s.site, start_time, s.annotation.camera_profiles.get(cam)), summaries, dc, s.site,
                            objects=[{k: v for k, v in o.items() if k != "ts"} for o in chunk_objects.get((vid, n), {}).values()],
                            built_by={"perception": "annotate_auto", "chunk_s": opts.chunk_s})
         records[rec["record_id"]] = rec
@@ -419,7 +425,7 @@ def build_event_records(ctx: Context, cap: _Capture, opts: AutoOptions) -> dict[
         attrs = {k: v for k, v in (d.get("attributes") or {}).items() if k in ("crop_quality", "appearance_terms")}
         ref = {"tracklet_id": tid, "video_id": ps[0]["video_id"], "start_s": min(q["t_s"] for q in ps), "end_s": max(q["t_s"] for q in ps)}
         start_time = dt.datetime.fromtimestamp(d["start_ts"]).isoformat()
-        rec = build_record("tracklet", [ref], scene_summary(d["camera_id"], s.site, start_time),
+        rec = build_record("tracklet", [ref], scene_summary(d["camera_id"], s.site, start_time, s.annotation.camera_profiles.get(d["camera_id"])),
                            [track_summary(tid, d["camera_id"], rows_of(ps), ps[0]["fps"] or 1.0, attrs)], dc, s.site,
                            built_by={"perception": "annotate_auto"})
         records[rec["record_id"]] = rec

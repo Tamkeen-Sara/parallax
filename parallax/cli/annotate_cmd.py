@@ -385,6 +385,44 @@ def auto_cmd(
     typer.echo(f"{len(m['skipped'])} items skipped, each with its reason, in {out / 'manifest.json'}")
 
 
+@annotate_app.command("render-video")
+def render_video_cmd(
+    camera: str = typer.Option(..., "--camera", help="Camera id from the site file"),
+    start_s: float = typer.Option(0.0, "--start-s", help="Seconds into the recording"),
+    end_s: float = typer.Option(600.0, "--end-s"),
+    out: Path = typer.Option(..., "--out", help="Where to write the .webm. Must be outside the footage folder"),
+    run: Path = typer.Option(None, "--run", help="annotate auto output folder; its description labels are drawn under each person"),
+    site: str = typer.Option(DEFAULT_SITE, "--site", help="Site file whose store holds the run's tracklets"),
+) -> None:
+    """Render the footage with a box, an id and a description for every person in view, read from the run's store."""
+    import shutil
+
+    from parallax.core.footage import FootageGuard
+    from parallax.live.clips import make_clip
+
+    ctx = _ctx(site)
+    out = Path(out)
+    FootageGuard.for_roots([Path(c.source).parent for c in ctx.settings.cameras]).check_output(out.parent)
+    cam = next((c for c in ctx.settings.cameras if c.camera_id == camera), None)
+    if cam is None:
+        typer.secho(f"Camera {camera} is not in {site}.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    import datetime as _dt
+
+    start_ts = _dt.datetime.fromisoformat(str(cam.start_time)).timestamp() + cam.clock_offset_s
+    descriptions: dict[str, str] = {}
+    if run is not None and (Path(run) / "labels" / "machine" / "description.jsonl").exists():
+        for line in (Path(run) / "labels" / "machine" / "description.jsonl").read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            tid = (row.get("source") or {}).get("tracklet_id")
+            if tid and row.get("text"):
+                descriptions[tid] = str(row["text"])
+    ref = make_clip(ctx, camera, start_ts + start_s, start_ts + end_s, None, None, describe=descriptions, max_seconds=max(60.0, end_s - start_s))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ctx.store.evidence_path(ref), out)
+    typer.echo(f"annotated video written to {out} ({len(descriptions)} descriptions drawn)")
+
+
 @annotate_app.command("cvat-push")
 def cvat_push_cmd(
     video: Path = typer.Option(..., "--video", help="Source video. Opened for reading only"),

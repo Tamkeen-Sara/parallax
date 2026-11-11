@@ -150,3 +150,21 @@ def test_gait_notebook_is_valid_and_follows_the_writing_rules():
             compile("".join(c["source"]), "<cell>", "exec")
     assert "—" not in text and "–" not in text
     assert "research" in text  # the bundle is tagged research, and the notebook says why
+
+
+def test_a_chunk_that_no_longer_fits_its_identity_scores_below_the_floor():
+    """The tracker can jump to a neighbour while a person sits; such a chunk must not keep the first id."""
+    import numpy as np
+
+    from parallax.modules.reid.module import inherit_fit
+
+    class Outfit:
+        def __init__(self, v):
+            self.vec = v
+
+    mine = np.array([1.0, 0.0], np.float32)
+    neighbour = np.array([0.6, 0.8], np.float32)
+    outfits = [Outfit(mine)]
+    assert inherit_fit(outfits, mine) == 1.0
+    assert inherit_fit(outfits, neighbour) < 0.7
+    assert inherit_fit([], neighbour) == 1.0 and inherit_fit(outfits, None) == 1.0

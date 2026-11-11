@@ -34,6 +34,16 @@ class PerceptionConfig(BaseModel):
     sample_fps: float = 5.0
     min_person_height: int = 40
     track_lost_seconds: float = 1.5
+    slice_grid: str = Field(
+        default="",
+        description="Run the detector on overlapping crops as well as the whole frame, for example 2x2 (columns x rows). Finds small people in the back rows and at the sides, and separates people sitting close together. Costs one detector run per crop",
+    )
+    slice_overlap: float = Field(default=0.2, description="Share of each crop shared with its neighbour, so a person on a crop edge is whole in one of them")
+    track_match_threshold: float = Field(
+        default=0.8,
+        description=("ByteTrack's matching distance, one minus the overlap needed to continue a track. 0.8 lets a track jump to a box "
+                     "that overlaps by only 20 percent, which swaps ids between neighbours in a crowded room. 0.5 needs half the overlap"),
+    )
 
 
 class ReIDConfig(BaseModel):
@@ -42,6 +52,12 @@ class ReIDConfig(BaseModel):
     min_crops: int = 2
     max_crops: int = 12
     purity_split_threshold: float = 0.35
+    chunk_inherit_min_similarity: float = Field(
+        default=0.0,
+        description=("A later chunk of a long stay inherits the first chunk's id only if its appearance is at least this similar to that "
+                     "identity. Otherwise it is matched again like a new sighting. 0 keeps the old behaviour of inheriting without a check. "
+                     "This catches a tracker that jumped from one seated person to the next"),
+    )
     camera_norm_lambda: float = 0.4
     tau_accept: float = 0.72
     tau_reject: float = 0.55
@@ -176,6 +192,10 @@ class LiveConfig(BaseModel):
     loop: bool = False
     stream_jpeg_quality: int = 70
     stream_max_width: int = 640
+    descriptions_file: Optional[str] = Field(
+        default=None,
+        description="description.jsonl written by parallax annotate auto. Its text is drawn under each person on the wall when the tracklet ids match",
+    )
 
 
 class AuthConfig(BaseModel):
@@ -214,6 +234,11 @@ class CvatConfig(BaseModel):
 
 
 class AnnotationConfig(BaseModel):
+    camera_profiles: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        description=("What is usual for each camera, by camera id: location and a baseline such as loiter_seconds and fast_speed_px_s. "
+                     "A classroom sets loiter_seconds to 0, because everyone is meant to stay seated there"),
+    )
     cvat: CvatConfig = Field(default_factory=CvatConfig)
     blur_faces: bool = Field(
         default=False,

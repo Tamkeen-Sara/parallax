@@ -346,7 +346,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
                         "notebook": tr.get("notebook"),
                         "platform": tr.get("platform"),
                         "run_id": tr.get("run_id"),
-                        "epochs": tr.get("epochs") or (tr.get("config") or {}).get("epochs"),
+                        # A bundle's training config is usually a dictionary, but a bundle exported from
+                        # another toolchain may keep it as plain text, so only read it when it is a dictionary.
+                        "epochs": tr.get("epochs") or (tr["config"].get("epochs") if isinstance(tr.get("config"), dict) else None),
                         "datasets": [ds.get("name") if isinstance(ds, dict) else str(ds) for ds in tr.get("datasets") or []],
                     },
                     "licence": man.get("licence") or {},

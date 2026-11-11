@@ -35,6 +35,16 @@ def safe_ref(tracklet_id: str) -> str:
 MAX_STRIP = 8  # crops kept per tracklet for playback in the review screen
 
 
+def inherit_fit(outfits: list, app) -> float:
+    """How well a chunk's appearance fits an identity: its best cosine against the identity's outfit vectors.
+
+    Returns 1.0 when there is nothing to compare, so a missing vector never blocks inheriting.
+    """
+    if app is None or not outfits:
+        return 1.0
+    return max(float(o.vec @ app) for o in outfits)
+
+
 def _spread(items: list, n: int) -> list:
     """At most n items spread evenly over the list, keeping the first and the last."""
     if len(items) <= n:
@@ -168,6 +178,18 @@ class ReIDModule(Module):
         # track (a track swap is caught earlier by the purity check), so it inherits that id
         # rather than being matched against the gallery again, which could relabel one person.
         inherited = {i: self._inherited_gid(t.record.tracklet_id) for i, (t, _) in enumerate(batch)}
+        # Inheriting without a check trusts the tracker completely. When the tracker jumps from one
+        # seated person to the next, every later chunk would carry the first person's id, so a chunk
+        # whose appearance no longer fits the identity is sent to normal matching instead.
+        floor = float(self.cfg.chunk_inherit_min_similarity)
+        for i, (t, app) in enumerate(batch):
+            gid = inherited[i]
+            if floor > 0 and gid and gid in self.gallery.ids:
+                fit = inherit_fit(self.gallery.ids[gid].outfits, app)
+                if fit < floor:
+                    inherited[i] = None
+                    self.stats["chunk_inherit_refused"] = self.stats.get("chunk_inherit_refused", 0) + 1
+                    self.ctx.log.append("reid_chunk_inherit_refused", "reid", {"tracklet_id": t.record.tracklet_id, "identity": gid, "similarity": round(fit, 4), "floor": floor})
         fresh = [batch[i] for i, gid in inherited.items() if not gid or gid not in self.gallery.ids]
         for i, (t, app) in enumerate(batch):
             if inherited[i] and inherited[i] in self.gallery.ids:

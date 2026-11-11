@@ -48,3 +48,4 @@ frontend/dist/
 
 # Site file with real campus file names stays local.
 /configs/sites/campus_real.yaml
+/configs/sites/campus_real_view.yaml

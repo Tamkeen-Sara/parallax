@@ -114,3 +114,14 @@ def test_neutral_clip_boxes_the_target_without_drawing_any_identity(ctx):
     other_edge = img[30, 5].astype(int)
     assert target_edge[2] > 180 and target_edge[0] < 90
     assert abs(other_edge[0] - other_edge[2]) < 40
+
+
+def test_a_clip_can_draw_a_description_under_each_person_and_run_past_a_minute(ctx):
+    t0 = START.timestamp()
+    tid = "cam01:7:200"
+    ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "cam01", "start_ts": t0 + 2, "end_ts": t0 + 28, "global_id": "P1", "verdict": "known"}, camera_id="cam01", ts=t0 + 2)
+    ctx.store.put("track_boxes", tid, {"tracklet_id": tid, "camera_id": "cam01", "ts": [t0 + 2, t0 + 28], "boxes": [[40, 30, 120, 100]] * 2}, camera_id="cam01", ts=t0 + 2)
+    plain = make_clip(ctx, "cam01", t0, t0 + 30)
+    described = make_clip(ctx, "cam01", t0, t0 + 30, describe={tid: "a person in a blue shirt"})
+    assert plain != described, "the description changes what is drawn, so it is cut again"
+    assert abs(_frames(ctx.store.evidence_path(described)) - 30 * FPS) <= 3

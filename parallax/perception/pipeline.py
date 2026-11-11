@@ -28,8 +28,13 @@ class Perception:
     def __init__(self, cfg: PerceptionConfig):
         self.cfg = cfg
         self.detector = build_detector(cfg.detector, cfg.min_person_height, cfg.detector_threshold, cfg.rfdetr_size, cfg.fallback_detector)
+        if cfg.slice_grid:
+            from parallax.perception.detectors import SlicedDetector
+
+            cols, rows = (int(x) for x in cfg.slice_grid.lower().split("x"))
+            self.detector = SlicedDetector(self.detector, rows=rows, cols=cols, overlap=cfg.slice_overlap)
         self.pose = build_pose(cfg.pose, cfg.device)
-        self.trackers = CameraTrackers(cfg.tracker, cfg.sample_fps, cfg.track_lost_seconds)
+        self.trackers = CameraTrackers(cfg.tracker, cfg.sample_fps, cfg.track_lost_seconds, cfg.track_match_threshold)
 
     def __call__(self, frame: Frame) -> PerceptionResult:
         lat: dict[str, float] = {}

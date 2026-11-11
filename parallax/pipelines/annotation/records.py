@@ -101,7 +101,7 @@ def thumb_images(ctx: Any) -> Any:
     return provider
 
 
-def pair_records_from_store(ctx: Any, max_pairs: int = 500, seed: int = 0, cross_camera_only: bool = True,
+def pair_records_from_store(ctx: Any, max_pairs: int = 500, seed: int = 0, cross_camera_only: Optional[bool] = None,
                             positive_share: float = 0.5, data_class: Optional[str] = None) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Pairs of stored tracklets with their appearance similarity, and gold labels where known.
 
@@ -110,11 +110,26 @@ def pair_records_from_store(ctx: Any, max_pairs: int = 500, seed: int = 0, cross
     """
     dc = data_class or ctx.settings.data_class
     docs = [d for d in ctx.store.query("tracklet", limit=1_000_000, newest_first=False)]
+    if cross_camera_only is None:
+        # With one camera there are no cross camera pairs, so same camera pairs are built instead.
+        cross_camera_only = len({d["camera_id"] for d in docs}) > 1
     vec = {d["tracklet_id"]: ctx.store.get_vector("reid_tracklet", d["tracklet_id"]) for d in docs}
     docs = [d for d in docs if vec.get(d["tracklet_id"]) is not None]
     rng = random.Random(seed)
     pairs = [(a, b) for a, b in itertools.combinations(docs, 2)
              if not cross_camera_only or a["camera_id"] != b["camera_id"]]
+    # Consecutive chunks of one tracker id are the pairs most worth a person's look: the tracker may have
+    # jumped from one seated person to the next between them, and the chunk logic trusts it. They go first.
+    by_track: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    for d in docs:
+        by_track.setdefault((d["camera_id"], d.get("local_track_id", -1)), []).append(d)
+    continuations = []
+    for chunks in by_track.values():
+        chunks.sort(key=lambda d: d["start_ts"])
+        continuations += list(zip(chunks, chunks[1:]))
+    rng.shuffle(continuations)
+    continuations = continuations[: max(1, max_pairs // 2)]
+    cont_keys = {(a["tracklet_id"], b["tracklet_id"]) for a, b in continuations}
     pos = [p for p in pairs if p[0].get("gt_identity") and p[0].get("gt_identity") == p[1].get("gt_identity")]
     neg = [p for p in pairs if p[0].get("gt_identity") and p[1].get("gt_identity") and p[0]["gt_identity"] != p[1]["gt_identity"]]
     rest = [p for p in pairs if not (p[0].get("gt_identity") and p[1].get("gt_identity"))]
@@ -122,6 +137,7 @@ def pair_records_from_store(ctx: Any, max_pairs: int = 500, seed: int = 0, cross
     n_pos = min(len(pos), int(max_pairs * positive_share))
     chosen = pos[:n_pos] + neg[:max_pairs - n_pos]
     chosen += rest[:max(0, max_pairs - len(chosen))]
+    chosen = continuations + [p for p in chosen if (p[0]["tracklet_id"], p[1]["tracklet_id"]) not in cont_keys][: max(0, max_pairs - len(continuations))]
     records, gold = [], {}
     for a, b in chosen:
         if a["start_ts"] > b["start_ts"]:

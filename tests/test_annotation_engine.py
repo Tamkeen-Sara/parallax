@@ -265,3 +265,13 @@ def test_parse_reply_and_field_paths():
     r = tracklet_record(1, "coat")
     assert get_field(r, "tracks[].attributes") == [{"upper_type": "coat", "upper_colour": "red"}]
     assert get_field(r, "scene.hour") == 9
+
+
+def test_loitering_is_switched_off_for_a_camera_whose_baseline_says_zero():
+    from parallax.pipelines.annotation.rules import anomaly_from_motion
+
+    view = {"tracks[].duration_s": [400.0], "tracks[].median_speed_px_s": [1.0]}
+    seated = anomaly_from_motion({**view, "scene.baseline": {"loiter_seconds": 0}}, {}, ["loitering", "running"])
+    assert seated["label"] != "loitering", "a classroom camera must never call a seated person a loiterer"
+    corridor = anomaly_from_motion({**view, "scene.baseline": {"loiter_seconds": 60}}, {}, ["loitering", "running"])
+    assert corridor["label"] == "loitering"
