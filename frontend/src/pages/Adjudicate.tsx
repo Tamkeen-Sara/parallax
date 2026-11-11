@@ -89,6 +89,7 @@ export default function AdjudicatePage() {
     if (m.kind === "clip") clips[k] = m.url;
     else (groups[k] ??= []).push(m.url);
   }
+  for (let i = 0; i < clips.length; i++) groups[i] ??= [];
   for (let i = 0; i < groups.length; i++) groups[i] ??= [];
 
   return (

@@ -60,6 +60,26 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
     def has_recording(camera_id: str) -> bool:
         return any(c.camera_id == camera_id and "://" not in c.source for c in ctx.settings.cameras)
 
+    def clip_camera(item_id: str) -> Optional[str]:
+        """The camera of a clip item, read from its Event Record."""
+        item = ctx.store.get("annotation_item", item_id)
+        rec = ctx.store.get("event_record", item["record_id"]) if item else None
+        return ((rec or {}).get("scene") or {}).get("camera_id")
+
+    def clip_window(item_id: str, ref: dict[str, Any]) -> Optional[tuple[str, float, float]]:
+        """Camera and absolute start and end time of a clip item's window in the recording."""
+        import datetime as _dt
+
+        camera = clip_camera(item_id)
+        cams = [c for c in ctx.settings.cameras if c.camera_id == camera and "://" not in c.source]
+        if not cams:
+            return None
+        from pathlib import Path as _P
+
+        cam = next((c for c in cams if _P(c.source).stem == ref.get("video_id")), cams[0])
+        base = _dt.datetime.fromisoformat(str(cam.start_time)).timestamp() + cam.clock_offset_s
+        return cam.camera_id, base + float(ref.get("start_s") or 0.0), base + float(ref["end_s"])
+
     def media(item_id: str) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = [{"kind": "image", "track": k, "url": f"/api/annotate/media/{item_id}/{i}"}
                                      for i, (k, _) in enumerate(media_entries(ctx, item_id))]
@@ -68,6 +88,10 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
             doc = ctx.store.get("tracklet", ref.get("tracklet_id", "")) if ref.get("tracklet_id") else None
             if doc and has_recording(doc["camera_id"]):
                 out.append({"kind": "clip", "track": k, "url": f"/api/annotate/clip/{item_id}/{k}"})
+            elif not ref.get("tracklet_id") and ref.get("video_id") and ref.get("end_s") is not None:
+                cam = clip_camera(item_id)
+                if cam and has_recording(cam):
+                    out.append({"kind": "clip", "track": 0, "url": f"/api/annotate/clip/{item_id}/{k}"})
         return out
 
     def fail(e: Exception, code: int = 400) -> HTTPException:
@@ -180,6 +204,17 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
 
         item = ctx.store.get("annotation_item", item_id)
         refs = item["unit"]["refs"] if item else []
+        if 0 <= track < len(refs) and not refs[track].get("tracklet_id") and refs[track].get("end_s") is not None:
+            # An event clip: the recording for the clip's own time window, with every tracked person boxed.
+            win = clip_window(item_id, refs[track])
+            if win is None:
+                raise HTTPException(status_code=404, detail="This clip has no recording on disk.")
+            try:
+                ref = make_clip(ctx, win[0], win[1], win[2], None, None)
+            except ClipError as e:
+                raise HTTPException(status_code=e.status, detail=str(e))
+            ctx.log.append("annotation.clip_viewed", "annotation_engine", {"item_id": item_id, "track": track, "by": user["pseudonym"], "ref": ref})
+            return FileResponse(ctx.store.evidence_path(ref), media_type="video/webm", headers={"Cache-Control": "no-store"})
         if track < 0 or track >= len(refs) or not refs[track].get("tracklet_id"):
             raise HTTPException(status_code=404, detail="No such tracklet for this item.")
         doc = ctx.store.get("tracklet", refs[track]["tracklet_id"])

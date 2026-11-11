@@ -142,12 +142,30 @@ export function pairFacts(ev: Record<string, unknown>): { name: string; value: s
   return rows;
 }
 
+// A clip is judged by watching it. The numbers behind it are shown as a short summary, not as lists.
+function clipFacts(ev: Record<string, unknown>): { name: string; value: string; help: string }[] {
+  const nums = (k: string) => (Array.isArray(ev[k]) ? (ev[k] as unknown[]).map(Number).filter((x) => Number.isFinite(x)) : []);
+  const dur = nums("tracks[].duration_s");
+  const speed = nums("tracks[].median_speed_px_s");
+  const stayed = dur.filter((d) => d > 0);
+  const rows: { name: string; value: string; help: string }[] = [];
+  if (dur.length)
+    rows.push({ name: "People tracked in this clip", value: String(stayed.length), help: "Tracks that lasted long enough to follow. Watch the video to see who they are." });
+  if (stayed.length)
+    rows.push({ name: "Longest stay", value: `${Math.max(...stayed).toFixed(0)} s`, help: "How long the person who stayed longest was followed in this clip." });
+  if (speed.length)
+    rows.push({ name: "Fastest movement", value: `${Math.max(...speed).toFixed(1)} px per second`, help: "Median speed of the fastest track. Seated people are near zero, walking is tens and running is hundreds." });
+  return rows;
+}
+
 function Facts({ item }: { item: ReviewItem }) {
   const { evidence, scene } = item;
   const rows =
     item.view === "identity_pair"
       ? pairFacts(evidence)
-      : Object.entries(evidence)
+      : item.view === "event_clip"
+        ? clipFacts(evidence)
+        : Object.entries(evidence)
           .filter(([k]) => !k.startsWith("tracks[].attributes"))
           .map(([k, v]) => ({
             name: k.replace("tracks[].", "track ").replace("pair.", "").replace(/_/g, " "),
@@ -393,6 +411,7 @@ export default function ReviewPage() {
   }
   const hasClips = clips.some(Boolean);
   for (let i = 0; i < groups.length; i++) groups[i] ??= [];
+  for (let i = 0; i < clips.length; i++) groups[i] ??= [];
   if (item?.view === "identity_pair") while (groups.length < 2) groups.push([]);
   return (
     <div className="page review" onMouseDown={mark}>

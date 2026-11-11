@@ -240,3 +240,29 @@ def test_an_admin_can_create_a_study_from_the_api_and_others_cannot(env):
     ok = client.post("/api/annotate/study", json=body, headers=boss)
     assert ok.status_code == 200 and ok.json()["study_id"].startswith("s-")
     assert ctx.log.records(kind="annotation.study_created")
+
+
+def test_an_event_clip_item_gets_a_playable_clip_for_its_own_time_window(tmp_path):
+    import cv2
+
+    from parallax.core.config import Camera
+
+    ctx = make_ctx(tmp_path)
+    src = tmp_path / "cr01.mp4"
+    w = cv2.VideoWriter(str(src), cv2.VideoWriter_fourcc(*"mp4v"), 10, (160, 120))
+    for _ in range(300):
+        w.write(np.zeros((120, 160, 3), np.uint8))
+    w.release()
+    ctx.settings.cameras = [Camera(camera_id="cr01", name="Room", source=str(src), start_time="2026-09-17T09:00:00")]
+    ctx.store.put("event_record", "r1", {"record_id": "r1", "scene": {"camera_id": "cr01", "hour": 9}, "tracks": []})
+    ctx.store.put("annotation_item", "i1", {"item_id": "i1", "task": "t", "record_id": "r1",
+                                            "unit": {"kind": "clip", "refs": [{"clip_id": "c1", "video_id": "cr01", "start_s": 5.0, "end_s": 15.0}]}})
+    create_user(ctx, "ann01", PASSWORD, ["annotator"])
+    app = FastAPI()
+    app.include_router(account_router(ctx))
+    app.include_router(annotation_router(ctx, specs={}))
+    client = TestClient(app)
+    tok = client.post("/api/auth/login", json={"pseudonym": "ann01", "password": PASSWORD}).json()["token"]
+    r = client.get("/api/annotate/clip/i1/0", headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200 and r.headers["content-type"] == "video/webm" and len(r.content) > 1000
+    assert client.get("/api/annotate/clip/i1/3", headers={"Authorization": f"Bearer {tok}"}).status_code == 404
