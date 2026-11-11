@@ -80,7 +80,9 @@ setup, accounts, model servers and troubleshooting, are in `running instructions
 | `configs/sites/campus_real.yaml` | `runs/auto_campus_real_v3/work` | The real campus recording: labelling results, review pages and the live wall, all from one perception cache and one store. Local only, not in git. |
 
 ```bash
-# the store of the public datasets (keep it, no replay)
+# the public datasets with the live wall (wipes events and studies, keeps accounts)
+python -m parallax.cli.main serve --site configs/sites/campus.yaml --speed 2 --port 8000
+# the public datasets, stored results only (keeps data; the Live wall stays off)
 python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
 # the real campus recording: stored results and the live wall replaying the same footage
 python -m parallax.cli.main serve --site configs/sites/campus_real.yaml --no-reset --speed 1 --port 8001

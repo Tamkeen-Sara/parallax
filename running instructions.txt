@@ -47,7 +47,15 @@ campus_real.yaml is kept out of git because it contains the real file name.
 
 3. COMMANDS TO RUN EACH STORE
 -----------------------------
-Public datasets store (accounts admin01, ann01, op01, adj01):
+Public datasets store (accounts admin01, ann01, op01, adj01). Pick ONE of these two:
+
+  A. Live wall demo. The footage replays with boxes and ids. This wipes the store's events, cases and
+     review studies and keeps the accounts, so rebuild review items afterwards (docs/DEMO_SCRIPT.md):
+
+    python -m parallax.cli.main serve --site configs/sites/campus.yaml --speed 2 --port 8000
+
+  B. Stored results only. Keeps the data and the review study, but the Live wall stays off
+     ("Pipeline paused", "Waiting for footage") because of --no-live:
 
     python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
 
