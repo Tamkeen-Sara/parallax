@@ -214,7 +214,33 @@ class SearchModule(Module):
             else:
                 grouped[key]["other_sightings"].append({"tracklet_id": r["tracklet_id"], "camera_id": r["camera_id"], "ts": r["ts"]})
         rows = list(grouped.values())[:k]
-        return {"parsed": parsed, "backend": self.backend, "results": rows}
+        out = {"parsed": parsed, "backend": self.backend, "results": rows}
+        out["rerank"] = self._rerank(query, rows, out)
+        return out
+
+    def _rerank(self, query: str, rows: list[dict[str, Any]], out: dict[str, Any]) -> dict[str, Any]:
+        """Optional second look by the local vision model. A failure is reported, never hidden."""
+        cfg = self.ctx.settings
+        if not cfg.search.vlm_rerank or not rows:
+            return {"status": "off"}
+        if not cfg.agent.vlm_base_url:
+            return {"status": "failed", "reason": "search.vlm_rerank is on but agent.vlm_base_url is not set"}
+        import cv2
+
+        from parallax.modules.search.rerank import RerankError, VlmReranker
+
+        def load_crop(row: dict[str, Any]):
+            ref = row.get("thumb_ref")
+            return cv2.imread(str(self.ctx.store.evidence_path(ref))) if ref else None
+
+        try:
+            rr = VlmReranker(cfg.agent.vlm_base_url, cfg.agent.vlm_model, cfg.data_class, tuple(cfg.agent.lab_hosts), blend=cfg.search.vlm_rerank_weight)
+            out["results"] = rr.rerank(query, rows, load_crop, cfg.search.vlm_rerank_top)
+        except Exception as e:  # the model host being down or refused must show in the answer
+            self.ctx.log.append("search_rerank_failed", "search", {"error": str(e)})
+            return {"status": "failed", "reason": str(e)}
+        self.ctx.log.append("search_reranked", "search", {"model": cfg.agent.vlm_model, "checked": min(len(rows), cfg.search.vlm_rerank_top)})
+        return {"status": "done", "model": cfg.agent.vlm_model, "checked": min(len(rows), cfg.search.vlm_rerank_top)}
 
     @staticmethod
     def _row(d: dict[str, Any], score: float, matched: list[str]) -> dict[str, Any]:

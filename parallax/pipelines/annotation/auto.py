@@ -250,9 +250,13 @@ def run_perception(ctx: Context, opts: AutoOptions, windows: dict[str, tuple[flo
     from parallax.modules.reid.module import ReIDModule
     from parallax.modules.search.module import SearchModule
     from parallax.perception.pipeline import Perception
+    from parallax.core.strict import check_models
     from parallax.perception.video import merged_feeds
 
     s = ctx.settings
+    # Stops here when a stand-in model would run on a real site without the site file naming it.
+    for standin in check_models(s, ctx):
+        ctx.log.append("standin_in_use", "annotation_engine", standin.to_dict())
     if s.perception.cache:
         from parallax.perception.cache import CachedPerception, load_cache
 

@@ -33,6 +33,7 @@ MARKET = Path("D:/parallax/parallax/data/market1501")
 def make_ctx(tmp_path, interval=30.0):
     s = Settings(
         site="t",
+        strict_models=False,
         data_class="public",
         store={"url": f"sqlite:///{tmp_path}/p.db", "evidence_dir": str(tmp_path / "ev"), "eventlog_path": str(tmp_path / "log.jsonl"), "artifacts_dir": str(tmp_path / "a")},
         analysis={"interval_minutes": interval},

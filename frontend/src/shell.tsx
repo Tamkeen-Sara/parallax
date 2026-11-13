@@ -238,6 +238,18 @@ function DisconnectBanner() {
   );
 }
 
+// A stand-in model is allowed only when the site names it, and then the whole app says so.
+function StandInBanner() {
+  const { health } = useSite();
+  const list = health.data?.standins ?? [];
+  if (list.length === 0) return null;
+  return (
+    <div className="banner" role="note">
+      Stand-in models in use on this site: {list.map((s) => s.what).join("; ")}. Results from them are not model results.
+    </div>
+  );
+}
+
 function Frame() {
   const { pathname } = useLocation();
   const { hasRole } = useSession();
@@ -250,6 +262,7 @@ function Frame() {
       <Rail />
       <div className="workspace">
         <TopBar />
+        {hasRole("operator") ? <StandInBanner /> : null}
         {hasRole("operator") && onDesk(pathname) ? <DisconnectBanner /> : null}
         <main className="main">
           <ErrorBoundary resetKey={pathname}>

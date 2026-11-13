@@ -22,6 +22,8 @@ export interface Health {
   running: boolean;
   finished?: boolean;
   sim_time: number | null;
+  standins?: { key: string; what: string; fix: string }[];
+  strict_models?: boolean;
 }
 
 export interface CameraInfo {

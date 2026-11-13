@@ -5,6 +5,9 @@
 # gait channel abstains here. On the GPU workstation, set detector: rfdetr and pose: rtmpose for
 # the full perception stack; the sidecar files still supply ground truth for the identity suite.
 site: chirla
+# CHIRLA ships ground truth boxes and keypoints, the standard ground truth protocol. The site names this on purpose;
+# the health endpoint and the web app report it.
+allow_standins: [detector:sidecar, pose:sidecar]
 # Public datasets only. A hosted model API is allowed here as an experiment; a campus site
 # must say data_class: campus, which refuses every host outside the lab network.
 data_class: public
