@@ -67,6 +67,7 @@ def main() -> int:
     ap.add_argument("--cache", required=True)
     ap.add_argument("--bundle", required=True, help="Folder of the clean reid/appearance bundle")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--cpu", action="store_true", help="Run the embedder on the CPU only")
     args = ap.parse_args()
     from parallax.modules.reid.embedders import build_embedder
 
@@ -74,7 +75,13 @@ def main() -> int:
     if settings.data_class != "public":
         raise SystemExit("refusing: this script is meant for public data (data_class: public); campus caches are rebuilt on the lab workstation")
     bundle = Path(args.bundle)
-    reembed_cache(settings, args.cache, args.out, build_embedder("bundle", bundle), version=bundle.name)
+    if args.cpu:
+        from parallax.modules.reid.embedders import OnnxAppearanceEmbedder
+
+        embedder = OnnxAppearanceEmbedder(bundle, ["CPUExecutionProvider"])
+    else:
+        embedder = build_embedder("bundle", bundle)
+    reembed_cache(settings, args.cache, args.out, embedder, version=bundle.name)
     return 0
 
 
