@@ -64,6 +64,19 @@ def rule(name: str) -> Callable[[RuleFn], RuleFn]:
     return deco
 
 
+MAX_LIST = 30
+
+
+def _shorten(node: Any) -> Any:
+    """Keep prompts short: a list longer than ``MAX_LIST`` (a crowded clip has dozens of tracks) is cut and says so."""
+    if isinstance(node, list):
+        out = [_shorten(x) for x in node[:MAX_LIST]]
+        return out + [f"... {len(node) - MAX_LIST} more not shown"] if len(node) > MAX_LIST else out
+    if isinstance(node, dict):
+        return {k: _shorten(v) for k, v in node.items()}
+    return node
+
+
 def render_prompt(step: ModelStep, view: dict[str, Any], labels: list[str], prompt_dir: Path = PROMPT_DIR) -> str:
     """Fill a prompt template with the record view, the allowed labels and the step's parameters."""
     p = Path(step.prompt)
@@ -72,7 +85,7 @@ def render_prompt(step: ModelStep, view: dict[str, Any], labels: list[str], prom
     text = p.read_text(encoding="utf-8")
     for key, value in step.params.items():
         text = text.replace("{" + key + "}", str(value))
-    return text.replace("{record}", json.dumps(view, indent=1, sort_keys=True, default=str)).replace("{labels}", ", ".join(labels))
+    return text.replace("{record}", json.dumps(_shorten(view), separators=(",", ":"), sort_keys=True, default=str)).replace("{labels}", ", ".join(labels))
 
 
 def parse_reply(text: str, key: str, labels: list[str]) -> dict[str, Any]:
@@ -196,7 +209,15 @@ class TransformersBackend(Backend):
 
     def _load(self, name: str) -> tuple[Any, Any]:
         if name not in self._models:
+            import gc
+
             import torch
+
+            # One model at a time: two 4B models in fp16 do not fit on one 15 GB GPU together.
+            self._models.clear()
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             from transformers import AutoModelForImageTextToText, AutoProcessor
 
             proc = AutoProcessor.from_pretrained(name, trust_remote_code=False)
@@ -206,19 +227,53 @@ class TransformersBackend(Backend):
             self._models[name] = (proc, model)
         return self._models[name]
 
-    def run(self, step, view, record, labels, role="proposer", images=None, task=""):
+    def complete(self, model_name: str, prompt: str, images: Optional[list[Any]] = None, max_tokens: int = 300) -> str:
+        """Greedy generation for one prompt and its images, returning the raw reply text.
+
+        Images are limited to ``MAX_SIDE`` pixels on the longest side. If the GPU still runs out of
+        memory the images are halved and the request is retried once, then the error is raised.
+        """
+        import gc
+
         import torch
 
+        proc, model = self._load(model_name)
+        imgs = [_limit(i, MAX_SIDE) for i in images or []]
+        for attempt in (0, 1):
+            try:
+                content: list[dict[str, Any]] = [{"type": "image", "image": _to_pil(img)} for img in imgs]
+                content.append({"type": "text", "text": prompt})
+                inputs = proc.apply_chat_template([{"role": "user", "content": content}], add_generation_prompt=True,
+                                                  tokenize=True, return_dict=True, return_tensors="pt").to(model.device)
+                with torch.no_grad():
+                    out = model.generate(**inputs, max_new_tokens=int(max_tokens), do_sample=False)
+                return proc.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+            except torch.OutOfMemoryError:
+                inputs = out = None
+                gc.collect()
+                torch.cuda.empty_cache()
+                if attempt:
+                    raise
+                imgs = [_limit(i, max(64, int(max(i.shape[:2]) * 0.5))) for i in imgs]
+        raise AssertionError("unreachable")
+
+    def run(self, step, view, record, labels, role="proposer", images=None, task=""):
         check_location(record)
-        proc, model = self._load(step.model)
-        content: list[dict[str, Any]] = [{"type": "image", "image": _to_pil(img)} for img in images or []]
-        content.append({"type": "text", "text": render_prompt(step, view, labels)})
-        inputs = proc.apply_chat_template([{"role": "user", "content": content}], add_generation_prompt=True,
-                                          tokenize=True, return_dict=True, return_tensors="pt").to(model.device)
-        with torch.no_grad():
-            out = model.generate(**inputs, max_new_tokens=int(step.params.get("max_tokens", 300)), do_sample=False)
-        text = proc.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+        text = self.complete(step.model, render_prompt(step, view, labels), images, int(step.params.get("max_tokens", 300)))
         return parse_reply(text, "label" if role == "proposer" else "verdict", labels)
+
+
+MAX_SIDE = 448
+
+
+def _limit(img: Any, side: int) -> Any:
+    import cv2
+
+    h, w = img.shape[:2]
+    if max(h, w) <= side:
+        return img
+    k = side / max(h, w)
+    return cv2.resize(img, (max(1, int(w * k)), max(1, int(h * k))), interpolation=cv2.INTER_AREA)
 
 
 def _jpeg_b64(img: Any) -> str:

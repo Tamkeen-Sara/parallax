@@ -189,3 +189,35 @@ def test_prepare_and_rank_gallery_feed_the_suite(tiny_bundle, tmp_path):
     assert out["details"]["uses_bundle"] is True and out["details"]["queries"] == 8
     # Four gallery images and k=10: every query finds its person somewhere in the list.
     assert out["metrics"]["recall_at_10"] == 1.0
+
+
+def test_version_2_notebook_is_in_sync_and_uses_the_stronger_recipe():
+    build = _load_script("build_notebook")
+    path = REPO / "notebooks/kaggle/parallax_m3_search_v2.ipynb"
+    assert path.read_text(encoding="utf-8") == build.render(build.build_v2()), "regenerate with: python scripts/module3/build_notebook.py"
+    nb = json.loads(path.read_text(encoding="utf-8"))
+    code = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    for c in code:
+        compile("".join(c["source"]), "<cell>", "exec")
+    src = "\n".join("".join(c["source"]) for c in code)
+    assert "clip-vit-base-patch16" in src and "LR = 1e-5" in src and "masked_fill(same" in src
+    assert 'BUNDLE_NAME = "clip-vitb16-rstpreid-v2"' in src
+    # The export cell is unchanged, so the bundle format is the same as version 1.
+    assert "".join(code[-1]["source"]) == (REPO / "notebooks/kaggle/export_cell_module3.py").read_text(encoding="utf-8")
+
+
+def test_version_2_loss_does_not_push_a_person_away_from_themselves():
+    import re
+
+    import torch
+
+    build = _load_script("build_notebook")
+    cell = next(c for c in build.build_v2()["cells"] if c["cell_type"] == "code" and "masked_fill(same" in "".join(c["source"]))
+    src = "".join(cell["source"])
+    fn = re.search(r"def clip_contrastive_loss.*?\n(?=\n\n|\ndef )", src, re.S).group(0)
+    ns = {"torch": torch, "F": torch.nn.functional}
+    exec(fn, ns)  # noqa: S102 (test of notebook source)
+    logits = torch.tensor([[5.0, 4.0, 0.0], [4.0, 5.0, 0.0], [0.0, 0.0, 5.0]])
+    masked = ns["clip_contrastive_loss"](logits, torch.tensor([1, 1, 2]))
+    plain = ns["clip_contrastive_loss"](logits, torch.tensor([1, 2, 3]))
+    assert masked < plain  # two samples of person 1 are no longer each other's negatives

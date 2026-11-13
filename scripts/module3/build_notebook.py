@@ -24,6 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 NOTEBOOK = REPO / "notebooks" / "kaggle" / "parallax_m3_search.ipynb"
+NOTEBOOK_V2 = REPO / "notebooks" / "kaggle" / "parallax_m3_search_v2.ipynb"
 EXPORT_CELL = REPO / "notebooks" / "kaggle" / "export_cell_module3.py"
 
 
@@ -508,6 +509,99 @@ def build() -> dict:
     }
 
 
+# Version 2: the same data, split, evaluation and export, with a stronger training recipe. The baseline
+# notebook above stays as Furqan's reference, so the two can be compared on the same test split.
+V2_CONFIG = (("MODEL_NAME = \"openai/clip-vit-base-patch32\"", "MODEL_NAME = \"openai/clip-vit-base-patch16\""),
+             ("EPOCHS = 10", "EPOCHS = 15"), ("LR = 1e-6", "LR = 1e-5"), ("TIME_BUDGET_HOURS = 2.5", "TIME_BUDGET_HOURS = 5.0"),
+             ("m3_clip_rstpreid_best_state_dict.pt", "m3_clip_b16_rstpreid_best_state_dict.pt"))
+
+V2_TRAIN = (
+    ("""optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
+
+
+def clip_contrastive_loss(logits_per_image):
+    n = logits_per_image.shape[0]
+    labels = torch.arange(n, device=logits_per_image.device)
+    loss_i2t = F.cross_entropy(logits_per_image, labels)
+    loss_t2i = F.cross_entropy(logits_per_image.T, labels)
+    return (loss_i2t + loss_t2i) / 2
+""", """optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
+total_steps = EPOCHS * len(train_loader)
+warmup_steps = max(1, int(0.05 * total_steps))
+scheduler = torch.optim.lr_scheduler.LambdaLR(
+    optimizer,
+    lambda s: (s + 1) / warmup_steps if s < warmup_steps else 0.5 * (1 + math.cos(math.pi * (s - warmup_steps) / max(1, total_steps - warmup_steps))),
+)
+scaler = torch.cuda.amp.GradScaler(enabled=DEVICE == "cuda")
+
+
+def clip_contrastive_loss(logits_per_image, person_ids):
+    # Two captions or two images of the same person in one batch are not negatives of each other.
+    # Their off-diagonal scores are removed, so the loss never pushes a person away from themselves.
+    n = logits_per_image.shape[0]
+    labels = torch.arange(n, device=logits_per_image.device)
+    same = (person_ids[:, None] == person_ids[None, :]) & ~torch.eye(n, dtype=torch.bool, device=logits_per_image.device)
+    logits = logits_per_image.float().masked_fill(same, float("-inf"))
+    return (F.cross_entropy(logits, labels) + F.cross_entropy(logits.T, labels)) / 2
+"""),
+    ("""        batch.pop("person_ids")
+        batch = {k: v.to(DEVICE, non_blocking=True) for k, v in batch.items()}
+        loss = clip_contrastive_loss(model(**batch).logits_per_image)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+""", """        person_ids = batch.pop("person_ids").to(DEVICE)
+        batch = {k: v.to(DEVICE, non_blocking=True) for k, v in batch.items()}
+        with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=DEVICE == "cuda"):
+            logits = model(**batch).logits_per_image
+        loss = clip_contrastive_loss(logits, person_ids)
+        optimizer.zero_grad()
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        scaler.step(optimizer)
+        scaler.update()
+        scheduler.step()
+"""),
+)
+
+V2_EXPORT = (("BUNDLE_NAME = \"clip-vitb32-rstpreid\"", "BUNDLE_NAME = \"clip-vitb16-rstpreid-v2\""),
+             ("NOTEBOOK_NAME = \"parallax_m3_search\"", "NOTEBOOK_NAME = \"parallax_m3_search_v2\""),
+             ("OpenAI CLIP ViT-B/32 (MIT licence)", "OpenAI CLIP ViT-B/16 (MIT licence)"),
+             ("\"loss\": \"symmetric contrastive\", \"optimizer\": \"AdamW\"",
+              "\"loss\": \"symmetric contrastive, same person pairs masked\", \"optimizer\": \"AdamW, 5 percent warm-up, cosine decay, fp16\""))
+
+
+def _swap(src: str, pairs) -> str:
+    for old, new in pairs:
+        if old not in src:
+            raise ValueError(f"v2 swap target not found: {old[:60]!r}")
+        src = src.replace(old, new, 1)
+    return src
+
+
+def build_v2() -> dict:
+    nb = build()
+    for cell in nb["cells"]:
+        src = "".join(cell["source"])
+        new = src
+        if cell["cell_type"] == "markdown" and src.startswith("# Parallax Module 3"):
+            new = src.replace("# Parallax Module 3: text-to-person search on RSTPReid", "# Parallax Module 3, version 2: text-to-person search on RSTPReid", 1)
+            new += ("\n\n**Version 2.** CLIP ViT-B/16, learning rate 1e-5 with a 5 percent warm-up and cosine decay, fp16, 15 epochs, and a "
+                    "loss that does not treat two samples of the same person in a batch as negatives. Data, split and evaluation are the "
+                    "same as the baseline notebook, so the two scores compare directly.")
+        elif cell["cell_type"] == "code" and "MODEL_NAME = " in src and "BATCH_SIZE" in src and "LR = " in src:
+            new = _swap(src, V2_CONFIG)
+        elif cell["cell_type"] == "code" and "clip_contrastive_loss" in src and "train_one_epoch" in src:
+            new = _swap(src, V2_TRAIN)
+            new = "import math\n\n" + new
+        elif cell["cell_type"] == "code" and "BUNDLE_NAME = " in src and "TRAINING_INFO" in src:
+            new = _swap(src, V2_EXPORT)
+        if new != src:
+            cell["source"] = new.splitlines(keepends=True)
+    return nb
+
+
 def render(nb: dict) -> str:
     return json.dumps(nb, indent=1, ensure_ascii=False) + "\n"
 
@@ -515,3 +609,5 @@ def render(nb: dict) -> str:
 if __name__ == "__main__":
     NOTEBOOK.write_text(render(build()), encoding="utf-8")
     print("wrote", NOTEBOOK)
+    NOTEBOOK_V2.write_text(render(build_v2()), encoding="utf-8")
+    print("wrote", NOTEBOOK_V2)

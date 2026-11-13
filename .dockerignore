@@ -1,0 +1,22 @@
+# Nothing from these folders may enter an image or the build context. The campus footage is the only copy.
+.git
+.venv
+.claude
+data/
+runs/
+models/
+artifacts/
+node_modules
+frontend/node_modules
+frontend/dist
+**/__pycache__
+*.mp4
+*.avi
+*.mkv
+*.db
+*.pth
+*.onnx
+*.pkl
+.env
+configs/sites/campus_real*.yaml
+Claude outputs/

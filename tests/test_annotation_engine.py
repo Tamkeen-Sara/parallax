@@ -203,7 +203,7 @@ def test_kaggle_path_is_public_only_and_answers_replay(demo, tmp_path, monkeypat
 
     monkeypatch.setenv("KAGGLE_KERNEL_RUN_TYPE", "Batch")
     counts = answer_batch(batch["dir"], tmp_path / "answers.jsonl", backend=FakeVLM())
-    assert counts == {"proposer": 20, "judge": 0, "refused": 0}
+    assert counts == {"proposer": 20, "judge": 0, "refused": 0, "skipped_done": 0}
     with pytest.raises(CampusDataRefused):
         check_location(tracklet_record(501, "coat", "campus"))
     monkeypatch.delenv("KAGGLE_KERNEL_RUN_TYPE")

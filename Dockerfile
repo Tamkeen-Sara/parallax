@@ -15,5 +15,10 @@ RUN pip install --no-cache-dir -e '.[serve,data]'
 COPY configs/ configs/
 COPY scripts/ scripts/
 COPY --from=web /web/dist frontend/dist
+# Run as an ordinary user. The work area is a volume; footage is mounted read only by the compose file.
+RUN useradd --system --create-home appuser && mkdir -p runs data artifacts && chown -R appuser /app
+USER appuser
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health', timeout=4).status == 200 else 1)"
 CMD ["parallax", "serve", "--site", "configs/sites/demo.yaml", "--port", "8000"]
