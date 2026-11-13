@@ -119,21 +119,17 @@ REEMBED_TAIL = r'''import importlib.util, subprocess, sys
 old_cache = next(iter(glob.glob("/kaggle/input/**/campus_cache_old.pkl", recursive=True)))
 script = next(iter(glob.glob("/kaggle/input/**/reembed_cache.py", recursive=True)))
 onnx_file = next(f for f in json.loads((Path(bdir) / "manifest.json").read_text())["files"] if f.endswith(".onnx"))
-# This Kaggle image has no CUDA 12 libraries, and onnxruntime then falls back to the CPU with only a warning, or
-# crashes the kernel. The libraries are installed from pip wheels, and a child process checks that a session
-# really runs on CUDA before the main process uses it. Otherwise the CPU is used on purpose.
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "nvidia-cublas-cu12", "nvidia-cudnn-cu12", "nvidia-cuda-runtime-cu12", "nvidia-cufft-cu12", "nvidia-curand-cu12"], check=False)
-PROBE = "import onnxruntime as ort, sys\ntry:\n    ort.preload_dlls()\nexcept Exception:\n    pass\ns = ort.InferenceSession(sys.argv[1], providers=['CUDAExecutionProvider', 'CPUExecutionProvider'])\nsys.exit(0 if s.get_providers()[0] == 'CUDAExecutionProvider' else 3)"
-probe = subprocess.run([sys.executable, "-c", PROBE, str(Path(bdir) / onnx_file)], capture_output=True)
-gpu_ok = probe.returncode == 0
-print("CUDA session probe:", "ok, running on the GPU" if gpu_ok else f"no CUDA session (code {probe.returncode}), using the CPU on purpose", flush=True)
-if gpu_ok:
-    import onnxruntime as ort
-    ort.preload_dlls()
+# onnxruntime-gpu 1.23.2 crashes (segmentation fault inside a run call) on the current Kaggle image, even with the
+# CPU provider, because its CUDA libraries are not there. The re-embed does not need a GPU for an hour of work on
+# 57 thousand crops, so the CPU build of onnxruntime replaces it for this kernel and the run is stable.
+subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "onnxruntime-gpu"], check=False)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--force-reinstall", "--no-deps", "onnxruntime==1.22.1"], check=True)
+gpu_ok = False
+print("onnxruntime CPU build installed for the re-embed", flush=True)
 # The re-embed runs as a child process, so a crash shows its own error text instead of a dead notebook kernel.
 site_file = "/kaggle/working/site.yaml"
 Path(site_file).write_text(yaml.safe_dump(site))
-cmd = [sys.executable, script, "--site", site_file, "--cache", old_cache, "--bundle", str(bdir), "--out", "/kaggle/working/" + OUT_NAME]
+cmd = [sys.executable, "-X", "faulthandler", "-u", script, "--site", site_file, "--cache", old_cache, "--bundle", str(bdir), "--out", "/kaggle/working/" + OUT_NAME]
 # The CUDA provider crashed a child process on this image even after the probe passed, so the CPU is used on purpose:
 # 57 thousand crops are an hour or so on four cores, and a crash costs more.
 cmd.append("--cpu")
