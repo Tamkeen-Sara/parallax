@@ -248,11 +248,11 @@ def test_motion_annotator_tracks_one_object(tmp_path: Path):
     assert xs[-1] > xs[0]
 
 
-def test_grounded_sam2_stub_explains_itself():
-    with pytest.raises(RuntimeError, match="GPU workstation"):
-        make_annotator("grounded_sam2")
-    with pytest.raises(RuntimeError):
-        GroundedSAM2Annotator()
+def test_grounded_sam2_is_constructible_and_fails_at_start_without_models():
+    ann = make_annotator("grounded_sam2")
+    assert isinstance(ann, GroundedSAM2Annotator)
+    with pytest.raises((RuntimeError, FileNotFoundError)):
+        ann.start(10.0, (60, 200))
 
 
 def test_restoration_bakeoff_prefers_helpful_method():

@@ -32,6 +32,27 @@ def safe_ref(tracklet_id: str) -> str:
     return tracklet_id.replace(":", "_")
 
 
+MAX_STRIP = 8  # crops kept per tracklet for playback in the review screen
+
+
+def inherit_fit(outfits: list, app) -> float:
+    """How well a chunk's appearance fits an identity: its best cosine against the identity's outfit vectors.
+
+    Returns 1.0 when there is nothing to compare, so a missing vector never blocks inheriting.
+    """
+    if app is None or not outfits:
+        return 1.0
+    return max(float(o.vec @ app) for o in outfits)
+
+
+def _spread(items: list, n: int) -> list:
+    """At most n items spread evenly over the list, keeping the first and the last."""
+    if len(items) <= n:
+        return list(items)
+    step = (len(items) - 1) / (n - 1)
+    return [items[round(i * step)] for i in range(n)]
+
+
 def crop(image: np.ndarray, box: list[float], pad: float = 0.05) -> np.ndarray:
     h, w = image.shape[:2]
     x1, y1, x2, y2 = box
@@ -71,7 +92,7 @@ class ReIDModule(Module):
         if cfg.site_calibration and Path(cfg.site_calibration).exists():
             site_cal = json.loads(Path(cfg.site_calibration).read_text())
             if site_cal.get("embedder") in (None, self.embedder.name):
-                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda")})
+                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max")})
                 self.calibration_source = f"site:{cfg.site_calibration}"
             # A learned gait encoder's score mapping applies only to the encoder it was fitted for.
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
@@ -157,6 +178,18 @@ class ReIDModule(Module):
         # track (a track swap is caught earlier by the purity check), so it inherits that id
         # rather than being matched against the gallery again, which could relabel one person.
         inherited = {i: self._inherited_gid(t.record.tracklet_id) for i, (t, _) in enumerate(batch)}
+        # Inheriting without a check trusts the tracker completely. When the tracker jumps from one
+        # seated person to the next, every later chunk would carry the first person's id, so a chunk
+        # whose appearance no longer fits the identity is sent to normal matching instead.
+        floor = float(self.cfg.chunk_inherit_min_similarity)
+        for i, (t, app) in enumerate(batch):
+            gid = inherited[i]
+            if floor > 0 and gid and gid in self.gallery.ids:
+                fit = inherit_fit(self.gallery.ids[gid].outfits, app)
+                if fit < floor:
+                    inherited[i] = None
+                    self.stats["chunk_inherit_refused"] = self.stats.get("chunk_inherit_refused", 0) + 1
+                    self.ctx.log.append("reid_chunk_inherit_refused", "reid", {"tracklet_id": t.record.tracklet_id, "identity": gid, "similarity": round(fit, 4), "floor": floor})
         fresh = [batch[i] for i, gid in inherited.items() if not gid or gid not in self.gallery.ids]
         for i, (t, app) in enumerate(batch):
             if inherited[i] and inherited[i] in self.gallery.ids:
@@ -178,6 +211,13 @@ class ReIDModule(Module):
         if t.crops:
             thumb_ref = f"thumbs/{safe_ref(r.tracklet_id)}.jpg"
             self.ctx.store.save_image(thumb_ref, cv2.resize(t.crops[0], (64, 128)))
+        # A short strip of the kept crops, so a reviewer can play the tracklet instead of judging one still.
+        crop_refs = []
+        for i, crop in enumerate(_spread(t.crops, MAX_STRIP)):
+            ref = f"thumbs/{safe_ref(r.tracklet_id)}_f{i}.jpg"
+            self.ctx.store.save_image(ref, cv2.resize(crop, (96, 192)))
+            crop_refs.append(ref)
+        r.crop_refs = crop_refs
         day = _day(r.start_ts)
         if v.verdict == IdentityVerdictKind.unknown:
             ident = self.gallery.new_identity(r.start_ts, self._reserved_for_tracklet(r.tracklet_id))
@@ -185,12 +225,16 @@ class ReIDModule(Module):
             v.global_id = ident.gid
         elif v.verdict == IdentityVerdictKind.known:
             ident = self.gallery.ids[v.global_id]
-            self.gallery.absorb(ident, t, app, day, thumb_ref)
+            self.gallery.absorb(ident, t, app, day, thumb_ref, learn=not v.companion_supported)
         r.global_id = v.global_id
         r.verdict = v.verdict
         r.thumb_ref = thumb_ref
-        r.attributes.update({"identity": v.model_dump(mode="json")})
+        # The anchor and edge strength go to the event log only, never to the tracklet document that
+        # the API serves, because a companion edge is not a statement operators should see.
+        r.attributes.update({"identity": v.model_dump(mode="json", exclude={"companion"})})
         self.stats["tracklets"] += 1
+        if v.companion_supported:
+            self.stats["companion_supported"] = self.stats.get("companion_supported", 0) + 1
         self.stats[v.verdict.value] += 1
         if v.global_id:
             self.track_to_gid[(r.camera_id, r.local_track_id)] = v.global_id
@@ -210,8 +254,9 @@ class ReIDModule(Module):
         self.ctx.log.append(
             "reid_verdict",
             "reid",
-            {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3]},
+            {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3], "reliability": v.reliability, "companion_supported": v.companion_supported, "companion": v.companion},
         )
+        self.gallery.note_decision(t, v)
         for fn in self.listeners:
             fn(t)
 
@@ -267,6 +312,11 @@ class ReIDModule(Module):
                 if gid == gone:
                     self.tracklet_gid[k] = keep
             self.ctx.log.append("reid_merge", "reid", {"kept": keep, "absorbed": gone, "similarity": sim})
+        for key, doc in self.gallery.companions.flush_dirty():
+            if doc is None:
+                self.ctx.store.delete("companion_edge", f"{key[0]}|{key[1]}")
+            else:
+                self.ctx.store.put("companion_edge", f"{key[0]}|{key[1]}", doc)
         for ident in self.gallery.ids.values():
             doc = ident.to_doc()
             self.ctx.store.put("identity", ident.gid, doc, ts=ident.first_ts, global_id=ident.gid, status="provisional" if ident.provisional else "confirmed")

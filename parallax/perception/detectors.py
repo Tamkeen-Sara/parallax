@@ -86,6 +86,120 @@ class RFDETRDetector(Detector):
         return out.select(keep) if len(out) else out
 
 
+def tile_boxes(width: int, height: int, rows: int, cols: int, overlap: float) -> list[tuple[int, int, int, int]]:
+    """Overlapping crops that cover a frame: (x0, y0, x1, y1) in pixels, row by row."""
+    tw = width / (cols - overlap * (cols - 1)) if cols > 1 else width
+    th = height / (rows - overlap * (rows - 1)) if rows > 1 else height
+    out = []
+    for r in range(rows):
+        for c in range(cols):
+            x0 = int(round(c * tw * (1 - overlap))) if cols > 1 else 0
+            y0 = int(round(r * th * (1 - overlap))) if rows > 1 else 0
+            out.append((min(x0, max(0, width - 1)), min(y0, max(0, height - 1)), min(width, int(round(x0 + tw))), min(height, int(round(y0 + th)))))
+    return out
+
+
+class SlicedDetector(Detector):
+    """Runs a detector on overlapping crops of the frame, and on the whole frame, and merges the results.
+
+    A detector looks at a downscaled copy of the frame (RF-DETR base sees 560 pixels). In a classroom
+    the people in the back rows and at the sides are tiny at that size and are missed, and two people
+    sitting close together can come out as one box. A crop of a quarter of the frame is scaled up
+    instead of down, so those people are seen at several times the resolution. The whole frame is
+    kept too, so a person larger than a crop is still found whole.
+
+    The merge removes duplicates (the same person found in two crops) with a score ordered overlap
+    test, and drops a box that is cut by an inner crop edge when a better box already covers most
+    of it. Cost is one detector run per crop plus one for the whole frame.
+    """
+
+    def __init__(self, base: Detector, rows: int = 2, cols: int = 2, overlap: float = 0.2, include_full: bool = True, iou: float = 0.5):
+        self.base, self.rows, self.cols, self.overlap, self.include_full, self.iou = base, rows, cols, overlap, include_full, iou
+        self.name = f"{base.name}+tiles{cols}x{rows}"
+
+    def detect(self, frame: Frame) -> Detections:
+        import dataclasses
+
+        h, w = frame.image.shape[:2]
+        crops = [(0, 0, w, h)] if self.include_full else []
+        crops += tile_boxes(w, h, self.rows, self.cols, self.overlap)
+        boxes, scores, labels, cut = [], [], [], []
+        for x0, y0, x1, y1 in crops:
+            sub = dataclasses.replace(frame, image=frame.image[y0:y1, x0:x1])
+            d = self.base.detect(sub)
+            tw, th = x1 - x0, y1 - y0
+            for b, s, lab in zip(d.xyxy, d.scores, d.labels):
+                edge = (x0 > 0 and b[0] <= 2) or (y0 > 0 and b[1] <= 2) or (x1 < w and b[2] >= tw - 2) or (y1 < h and b[3] >= th - 2)
+                boxes.append([b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0])
+                scores.append(float(s))
+                labels.append(lab)
+                cut.append(bool(edge))
+        if not boxes:
+            return Detections.empty()
+        keep = merge_boxes(np.asarray(boxes, np.float32), np.asarray(scores, np.float32), labels, cut, self.iou)
+        return Detections(np.asarray(boxes, np.float32)[keep], np.asarray(scores, np.float32)[keep], [labels[i] for i in keep])
+
+
+def merge_boxes(boxes: np.ndarray, scores: np.ndarray, labels: list[str], cut: list[bool], iou_thr: float = 0.5, cut_cover: float = 0.6) -> list[int]:
+    """Indices to keep: greedy by score, dropping same class duplicates and boxes cut by a crop edge."""
+    order = np.argsort(-scores)
+    kept: list[int] = []
+    area = np.maximum(0.0, boxes[:, 2] - boxes[:, 0]) * np.maximum(0.0, boxes[:, 3] - boxes[:, 1])
+    for i in order:
+        drop = False
+        for j in kept:
+            ix = max(0.0, min(boxes[i, 2], boxes[j, 2]) - max(boxes[i, 0], boxes[j, 0]))
+            iy = max(0.0, min(boxes[i, 3], boxes[j, 3]) - max(boxes[i, 1], boxes[j, 1]))
+            inter = ix * iy
+            union = area[i] + area[j] - inter
+            if labels[i] == labels[j] and union > 0 and inter / union >= iou_thr:
+                drop = True
+            elif cut[i] and area[i] > 0 and inter / area[i] >= cut_cover:
+                drop = True
+            if drop:
+                break
+        if not drop:
+            kept.append(int(i))
+    return sorted(kept)
+
+
+class YOLOXPersonDetector(Detector):
+    """YOLOX-m person detector from ``rtmlib`` (Apache-2.0), ONNX Runtime, runs on CPU.
+
+    This is the detector RTMPose itself is paired with in rtmlib, so it is already part of the
+    platform's perception dependencies. The published ONNX file has non maximum suppression built
+    in and returns boxes, scores and class ids; rtmlib's own wrapper drops the scores, which the
+    tracker needs, so the model is called directly and the person class (id 0) is kept. Weights
+    are downloaded by ``rtmlib`` on first use and cached.
+    """
+
+    name = "yolox"
+    DEFAULT_MODEL = "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.zip"
+
+    def __init__(self, threshold: float = 0.3, model: Optional[str] = None, device: str = "cpu", input_size: int = 640, nms_thr: float = 0.45):
+        try:
+            from rtmlib import YOLOX
+        except ImportError as e:  # pragma: no cover
+            raise RuntimeError("rtmlib is not installed. Run: pip install 'parallax[perception]'") from e
+        self.model = YOLOX(onnx_model=model or self.DEFAULT_MODEL, model_input_size=(input_size, input_size), score_thr=threshold, nms_thr=nms_thr, backend="onnxruntime", device=device)
+        self.threshold = threshold
+        self.nms_thr = nms_thr
+
+    def detect(self, frame: Frame) -> Detections:
+        m = self.model
+        img, ratio = m.preprocess(frame.image)
+        dets, labels = m.inference(img)
+        dets, labels = dets[0], labels[0]
+        keep = (labels == 0) & (dets[:, 4] >= self.threshold)
+        if not keep.any():
+            return Detections.empty()
+        h, w = frame.image.shape[:2]
+        boxes = (dets[keep, :4] / ratio).astype(np.float32)
+        boxes[:, [0, 2]] = boxes[:, [0, 2]].clip(0, w)
+        boxes[:, [1, 3]] = boxes[:, [1, 3]].clip(0, h)
+        return Detections(boxes, dets[keep, 4].astype(np.float32), ["person"] * int(keep.sum()))
+
+
 class MotionDetector(Detector):
     """Foreground blobs from a mixture-of-Gaussians background model.
 
@@ -219,6 +333,8 @@ class SidecarWithFallback(Detector):
 def build_detector(name: str, min_person_height: int = 40, threshold: float = 0.45, rfdetr_size: str = "base", fallback: Optional[str] = None) -> Detector:
     if name == "rfdetr":
         return RFDETRDetector(rfdetr_size, threshold)
+    if name == "yolox":
+        return YOLOXPersonDetector(threshold)
     if name == "sidecar":
         if fallback:
             return SidecarWithFallback(build_detector(fallback, min_person_height, threshold, rfdetr_size))

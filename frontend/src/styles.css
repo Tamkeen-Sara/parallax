@@ -3067,3 +3067,150 @@ dl.facts.compact {
     grid-template-columns: 1fr;
   }
 }
+
+/* Search by photo */
+
+.photo-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.photo-note {
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--status-warn);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.photo-form {
+  align-items: stretch;
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 200px;
+  min-height: 180px;
+  padding: 12px;
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.dropzone.over {
+  border-color: var(--accent);
+  background: var(--surface-sunk);
+}
+
+.dropzone-preview {
+  max-width: 140px;
+  max-height: 160px;
+  border-radius: var(--radius);
+  object-fit: contain;
+}
+
+.photo-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 260px;
+}
+
+.photo-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.photo-cameras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.photo-meaning {
+  max-width: 70ch;
+}
+
+/* Attire analysis trend chart (admin). Colour comes from tokens only; the two groups also differ by line style. */
+
+.trend {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+}
+
+.trend-grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.trend-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.trend-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.trend-a {
+  stroke: var(--accent);
+}
+
+.trend-b {
+  stroke: var(--text-muted);
+  stroke-dasharray: 6 4;
+}
+
+.trend-dot.trend-a {
+  fill: var(--accent);
+}
+
+.trend-dot.trend-b {
+  fill: var(--text-muted);
+}
+
+.trend-ci {
+  stroke-width: 1;
+  opacity: 0.55;
+  stroke-dasharray: none;
+}
+
+.trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 8px 0 12px;
+}
+
+.trend-key {
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 2px;
+}
+
+.trend-key.trend-b {
+  border-bottom: 2px dashed var(--text-muted);
+}
+
+.trend-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+}

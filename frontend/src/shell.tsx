@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SiteProvider, useSite } from "./cameras";
 import { LiveProvider, useLive } from "./useLive";
 import { useSession, type Role } from "./session";
-import { THEMES, THEME_LABELS, applyTheme, storedTheme, type Theme } from "./theme/tokens";
+import { ThemeSwitch } from "./theme/ThemeSwitch";
 import { fmtDateTime } from "./util";
 import { BrandMark } from "./pages/public/PublicLayout";
 
@@ -35,12 +35,40 @@ function RailItem({ to, label, icon }: { to: string; label: string; icon: string
 }
 
 function Rail() {
-  const { hasRole, home } = useSession();
+  const { hasRole, isRole } = useSession();
+  // Admins may open every desk screen, but annotation work is for people who are assigned items.
   const operator = hasRole("operator");
-  const annotator = hasRole("annotator", "adjudicator");
+  const annotator = isRole("annotator");
+  const adjudicator = isRole("adjudicator");
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+  // A highlight that glides to the item under the pointer and returns to the current page.
+  const [glide, setGlide] = useState<{ top: number; height: number } | null>(null);
+  const place = (el: Element | null | undefined) => {
+    const nav = navRef.current;
+    if (!(el instanceof HTMLElement) || !nav) return setGlide(null);
+    const top = el.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+    setGlide({ top, height: el.offsetHeight });
+  };
+  const active = () => navRef.current?.querySelector(".nav-item.active");
+  useLayoutEffect(() => place(active()), [pathname]);
   return (
-    <nav className="sidebar" aria-label="Main">
-      <Link to={home()} className="brand" aria-label="Your home screen">
+    <nav
+      className="sidebar"
+      aria-label="Main"
+      ref={navRef}
+      onMouseOver={(e) => {
+        const item = (e.target as HTMLElement).closest(".nav-item");
+        if (item) place(item);
+      }}
+      onMouseLeave={() => place(active())}
+    >
+      <span
+        className="nav-glide"
+        aria-hidden="true"
+        style={glide ? { transform: `translateY(${glide.top}px)`, height: glide.height, opacity: 1 } : { opacity: 0 }}
+      />
+      <Link to="/" className="brand" aria-label="Parallax home page" title="Parallax home page">
         <BrandMark />
         <div className="brand-name">Parallax</div>
       </Link>
@@ -54,11 +82,12 @@ function Rail() {
           <RailItem to="/activity" label="Activity" icon="activity" />
         </div>
       ) : null}
-      {annotator ? (
+      {annotator || adjudicator ? (
         <div className="nav-group">
           <div className="nav-group-label">Annotation</div>
-          <RailItem to="/work" label="My work" icon="work" />
-          <RailItem to="/review" label="Review" icon="review" />
+          {annotator ? <RailItem to="/work" label="My work" icon="work" /> : null}
+          {annotator ? <RailItem to="/review" label="Review" icon="review" /> : null}
+          {adjudicator ? <RailItem to="/adjudicate" label="Adjudicate" icon="review" /> : null}
         </div>
       ) : null}
       {hasRole("admin") ? (
@@ -66,27 +95,12 @@ function Rail() {
           <div className="nav-group-label">Administration</div>
           <RailItem to="/admin/overview" label="Overview" icon="overview" />
           <RailItem to="/admin/users" label="Users" icon="people" />
-          <RailItem to="/admin/registry" label="Admin" icon="admin" />
+          <RailItem to="/admin/registry" label="Models" icon="admin" />
+          <RailItem to="/admin/annotation" label="Annotation" icon="review" />
+          <RailItem to="/admin/system" label="System" icon="activity" />
         </div>
       ) : null}
     </nav>
-  );
-}
-
-function ThemeSwitch() {
-  const [theme, setTheme] = useState<Theme>(storedTheme);
-  useEffect(() => applyTheme(theme), [theme]);
-  return (
-    <label className="topbar-field">
-      <span className="topbar-label">Theme</span>
-      <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
-        {THEMES.map((t) => (
-          <option key={t} value={t}>
-            {THEME_LABELS[t]}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
@@ -119,8 +133,8 @@ function UserMenu() {
       </button>
       {open ? (
         <div className="menu" role="menu">
-          <Link role="menuitem" to="/" onClick={() => setOpen(false)}>
-            Home page
+          <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}>
+            Profile and access
           </Link>
           <button
             role="menuitem"
@@ -163,8 +177,15 @@ function DeskStatus() {
         </select>
       </label>
       {h?.sim_time ? (
-        <div className="status-clock" title="Time in the footage being processed">
-          <span className="topbar-label">Footage time</span>
+        <div
+          className={`status-clock${h.running ? " ticking" : ""}`}
+          title={
+            h.running
+              ? "The moment in the recorded footage the pipeline is processing now. It is not the wall clock."
+              : "The pipeline is not processing footage, so this is the last moment it reached in the recordings."
+          }
+        >
+          <span className="topbar-label">{h.running ? "Footage time" : h.finished ? "Footage ended" : "Paused at"}</span>
           <span className="num mono">{fmtDateTime(h.sim_time)}</span>
         </div>
       ) : null}
@@ -182,11 +203,21 @@ function DeskStatus() {
   );
 }
 
+const DESK_PATHS = ["/live", "/cases", "/events", "/search", "/ask", "/people", "/activity"];
+const onDesk = (pathname: string) => DESK_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+function areaLabel(pathname: string): string {
+  if (pathname.startsWith("/admin")) return "Administration";
+  if (pathname.startsWith("/profile")) return "Your account";
+  return "Annotation workspace";
+}
+
 function TopBar() {
   const { hasRole } = useSession();
+  const { pathname } = useLocation();
   return (
     <header className="statusbar topbar">
-      {hasRole("operator") ? <DeskStatus /> : <span className="topbar-label">Annotation workspace</span>}
+      {hasRole("operator") && onDesk(pathname) ? <DeskStatus /> : <span className="topbar-label">{areaLabel(pathname)}</span>}
       <div className="topbar-end">
         <ThemeSwitch />
         <UserMenu />
@@ -219,7 +250,7 @@ function Frame() {
       <Rail />
       <div className="workspace">
         <TopBar />
-        {hasRole("operator") && !pathname.startsWith("/review") && !pathname.startsWith("/work") ? <DisconnectBanner /> : null}
+        {hasRole("operator") && onDesk(pathname) ? <DisconnectBanner /> : null}
         <main className="main">
           <ErrorBoundary resetKey={pathname}>
             <div className="page-enter" key={pathname}>

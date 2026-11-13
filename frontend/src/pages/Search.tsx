@@ -4,6 +4,7 @@ import { api, type SearchResponse } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, GidChip, Loading, PageHeader, SearchTabs, Thumb } from "../components/ui";
 import { fmtDateTime, fmtPct } from "../util";
+import PhotoSearch from "./PhotoSearch";
 
 function toTs(v: string): number | undefined {
   if (!v) return undefined;
@@ -26,6 +27,30 @@ function parsedTerms(p: SearchResponse["parsed"]): string[] {
 }
 
 export default function SearchPage() {
+  const [mode, setMode] = useState<"text" | "photo">("text");
+
+  return (
+    <div className="page">
+      <SearchTabs />
+      <PageHeader
+        title="Search"
+        sub={mode === "text" ? "Describe a person in plain words. Results are ranked tracklets, one crop per sighting." : "Find tracklets that look like a person in a photo. Faces are hidden and the search is logged."}
+      />
+      <div className="seg seg-wrap" role="group" aria-label="Search method">
+        <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
+          By description
+        </button>
+        <button type="button" aria-pressed={mode === "photo"} onClick={() => setMode("photo")}>
+          By photo
+        </button>
+      </div>
+      {mode === "photo" ? <PhotoSearch /> : null}
+      {mode === "text" ? <DescriptionSearch /> : null}
+    </div>
+  );
+}
+
+function DescriptionSearch() {
   const { cameras, cameraName } = useSite();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -53,9 +78,7 @@ export default function SearchPage() {
   const parsed = res ? parsedTerms(res.parsed) : [];
 
   return (
-    <div className="page">
-      <SearchTabs />
-      <PageHeader title="Search" sub="Describe a person in plain words. Results are ranked tracklets, one crop per sighting." />
+    <>
       <form className="search-form" onSubmit={run}>
         <label className="field grow">
           <span>Description</span>
@@ -135,6 +158,6 @@ export default function SearchPage() {
       ) : !loading && !error ? (
         <Empty title="Start with a description.">Clothing colours, carried items and the time of day give the best results.</Empty>
       ) : null}
-    </div>
+    </>
   );
 }

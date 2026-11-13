@@ -185,6 +185,36 @@ export interface SearchResponse {
   results: SearchHit[];
 }
 
+export interface ImageSearchHit {
+  tracklet_id: string;
+  score: number;
+  camera_id: string;
+  ts: number;
+  end_ts: number | null;
+  thumb_ref: string | null;
+  clip_url: string;
+  module2_verdict: IdentityVerdictKind | null;
+  module2_id: string | null;
+}
+
+export interface ImageSearchResponse {
+  results: ImageSearchHit[];
+  searched_tracklets: number;
+  faces_masked: boolean;
+  logged: boolean;
+  score_meaning: string;
+  embedder: string;
+}
+
+export interface ImageSearchRequest {
+  photo: File;
+  reason: string;
+  ts_from: number;
+  ts_to: number;
+  camera_ids: string[];
+  mask_faces?: boolean;
+}
+
 export interface ActivityEntry {
   camera_id: string;
   window_start: number;
@@ -248,6 +278,71 @@ export interface EvalRun {
   [key: string]: unknown;
 }
 
+export interface AttireProportion {
+  value: number | null;
+  low: number | null;
+  high: number | null;
+  k: number;
+  n: number;
+}
+
+export interface AttireMean {
+  value: number | null;
+  low: number | null;
+  high: number | null;
+  n: number;
+}
+
+export interface AttireChannel {
+  availability: number;
+  mean_score: number | null;
+  usable: number;
+}
+
+export interface AttireStratum {
+  tracklets: number;
+  abstention_rate: AttireProportion;
+  ambiguous_rate: AttireProportion;
+  known_share: AttireProportion;
+  unknown_share: AttireProportion;
+  mean_reliability: AttireMean;
+  new_provisional_ids_per_hour: number | null;
+  gold_tracklets: number;
+  accuracy: AttireProportion;
+  wrong_id_rate: AttireProportion;
+  channels: { appearance: AttireChannel; gait: AttireChannel; routes: Record<string, number>; weakest: string | null };
+}
+
+export interface AttireDifference {
+  diff: number;
+  low: number;
+  high: number;
+  significant: boolean;
+}
+
+export interface AttireScope {
+  strata: Record<"concealing" | "open" | "unknown", AttireStratum>;
+  unknown_tag_share: number | null;
+  labelled_tracklets: number;
+  concealing_minus_open: Record<string, AttireDifference | null>;
+  weakest_channel: Record<string, string | null>;
+}
+
+export interface AttireReport {
+  report_id: string;
+  ts: number;
+  window: { from: number; to: number; hours: number; tracklets: number };
+  in_window: AttireScope;
+  cumulative: AttireScope;
+  limit_note: string;
+}
+
+export interface AttireAnalysis {
+  interval_minutes: number;
+  limit_note: string;
+  reports: AttireReport[];
+}
+
 export interface LogVerify {
   ok: boolean;
   records: number;
@@ -300,7 +395,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
       headers: {
         Accept: "application/json",
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init?.headers,
       },
@@ -418,13 +513,27 @@ export interface ReviewItem {
   label_space: string[];
   evidence: Record<string, unknown>;
   scene: { camera_id?: string; hour?: number | null; location?: string };
-  media: { kind: string; url: string }[];
+  media: { kind: string; url: string; track?: number }[];
   position: number;
   completed: number;
   total: number;
   study_id: string;
   proposal?: { label: string; reason: string; confidence: number };
+  /** What the system decided for each tracklet. Only sent when the proposal is shown too. */
+  system_labels?: { track: number; id: string | null; verdict: string | null }[];
   judge?: { verdict: string; reason: string };
+}
+
+export interface Disagreement {
+  item_id: string;
+  labels: string[];
+  reason?: "unsure" | "disagreement";
+  view: ReviewItem["view"];
+  task: string;
+  label_space: string[];
+  evidence: Record<string, unknown>;
+  scene: ReviewItem["scene"];
+  media: ReviewItem["media"];
 }
 
 export interface StudySummary {
@@ -492,11 +601,57 @@ export const annotate = {
     time_range?: { start_s: number; end_s: number };
   }) => request<{ review_id: string; seconds: number; idle_seconds: number }>("/api/annotate/submit", json(body)),
   undo: (studyId: string) => request<{ undone: string; item_id: string }>("/api/annotate/undo", json({ study_id: studyId })),
+  studyOptions: () => request<{ tasks: { name: string; awaiting: number }[]; annotators: string[] }>("/api/annotate/study-options"),
+  createStudy: (body: { tasks: string[]; annotators: string[]; size: number; double_fraction: number; name: string }) =>
+    request<{ study_id: string; queue_id: string; annotators: string[] }>("/api/annotate/study", json(body)),
+  disagreements: (studyId: string) => request<Disagreement[]>(`/api/annotate/disagreements?study_id=${encodeURIComponent(studyId)}`),
+  adjudicate: (body: { study_id: string; item_id: string; final_label: string }) =>
+    request<{ review_id: string }>("/api/annotate/adjudicate", json(body)),
   dashboard: (studyId: string) => request<Record<string, unknown>>(`/api/annotate/dashboard?study_id=${encodeURIComponent(studyId)}`),
   exportCsv: (studyId: string) => request<{ file: string; note: string }>(`/api/annotate/export?study_id=${encodeURIComponent(studyId)}`),
 };
 
+export interface PipelineJob {
+  job_id: string;
+  kind: string;
+  label: string;
+  status: "running" | "done" | "failed";
+  started: number;
+  finished: number | null;
+  by: string;
+  result: Record<string, unknown> | null;
+  error: string | null;
+}
+
+export interface PipelineOverview {
+  sites: string[];
+  current_site: string;
+  jobs: PipelineJob[];
+  cvat: { base_url: string; configured: boolean; reachable: boolean; note: string };
+  companion: { enabled: boolean; edges: number; min_days: number; persistent: boolean };
+}
+
+export interface CompanionRow {
+  a: string;
+  b: string;
+  days: number;
+  seconds: number;
+  counts: boolean;
+}
+
+export const pipeline = {
+  overview: () => request<PipelineOverview>("/api/pipeline/overview"),
+  job: (id: string) => request<PipelineJob>(`/api/pipeline/jobs/${encodeURIComponent(id)}`),
+  runAuto: (body: Record<string, unknown>) => request<PipelineJob>("/api/pipeline/auto", json(body)),
+  cvatPush: (body: Record<string, unknown>) => request<PipelineJob>("/api/pipeline/cvat/push", json(body)),
+  cvatPull: (clipId: string) => request<Record<string, unknown>>("/api/pipeline/cvat/pull", json({ clip_id: clipId })),
+  cvatClips: () => request<{ clip_id: string; tracks: number; auto: number; corrected: number; new: number }[]>("/api/pipeline/cvat/clips"),
+  companions: () => request<{ enabled: boolean; edges: number; min_days: number; rows: CompanionRow[]; note: string }>("/api/pipeline/companions"),
+  setCompanion: (enabled: boolean) => request<PipelineOverview["companion"]>("/api/pipeline/companions/enable", json({ enabled })),
+};
+
 export const api = {
+  playback: (cameraId: string) => request<{ ref: string; url: string }>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
   health: () => request<Health>("/api/health"),
   cameras: () => request<CameraInfo[]>("/api/cameras"),
   events: (p: { status?: string; camera_id?: string; limit?: number } = {}) =>
@@ -514,6 +669,17 @@ export const api = {
   tracklets: (p: { camera_id?: string; global_id?: string; limit?: number } = {}) =>
     request<Tracklet[]>(`/api/tracklets${qs(p)}`),
   search: (body: SearchRequest) => request<SearchResponse>("/api/search", post(body)),
+  searchByImage: (r: ImageSearchRequest) => {
+    // Multipart: the browser sets the content type and boundary itself, so no JSON header is sent.
+    const form = new FormData();
+    form.append("photo", r.photo);
+    form.append("reason", r.reason);
+    form.append("ts_from", String(r.ts_from));
+    form.append("ts_to", String(r.ts_to));
+    if (r.camera_ids.length) form.append("camera_ids", r.camera_ids.join(","));
+    if (r.mask_faces !== undefined) form.append("mask_faces", String(r.mask_faces));
+    return request<ImageSearchResponse>("/api/search/image", { method: "POST", body: form });
+  },
   activity: (p: { camera_id?: string; limit?: number } = {}) => request<ActivitySummary[]>(`/api/activity${qs(p)}`),
   registry: () => request<RegistryIndex | unknown[]>("/api/registry"),
   evalRuns: () => request<EvalRun[]>("/api/eval/runs"),
@@ -525,6 +691,7 @@ export const api = {
     request<EvalJob>(`/api/registry/${enc(module)}/${enc(component)}/${enc(version)}/gate`, post({})),
   evalJobs: () => request<EvalJob[]>("/api/eval/jobs"),
   evalJob: (id: string) => request<EvalJob>(`/api/eval/jobs/${enc(id)}`),
+  attireAnalysis: (limit = 96) => request<AttireAnalysis>(`/api/analysis/attire${qs({ limit })}`),
   logVerify: () => request<LogVerify>("/api/log/verify"),
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
 };

@@ -58,7 +58,8 @@ def resolve_window(ctx: Context, ref: Optional[str] = None, event_id: Optional[s
     raise ClipError(400, "Say which clip to cut: an evidence reference, an event id or a tracklet id.")
 
 
-def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highlight: Optional[list[str]] = None, event: Optional[dict[str, Any]] = None) -> str:
+def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highlight: Optional[list[str]] = None, event: Optional[dict[str, Any]] = None,
+              neutral: bool = False, describe: Optional[dict[str, str]] = None, max_seconds: float = MAX_CLIP_SECONDS) -> str:
     """Cut [ts_from, ts_to] from the recording of ``camera_id`` that covers it; return the evidence ref.
 
     Every person the system tracked in that window is drawn with their box and global id, in the
@@ -67,19 +68,23 @@ def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highli
     they were decided, including after a provisional merge. For an event clip, ``event`` marks the
     moment: while it lasts, the involved person (or the object) is boxed in red with the event
     kind, and the time bar names the event.
+
+    With ``neutral`` the clip carries no identity: the highlighted person is boxed and called "this
+    person" and everyone else is a grey "other". The annotation review screen uses it, because a
+    global id on both clips of a pair would give away the answer to "same person or not".
     """
     if ts_to <= ts_from:
         raise ClipError(400, "The clip must end after it starts.")
     feed = _recording_for(ctx, camera_id, (ts_from + ts_to) / 2)
     try:
         start_ts = max(ts_from, feed.start_ts)
-        end_ts = min(ts_to, feed.start_ts + feed.duration, start_ts + MAX_CLIP_SECONDS)
+        end_ts = min(ts_to, feed.start_ts + feed.duration, start_ts + max_seconds)
         first = int((start_ts - feed.start_ts) * feed.fps)
         last = int((end_ts - feed.start_ts) * feed.fps)
-        tracks = _tracks_in(ctx, camera_id, start_ts, end_ts, set(highlight or []))
+        tracks = _tracks_in(ctx, camera_id, start_ts, end_ts, set(highlight or []), neutral, describe)
         # The name includes what is drawn, so a clip is cut again when identities change.
-        drawn = hashlib.sha1(("|".join(sorted(f"{t['id']}={t['label']}={t['hl']}" for t in tracks)) + f"|{event}").encode()).hexdigest()[:8]
-        ref = f"clips/{_safe(camera_id)}_{first}_{last}_{int(feed.start_ts)}_{drawn}.webm"
+        drawn = hashlib.sha1(("|".join(sorted(f"{t['id']}={t['label']}={t['hl']}={t.get('desc')}" for t in tracks)) + f"|{event}").encode()).hexdigest()[:8]
+        ref = f"clips/{_safe(camera_id)}_{first}_{last}_{int(feed.start_ts)}_{drawn}{'_n' if neutral else ''}.webm"
         path = ctx.store.evidence_path(ref)
         if path.exists() and path.stat().st_size > 0:
             return ref
@@ -146,7 +151,8 @@ def _recording_for(ctx: Context, camera_id: str, ts: float) -> Feed:
     return best[1]
 
 
-def _tracks_in(ctx: Context, camera_id: str, start_ts: float, end_ts: float, highlight: set[str]) -> list[dict[str, Any]]:
+def _tracks_in(ctx: Context, camera_id: str, start_ts: float, end_ts: float, highlight: set[str], neutral: bool = False,
+               describe: Optional[dict[str, str]] = None) -> list[dict[str, Any]]:
     """Tracklets on this camera that overlap the window, with their sampled boxes and labels."""
     out = []
     for t in ctx.store.query("tracklet", camera_id=camera_id, ts_to=end_ts, limit=100000):
@@ -158,11 +164,15 @@ def _tracks_in(ctx: Context, camera_id: str, start_ts: float, end_ts: float, hig
         gid = t.get("global_id")
         verdict = t.get("verdict")
         label = gid or ("ambiguous" if verdict == "ambiguous" else "?")
+        if neutral:
+            gid, label = None, ("this person" if t["tracklet_id"] in highlight else "other")
         out.append({
             "id": t["tracklet_id"],
             "gid": gid,
             "label": label,
             "hl": t["tracklet_id"] in highlight,
+            "neutral": neutral,
+            "desc": (describe or {}).get(t["tracklet_id"]),
             "ts": np.asarray(tb["ts"], np.float64),
             "boxes": np.asarray(tb["boxes"], np.float32),
         })
@@ -175,6 +185,8 @@ HOLD_SECONDS = 0.4
 
 
 EVENT_RED = (40, 40, 230)
+NEUTRAL_TARGET = (0, 150, 255)  # BGR orange: the person the question is about
+NEUTRAL_OTHER = (150, 150, 150)
 # A fall is flagged at one instant; its marker stays up a little before and after so it is seen.
 EVENT_LEAD_SECONDS = 1.0
 EVENT_TAIL_SECONDS = 3.0
@@ -208,9 +220,13 @@ def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float, eve
         x1, y1, x2, y2 = (int(v) for v in box)
         marked = event is not None and t["hl"]
         col = EVENT_RED if marked else id_colour(t["gid"])
+        if t.get("neutral"):
+            col = NEUTRAL_TARGET if t["hl"] else NEUTRAL_OTHER
         thick = 3 if t["hl"] else 1
         cv2.rectangle(img, (x1, y1), (x2, y2), col, thick)
         top = _tag(img, t["label"], x1, y1, col, (255, 255, 255) if marked else (20, 20, 20))
+        if t.get("desc"):
+            _tag(img, str(t["desc"])[:46], x1, min(img.shape[0] - 2, y2 + 20), col, (20, 20, 20))
         if marked:
             _tag(img, _event_label(event), x1, top - 2, EVENT_RED, (255, 255, 255))
     if event is not None and event.get("bbox") and not any(t["hl"] for t in tracks):

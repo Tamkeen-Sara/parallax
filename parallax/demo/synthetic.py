@@ -93,6 +93,8 @@ class Pass:
     speed: float
     action: Optional[str] = None  # "drop_bag" or "fall"
     action_x: float = 0.5
+    degrade: Optional[str] = None  # "occlusion" or "blur": the person cannot be recognised well on this pass
+    strength: float = 0.5  # how much of the body the degradation covers, between 0 and 1
 
 
 @dataclass
@@ -230,14 +232,36 @@ def _bbox(kps: np.ndarray, pad: float) -> list[float]:
     return [float(max(0, x1)), float(max(0, y1)), float(min(W - 1, x2)), float(min(H - 1, y2))]
 
 
-def render_video(cam: str, day: int, scene: Scene, out_dir: Path, start: datetime, seed: int, duration_s: int = DURATION_S) -> dict:
+def _degrade(img: np.ndarray, box: list[float], kind: str, strength: float = 0.5) -> None:
+    """Make a person hard to recognise: a cart in front of the lower body, or a heavy blur."""
+    x1, y1, x2, y2 = (int(v) for v in box)
+    w, h = x2 - x1, y2 - y1
+    if kind == "occlusion":
+        top = y2 - int(h * 0.75 * max(0.0, min(1.0, strength)))
+        cv2.rectangle(img, (x1 + int(w * 0.08), top), (x2 - int(w * 0.08), y1 + int(h * 0.97)), (70, 110, 95), -1)
+    elif kind == "blur":
+        region = img[max(0, y1):y2, max(0, x1):x2]
+        if region.size:
+            img[max(0, y1):y2, max(0, x1):x2] = cv2.GaussianBlur(region, (0, 0), max(3.0, w / 3.0))
+
+
+def render_video(
+    cam: str,
+    day: int,
+    scene: Scene,
+    out_dir: Path,
+    start: datetime,
+    seed: int,
+    duration_s: int = DURATION_S,
+    cast: Optional[list[PersonSpec]] = None,
+) -> dict:
     rng = np.random.default_rng(seed)
     bg = _background(cam, rng)
     cinfo = CAMERAS[cam]
     stamp = start.strftime("%Y%m%dT%H%M%S")
     path = out_dir / f"{cam}_{stamp}.mp4"
     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (W, H))
-    people = {p.pid: p for p in PEOPLE}
+    people = {p.pid: p for p in (cast or PEOPLE)}
     passes = [ps for ps in scene.passes if ps.camera == cam]
     gt_frames: dict[str, list] = {}
     events = []
@@ -293,7 +317,12 @@ def render_video(cam: str, day: int, scene: Scene, out_dir: Path, start: datetim
             pad = p.height * scale * 0.07
             box = _bbox(kps, pad)
             boxes.append(box)
+            if ps.degrade:
+                _degrade(img, box, ps.degrade, ps.strength)
             conf = np.full((17, 1), 0.9)
+            if ps.degrade:
+                # Behind a cart or out of focus the pose model is unsure of the body, so the gait channel has little to use.
+                conf[:] = 0.1
             frame_gt.append({"id": p.pid, "bbox": box, "kps": np.hstack([kps, conf]).round(1).tolist()})
         for i, g in enumerate(frame_gt):
             occ = 0.0
@@ -336,6 +365,74 @@ def generate(out_dir: str | Path = "data/demo/videos", seed: int = 7, base_date:
         start = base + timedelta(days=day - 1)
         for i, cam in enumerate(ROUTE):
             made.append(render_video(cam, day, scene, out, start, seed * 10 + day * 3 + i, duration_s))
+    (out / "index.json").write_text(json.dumps(made, indent=2))
+    return made
+
+
+# The companion scenario (Task 2.11). A walks with B on days 1 to 3 and with C on days 4 to 6. On day 7
+# A walks with B again, but B is behind a cart (or out of focus), so B cannot be recognised from
+# appearance or gait. C walks alone, the other way, at the same time, so C is ruled out, and B is
+# the one person who is both plausible and a known companion of A. D is a stranger who is also
+# hard to recognise on day 7 but walks alone, which the prior must not help. N is a newcomer.
+COMPANION_CAST = [
+    PersonSpec("P_A", 150, 0.47, 0.85, 0.35, 0.26, SKIN[0], {d: ("navy", "grey") for d in range(1, 8)}, list(range(1, 8))),
+    PersonSpec("P_B", 160, 0.55, 0.85, 0.15, 0.30, SKIN[1], {d: ("red", "black") for d in range(1, 8)}, list(range(1, 8))),
+    PersonSpec("P_C", 140, 0.50, 0.85, 0.45, 0.22, SKIN[2], {d: ("green", "beige") for d in range(1, 8)}, list(range(1, 8))),
+    PersonSpec("P_D", 155, 0.53, 0.95, 0.25, 0.28, SKIN[3], {d: ("yellow", "brown") for d in range(1, 8)}, list(range(1, 8))),
+    PersonSpec("P_N", 148, 0.50, 1.10, 0.30, 0.24, SKIN[0], {7: ("sky", "maroon")}, [7]),
+]
+COMPANION_CAMERAS = ["cam01"]
+COMPANION_DAYS = 7
+
+
+def _companion_schedule(day: int, rng: np.random.Generator, degrade: str = "occlusion", strength: float = 0.5) -> Scene:
+    scene = Scene(day)
+    by = {p.pid: p for p in COMPANION_CAST}
+
+    def speed_of(pid: str) -> float:
+        return 60 + 55 * by[pid].stride_hz * by[pid].leg_ratio
+
+    def add(pid: str, t: float, speed: Optional[float] = None, lane: Optional[float] = None, d: Optional[str] = None, direction: int = 1) -> None:
+        ps = Pass(pid, "cam01", t, direction, float(lane if lane is not None else rng.uniform(0, 30)), speed or speed_of(pid), None, 0.45, d)
+        ps.strength = strength
+        scene.passes.append(ps)
+
+    partner = "P_B" if day <= 3 or day == 7 else "P_C"
+    loner = "P_C" if partner == "P_B" else "P_B"
+    sp = speed_of("P_A")
+    lane = float(rng.uniform(0, 12))
+    add("P_A", 2.0, sp, lane)
+    # The companion walks a clear body width behind and to the side, at the same pace.
+    add(partner, 3.0, sp, lane + 20, degrade if day == 7 else None)
+    if day == 7:
+        add("P_C", 2.0, None, None, None, -1)  # C alone, the other way, in view while A and B pass
+        add("P_D", 16.0, None, None, degrade)  # a stranger, alone and hard to recognise
+        add("P_N", 29.0)  # a newcomer, alone
+    else:
+        add(loner, 15.0)
+        add("P_D", 28.0)
+    return scene
+
+
+def generate_companion(
+    out_dir: str | Path = "data/demo_companion/videos",
+    seed: int = 11,
+    base_date: str = "2026-09-01T09:00:00",
+    duration_s: int = 42,
+    degrade: str = "occlusion",
+    strength: float = 0.5,
+) -> list[dict]:
+    """Render the seven day companion scenario. It is synthetic, so its numbers are never research results."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    base = datetime.fromisoformat(base_date)
+    made = []
+    for day in range(1, COMPANION_DAYS + 1):
+        scene = _companion_schedule(day, rng, degrade, strength)
+        start = base + timedelta(days=day - 1)
+        for i, cam in enumerate(COMPANION_CAMERAS):
+            made.append(render_video(cam, day, scene, out, start, seed * 10 + day * 3 + i, duration_s, COMPANION_CAST))
     (out / "index.json").write_text(json.dumps(made, indent=2))
     return made
 

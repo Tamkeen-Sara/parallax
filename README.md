@@ -69,6 +69,36 @@ and Admin, and Review for annotators. The top bar holds the site, a camera filte
 (parchment, midnight or ink) and the signed-in pseudonym. `docs/UI.md` describes the design
 rules.
 
+## Running the stores and servers
+
+Every site has its own store (database, event log, evidence and accounts). Full details, including
+setup, accounts, model servers and troubleshooting, are in `running instructions.txt`.
+
+| Site file | Store | What it holds |
+| --- | --- | --- |
+| `configs/sites/campus.yaml` | `runs/campus` | Public datasets (CHIRLA and Avenue). Accounts admin01, ann01, op01, adj01. |
+| `configs/sites/campus_real.yaml` | `runs/auto_campus_real_v3/work` | The real campus recording: labelling results, review pages and the live wall, all from one perception cache and one store. Local only, not in git. |
+
+```bash
+# the public datasets with the live wall (wipes events and studies, keeps accounts)
+python -m parallax.cli.main serve --site configs/sites/campus.yaml --speed 2 --port 8000
+# the public datasets, stored results only (keeps data; the Live wall stays off)
+python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
+# the real campus recording: stored results and the live wall replaying the same footage
+python -m parallax.cli.main serve --site configs/sites/campus_real.yaml --no-reset --speed 1 --port 8001
+# local vision and reasoning models in Docker (CPU)
+docker compose -f docker-compose.models.yml up -d vlm llm
+```
+
+`--no-reset` keeps the store and `--no-live` skips the replay. Without `--no-reset` a server wipes its
+store on start and keeps only the accounts. Login cookies are shared between ports on one host name,
+so use a second browser profile when two stores are open.
+
+The real recording lives in `data/Footage`, which is read only and ignored by git. Build the
+perception cache with `scripts/build_window_cache.py`, label it with `parallax annotate auto`, and
+render an annotated video with `parallax annotate render-video`. Nothing derived from it leaves this
+machine.
+
 ## What is real today
 
 | Part | State |

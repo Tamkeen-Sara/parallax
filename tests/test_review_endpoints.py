@@ -163,9 +163,14 @@ def test_roles_undo_adjudication_and_blurred_media(env):
     assert client.post("/api/annotate/undo", json={"study_id": sid}, headers=ann).json()["item_id"] == item["item_id"]
     assert client.get("/api/annotate/next", params={"study_id": sid}, headers=ann).json()["item_id"] == item["item_id"]
     assert ctx.log.records(kind="annotation.undo")
-    # Media: blurred by default; reveal is refused for a task that does not allow it.
+    # Media: shown as stored by default, blurred when the site turns annotation.blur_faces on;
+    # reveal is refused for a task that does not allow it.
     img = client.get(item["media"][0]["url"], headers=ann)
     assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
+    plain = cv2.imdecode(np.frombuffer(img.content, np.uint8), cv2.IMREAD_COLOR)
+    assert abs(float(plain[:25].mean()) - 250) < 20, "faces are not blurred unless the site asks for it"
+    ctx.settings.annotation.blur_faces = True
+    img = client.get(item["media"][0]["url"], headers=ann)
     shown = cv2.imdecode(np.frombuffer(img.content, np.uint8), cv2.IMREAD_COLOR)
     assert shown[:25].std() < 40 or abs(float(shown[:25].mean()) - 250) > 20
     assert client.get(item["media"][0]["url"], params={"reveal": True, "reason": "check"}, headers=ann).status_code == 403
@@ -192,3 +197,72 @@ def test_blur_hides_the_head_region():
     out = blur_heads(crop)
     assert out[10:14, 18:22].mean() < 200, "fine detail in the head region must not survive"
     assert np.array_equal(out[60:], crop[60:]), "the body stays untouched"
+
+
+def test_a_pair_item_exposes_each_tracklets_crop_strip_in_order(tmp_path):
+    from parallax.api.annotation_routes import media_entries
+
+    ctx = make_ctx(tmp_path)
+    for tid, n in (("c1:1:0", 3), ("c2:4:0", 2)):
+        refs = [f"thumbs/{tid.replace(':', '_')}_f{i}.jpg" for i in range(n)]
+        ctx.store.put("tracklet", tid, {"tracklet_id": tid, "thumb_ref": refs[0], "crop_refs": refs})
+    ctx.store.put("tracklet", "c3:9:0", {"tracklet_id": "c3:9:0", "thumb_ref": "thumbs/c3.jpg"})
+    ctx.store.put("annotation_item", "i1", {"item_id": "i1", "unit": {"refs": [{"tracklet_id": "c1:1:0"}, {"tracklet_id": "c2:4:0"}, {"tracklet_id": "c3:9:0"}]}})
+    got = media_entries(ctx, "i1")
+    assert [k for k, _ in got] == [0, 0, 0, 1, 1, 2], "frames are grouped by tracklet, a track without a strip falls back to its thumbnail"
+    assert got[-1][1] == "thumbs/c3.jpg"
+
+
+def test_a_not_sure_item_reaches_the_adjudicator_even_with_one_annotator(env):
+    ctx, spec, study, gold, client, login, _ = env
+    sid = study["study_id"]
+    ann = login("ann01")
+    item = client.get("/api/annotate/next", params={"study_id": sid}, headers=ann).json()
+    body = {"study_id": sid, "item_id": item["item_id"], "action": "unsure", "final_label": None, "event_times_ms": [0, 500]}
+    assert client.post("/api/annotate/submit", json=body, headers=ann).status_code == 200
+    adj = login("adj01")
+    open_items = client.get("/api/annotate/disagreements", params={"study_id": sid}, headers=adj).json()
+    mine = [d for d in open_items if d["item_id"] == item["item_id"]]
+    assert mine and mine[0]["reason"] == "unsure" and mine[0]["labels"][0] == "unsure"
+    assert client.post("/api/annotate/adjudicate", headers=adj, json={"study_id": sid, "item_id": item["item_id"], "final_label": spec.label_space[0]}).status_code == 200
+    assert item["item_id"] not in {d["item_id"] for d in client.get("/api/annotate/disagreements", params={"study_id": sid}, headers=adj).json()}
+
+
+def test_an_admin_can_create_a_study_from_the_api_and_others_cannot(env):
+    ctx, spec, study, gold, client, login, _ = env
+    boss, ann = login("boss"), login("ann01")
+    body = {"tasks": [spec.name], "annotators": ["ann01", "ann02"], "size": 10, "double_fraction": 0.5, "name": "web"}
+    assert client.post("/api/annotate/study", json=body, headers=ann).status_code == 403
+    opts = client.get("/api/annotate/study-options", headers=boss).json()
+    assert "ann01" in opts["annotators"] and all("name" in t for t in opts["tasks"])
+    bad = client.post("/api/annotate/study", json={**body, "annotators": ["adj01"]}, headers=boss)
+    assert bad.status_code == 400
+    ok = client.post("/api/annotate/study", json=body, headers=boss)
+    assert ok.status_code == 200 and ok.json()["study_id"].startswith("s-")
+    assert ctx.log.records(kind="annotation.study_created")
+
+
+def test_an_event_clip_item_gets_a_playable_clip_for_its_own_time_window(tmp_path):
+    import cv2
+
+    from parallax.core.config import Camera
+
+    ctx = make_ctx(tmp_path)
+    src = tmp_path / "cr01.mp4"
+    w = cv2.VideoWriter(str(src), cv2.VideoWriter_fourcc(*"mp4v"), 10, (160, 120))
+    for _ in range(300):
+        w.write(np.zeros((120, 160, 3), np.uint8))
+    w.release()
+    ctx.settings.cameras = [Camera(camera_id="cr01", name="Room", source=str(src), start_time="2026-09-17T09:00:00")]
+    ctx.store.put("event_record", "r1", {"record_id": "r1", "scene": {"camera_id": "cr01", "hour": 9}, "tracks": []})
+    ctx.store.put("annotation_item", "i1", {"item_id": "i1", "task": "t", "record_id": "r1",
+                                            "unit": {"kind": "clip", "refs": [{"clip_id": "c1", "video_id": "cr01", "start_s": 5.0, "end_s": 15.0}]}})
+    create_user(ctx, "ann01", PASSWORD, ["annotator"])
+    app = FastAPI()
+    app.include_router(account_router(ctx))
+    app.include_router(annotation_router(ctx, specs={}))
+    client = TestClient(app)
+    tok = client.post("/api/auth/login", json={"pseudonym": "ann01", "password": PASSWORD}).json()["token"]
+    r = client.get("/api/annotate/clip/i1/0", headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200 and r.headers["content-type"] == "video/webm" and len(r.content) > 1000
+    assert client.get("/api/annotate/clip/i1/3", headers={"Authorization": f"Bearer {tok}"}).status_code == 404

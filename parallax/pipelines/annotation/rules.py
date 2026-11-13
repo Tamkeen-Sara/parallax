@@ -54,7 +54,8 @@ def anomaly_from_motion(view: dict[str, Any], params: dict[str, Any], labels: li
         s = max(speeds)
         return {"label": "running", "reason": f"a track moved at a median {s:.0f} px/s, at or above this camera's {fast:.0f} px/s",
                 "confidence": _clip(0.5 + (s - fast) / fast)}
-    if "loitering" in labels and durations and max(durations) >= loiter:
+    # A loiter limit of zero switches the class off for this camera: in a classroom people are meant to sit.
+    if "loitering" in labels and loiter > 0 and durations and max(durations) >= loiter:
         d = max(durations)
         return {"label": "loitering", "reason": f"a track stayed {d:.0f} s, at or above this camera's {loiter:.0f} s",
                 "confidence": _clip(0.5 + (d - loiter) / loiter)}

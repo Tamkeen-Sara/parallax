@@ -107,6 +107,21 @@ read it. The test `tests/test_labels.py` scans the decision code for the name an
 appears there. The rule that the flag may change how much each evidence channel is trusted, but
 never whether a person is searched, alerted on or excluded, still needs supervisor agreement.
 
+### Where the tag lives and how it is used (Task 2.12)
+
+The stratum is never stored on a tracklet. Each tracklet may have one `attire_tag` document with
+`concealing` (true, false or null for unknown), the `coverage_level` it came from, a `source`
+(`annotator` for a human label, which is gold, or `proposal` for the local vision model, which counts
+only at or above `analysis.proposal_min_confidence` and never replaces a human label), a confidence and
+a time. `parallax/pipelines/evaluation/attire.py` reads the tags every `analysis.interval_minutes`
+of site time (default 30), writes an `analysis_report` document and a log event, and the administrator
+page Attire analysis shows the trend. `tests/test_attire_analysis.py` scans every decision folder for the
+word `concealing` and for these document kinds, in addition to the scan in `tests/test_labels.py`.
+
+Every report repeats one limit: no public dataset has full face and body concealment, so public strata are
+small, a proposed tag is weaker than a label, and the controlled stress test (face and hair masked on open
+attire images) simulates concealment without measuring real garments.
+
 ## Dataset mappings
 
 Each public dataset has one mapping file in `configs/data/mappings/` that states which label

@@ -437,15 +437,14 @@ cascade:
 activity:
   window_seconds: 60
 agent:
-  provider: groq
-  model: openai/gpt-oss-120b
-  api_key_env: GROQ_API_KEY
+  # A real reasoning model running locally (Qwen3-4B in Docker, see docker-compose.models.yml). On a
+  # CPU it answers slowly, so a case is given five minutes.
+  provider: openai_compatible
+  base_url: http://localhost:8082/v1
+  model: qwen3-4b
   input_cost_per_mtok: 0.0
   output_cost_per_mtok: 0.0
-  fallback_provider: groq
-  fallback_model: qwen/qwen3.8-27b
-  # Free Groq keys rest after rate limits, so a case may wait for a key; 60 s cut cases short.
-  max_seconds: 150
+  max_seconds: 300
 store:
   url: sqlite:///runs/campus/parallax.db
   evidence_dir: runs/campus/evidence

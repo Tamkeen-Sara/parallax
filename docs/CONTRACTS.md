@@ -9,7 +9,7 @@ only deliberately, and update every side of a contract in the same commit.
   the join key between modules.
 - `store.py` is the shared store: `put/get/query` for JSON documents by `kind`, and
   `add_vector/search` for vectors by `collection`.
-  Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`.
+  Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`, `companion_edge` (Module 2 only, never served by the API), `attire_tag` and `analysis_report` (the evaluation side only, never read by decision code).
   Vector collections in use: `reid_tracklet` (Module 2 aggregated appearance per tracklet), `search_tracklet` (Module 3 text-searchable vector per tracklet).
 - `eventlog.py` is the hash-chained append-only log. Every pipeline writes its significant steps here.
 - `bundle.py` is the model bundle contract and the artifact registry (standard library only).
@@ -21,6 +21,13 @@ A bundle is a folder or zip with `manifest.json`, weight files, `eval.json`, `ca
 `export_bundle()` writes one; `Registry.import_bundle()` validates and stages one;
 the evaluation gate promotes it to production; modules load the production version through
 `Context.bundle_dir(module, component)`.
+
+Every manifest carries a licence tag in `licence.tag`: `product` when the code, the weights and
+the training data all allow commercial use, `research` otherwise. A manifest without the tag is
+rejected at import, and `export_bundle(licence_tag=...)` defaults to `research`. The site's
+`build` setting (or `parallax serve --build`) chooses which bundles may load: the research build
+loads any bundle, and the product build refuses any bundle not tagged `product` with an error
+that names it. `parallax bundle tag` sets the tag on versions imported before tags existed.
 
 Accepted `(module, component)` pairs and frameworks are listed in `KNOWN_COMPONENTS` in
 `parallax/core/bundle.py`. What each runtime adapter expects:
@@ -87,10 +94,12 @@ regression_tolerance: 0.01
 | `GET /api/identities/{global_id}` | `{identity, trajectory: [Tracklet]}` |
 | `GET /api/tracklets?camera_id=&global_id=&limit=` | `[Tracklet]` |
 | `POST /api/search` body `{query, camera_id?, ts_from?, ts_to?, k?}` | `{parsed, results: [{tracklet_id, global_id, camera_id, ts, score, thumb_ref, matched}]}` |
+| `POST /api/search/image` multipart `photo` or `tracklet_id`, `reason`, `ts_from`, `ts_to`, `camera_ids?` (comma separated), `k?` | `{results: [{tracklet_id, score, camera_id, ts, end_ts, thumb_ref, clip_url, module2_verdict, module2_id}], searched_tracklets, window, faces_masked, logged, score_meaning, embedder}`. Operators and admins only. Faces are masked before embedding, a reason and a window are required (422), calls are limited per user (429), and every call is written to the event log as `search_by_image` |
 | `GET /api/activity?camera_id=&limit=` | `[ActivitySummary]` |
 | `GET /api/evidence/{ref}` | JPEG evidence image |
 | `GET /api/registry` | registry entries |
 | `GET /api/eval/runs` and `GET /api/eval/runs/{run_id}` | evaluation runs |
+| `GET /api/analysis/attire?limit=` (administrators only) | `{interval_minutes, limit_note, reports: [analysis_report]}` newest first |
 | `GET /api/log/verify` | `{ok, records, broken_at}` |
 | `GET /api/metrics/live` | `{fps, frames, tier_counts, escalation_rate, latency_ms, api_cost_usd, queue}` |
 | `GET /metrics` | Prometheus text format |

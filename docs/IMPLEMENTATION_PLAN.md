@@ -313,6 +313,71 @@ Tests and acceptance:
 - API endpoint and page for coverage by camera and hour from the footage index, including where no camera can see.
 - Acceptance: the numbers match the index totals on a mock tree.
 
+### Task 1.11 Live replay of a held out public split
+Everything so far runs in batch: train, calibrate, score. The platform must also work as a live system, with frames arriving second by second and passing through every stage. We prove both on the same public data.
+- Choose a held out test split with ground truth: CHIRLA cam01 to cam03 for identities (identities or days disjoint from anything used for training or calibration, rule written in the split manifest), Avenue test videos for anomalies, Le2i for falls.
+- Build `parallax replay --split <manifest> --speed 1`. A feeder reads the manifest and hands frames to the live runtime at real time (also 4x and 16x for tests) in the same form a camera source gives them: decoded frame, camera id, timestamp. The runtime must not be able to tell a replay from a camera. Every stage runs: perception, tracklets, Module 2, cascade, activity log, agent, alerts, web app and the review queue.
+- Run the same split in batch and live, and write `results/live_vs_batch.json` with both sets of numbers (IDF1, wrong id rate, abstention rate, event recall, alert latency) and the difference.
+- Acceptance: a 30 minute replay at speed 1 finishes with frames dropped below a budget stated in the file, per stage latency is on `/metrics`, the live and batch numbers differ by no more than a stated tolerance or the difference is explained, and a 16x synthetic replay runs in CI.
+
+### Task 1.12 Live labelling workflow
+- During a replay, uncertain verdicts, abstentions and Tier 2 flags enter the review queue as they happen, sampled by the Task 2.2 rules, and annotators label them while the stream continues. The web app announces new items over the live feed.
+- A label that confirms or denies a link becomes a reviewed link. Nightly consolidation applies it and the log records it. Labels never write into the gallery directly.
+- Acceptance: an item appears in the review queue within 10 seconds of its verdict, the annotator's decision appears in the log, My work counts update without a reload, and replay from the log reproduces the same state.
+
+### Task 2.10 Module 2 repair
+Measured state on 7 October 2026 (`results/module2_campus.json`, CHIRLA cam01 to cam03, three day site, Market-1501 appearance model, thresholds calibrated on day 1): MTMC IDF1 0.625, wrong id rate 0.365, cross day consistency 0.20, live accuracy 0.42. On 600 CHIRLA cross camera pairs the CLIP-ReID model abstains on 17.8 percent and is right on 79.3 percent of the pairs it commits to. Module 2 is the weakest module. The causes, in order of weight:
+1. The real CLIP-ReID appearance bundle is not yet promoted on the site, so site numbers still come from the Market-1501 model.
+2. The gait channel is `HeuristicGait` (body proportions and stride), which depends on viewpoint and is weak on real footage. SkeletonGait is not yet exported. The January demo claims about gait are true only on the synthetic site.
+3. Clothing change across days fails, which is the main reason cross day consistency is 0.20.
+4. Nothing handles concealing garments (Task 2.12).
+5. Nothing uses who a person usually walks with (Task 2.11).
+
+Work:
+- Promote the CLIP-ReID bundle (Task 1.2), recalibrate on day 1 only, and report every number by camera and by stratum.
+- Export SkeletonGait from OpenGait as a `reid/gait` bundle tagged `research` and check the keypoint shift between RTMPose and the data it was trained on. Report the gait channel alone (rank 1 and mAP on CHIRLA cross camera) and fused. Routing weights come from calibration, not from hand set values. If gait does not help on the clothes changed subset, report that as a negative result and keep the heuristic as the fallback.
+- Acceptance: a table of appearance only, gait only and fused, per stratum, on the held out split from Task 1.11, with no number reported from a stand-in model.
+
+Silhouette experiment (see `docs/SILHOUETTE.md`). Skeleton gait comes first because RTMPose already runs. After the skeleton result is in, measure whether a silhouette channel adds anything, using the same held out split and the same strata:
+- Arms: skeleton gait alone, silhouette gait alone (a GaitBase style model on masks from a segmentation model), both fused, and appearance with each. Silhouettes are cut on stored tracklets of flagged people only, offline, never per frame in the live path.
+- Strata: same day, cross day, clothes changed, and the concealing garment tag of Task 2.12. Report rank 1 and mAP on public CHIRLA cross camera, and the share of queries where the channel abstains.
+- Pass rule, written before any run: the silhouette arm is adopted only if the fused result beats skeleton fusion by at least 3 points rank 1 on the clothes changed stratum with no loss on the concealing garment stratum. Otherwise report it as a negative result.
+- Both OpenGait derived models are tagged `research`; the product build refuses them.
+
+### Task 2.11 Companion prior (co-occurrence over days)
+The current assignment uses co-occurrence only as a constraint: two tracklets in the same frame cannot be one person. This task adds the positive side. If person A has walked with B on three days and with C on three other days, and on day 7 the person beside a recognised A cannot be recognised because of viewpoint, clothing or blur, then B and C are likelier candidates than anyone else.
+- Record companion edges. Two identities are companions when their tracklets overlap on one camera and their boxes stay close, with similar speed and heading, for at least a set number of seconds. Store counts per pair: distinct days, total seconds, last seen, with decay.
+- At matching time, for a tracklet X that is ambiguous and walks with a reliably identified anchor A, add a bounded bonus to the candidates that are A's companions. The bonus is capped at one calibrated step. It applies only to ambiguous tracklets, never overrides a confident appearance or gait mismatch, and never creates an identity on its own. A verdict that depends on the prior is marked `companion_supported` with a lower reliability, and the log records the anchor and the edge strength.
+- Guard against false edges: a queue, a lift or a class change makes strangers co-occur once. Require at least two distinct days before an edge counts, and decay old edges.
+- A configuration switch turns the prior off, for ablation.
+- Privacy: a companion edge is an inferred association between pseudonyms. It is used only inside matching, is never shown to an operator as a statement about a relationship, and is never used to infer intent. It is retained no longer than the identities it links. The team and supervisor must agree before it runs on campus data (Section 10).
+- Evaluation suite `companion_prior`: add a synthetic scenario to the demo with the exact case above (A with B for three days, A with C for three days, day 7 with the companion unrecognisable by occlusion, view or blur), and run it on CHIRLA where companions can be found. Report identities recovered on ambiguous tracklets, abstentions converted, and the wrong id rate. The gate fails if the wrong id rate rises beyond a stated tolerance.
+
+### Task 2.12 Concealing garment tag and periodic analysis
+Performance on people in concealing garments is a project objective, so it is measured on a schedule, not once.
+- The rule in Section 2 stays: `concealing_attire` is an evaluation stratum derived from `coverage_level`, and code that makes a decision must not read it. The tag therefore lives in a separate analysis document per tracklet (`concealing`: true, false or unknown, with its source), not in fields the decision code reads. A test scans decision code for it.
+- Sources of the tag: annotators' `coverage_level` labels (gold) and a proposed value from the local vision model for unlabelled tracklets, marked as a proposal. Analysis uses labelled or high confidence tags and reports the share that is unknown.
+- A periodic job runs every 30 minutes of site time (`analysis.interval_minutes: 30`, in the live runtime or the scheduler). For each stratum it computes tracklet count, abstention rate, ambiguous rate, known and unknown share, mean reliability, new provisional ids per hour, and, where gold exists (the hidden audit sample and reviewed items), accuracy and wrong id rate. It compares concealing with open attire with confidence intervals, writes an `analysis_report` document, logs an event, and an admin page shows the trend.
+- The report names the weakest channel per stratum, which becomes the input to Task 2.10 and the improvement plan.
+- No public dataset has full face and body concealment (Section 3, Task 1.9). Add a controlled stress test that masks the face and hair region of open attire images and reports how much each channel degrades, and state this limit in every report.
+- Acceptance: the job runs on schedule during a replay, a test with synthetic tagged data shows different abstention rates by stratum, and the decision code scan passes.
+
+### Task 1.13 Campus video run, 7 to 60 minutes
+One command takes a video of 7 to 60 minutes (and later a folder of them) through the whole system: index, pre-screen, frame sampling, perception, Module 2, annotation engine, review queue, then the evaluation and live replay of the same material.
+- `parallax campus run --video <path>` (or `--index`): never extracts every frame to disk. Frames are decoded as a stream and sampled at the site's rate, with a per stage progress line, a resume file so a stopped run continues, and a disk budget check before it starts. The footage root stays read only.
+- Stages run on CPU when no GPU is present and say how long they will take before they start (measured frames per second per stage on this machine, not guessed). A 60 minute video at 5 sampled frames per second is 18,000 frames.
+- Campus data never leaves the lab network. Training on the result waits for an annotated dataset release id and runs on the lab workstation only.
+- Acceptance: a 10 minute public video runs end to end and resumes after a forced stop, with a timing table per stage; the same command accepts a campus site file.
+
+### Task 1.14 Train the proposers on public splits
+The annotation models are zero-shot today. Where public data has ground truth, split it by identity (or by scene for anomalies) into train and test, fine-tune the proposer on the train split (LoRA, on Kaggle), and score its proposals on the test split against ground truth. Report zero-shot against fine-tuned on the same test split, and then the gap on campus labels once annotators have produced some (research question RQ2). Never train on a test split, and never train on campus data off the lab workstation.
+
+### Task 2.14 Real models by default
+Stand-ins (histogram appearance, heuristic gait, motion detection, scripted planner, template descriptions, ground truth boxes on CHIRLA) must not run silently. Add a `strict_models` setting, on by default for any site that is not the synthetic demo: if a real model is missing, the run stops with a message that says which model and how to get it. When a stand-in is allowed, every output and the web app say so. Install and use the real CPU capable models here (rtmlib person detector and RTMPose, the promoted appearance bundle) and run the heavy ones (RF-DETR, Qwen3-VL, InternVL, Grounded SAM 2) on Kaggle for public data and on the lab workstation for campus data.
+
+### Task 2.13 Simple review screen (done)
+One list of choices: the labels, then Not sure. The proposal is highlighted. Up, Down and Enter do everything, the mouse does the same with a click, Tab moves between buttons, Left and Right step through footage, Space plays. A decision opens the next item at once, with an Undo last button.
+
 ## 5. Phase 3: swap test and full evaluation (target: 30 December to 19 January)
 
 ### Task 3.1 Swap test
@@ -429,7 +494,7 @@ A theme switch in the top bar stores the choice in local storage and falls back 
 
 ## 9. Order of work for Claude Code
 
-Do Phase 0 tasks in order. Phase 1 tasks 1.1, 1.3, 1.6, 1.7, 1.8, 1.9 and 1.10 need no trained bundle and can start immediately (1.8 needs the VRAM figure to fix model sizes). Task 1.7 builds the engine and Task 2.3 builds the review screen it depends on for human steps, so build the endpoints in 2.3 against the simulated annotator from 1.6 first, then the views. Task 0.6 comes before any task that adds a component. Tasks 1.2, 1.4 and 1.5 depend on Kaggle runs the team performs. Phase 2 tasks 2.1 to 2.3 and 2.6 to 2.9 can proceed in parallel with Phase 1. Keep each task in its own commit with its acceptance test.
+Do Phase 0 tasks in order. Phase 1 tasks 1.1, 1.3, 1.6, 1.7, 1.8, 1.9 and 1.10 need no trained bundle and can start immediately (1.8 needs the VRAM figure to fix model sizes). Task 1.7 builds the engine and Task 2.3 builds the review screen it depends on for human steps, so build the endpoints in 2.3 against the simulated annotator from 1.6 first, then the views. Task 0.6 comes before any task that adds a component. Tasks 1.2, 1.4 and 1.5 depend on Kaggle runs the team performs. Phase 2 tasks 2.1 to 2.3 and 2.6 to 2.9 can proceed in parallel with Phase 1. Tasks 1.11 and 1.12 (live replay and live labelling) come right after 1.1, because every later number should be reported both in batch and live. Task 2.10 depends on 1.2. Tasks 2.11 and 2.12 need the replay harness and the synthetic scenario first. Keep each task in its own commit with its acceptance test.
 
 ## 10. Open items for the team, not for Claude Code to decide
 
@@ -439,5 +504,6 @@ Do Phase 0 tasks in order. Phase 1 tasks 1.1, 1.3, 1.6, 1.7, 1.8, 1.9 and 1.10 n
 - Whether CVAT's free edition supports the tracking auto annotation needed in Task 1.10, and the outcome of the Label Studio trial.
 - Choice of annotators for the study, how many, and the ethics wording for annotator timing data.
 - Supervisor agreement on the concealing attire rule wording.
+- Team and supervisor agreement on the companion prior (Task 2.11), because it links pseudonyms by who they walk with.
 - GPU model and VRAM from `nvidia-smi`.
 - Confirmation of the default theme.

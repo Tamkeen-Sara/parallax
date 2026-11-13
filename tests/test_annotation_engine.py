@@ -265,3 +265,40 @@ def test_parse_reply_and_field_paths():
     r = tracklet_record(1, "coat")
     assert get_field(r, "tracks[].attributes") == [{"upper_type": "coat", "upper_colour": "red"}]
     assert get_field(r, "scene.hour") == 9
+
+
+def test_loitering_is_switched_off_for_a_camera_whose_baseline_says_zero():
+    from parallax.pipelines.annotation.rules import anomaly_from_motion
+
+    view = {"tracks[].duration_s": [400.0], "tracks[].median_speed_px_s": [1.0]}
+    seated = anomaly_from_motion({**view, "scene.baseline": {"loiter_seconds": 0}}, {}, ["loitering", "running"])
+    assert seated["label"] != "loitering", "a classroom camera must never call a seated person a loiterer"
+    corridor = anomaly_from_motion({**view, "scene.baseline": {"loiter_seconds": 60}}, {}, ["loitering", "running"])
+    assert corridor["label"] == "loitering"
+
+
+def test_one_failed_model_call_does_not_end_the_run_and_the_item_is_left_for_the_next_run(tmp_path):
+    from parallax.pipelines.annotation.backends import Backend, BackendError
+    from parallax.pipelines.annotation.engine import run_task
+    from tests.test_review_queue import records
+
+    class FlakyBackend(Backend):
+        name = "flaky"
+
+        def __init__(self):
+            self.calls = 0
+
+        def run(self, step, view, record, labels, role="proposer", images=None, task=""):
+            self.calls += 1
+            if self.calls == 2:
+                raise BackendError("the model server did not answer after 3 tries")
+            return {"label": labels[0], "reason": "test", "confidence": 0.9}
+
+    ctx = make_ctx(tmp_path)
+    spec = parse_spec(DEMO_SPEC)
+    recs, _gold = records(4, seed=3)
+    res = run_task(ctx, spec, recs, {"proposer": FlakyBackend()})
+    assert res["counts"]["failed"] == 1 and res["counts"]["items"] == 3, "the other three items are made"
+    again = run_task(ctx, spec, recs, {"proposer": FlakyBackend()})
+    assert again["counts"]["skipped_existing"] == 3 and again["counts"]["items"] == 1, "a second run only does the item that failed"
+    assert ctx.log.records(kind="annotation.model_call_failed")

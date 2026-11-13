@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, snapshotUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
 import { useSite } from "../cameras";
+import { CameraFilterNote } from "../components/CameraFilterNote";
 import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, SeverityBadge } from "../components/ui";
 import { useLive, useLiveTopic, type AlertMessage, type TracksMessage } from "../useLive";
 import { fmtDateTime, humanize } from "../util";
@@ -51,10 +52,25 @@ function upsert(list: QueueItem[], item: Partial<QueueItem> & { event_id: string
   return [{ ...(item as QueueItem), fresh }, ...list].sort((a, b) => b.ts - a.ts).slice(0, QUEUE_LIMIT);
 }
 
+const SEV_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+
+const isOpen = (i: QueueItem) => !i.acked_by && i.status !== "closed_normal";
+
 export default function LiveWall() {
-  const { cameras } = useSite();
-  const { tracks, latest } = useLive();
+  const { cameras, showsCamera } = useSite();
+  const { tracks: allTracks, latest } = useLive();
   const metrics = latest.metrics?.data as LiveMetrics | undefined;
+  const fullQueue = useAlertQueue();
+
+  // The top bar's camera filter narrows every part of the desk: tiles, people, alerts, the
+  // summary and the timeline. The queue keeps loading every camera, so clearing the filter
+  // shows everything again at once.
+  const shownCameras = useMemo(() => (cameras.data ? cameras.data.filter((c) => showsCamera(c.camera_id)) : undefined), [cameras.data, showsCamera]);
+  const tracks = useMemo(() => Object.fromEntries(Object.entries(allTracks).filter(([id]) => showsCamera(id))), [allTracks, showsCamera]);
+  const queue = useMemo(
+    () => ({ ...fullQueue, items: fullQueue.items ? fullQueue.items.filter((i) => showsCamera(i.camera_id)) : null }),
+    [fullQueue, showsCamera],
+  );
 
   return (
     <div className="live">
@@ -63,25 +79,181 @@ export default function LiveWall() {
           <h1>Live wall</h1>
           <span className="muted small">Boxes and identity tags are drawn by the server on each stream.</span>
         </div>
-        {cameras.data === undefined ? (
+        <CameraFilterNote />
+        <DeskSummary items={queue.items} cameras={shownCameras ?? []} tracks={tracks} />
+        {shownCameras === undefined ? (
           cameras.error ? (
             <ErrorNote message={cameras.error} onRetry={cameras.reload} />
           ) : (
             <Loading label="Loading cameras" />
           )
-        ) : cameras.data.length === 0 ? (
+        ) : shownCameras.length === 0 ? (
           <Empty title="No cameras are configured for this site.">Add cameras to the site configuration in configs/sites, then restart the backend.</Empty>
         ) : (
-          <div className={`wall wall-${Math.min(cameras.data.length, 4)}`}>
-            {cameras.data.map((c) => (
+          <div className={`wall wall-${Math.min(shownCameras.length, 4)}`}>
+            {shownCameras.map((c) => (
               <CameraTile key={c.camera_id} cam={c} live={tracks[c.camera_id]} fps={metrics?.fps?.[c.camera_id]} />
             ))}
           </div>
         )}
-        <InViewStrip cameras={cameras.data ?? []} tracks={tracks} />
+        <div className="live-lower">
+          <AttentionPanel queue={queue} />
+          <AlertTimeline items={queue.items} />
+        </div>
+        <InViewStrip cameras={shownCameras ?? []} tracks={tracks} />
       </div>
-      <AlertQueue />
+      <AlertQueue queue={queue} />
     </div>
+  );
+}
+
+// The desk at a glance: open alerts by severity, what is still unacknowledged, and whether the
+// cameras and the footage are running. Everything comes from data the page already holds.
+function DeskSummary({ items, cameras, tracks }: { items: QueueItem[] | null; cameras: CameraInfo[]; tracks: Record<string, TracksMessage> }) {
+  const { health } = useSite();
+  const open = (items ?? []).filter(isOpen);
+  const count = (s: Severity) => open.filter((i) => i.severity === s).length;
+  const running = cameras.filter((c) => c.running).length;
+  const people = Object.values(tracks).reduce((n, t) => n + (t?.tracks.length ?? 0), 0);
+  const h = health.data;
+  const footage = !h ? "Not reporting" : h.running ? "Live" : h.finished ? "Finished" : "Paused";
+  const stats: { label: string; value: string | number; dot: string; hot?: boolean }[] = [
+    { label: "Critical open", value: items ? count("critical") : "...", dot: "critical", hot: count("critical") > 0 },
+    { label: "High open", value: items ? count("high") : "...", dot: "high" },
+    { label: "Medium open", value: items ? count("medium") : "...", dot: "medium" },
+    { label: "Unacknowledged", value: items ? open.length : "...", dot: open.length ? "medium" : "ok" },
+    { label: "Cameras running", value: `${running} of ${cameras.length}`, dot: running ? "ok" : "off" },
+    { label: "People in view", value: people, dot: people ? "ok" : "off" },
+    { label: "Footage", value: footage, dot: h?.running ? "ok" : "off" },
+  ];
+  return (
+    <section className="desk-summary" aria-label="Desk summary">
+      {stats.map((s, i) => (
+        <div key={s.label} className={`desk-stat${s.hot ? " hot" : ""}`} style={{ animationDelay: `${i * 50}ms` }}>
+          <span className="desk-stat-value">
+            <span className={`desk-dot ${s.dot}`} aria-hidden="true" />
+            <span className="num">{s.value}</span>
+          </span>
+          <span className="desk-stat-label">{s.label}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// The most urgent open alerts, larger than in the queue, with their actions at hand. When none
+// are open it says so plainly.
+function AttentionPanel({ queue }: { queue: AlertQueueState }) {
+  const { cameraName } = useSite();
+  const top = (queue.items ?? [])
+    .filter(isOpen)
+    .sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || b.ts - a.ts)
+    .slice(0, 3);
+  return (
+    <section className="attention" aria-label="Needs your attention">
+      <div className="attention-head">
+        <h2>Needs your attention</h2>
+        <span className="muted small">Most severe first</span>
+      </div>
+      {queue.items === null ? (
+        <Loading label="Loading events" />
+      ) : top.length === 0 ? (
+        <div className="all-clear">
+          <span className="all-clear-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M5 12l5 5L19 7" />
+            </svg>
+          </span>
+          <div>
+            <strong>All clear</strong>
+            <p className="muted small">No open alerts. New ones appear here and in the queue as soon as the server raises them.</p>
+          </div>
+        </div>
+      ) : (
+        <div className="attention-list">
+          {top.map((i, n) => (
+            <article key={i.event_id} className={`attn sev-line-${i.severity}`} style={{ animationDelay: `${n * 70}ms` }}>
+              <div className="attn-title">
+                {humanize(i.kind)}
+                <SeverityBadge severity={i.severity} />
+              </div>
+              <div className="attn-meta">
+                <span>{cameraName(i.camera_id)}</span>
+                <span className="num">{fmtDateTime(i.ts)}</span>
+                {i.status === "alert" ? null : <EventStatusBadge status={i.status} />}
+                {i.case_id ? <span>Case {i.case_id}</span> : null}
+              </div>
+              <div className="attn-actions">
+                <button type="button" className="btn btn-small" onClick={() => queue.open(i)}>
+                  {i.case_id ? "Open case" : "Open event"}
+                </button>
+                <button type="button" className="btn btn-small btn-primary" disabled={queue.busy.has(i.event_id)} onClick={() => void queue.ack(i.event_id)}>
+                  {queue.busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Alerts in the hour up to the newest one, in five minute buckets. Each bar takes the colour of
+// the most severe alert inside it, so a burst of serious alerts stands out at a glance.
+function AlertTimeline({ items }: { items: QueueItem[] | null }) {
+  const { health } = useSite();
+  const list = items ?? [];
+  const newest = Math.max(health.data?.sim_time ?? 0, ...list.map((i) => i.ts), 0);
+  const BUCKET = 300;
+  const buckets = Array.from({ length: 12 }, (_, b) => {
+    const end = newest - (11 - b) * BUCKET;
+    const inside = list.filter((i) => i.ts > end - BUCKET && i.ts <= end);
+    const worst = inside.reduce<Severity | null>((w, i) => (!w || SEV_RANK[i.severity] > SEV_RANK[w] ? i.severity : w), null);
+    return { n: inside.length, worst, end };
+  });
+  const max = Math.max(1, ...buckets.map((b) => b.n));
+  const total = buckets.reduce((n, b) => n + b.n, 0);
+  const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return (
+    <section className="timeline" aria-label="Alerts in the last hour">
+      <div className="timeline-head">
+        <h2>Last hour</h2>
+        <span className="muted small">
+          <span className="num">{total}</span> alerts
+        </span>
+      </div>
+      {newest === 0 ? (
+        <p className="muted small">The timeline fills in once the first alert arrives.</p>
+      ) : (
+        <>
+          <div className="timeline-bars" role="img" aria-label={`${total} alerts in the hour up to ${clock(newest)}`}>
+            {buckets.map((b, i) => (
+              <span
+                key={i}
+                className={`timeline-bar ${b.worst ?? ""}`}
+                style={{ height: `${b.n ? Math.max(8, (b.n / max) * 100) : 3}%`, animationDelay: `${i * 35}ms` }}
+                title={`${b.n} alerts by ${clock(b.end)}`}
+              />
+            ))}
+          </div>
+          <div className="timeline-axis">
+            <span>{clock(newest - 3600)}</span>
+            <span>{clock(newest)}</span>
+          </div>
+          <div className="timeline-key">
+            <span>
+              <span className="desk-dot critical" aria-hidden="true" />
+              Critical or high
+            </span>
+            <span>
+              <span className="desk-dot medium" aria-hidden="true" />
+              Medium
+            </span>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -90,6 +262,18 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   const [attempt, setAttempt] = useState(0);
   const people = live?.tracks.length ?? 0;
   const shownFps = typeof fps === "number" ? fps : cam.fps;
+  // With no live feed the tile plays the newest stored evidence clip of the camera, if there is one.
+  const [clip, setClip] = useState<string | null>(null);
+  useEffect(() => {
+    if (cam.running) {
+      setClip(null);
+      return;
+    }
+    api
+      .playback(cam.camera_id)
+      .then((r) => setClip(r.url))
+      .catch(() => setClip(null));
+  }, [cam.camera_id, cam.running]);
 
   // Retry a dropped stream every few seconds.
   useEffect(() => {
@@ -104,7 +288,9 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   return (
     <figure className="tile">
       <div className="tile-frame">
-        {failed ? (
+        {clip ? (
+          <video className="tile-clip" src={clip} autoPlay loop muted playsInline preload="auto" onCanPlay={(e) => void e.currentTarget.play().catch(() => undefined)} controls aria-label={`Stored evidence clip of ${cam.name}`} />
+        ) : failed ? (
           <div className="tile-nosignal">
             <span>No signal</span>
             <span className="muted small">Retrying the stream</span>
@@ -113,7 +299,7 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
           <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
         )}
         <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
-          {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}
+          {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : clip ? "Evidence clip" : "Stopped"}
         </span>
       </div>
       <figcaption>
@@ -213,12 +399,22 @@ function InViewStrip({ cameras, tracks }: { cameras: CameraInfo[]; tracks: Recor
   );
 }
 
-function AlertQueue() {
+interface AlertQueueState {
+  items: QueueItem[] | null;
+  error: string | null;
+  ackErr: string | null;
+  busy: Set<string>;
+  load: () => void;
+  ack: (id: string) => Promise<void>;
+  open: (i: QueueItem) => void;
+}
+
+// The alert list, loaded once and kept current from the live feed. The queue, the attention
+// panel and the desk summary all read this one state, so they always agree.
+function useAlertQueue(): AlertQueueState {
   const navigate = useNavigate();
-  const { cameraName } = useSite();
   const [items, setItems] = useState<QueueItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"open" | "all">("open");
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [ackErr, setAckErr] = useState<string | null>(null);
 
@@ -268,13 +464,31 @@ function AlertQueue() {
     }
   };
 
-  const shown = useMemo(() => {
-    const list = items ?? [];
-    return filter === "open" ? list.filter((i) => !i.acked_by && i.status !== "closed_normal") : list;
-  }, [items, filter]);
-  const openCount = (items ?? []).filter((i) => !i.acked_by && i.status !== "closed_normal").length;
-
   const open = (i: QueueItem) => navigate(i.case_id ? `/cases/${encodeURIComponent(i.case_id)}` : `/events/${encodeURIComponent(i.event_id)}`);
+
+  return { items, error, ackErr, busy, load, ack, open };
+}
+
+// How many queue rows show before "Show more"; each press adds the same again.
+const QUEUE_PAGE = 20;
+
+function AlertQueue({ queue }: { queue: AlertQueueState }) {
+  const { cameraName } = useSite();
+  const { items, error, ackErr, busy, load, ack, open } = queue;
+  const [filter, setFilter] = useState<"open" | "all">("open");
+  const [limit, setLimit] = useState(QUEUE_PAGE);
+
+  // Open alerts come first. Under "All", handled ones (acknowledged or closed as normal) follow
+  // in their own group, so nothing that still needs a person is buried under finished work.
+  const { shown, handledFrom } = useMemo(() => {
+    const list = items ?? [];
+    const openItems = list.filter(isOpen);
+    if (filter === "open") return { shown: openItems, handledFrom: -1 };
+    const handled = list.filter((i) => !isOpen(i));
+    return { shown: [...openItems, ...handled], handledFrom: handled.length ? openItems.length : -1 };
+  }, [items, filter]);
+  const openCount = (items ?? []).filter(isOpen).length;
+  const visible = shown.slice(0, limit);
 
   return (
     <aside className="queue" aria-label="Alert queue">
@@ -299,8 +513,10 @@ function AlertQueue() {
         <Empty title={filter === "open" ? "Nothing needs attention." : "No events yet."}>New alerts appear here as soon as the server raises them.</Empty>
       ) : (
         <ol className="queue-list">
-          {shown.map((i) => (
-            <li key={i.event_id} className={`qi sevline-${i.severity}${i.fresh ? " fresh" : ""}${i.acked_by ? " acked" : ""}`}>
+          {visible.map((i, n) => (
+            <Fragment key={i.event_id}>
+            {n === handledFrom ? <li className="queue-group">Handled</li> : null}
+            <li className={`qi sevline-${i.severity}${i.fresh ? " fresh" : ""}${i.acked_by ? " acked" : ""}`}>
               <button type="button" className="qi-body" onClick={() => open(i)}>
                 <span className="qi-top">
                   <span className="qi-kind">{humanize(i.kind)}</span>
@@ -325,9 +541,15 @@ function AlertQueue() {
                 )}
               </div>
             </li>
+            </Fragment>
           ))}
         </ol>
       )}
+      {shown.length > limit ? (
+        <button type="button" className="btn btn-quiet queue-more" onClick={() => setLimit((l) => l + QUEUE_PAGE)}>
+          Show more ({shown.length - limit} left)
+        </button>
+      ) : null}
     </aside>
   );
 }

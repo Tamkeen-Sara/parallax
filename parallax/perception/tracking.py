@@ -84,7 +84,7 @@ class PersonTracker:
     once made the demo's wrong identity rate jump from about 0.001 to 0.22.
     """
 
-    def __init__(self, backend: str = "bytetrack", frame_rate: float = 5.0, lost_seconds: float = 1.5):
+    def __init__(self, backend: str = "bytetrack", frame_rate: float = 5.0, lost_seconds: float = 1.5, match_threshold: float = 0.8):
         self.backend = backend
         self.impl = None
         self.fallback_reason: Optional[str] = None
@@ -102,7 +102,7 @@ class PersonTracker:
                 self.impl = sv.ByteTrack(
                     track_activation_threshold=0.3,
                     lost_track_buffer=max(2, int(lost_seconds * frame_rate)),
-                    minimum_matching_threshold=0.8,
+                    minimum_matching_threshold=match_threshold,
                     frame_rate=max(1, int(round(frame_rate))),
                     minimum_consecutive_frames=2,
                 )
@@ -135,16 +135,17 @@ class PersonTracker:
 
 
 class CameraTrackers:
-    def __init__(self, backend: str, frame_rate: float, lost_seconds: float):
+    def __init__(self, backend: str, frame_rate: float, lost_seconds: float, match_threshold: float = 0.8):
         self.backend = backend
         self.frame_rate = frame_rate
         self.lost_seconds = lost_seconds
+        self.match_threshold = match_threshold
         self.person: dict[str, PersonTracker] = {}
         self.objects: dict[str, IoUTracker] = {}
 
     def update(self, camera_id: str, persons: Detections, objects: Detections, ts: float) -> tuple[np.ndarray, np.ndarray]:
         if camera_id not in self.person:
-            self.person[camera_id] = PersonTracker(self.backend, self.frame_rate, self.lost_seconds)
+            self.person[camera_id] = PersonTracker(self.backend, self.frame_rate, self.lost_seconds, self.match_threshold)
             self.objects[camera_id] = IoUTracker(0.2, max_age_s=6.0, min_hits=3)
         return self.person[camera_id].update(persons, ts), self.objects[camera_id].update(objects.xyxy, ts)
 

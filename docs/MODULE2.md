@@ -45,6 +45,33 @@ new id instead of being forced onto an existing one.
    at the same time and match strongly on both channels are merged, and stored tracklets are
    relabelled.
 
+## Companion prior (Task 2.11)
+
+Joint assignment uses co-occurrence as a constraint. The companion prior adds the positive side: if
+A has walked with B on several days, an ambiguous tracklet that walks beside a reliably identified A
+is slightly more likely to be B than a stranger. It lives in `companion.py` and `Gallery._companion_pass`.
+
+- Edges. After each verdict, two tracklets on one camera that stay within `companion_max_distance`
+  box heights of each other, moving with the same heading and similar speed, for at least
+  `companion_min_seconds`, add shared seconds to the edge between their identities, per day. Only
+  confident verdicts take part, so a verdict that rested on the prior never strengthens it.
+- An edge counts only with at least `companion_min_days` distinct days, and each day's evidence halves
+  every `companion_half_life_days`, so a queue, a lift or an old habit does not create a companion.
+- The bonus goes to an ambiguous tracklet's candidates that are companions of an anchor, a known tracklet
+  walking with it. It is capped at `companion_bonus_steps` calibrated steps (one step is
+  `margin_ambiguous`), scaled by the edge strength, and applies only when the raw score is already within
+  one bonus of `tau_accept`. It cannot enrol anyone and cannot move an identity another tracklet took.
+- The verdict is marked `companion_supported`, keeps `companion_reliability_factor` of its reliability,
+  does not update the appearance or gait profile, and the event log records the anchor and the edge
+  strength. The tracklet document served to the API keeps only the flag.
+- `reid.companion_prior` turns it off (the default) for ablation. It is an inferred association between
+  pseudonyms, used inside matching only and never shown to an operator. Edges are stored as
+  `companion_edge` documents, follow identity merges, can be dropped with `CompanionGraph.forget`, and
+  must not outlive the identities they link. The team and supervisor must agree before it runs on campus data.
+- Limits. Walking together is detected on one camera at a time, so people who stand together are not
+  edges, and a group of three or more makes several edges. Whether a site has companions at all
+  depends on the data: `scripts/companion_probe.py` counts repeating pairs in a stored run.
+
 ## Calibration protocol
 
 Thresholds are fitted on labelled data the system is not tested on (`calibrate.py`).

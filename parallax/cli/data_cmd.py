@@ -131,6 +131,35 @@ def index_cmd(
     typer.echo(f"index written to {out}")
 
 
+@data_app.command("prescreen")
+def prescreen_cmd(
+    root: Path = typer.Argument(..., help="Footage root. It is only read."),
+    index: Path = typer.Option(..., "--index", help="Folder written by parallax data index"),
+    out: Path = typer.Option(..., "--out", "-o", help="Work folder for the results; must be outside the footage root"),
+    detector: str = typer.Option("motion", "--detector", help="rfdetr on the GPU workstation, motion on a CPU, or none"),
+    bucket: float = typer.Option(60.0, "--bucket", help="Seconds per time bucket"),
+    detect_every: float = typer.Option(10.0, "--detect-every", help="Seconds between person detector runs"),
+    max_videos: Optional[int] = typer.Option(None, "--max-videos", help="Stop after this many new videos; run again to resume"),
+    site: Optional[str] = typer.Option(None, "--site", help="Site config whose event log records the run"),
+) -> None:
+    """Score how busy each video is per minute, from keyframes only. Resumable and read only."""
+    from parallax.core.footage import FootageWriteRefused
+    from parallax.pipelines.data.common import DataPipelineError
+    from parallax.pipelines.data.prescreen import run_prescreen
+
+    try:
+        s = run_prescreen(index, root, out, {"detector": detector, "bucket_seconds": bucket, "detect_every_s": detect_every},
+                          max_videos=max_videos, ctx=load_context(site) if site else None)
+    except (FootageWriteRefused, DataPipelineError) as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"screened {s['screened_now']} now, {s['skipped_finished']} already done, {s['remaining']} left; "
+               f"{s['videos_screened']} videos in {out}")
+    if not s["integrity"]["unchanged"]:
+        typer.secho(f"WARNING: the footage folder changed during the run: {s['integrity']}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=3)
+
+
 @data_app.command("resolve-bare-names")
 def resolve_bare_names_cmd(
     bare_csv: Path = typer.Argument(..., help="bare_names.csv written by scripts/footage/inspect_bare_names.py"),
@@ -224,7 +253,11 @@ def validate_labels_cmd(paths: list[Path] = typer.Argument(..., help="Label file
     from parallax.core.labels import LabelError, validate_label_file
 
     failed = 0
+    expanded: list[Path] = []
     for p in paths:
+        # A folder means every label file below it, such as the output of parallax annotate auto.
+        expanded += sorted(p.rglob("*.jsonl")) if p.is_dir() else [p]
+    for p in expanded:
         try:
             n = validate_label_file(p)
             typer.echo(f"  ok   {p}: {n} labels")

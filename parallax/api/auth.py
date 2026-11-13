@@ -29,6 +29,7 @@ Every sign in, failure, sign up, approval, role change, reset and sign out is lo
 
 from __future__ import annotations
 
+from fastapi import Request  # noqa: E402 (kept at module level so annotations resolve)
 import hashlib
 import hmac
 import os
@@ -45,6 +46,13 @@ RESET_SECONDS = 3600
 LOCK_FAILURES = 10
 LOCK_WINDOW = 15 * 60
 COOKIE = "parallax_session"
+
+
+def cookie_name(ctx: Any) -> str:
+    """The session cookie name of one site. Browsers share cookies between localhost ports, so two servers
+    on one machine would otherwise overwrite each other's sign in; the site name keeps them apart."""
+    site = "".join(ch if ch.isalnum() else "_" for ch in str(getattr(ctx.settings, "site", "") or ""))
+    return f"{COOKIE}_{site}" if site else COOKIE
 PSEUDONYM_RE = re.compile(r"^[a-z][a-z0-9_.-]{2,31}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -350,12 +358,11 @@ def token_from(authorization: Optional[str], cookie: Optional[str]) -> Optional[
 
 def requirer(ctx: Any) -> Callable[..., Any]:
     """A FastAPI dependency factory: ``Depends(require("admin", "adjudicator"))``."""
-    from fastapi import Cookie, Header, HTTPException
+    from fastapi import Header, HTTPException
 
     def require(*roles: str) -> Callable[..., dict[str, Any]]:
-        def dep(authorization: Optional[str] = Header(default=None),
-                parallax_session: Optional[str] = Cookie(default=None)) -> dict[str, Any]:
-            s = session_for(ctx, token_from(authorization, parallax_session))
+        def dep(request: Request, authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
+            s = session_for(ctx, token_from(authorization, request.cookies.get(cookie_name(ctx))))
             if s is None:
                 raise HTTPException(status_code=401, detail="Sign in first. Your session may have expired.")
             if roles and not ({"admin", *roles} & set(s["roles"])):
@@ -370,13 +377,15 @@ def requirer(ctx: Any) -> Callable[..., Any]:
 # first match wins. Annotation endpoints check roles themselves.
 OPEN_PATHS = ("/api/health", "/api/auth/")
 ROUTE_ROLES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("/api/annotate/", "*", ("annotator", "adjudicator", "operator")),
+    ("/api/annotate/", "*", ("annotator", "adjudicator")),
     ("/api/users", "*", ()),
-    ("/api/registry", "POST", ()),
-    ("/api/eval/run", "*", ()),
-    ("/api/eval/jobs", "*", ()),
+    ("/api/registry", "*", ()),
+    ("/api/eval", "*", ()),
     ("/api/training", "*", ()),
+    ("/api/analysis", "*", ()),
+    ("/api/pipeline", "*", ()),
     ("/api/log/verify", "*", ("operator",)),
+    ("/api/search/image", "POST", ("operator",)),
     ("/api/", "*", ("operator",)),
     ("/ws", "*", ("operator",)),
     ("/metrics", "*", ("operator",)),

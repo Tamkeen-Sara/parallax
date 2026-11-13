@@ -149,7 +149,7 @@ class OpenAICompatBackend(Backend):
 
     name = "openai_compatible"
 
-    def __init__(self, base_url: str, lab_hosts: tuple[str, ...] = (), timeout: float = 120.0):
+    def __init__(self, base_url: str, lab_hosts: tuple[str, ...] = (), timeout: float = 300.0):
         self.base_url = base_url.rstrip("/")
         self.lab_hosts = lab_hosts
         self.timeout = timeout
@@ -164,7 +164,16 @@ class OpenAICompatBackend(Backend):
             content.insert(0, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + _jpeg_b64(img)}})
         body = {"model": step.model, "temperature": 0, "max_tokens": int(step.params.get("max_tokens", 300)),
                 "messages": [{"role": "user", "content": content}]}
-        r = httpx.post(self.base_url + "/chat/completions", json=body, timeout=self.timeout)
+        # A CPU served model can be slow when the machine is busy, so a timeout is tried again before it counts as a failure.
+        last: Optional[Exception] = None
+        for _attempt in range(3):
+            try:
+                r = httpx.post(self.base_url + "/chat/completions", json=body, timeout=self.timeout)
+                break
+            except httpx.TransportError as e:
+                last = e
+        else:
+            raise BackendError(f"{self.base_url} did not answer after 3 tries ({type(last).__name__})")
         if r.status_code >= 400:
             raise BackendError(f"{self.base_url} returned {r.status_code}: {r.text[:200]}")
         text = r.json()["choices"][0]["message"].get("content") or ""

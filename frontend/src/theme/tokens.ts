@@ -6,9 +6,9 @@ export type Theme = (typeof THEMES)[number];
 export const DEFAULT_THEME: Theme = "parchment";
 
 export const THEME_LABELS: Record<Theme, string> = {
-  parchment: "Parchment (day)",
-  midnight: "Midnight (night)",
-  ink: "Ink (presentation)",
+  parchment: "Sage",
+  midnight: "Midnight",
+  ink: "Ink",
 };
 
 // Semantic tokens from the implementation plan, section 7. Each is a CSS custom property.

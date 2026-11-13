@@ -1,0 +1,33 @@
+# Local language models for the campus site, CPU only, served by llama.cpp.
+#
+# Model files live in ./models (ignored by git, kept on the D: drive) and are mounted read only.
+# Both servers listen on localhost only and speak the OpenAI chat API, which the pipeline already
+# uses for its openai_compatible backend. Nothing here talks to the internet once the files are
+# downloaded, so campus crops sent to these servers never leave this machine.
+#
+#   docker compose -f docker-compose.models.yml up -d vlm     # vision model, port 8081
+#   docker compose -f docker-compose.models.yml up -d llm     # reasoning model, port 8082
+#   docker compose -f docker-compose.models.yml down
+#
+# The vision model describes people and judges label proposals (annotate auto --vlm-base-url
+# http://localhost:8081/v1 --vlm-model qwen3-vl-2b). The reasoning model is the agent (site file:
+# agent.base_url http://localhost:8082/v1, model qwen3-4b). On a CPU both are slow, a few
+# seconds per image and a few tokens per second. The lab GPU workstation is the proper place.
+services:
+  vlm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command: >
+      -m /models/qwen3-vl-2b/Qwen3-VL-2B-Instruct-Q8_0.gguf
+      --mmproj /models/qwen3-vl-2b/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf
+      --alias qwen3-vl-2b --host 0.0.0.0 --port 8080 -c 4096 -np 1 --cache-ram 0
+    ports: ["127.0.0.1:8081:8080"]
+    volumes: ["./models:/models:ro"]
+    restart: "no"
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command: >
+      -m /models/qwen3-4b/Qwen3-4B-Q4_K_M.gguf
+      --alias qwen3-4b --host 0.0.0.0 --port 8080 -c 8192 --jinja
+    ports: ["127.0.0.1:8082:8080"]
+    volumes: ["./models:/models:ro"]
+    restart: "no"

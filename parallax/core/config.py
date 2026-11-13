@@ -34,6 +34,16 @@ class PerceptionConfig(BaseModel):
     sample_fps: float = 5.0
     min_person_height: int = 40
     track_lost_seconds: float = 1.5
+    slice_grid: str = Field(
+        default="",
+        description="Run the detector on overlapping crops as well as the whole frame, for example 2x2 (columns x rows). Finds small people in the back rows and at the sides, and separates people sitting close together. Costs one detector run per crop",
+    )
+    slice_overlap: float = Field(default=0.2, description="Share of each crop shared with its neighbour, so a person on a crop edge is whole in one of them")
+    track_match_threshold: float = Field(
+        default=0.8,
+        description=("ByteTrack's matching distance, one minus the overlap needed to continue a track. 0.8 lets a track jump to a box "
+                     "that overlaps by only 20 percent, which swaps ids between neighbours in a crowded room. 0.5 needs half the overlap"),
+    )
 
 
 class ReIDConfig(BaseModel):
@@ -42,6 +52,12 @@ class ReIDConfig(BaseModel):
     min_crops: int = 2
     max_crops: int = 12
     purity_split_threshold: float = 0.35
+    chunk_inherit_min_similarity: float = Field(
+        default=0.0,
+        description=("A later chunk of a long stay inherits the first chunk's id only if its appearance is at least this similar to that "
+                     "identity. Otherwise it is matched again like a new sighting. 0 keeps the old behaviour of inheriting without a check. "
+                     "This catches a tracker that jumped from one seated person to the next"),
+    )
     camera_norm_lambda: float = 0.4
     tau_accept: float = 0.72
     tau_reject: float = 0.55
@@ -92,6 +108,21 @@ class ReIDConfig(BaseModel):
         default=300.0,
         description="Least time a person needs to get from one zone to another; a match that implies a faster move is ruled out",
     )
+    companion_prior: bool = Field(
+        default=False,
+        description=(
+            "Use who a person usually walks with as weak evidence for an ambiguous tracklet (Task 2.11). It is an inferred "
+            "association between pseudonyms, so it stays off until the team and supervisor agree to run it on campus data"
+        ),
+    )
+    companion_min_seconds: float = Field(default=3.0, description="Least time two tracklets must walk together for one sighting of a companion edge")
+    companion_max_distance: float = Field(default=1.5, description="Largest distance between two walkers, in mean box heights")
+    companion_min_days: int = Field(default=2, description="Distinct days an edge needs before it counts, so a queue or a lift does not create companions")
+    companion_half_life_days: float = Field(default=45.0, description="An edge's evidence halves every this many days")
+    companion_full_strength_seconds: float = Field(default=20.0, description="Decayed shared seconds at which the bonus reaches its cap")
+    companion_bonus_steps: float = Field(default=1.0, description="Cap of the bonus in calibrated steps, one step being margin_ambiguous")
+    companion_reliability_factor: float = Field(default=0.6, description="A companion supported verdict keeps this share of its reliability")
+    companion_buffer_seconds: float = Field(default=180.0, description="How long a decided tracklet stays available as a possible anchor")
     overlap_groups: list[list[str]] = Field(
         default_factory=list,
         description=(
@@ -142,6 +173,12 @@ class ActivityConfig(BaseModel):
     window_seconds: float = 300.0
 
 
+class AnalysisConfig(BaseModel):
+    interval_minutes: float = Field(default=30.0, description="Site time between two attire analysis reports (Task 2.12); 0 turns the job off")
+    min_stratum_size: int = Field(default=5, description="Fewest tracklets in a stratum before rates are reported without a small sample warning")
+    proposal_min_confidence: float = Field(default=0.8, description="A model proposed tag counts in the analysis only at or above this confidence")
+
+
 class StoreConfig(BaseModel):
     url: str = "sqlite:///runs/parallax.db"
     evidence_dir: str = "runs/evidence"
@@ -155,6 +192,14 @@ class LiveConfig(BaseModel):
     loop: bool = False
     stream_jpeg_quality: int = 70
     stream_max_width: int = 640
+    window_s: Optional[list[float]] = Field(
+        default=None,
+        description="Play only this window of each recording, as [start, end] seconds. Set it to the window a perception cache covers, so the replay does not run on past the detections",
+    )
+    descriptions_file: Optional[str] = Field(
+        default=None,
+        description="description.jsonl written by parallax annotate auto. Its text is drawn under each person on the wall when the tracklet ids match",
+    )
 
 
 class AuthConfig(BaseModel):
@@ -173,8 +218,47 @@ class AuthConfig(BaseModel):
     public_url: str = Field(default="", description="Address people use to reach this site, for links in reset emails")
 
 
+class SearchConfig(BaseModel):
+    image_queries_per_hour: int = Field(default=20, description="Search by photo calls one user (or the agent) may make per hour")
+    image_min_reason_chars: int = Field(default=15, description="Shortest reason an operator must give for a search by photo")
+    image_max_window_hours: float = Field(default=72.0, description="Longest time window one search by photo may cover")
+    image_max_upload_mb: float = Field(default=8.0, description="Largest photo accepted for a search by photo")
+    image_max_results: int = Field(default=30, description="Most tracklets one search by photo returns")
+    mask_faces: bool = Field(default=True, description="Hide faces in a search photo before it is embedded. Masked is the default because it keeps the search about clothing and build")
+    allow_unmasked: bool = Field(default=True, description="Let an operator turn the mask off for one search. The choice is written to the event log with the search")
+
+
+class CvatConfig(BaseModel):
+    base_url: str = Field(
+        default="http://localhost:8080",
+        description="Address of the self hosted CVAT. On a campus site it must be on the lab network. Credentials are read from the CVAT_USERNAME and CVAT_PASSWORD environment variables, never from a file",
+    )
+    proxy_width: int = Field(default=640, description="Proxy clips are downscaled to this width before upload, and boxes are scaled back on import")
+    label: str = "person"
+
+
+class AnnotationConfig(BaseModel):
+    camera_profiles: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        description=("What is usual for each camera, by camera id: location and a baseline such as loiter_seconds and fast_speed_px_s. "
+                     "A classroom sets loiter_seconds to 0, because everyone is meant to stay seated there"),
+    )
+    cvat: CvatConfig = Field(default_factory=CvatConfig)
+    blur_faces: bool = Field(
+        default=False,
+        description="Blur heads in the evidence an annotator sees. Off by default: annotators are vetted lab members and need to see people to judge a pair",
+    )
+
+
 class Settings(BaseModel):
     site: str = "demo"
+    build: Literal["research", "product"] = Field(
+        default="research",
+        description=(
+            "research loads any bundle whose terms allow research use (the Final Year Project build). product loads "
+            "bundles tagged product only, and refuses any other at load time"
+        ),
+    )
     data_class: Literal["campus", "public"] = Field(
         default="campus",
         description=(
@@ -192,6 +276,9 @@ class Settings(BaseModel):
     store: StoreConfig = Field(default_factory=StoreConfig)
     live: LiveConfig = Field(default_factory=LiveConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
+    annotation: AnnotationConfig = Field(default_factory=AnnotationConfig)
+    search: SearchConfig = Field(default_factory=SearchConfig)
+    analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,
         description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",

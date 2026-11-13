@@ -32,7 +32,7 @@ def account_router(ctx: Any) -> APIRouter:
 
     def with_cookie(session: dict[str, Any]) -> JSONResponse:
         res = JSONResponse(session)
-        res.set_cookie(A.COOKIE, session["token"], httponly=True, samesite="strict",
+        res.set_cookie(A.cookie_name(ctx), session["token"], httponly=True, samesite="strict",
                        max_age=int(session["expires"] - __import__("time").time()), path="/")
         return res
 
@@ -88,7 +88,7 @@ def account_router(ctx: Any) -> APIRouter:
         if token:
             A.sign_out(ctx, token)
         res = JSONResponse({"ok": True})
-        res.delete_cookie(A.COOKIE, path="/")
+        res.delete_cookie(A.cookie_name(ctx), path="/")
         return res
 
     @router.get("/auth/me")

@@ -95,3 +95,33 @@ def test_unknown_subjects_and_uncovered_times_are_refused(ctx):
     assert "covers" in str(e.value)
     with pytest.raises(ClipError):
         make_clip(ctx, "cam09", START.timestamp(), START.timestamp() + 5)
+
+
+def test_neutral_clip_boxes_the_target_without_drawing_any_identity(ctx):
+    t0 = START.timestamp()
+    for tid, gid, box in (("cam01:5:100", "P4", [40, 30, 120, 110]), ("cam01:6:101", "P9", [5, 5, 30, 60])):
+        ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "cam01", "start_ts": t0 + 10, "end_ts": t0 + 14, "global_id": gid, "verdict": "known"}, camera_id="cam01", ts=t0 + 10)
+        ctx.store.put("track_boxes", tid, {"tracklet_id": tid, "camera_id": "cam01", "ts": [t0 + 10, t0 + 14], "boxes": [box, box]}, camera_id="cam01", ts=t0 + 10)
+    plain = make_clip(ctx, "cam01", t0 + 9, t0 + 15, ["cam01:5:100"])
+    neutral = make_clip(ctx, "cam01", t0 + 9, t0 + 15, ["cam01:5:100"], neutral=True)
+    assert neutral != plain and neutral.endswith("_n.webm")
+    cap = cv2.VideoCapture(str(ctx.store.evidence_path(neutral)))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, 3 * FPS)
+    ok, img = cap.read()
+    assert ok
+    # The target's box edge is orange (BGR 0, 150, 255, within codec loss); the other person's is grey.
+    target_edge = img[70, 40].astype(int)
+    other_edge = img[30, 5].astype(int)
+    assert target_edge[2] > 180 and target_edge[0] < 90
+    assert abs(other_edge[0] - other_edge[2]) < 40
+
+
+def test_a_clip_can_draw_a_description_under_each_person_and_run_past_a_minute(ctx):
+    t0 = START.timestamp()
+    tid = "cam01:7:200"
+    ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "cam01", "start_ts": t0 + 2, "end_ts": t0 + 28, "global_id": "P1", "verdict": "known"}, camera_id="cam01", ts=t0 + 2)
+    ctx.store.put("track_boxes", tid, {"tracklet_id": tid, "camera_id": "cam01", "ts": [t0 + 2, t0 + 28], "boxes": [[40, 30, 120, 100]] * 2}, camera_id="cam01", ts=t0 + 2)
+    plain = make_clip(ctx, "cam01", t0, t0 + 30)
+    described = make_clip(ctx, "cam01", t0, t0 + 30, describe={tid: "a person in a blue shirt"})
+    assert plain != described, "the description changes what is drawn, so it is cut again"
+    assert abs(_frames(ctx.store.evidence_path(described)) - 30 * FPS) <= 3

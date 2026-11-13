@@ -93,7 +93,7 @@ def test_roles_are_enforced_across_the_api(ctx):
     assert client.get("/api/events").status_code == 401
     login = lambda p: client.post("/api/auth/login", json={"pseudonym": p, "password": PW})  # noqa: E731
     r = login("ann01")
-    assert r.status_code == 200 and "parallax_session" in r.cookies
+    assert r.status_code == 200 and any(name.startswith("parallax_session_") for name in r.cookies.keys())
     assert client.get("/api/events").status_code == 403, "annotators do not see the operator console"
     assert client.get("/api/annotate/studies").status_code == 200
     login("op01")
@@ -119,3 +119,21 @@ def test_accounts_survive_a_store_reset(tmp_path):
     c2 = Context.from_settings(settings)
     assert c2.store.get("tracklet", "cam01:1:0") is None
     assert A.sign_in(c2, "admin01", PW)["roles"] == ["admin"]
+
+
+def test_route_roles_keep_each_role_to_its_own_screens():
+    from parallax.api.auth import allowed_roles
+
+    assert allowed_roles("/api/annotate/next", "GET") == ("annotator", "adjudicator")
+    assert "operator" not in allowed_roles("/api/annotate/submit", "POST")
+    for admin_only in ("/api/registry", "/api/eval/runs", "/api/eval/suites", "/api/training/results", "/api/users"):
+        assert allowed_roles(admin_only, "GET") == (), admin_only
+    assert allowed_roles("/api/events", "GET") == ("operator",)
+    assert allowed_roles("/api/health", "GET") is None
+
+
+def test_pipeline_tools_are_admin_only():
+    from parallax.api.auth import allowed_roles
+
+    for path in ("/api/pipeline/overview", "/api/pipeline/auto", "/api/pipeline/cvat/push", "/api/pipeline/companions"):
+        assert allowed_roles(path, "GET") == () == allowed_roles(path, "POST"), path

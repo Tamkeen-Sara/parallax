@@ -22,7 +22,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from parallax.core.labels import NORMAL, SCHEMA_VERSION, validate_label
 from parallax.pipelines.annotation import rules as _rules  # noqa: F401  (registers the built-in rules)
-from parallax.pipelines.annotation.backends import Backend, check_location, make_backend, render_prompt
+from parallax.pipelines.annotation.backends import Backend, BackendError, check_location, make_backend, render_prompt
 from parallax.pipelines.annotation.event_record import view_of
 from parallax.pipelines.annotation.judge import judge
 from parallax.pipelines.annotation.routing import decide
@@ -109,8 +109,14 @@ def run_task(ctx: Any, spec: LabelTaskSpec, records: Iterable[dict[str, Any]],
                       status=record["data_class"])
         view = view_of(record, spec.requires)
         imgs = images(record) if images and spec.proposer.backend in ("transformers", "openai_compatible") else None
-        out = proposer_backend.run(spec.proposer, view, record, labels + (["unsure"] if labels else []),
-                                   role="proposer", images=imgs, task=spec.name)
+        try:
+            out = proposer_backend.run(spec.proposer, view, record, labels + (["unsure"] if labels else []),
+                                       role="proposer", images=imgs, task=spec.name)
+        except BackendError as e:
+            # One failed model call must not end a long run. The item is left out, logged, and made on the next run.
+            counts["failed"] = counts.get("failed", 0) + 1
+            ctx.log.append("annotation.model_call_failed", "annotation_engine", {"task": spec.name, "record_id": record["record_id"], "reason": str(e)[:200]})
+            continue
         produced_by = {"kind": "rule" if spec.proposer.backend == "rule" else "model",
                        "name": spec.proposer.rule or spec.proposer.model, "backend": spec.proposer.backend}
         proposal = {

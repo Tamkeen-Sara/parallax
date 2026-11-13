@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -47,6 +47,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     app.include_router(account_router(ctx))
     app.include_router(annotation_router(ctx))
+    from parallax.api.pipeline_routes import pipeline_router
+
+    app.include_router(pipeline_router(ctx))
 
     @app.middleware("http")
     async def require_sign_in(request, call_next):
@@ -56,7 +59,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         roles = auth_mod.allowed_roles(request.url.path, request.method)
         if roles is None:
             return await call_next(request)
-        s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.COOKIE)))
+        s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
         if s is None:
             return JSONResponse({"detail": "Sign in first. Your session may have expired."}, status_code=401)
         if not ({"admin", *roles} & set(s["roles"])):
@@ -236,9 +239,66 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         audit("search", "operator", {"query": q, "results": len(out["results"])})
         return out
 
+    @app.post("/api/search/image")
+    def search_image(
+        request: Request,
+        photo: Optional[UploadFile] = File(default=None),
+        tracklet_id: Optional[str] = Form(default=None),
+        reason: Optional[str] = Form(default=None),
+        ts_from: Optional[float] = Form(default=None),
+        ts_to: Optional[float] = Form(default=None),
+        camera_ids: Optional[str] = Form(default=None),
+        k: Optional[int] = Form(default=None),
+        mask_faces: Optional[bool] = Form(default=None),
+    ) -> dict[str, Any]:
+        """Search by example: an uploaded photo or a stored tracklet, with a reason and a time window."""
+        from parallax.modules.search.image_query import ImageSearchError, decode_image, digest
+
+        actor = "operator"
+        if ctx.settings.auth.required:
+            sess = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
+            actor = sess["pseudonym"] if sess else "operator"
+        searcher = rt.search.images
+        try:
+            searcher.validate(reason, ts_from, ts_to)
+            if photo is not None and photo.filename:
+                limit = int(ctx.settings.search.image_max_upload_mb * 1024 * 1024)
+                data = photo.file.read(limit + 1)
+                crops, source, source_tracklet, dg = [decode_image(data, limit)], "upload", None, digest(data)
+            elif tracklet_id:
+                crops, source, source_tracklet, dg = searcher.tracklet_crops(tracklet_id), "tracklet", tracklet_id, None
+            else:
+                raise ImageSearchError(422, "Upload a photo or give a tracklet id.")
+            cams = [c.strip() for c in (camera_ids or "").split(",") if c.strip()]
+            return searcher.search(actor, crops, reason, ts_from, ts_to, cams, k, source, source_tracklet, dg, mask=mask_faces)
+        except ImageSearchError as e:
+            raise HTTPException(e.status, e.message)
+
     @app.get("/api/activity")
     def activity(camera_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:
         return ctx.store.query("activity", camera_id=camera_id, limit=limit)
+
+    @app.get("/api/live/playback")
+    def live_playback(camera_id: str) -> dict[str, str]:
+        """The newest stored evidence clip of a camera, so a wall with no live feed can still show the footage."""
+        folder = Path(ctx.settings.store.evidence_dir) / "clips"
+        prefix = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in camera_id) + "_"
+        found = sorted(folder.glob(f"{prefix}*.webm"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.is_dir() else []
+        if not found:
+            raise HTTPException(404, "no stored clip for this camera")
+        return {"ref": f"clips/{found[0].name}", "url": f"/api/live/playback/file?ref=clips/{found[0].name}"}
+
+    @app.get("/api/live/playback/file")
+    def live_playback_file(ref: str) -> FileResponse:
+        if not (ref.startswith("clips/") and ref.endswith(".webm") and ".." not in ref):
+            raise HTTPException(400, "only stored clips can be played here")
+        try:
+            p = ctx.store.evidence_path(ref)
+        except ValueError:
+            raise HTTPException(400, "bad reference")
+        if not p.exists():
+            raise HTTPException(404, "no such clip")
+        return FileResponse(p, media_type="video/webm")
 
     @app.get("/api/evidence/{ref:path}")
     def evidence(ref: str) -> FileResponse:
@@ -308,7 +368,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
                         "notebook": tr.get("notebook"),
                         "platform": tr.get("platform"),
                         "run_id": tr.get("run_id"),
-                        "epochs": tr.get("epochs") or (tr.get("config") or {}).get("epochs"),
+                        # A bundle's training config is usually a dictionary, but a bundle exported from
+                        # another toolchain may keep it as plain text, so only read it when it is a dictionary.
+                        "epochs": tr.get("epochs") or (tr["config"].get("epochs") if isinstance(tr.get("config"), dict) else None),
                         "datasets": [ds.get("name") if isinstance(ds, dict) else str(ds) for ds in tr.get("datasets") or []],
                     },
                     "licence": man.get("licence") or {},
@@ -395,6 +457,17 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             raise HTTPException(404, "unknown job")
         return eval_jobs[job_id]
 
+    @app.get("/api/analysis/attire")
+    def attire_analysis(limit: int = 96) -> dict[str, Any]:
+        """The periodic attire analysis reports, newest first. Administrators only (see ROUTE_ROLES).
+
+        The reports hold per stratum rates for evaluation. Nothing here feeds a decision.
+        """
+        from parallax.pipelines.evaluation.attire import LIMIT_NOTE
+
+        reports = ctx.store.query("analysis_report", status="attire", limit=max(1, min(limit, 500)))
+        return {"interval_minutes": ctx.settings.analysis.interval_minutes, "limit_note": LIMIT_NOTE, "reports": reports}
+
     @app.get("/api/log/verify")
     def log_verify() -> dict[str, Any]:
         return ctx.log.verify()
@@ -426,7 +499,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:
         if ctx is not None and ctx.settings.auth.required:
-            s = auth_mod.session_for(ctx, sock.cookies.get(auth_mod.COOKIE) or sock.query_params.get("token"))
+            s = auth_mod.session_for(ctx, sock.query_params.get("token") or sock.cookies.get(auth_mod.cookie_name(ctx)))
             if s is None or not ({"admin", "operator"} & set(s["roles"])):
                 await sock.close(code=4401)
                 return

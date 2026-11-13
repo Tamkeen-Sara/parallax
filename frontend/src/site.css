@@ -587,7 +587,6 @@ a {
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
   font-size: 12px;
-  color: var(--text-muted);
 }
 
 .small {
@@ -752,4 +751,248 @@ a {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   margin-bottom: 12px;
+}
+
+/* Review screen: clickable labels, playable tracklets and explained facts. */
+.label-list li {
+  cursor: pointer;
+  user-select: none;
+}
+
+.label-list li:hover {
+  background: var(--accent-soft);
+}
+
+.label-list li.chosen {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.label-list li.locked {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.review-media-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.review-media-button .play-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--rule-strong);
+}
+
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.facts.explained .fact-help {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 52ch;
+}
+
+.review-media video.clip {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  background: var(--media-ground);
+  border-radius: var(--radius);
+}
+
+/* Trajectory: one column per stay, scrolling sideways, so pills never overlap. */
+.traj-note {
+  max-width: 78ch;
+  margin: 0 0 12px;
+}
+
+.traj2 {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.traj2-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.traj2-canvas {
+  position: relative;
+  min-width: 100%;
+}
+
+.traj2-canvas .traj-body {
+  position: relative;
+}
+
+.traj2-day {
+  position: absolute;
+  top: 0;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.traj2-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.traj2-links .traj-link {
+  fill: none;
+}
+
+.traj2-pill {
+  position: absolute;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.traj2-times {
+  position: relative;
+  height: 44px;
+  margin-top: 6px;
+}
+
+.traj2-time {
+  position: absolute;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.traj2-time em {
+  font-style: normal;
+  font-size: 11px;
+}
+
+/* Forms with checkbox groups and a row of number fields (admin Create study). */
+.form-stack fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.form-stack fieldset legend {
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.form-stack .check {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: auto;
+}
+
+.form-stack .check input {
+  width: auto;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 16px;
+}
+
+.form-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Pipeline tools page and the photo search mask switch. */
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.status-ok {
+  color: var(--status-ok, var(--text));
+  font-weight: 600;
+}
+
+.job {
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.job-result {
+  margin: 8px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  background: var(--surface-sunk, var(--surface));
+  border-radius: var(--radius);
+}
+
+.photo-mask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+/* A camera tile playing a stored evidence clip when there is no live feed. */
+.tile-clip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--media-ground);
 }

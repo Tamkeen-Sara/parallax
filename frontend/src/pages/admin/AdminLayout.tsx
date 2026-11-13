@@ -7,6 +7,8 @@ const TABS = [
   { to: "training", label: "Training results" },
   { to: "eval", label: "Evaluation" },
   { to: "annotation", label: "Annotation study" },
+  { to: "pipeline", label: "Pipeline tools" },
+  { to: "attire", label: "Attire analysis" },
   { to: "system", label: "System health" },
 ];
 

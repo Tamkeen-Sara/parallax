@@ -74,12 +74,26 @@ Perception labels are produced by an `Annotator` (`parallax/pipelines/data/annot
 * `MotionAnnotator` runs anywhere: MOG2 background subtraction, merging of nearby blobs and a
   greedy IoU tracker. It finds moving blobs rather than people, so its output is a starting
   point for correction, not ground truth.
-* `GroundedSAM2Annotator` is the GPU workstation path. In this repository it raises an error
-  explaining how to enable it.
+* `PerceptionAnnotator` (`annotator: perception`) uses the platform's own shared perception: a
+  person detector followed by ByteTrack. `detector: auto` picks RF-DETR when installed, otherwise
+  the YOLOX person detector that ships with `rtmlib` (ONNX, runs on CPU), otherwise the motion
+  detector with a loud warning. The detector actually used is recorded as `resolved_detector` in
+  the release manifest. Parameters: `detector`, `threshold`, `stride` (run the detector on every
+  n-th frame, which keeps a CPU on pace), `min_hits`, `device`.
+* `GroundedSAM2Annotator` (`annotator: grounded_sam2`) prompts Grounding DINO with `person.` (and
+  optionally `bag.`), turns the boxes into SAM 2 masks, propagates them through chunks of the clip
+  and writes each mask's bounding box as a MOT row. Bags get ids from `bag_id_offset` (10000)
+  upward. It needs a GPU, the `sam2` package and a checkpoint, so it runs on the lab workstation or
+  on Kaggle for public clips (`parallax annotate gsam2-kaggle`, see `docs/ANNOTATION.md`).
+  Parameters: `prompts`, `box_threshold`, `text_threshold`, `chunk`, `stride`, `match_iou`,
+  `sam2_checkpoint`, `sam2_config`, `gdino_model`, `device`.
+
+Choose the annotator with `annotate.annotator` in the data manifest, and its parameters under
+`annotate.params`. `motion` stays the no dependency baseline.
 
 Per clip, tracks are written in the MOT challenge format (`frame,id,x,y,w,h,conf,-1,-1,-1`,
 frames counted from 1) and as a zip that CVAT imports with its "MOT 1.1" format. Correct them
-in CVAT and export them back as MOT to replace the automatic files.
+in CVAT (`docs/CVAT.md`) and pull them back into the store with `parallax annotate cvat-pull`.
 
 Event labels are scene dependent, so the machine only proposes them, with a written reason and
 `status: proposed`. Proposals use the classes of the label schema (`docs/LABELS.md`). A named

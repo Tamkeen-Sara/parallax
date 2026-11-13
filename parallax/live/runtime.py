@@ -15,6 +15,7 @@ import queue
 import threading
 import time
 from collections import defaultdict
+from pathlib import Path
 from typing import Any, Optional
 
 import cv2
@@ -30,6 +31,7 @@ from parallax.modules.search.module import SearchModule
 from parallax.orchestrator.agent import Orchestrator
 from parallax.perception.pipeline import Perception
 from parallax.perception.video import Feed, merged_feeds
+from parallax.pipelines.evaluation.attire import AttireAnalysis
 
 SEVERITY_BGR = {"critical": (40, 40, 230), "high": (40, 60, 230), "medium": (30, 160, 240), "low": (160, 160, 160), "info": (160, 160, 160)}
 
@@ -59,6 +61,17 @@ class Runtime:
         for m in (self.reid, self.anomaly, self.search):
             m.load(ctx)
         self.activity = ActivityLog(ctx, s.activity.window_seconds)
+        self.search.bind_appearance(self.reid)
+        self.analysis = AttireAnalysis(ctx)
+        self.descriptions: dict[str, str] = {}
+        if s.live.descriptions_file and Path(s.live.descriptions_file).exists():
+            import json as _json
+
+            for line in Path(s.live.descriptions_file).read_text(encoding="utf-8").splitlines():
+                row = _json.loads(line)
+                tid = (row.get("source") or {}).get("tracklet_id")
+                if tid and row.get("text"):
+                    self.descriptions[tid] = str(row["text"])
         self.reid.listeners += [self.search.on_tracklet_closed, self.activity.on_tracklet]
         self.anomaly.tracklet_resolver = self.reid.tracklet_for
         tools: list[ToolSpec] = self.reid.tools() + self.anomaly.tools() + self.search.tools()
@@ -104,14 +117,37 @@ class Runtime:
         self.running = True
         self.ctx.log.append("live_start", "live", {"cameras": sorted(self.cameras), "recordings": len(self.ctx.settings.cameras)})
         live_cfg = self.ctx.settings.live
+        passes = 0
         try:
+            while True:
+                self._play_once(live_cfg, passes)
+                passes += 1
+                if not live_cfg.loop or self.stop_flag.is_set():
+                    break
+        finally:
+            self.running = False
+            self.finished = True
+            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes})
+
+    def _play_once(self, live_cfg, passes: int) -> None:
+        """One pass over the footage. On a looped replay each later pass is shifted in time, so the modules
+        see a recording that carries on instead of the same minutes arriving twice."""
+        shift = 0.0
+        if passes and live_cfg.window_s and len(live_cfg.window_s) == 2:
+            shift = passes * (float(live_cfg.window_s[1]) - float(live_cfg.window_s[0]) + 600.0)
+        if True:
             for cams in self.sessions():
                 if self.stop_flag.is_set():
                     break
                 feeds = []
                 for c in cams:
                     try:
-                        feeds.append(Feed(c, self.ctx.settings.perception.sample_fps))
+                        if live_cfg.window_s and len(live_cfg.window_s) == 2:
+                            from parallax.pipelines.annotation.auto import _make_feed
+
+                            feeds.append(_make_feed(c, self.ctx.settings.perception.sample_fps, (live_cfg.window_s[0], live_cfg.window_s[1])))
+                        else:
+                            feeds.append(Feed(c, self.ctx.settings.perception.sample_fps))
                     except RuntimeError as e:
                         self.ctx.log.append("feed_dropped", "live", {"camera_id": c.camera_id, "reason": str(e)})
                 wall0, sim0 = time.time(), None
@@ -119,6 +155,10 @@ class Runtime:
                 for fr in merged_feeds(feeds):
                     if self.stop_flag.is_set():
                         break
+                    if shift:
+                        # The recorder time stays the same, so the perception cache still finds the frame.
+                        fr.ts += shift
+                        fr.clock_offset_s += shift
                     if sim0 is None:
                         sim0 = fr.ts
                     if live_cfg.realtime:
@@ -134,11 +174,8 @@ class Runtime:
                     self._after_tier2(ev)
                 for s in self.activity.tick(last_ts, force=True):
                     pass
+                self.analysis.tick(last_ts, force=True)
                 self.ctx.log.append("session_end", "live", {"cameras": [c.camera_id for c in cams], "sim_time": last_ts})
-        finally:
-            self.running = False
-            self.finished = True
-            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"])})
 
     def stop(self) -> None:
         self.stop_flag.set()
@@ -159,6 +196,7 @@ class Runtime:
         t3 = time.perf_counter()
         self.activity.observe_camera(fr.camera_id, fr.ts)
         self.activity.tick(fr.ts)
+        self.analysis.tick(fr.ts)
         self.sim_time = fr.ts
         jpeg = self._render(fr, fc, res)
         t4 = time.perf_counter()
@@ -311,6 +349,18 @@ class Runtime:
             return cv2.imread(str(self.ctx.store.evidence_path(doc["thumb_ref"])))
         return None
 
+    def _description_for(self, camera_id: str, local_track_id: int) -> str:
+        """A short description of the person on a track: the labelling run's text when it has one, else the colour terms."""
+        tid = self.reid.tracklet_for(camera_id, local_track_id)
+        if not tid:
+            return ""
+        if tid in self.descriptions:
+            return self.descriptions[tid].replace("A person wearing ", "").rstrip(".")[:44]
+        doc = self.ctx.store.get("tracklet", tid) or {}
+        terms = (doc.get("attributes") or {}).get("appearance_terms") or {}
+        up, low = (terms.get("upper") or [[None]])[0][0], (terms.get("lower") or [[None]])[0][0]
+        return " and ".join(x for x in (f"{up} top" if up else "", f"{low} bottom" if low else "") if x)
+
     # Annotated frame for the operator wall.
     def _render(self, fr, fc: FrameContext, res) -> bytes:
         img = fr.image.copy()
@@ -326,6 +376,12 @@ class Runtime:
             (tw, th), _ = cv2.getTextSize(text or "", cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
             cv2.rectangle(img, (b[0], b[1] - th - 6), (b[0] + tw + 6, b[1]), col, -1)
             cv2.putText(img, text or "", (b[0] + 3, b[1] - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (20, 20, 20), 1, cv2.LINE_AA)
+            desc = self._description_for(o.camera_id, o.local_track_id)
+            if desc:
+                (dw, dh), _ = cv2.getTextSize(desc, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)
+                y = min(img.shape[0] - 4, b[3] + dh + 8)
+                cv2.rectangle(img, (b[0], y - dh - 6), (b[0] + dw + 6, y), col, -1)
+                cv2.putText(img, desc, (b[0] + 3, y - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (20, 20, 20), 1, cv2.LINE_AA)
         for ob in res.objects:
             b = [int(v) for v in ob.bbox.as_list()]
             cv2.rectangle(img, (b[0], b[1]), (b[2], b[3]), (0, 165, 255), 1)
