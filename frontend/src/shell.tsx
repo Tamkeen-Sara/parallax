@@ -262,7 +262,7 @@ function Frame() {
       <Rail />
       <div className="workspace">
         <TopBar />
-        <StandInBanner />
+        {hasRole("operator") ? <StandInBanner /> : null}
         {hasRole("operator") && onDesk(pathname) ? <DisconnectBanner /> : null}
         <main className="main">
           <ErrorBoundary resetKey={pathname}>
