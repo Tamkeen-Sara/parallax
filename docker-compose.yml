@@ -4,10 +4,16 @@ services:
   parallax:
     build: .
     ports: ["8000:8000"]
+    # Choose the site with PARALLAX_SITE (default: the synthetic demo). Site files are mounted read only, so the
+    # local campus site files, which are kept out of the image, are available too.
+    command: ["parallax", "serve", "--site", "${PARALLAX_SITE:-configs/sites/demo.yaml}", "--port", "8000"]
     volumes:
       - ./data:/app/data
       - ./runs:/app/runs
       - ./artifacts:/app/artifacts
+      - ./configs/sites:/app/configs/sites:ro
+      # Campus footage is read only inside the container too, and the only copy lives outside it:
+      # - ${PARALLAX_FOOTAGE:-./data/Footage}:/app/data/Footage:ro
     environment:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       # - PARALLAX__STORE__URL=postgresql+psycopg://parallax:parallax@postgres:5432/parallax

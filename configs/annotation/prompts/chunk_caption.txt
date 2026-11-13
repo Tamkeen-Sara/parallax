@@ -1,0 +1,6 @@
+These frames were sampled in order from one {chunk_seconds} second piece of footage from a fixed
+camera. Describe what happens in two sentences at most, for a safety reviewer. Say how many
+people are visible, what they do and how they move, and any object that changes (carried,
+dropped, left behind). Describe actions and objects only. Never describe faces, never guess who
+anyone is, and never guess emotions or intentions. If nothing happens, say that nothing happens.
+Reply with the description only.

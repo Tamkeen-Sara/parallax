@@ -33,7 +33,7 @@ def write_site(tmp: Path, videos: list[Path], data_class: str) -> Path:
     for v in sorted(videos):
         cam = v.stem.split("_")[0]
         cams.append({"camera_id": cam, "name": cam, "site": "demo", "source": str(v)})
-    site = {"site": "auto-test", "data_class": data_class, "cameras": cams,
+    site = {"site": "auto-test", "strict_models": False, "data_class": data_class, "cameras": cams,
             "perception": {"detector": "sidecar", "pose": "sidecar", "sample_fps": 5, "min_person_height": 40},
             "reid": {"embedder": "histogram"}}
     p = tmp / "site.yaml"
