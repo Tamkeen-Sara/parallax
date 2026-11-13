@@ -15,6 +15,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from parallax.core.strict import strict_enabled
 from parallax.core.context import Context
 from parallax.core.schemas import Correction, EventStatus
 from parallax.live.runtime import Runtime
@@ -79,6 +80,8 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             "sim_time": rt.sim_time,
             "agent": [c.name for c in rt.orchestrator.clients],
             "detector": ctx.settings.perception.detector,
+            "standins": [s.to_dict() for s in rt.standins],
+            "strict_models": strict_enabled(ctx.settings),
             "reid": rt.reid.status(),
         }
 

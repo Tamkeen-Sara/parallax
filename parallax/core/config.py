@@ -225,6 +225,9 @@ class SearchConfig(BaseModel):
     image_max_upload_mb: float = Field(default=8.0, description="Largest photo accepted for a search by photo")
     image_max_results: int = Field(default=30, description="Most tracklets one search by photo returns")
     mask_faces: bool = Field(default=True, description="Hide faces in a search photo before it is embedded. Masked is the default because it keeps the search about clothing and build")
+    vlm_rerank: bool = Field(default=False, description="Show the best results to the local vision model (agent.vlm_base_url) and re-order them by whether the person fits the query")
+    vlm_rerank_top: int = Field(default=8, description="How many of the best results the vision model looks at, one call each")
+    vlm_rerank_weight: float = Field(default=0.5, description="Share of the final score that comes from the vision model's answer, 0 to 1")
     allow_unmasked: bool = Field(default=True, description="Let an operator turn the mask off for one search. The choice is written to the event log with the search")
 
 
@@ -252,6 +255,14 @@ class AnnotationConfig(BaseModel):
 
 class Settings(BaseModel):
     site: str = "demo"
+    strict_models: Optional[bool] = Field(
+        default=None,
+        description="Stop at start up when a stand-in model would run. Unset means on for every site except the synthetic demo",
+    )
+    allow_standins: list[str] = Field(
+        default_factory=list,
+        description="Stand-ins this site may use on purpose, by key, for example detector:sidecar. Each one is reported with every output",
+    )
     build: Literal["research", "product"] = Field(
         default="research",
         description=(

@@ -19,6 +19,7 @@ import typer
 
 from parallax.cli.bundle_cmd import bundle_app
 from parallax.cli.annotate_cmd import annotate_app
+from parallax.cli.campus_cmd import campus_app
 from parallax.cli.data_cmd import data_app
 from parallax.cli.eval_cmd import eval_app
 from parallax.cli.train_cmd import train_app
@@ -43,6 +44,7 @@ app.add_typer(train_app, name="train")
 app.add_typer(bundle_app, name="bundle")
 app.add_typer(eval_app, name="eval")
 app.add_typer(annotate_app, name="annotate")
+app.add_typer(campus_app, name="campus")
 app.add_typer(users_app, name="users")
 app.add_typer(ops_app, name="ops")
 demo_app = typer.Typer(help="Synthetic demo footage, site calibration and a headless end-to-end run.", no_args_is_help=True)

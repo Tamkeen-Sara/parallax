@@ -147,6 +147,7 @@ pip install -e '.[serve,dev]'            # add [perception] on the GPU workstati
 parallax demo footage                    # render the synthetic 3-camera, 2-day footage with ground truth
 parallax reid calibrate                  # site calibration of Module 2 on day 1 only
 parallax demo run                        # every tier headless, then evaluation and replay, prints a summary
+parallax campus run --video <path> --out <work_dir> --plan-only   # plan, disk check and time estimate; drop --plan-only to run in resumable windows
 parallax serve --speed 1                 # live pipeline + API + web app on http://localhost:8000
 cd frontend && npm install && npm run build   # build the web app that serve hosts
 parallax eval run --all                  # the single evaluation command

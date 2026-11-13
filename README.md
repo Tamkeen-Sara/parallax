@@ -61,6 +61,7 @@ PARALLAX_NEW_PASSWORD='another passphrase' parallax annotate add-user --pseudony
 parallax demo footage        # synthetic 3-camera, 2-day footage with ground truth (about 1.5 minutes)
 parallax serve               # open http://localhost:8000
 parallax demo run            # headless: every tier, evaluation and replay, with a printed summary
+parallax campus run --video <path> --out <dir>   # a 7 to 60 minute campus video, resumable windows (add --plan-only first)
 ```
 
 `parallax serve` calibrates Module 2 on the first recording day if needed, then replays the

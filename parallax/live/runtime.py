@@ -48,6 +48,12 @@ def id_colour(gid: Optional[str]) -> tuple[int, int, int]:
 class Runtime:
     def __init__(self, ctx: Context):
         self.ctx = ctx
+        from parallax.core.strict import check_models
+
+        # Stops here when a stand-in would run without being allowed; the allowed ones are logged and reported.
+        self.standins = check_models(ctx.settings, ctx)
+        for s in self.standins:
+            ctx.log.append("standin_in_use", "live", s.to_dict())
         s = ctx.settings
         if s.perception.cache:
             from parallax.perception.cache import CachedPerception, load_cache
