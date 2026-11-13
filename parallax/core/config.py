@@ -192,6 +192,10 @@ class LiveConfig(BaseModel):
     loop: bool = False
     stream_jpeg_quality: int = 70
     stream_max_width: int = 640
+    window_s: Optional[list[float]] = Field(
+        default=None,
+        description="Play only this window of each recording, as [start, end] seconds. Set it to the window a perception cache covers, so the replay does not run on past the detections",
+    )
     descriptions_file: Optional[str] = Field(
         default=None,
         description="description.jsonl written by parallax annotate auto. Its text is drawn under each person on the wall when the tracklet ids match",

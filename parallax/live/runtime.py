@@ -117,14 +117,37 @@ class Runtime:
         self.running = True
         self.ctx.log.append("live_start", "live", {"cameras": sorted(self.cameras), "recordings": len(self.ctx.settings.cameras)})
         live_cfg = self.ctx.settings.live
+        passes = 0
         try:
+            while True:
+                self._play_once(live_cfg, passes)
+                passes += 1
+                if not live_cfg.loop or self.stop_flag.is_set():
+                    break
+        finally:
+            self.running = False
+            self.finished = True
+            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes})
+
+    def _play_once(self, live_cfg, passes: int) -> None:
+        """One pass over the footage. On a looped replay each later pass is shifted in time, so the modules
+        see a recording that carries on instead of the same minutes arriving twice."""
+        shift = 0.0
+        if passes and live_cfg.window_s and len(live_cfg.window_s) == 2:
+            shift = passes * (float(live_cfg.window_s[1]) - float(live_cfg.window_s[0]) + 600.0)
+        if True:
             for cams in self.sessions():
                 if self.stop_flag.is_set():
                     break
                 feeds = []
                 for c in cams:
                     try:
-                        feeds.append(Feed(c, self.ctx.settings.perception.sample_fps))
+                        if live_cfg.window_s and len(live_cfg.window_s) == 2:
+                            from parallax.pipelines.annotation.auto import _make_feed
+
+                            feeds.append(_make_feed(c, self.ctx.settings.perception.sample_fps, (live_cfg.window_s[0], live_cfg.window_s[1])))
+                        else:
+                            feeds.append(Feed(c, self.ctx.settings.perception.sample_fps))
                     except RuntimeError as e:
                         self.ctx.log.append("feed_dropped", "live", {"camera_id": c.camera_id, "reason": str(e)})
                 wall0, sim0 = time.time(), None
@@ -132,6 +155,10 @@ class Runtime:
                 for fr in merged_feeds(feeds):
                     if self.stop_flag.is_set():
                         break
+                    if shift:
+                        # The recorder time stays the same, so the perception cache still finds the frame.
+                        fr.ts += shift
+                        fr.clock_offset_s += shift
                     if sim0 is None:
                         sim0 = fr.ts
                     if live_cfg.realtime:
@@ -149,10 +176,6 @@ class Runtime:
                     pass
                 self.analysis.tick(last_ts, force=True)
                 self.ctx.log.append("session_end", "live", {"cameras": [c.camera_id for c in cams], "sim_time": last_ts})
-        finally:
-            self.running = False
-            self.finished = True
-            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"])})
 
     def stop(self) -> None:
         self.stop_flag.set()

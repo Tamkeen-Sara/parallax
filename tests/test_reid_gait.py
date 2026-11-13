@@ -148,7 +148,7 @@ def test_gait_notebook_is_valid_and_follows_the_writing_rules():
     for c in nb["cells"]:
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
-    assert "—" not in text and "–" not in text
+    assert chr(0x2014) not in text and chr(0x2013) not in text
     assert "research" in text  # the bundle is tagged research, and the notebook says why
 
 

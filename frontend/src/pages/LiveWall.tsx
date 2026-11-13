@@ -262,6 +262,18 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   const [attempt, setAttempt] = useState(0);
   const people = live?.tracks.length ?? 0;
   const shownFps = typeof fps === "number" ? fps : cam.fps;
+  // With no live feed the tile plays the newest stored evidence clip of the camera, if there is one.
+  const [clip, setClip] = useState<string | null>(null);
+  useEffect(() => {
+    if (cam.running) {
+      setClip(null);
+      return;
+    }
+    api
+      .playback(cam.camera_id)
+      .then((r) => setClip(r.url))
+      .catch(() => setClip(null));
+  }, [cam.camera_id, cam.running]);
 
   // Retry a dropped stream every few seconds.
   useEffect(() => {
@@ -276,7 +288,9 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   return (
     <figure className="tile">
       <div className="tile-frame">
-        {failed ? (
+        {clip ? (
+          <video className="tile-clip" src={clip} autoPlay loop muted playsInline preload="auto" onCanPlay={(e) => void e.currentTarget.play().catch(() => undefined)} controls aria-label={`Stored evidence clip of ${cam.name}`} />
+        ) : failed ? (
           <div className="tile-nosignal">
             <span>No signal</span>
             <span className="muted small">Retrying the stream</span>
@@ -285,7 +299,7 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
           <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
         )}
         <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
-          {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}
+          {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : clip ? "Evidence clip" : "Stopped"}
         </span>
       </div>
       <figcaption>

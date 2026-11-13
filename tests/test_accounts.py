@@ -93,7 +93,7 @@ def test_roles_are_enforced_across_the_api(ctx):
     assert client.get("/api/events").status_code == 401
     login = lambda p: client.post("/api/auth/login", json={"pseudonym": p, "password": PW})  # noqa: E731
     r = login("ann01")
-    assert r.status_code == 200 and "parallax_session" in r.cookies
+    assert r.status_code == 200 and any(name.startswith("parallax_session_") for name in r.cookies.keys())
     assert client.get("/api/events").status_code == 403, "annotators do not see the operator console"
     assert client.get("/api/annotate/studies").status_code == 200
     login("op01")

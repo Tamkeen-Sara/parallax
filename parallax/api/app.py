@@ -59,7 +59,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         roles = auth_mod.allowed_roles(request.url.path, request.method)
         if roles is None:
             return await call_next(request)
-        s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.COOKIE)))
+        s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
         if s is None:
             return JSONResponse({"detail": "Sign in first. Your session may have expired."}, status_code=401)
         if not ({"admin", *roles} & set(s["roles"])):
@@ -256,7 +256,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
         actor = "operator"
         if ctx.settings.auth.required:
-            sess = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.COOKIE)))
+            sess = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
             actor = sess["pseudonym"] if sess else "operator"
         searcher = rt.search.images
         try:
@@ -277,6 +277,28 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     @app.get("/api/activity")
     def activity(camera_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:
         return ctx.store.query("activity", camera_id=camera_id, limit=limit)
+
+    @app.get("/api/live/playback")
+    def live_playback(camera_id: str) -> dict[str, str]:
+        """The newest stored evidence clip of a camera, so a wall with no live feed can still show the footage."""
+        folder = Path(ctx.settings.store.evidence_dir) / "clips"
+        prefix = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in camera_id) + "_"
+        found = sorted(folder.glob(f"{prefix}*.webm"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.is_dir() else []
+        if not found:
+            raise HTTPException(404, "no stored clip for this camera")
+        return {"ref": f"clips/{found[0].name}", "url": f"/api/live/playback/file?ref=clips/{found[0].name}"}
+
+    @app.get("/api/live/playback/file")
+    def live_playback_file(ref: str) -> FileResponse:
+        if not (ref.startswith("clips/") and ref.endswith(".webm") and ".." not in ref):
+            raise HTTPException(400, "only stored clips can be played here")
+        try:
+            p = ctx.store.evidence_path(ref)
+        except ValueError:
+            raise HTTPException(400, "bad reference")
+        if not p.exists():
+            raise HTTPException(404, "no such clip")
+        return FileResponse(p, media_type="video/webm")
 
     @app.get("/api/evidence/{ref:path}")
     def evidence(ref: str) -> FileResponse:
@@ -477,7 +499,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:
         if ctx is not None and ctx.settings.auth.required:
-            s = auth_mod.session_for(ctx, sock.cookies.get(auth_mod.COOKIE) or sock.query_params.get("token"))
+            s = auth_mod.session_for(ctx, sock.query_params.get("token") or sock.cookies.get(auth_mod.cookie_name(ctx)))
             if s is None or not ({"admin", "operator"} & set(s["roles"])):
                 await sock.close(code=4401)
                 return

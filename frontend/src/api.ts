@@ -651,6 +651,7 @@ export const pipeline = {
 };
 
 export const api = {
+  playback: (cameraId: string) => request<{ ref: string; url: string }>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
   health: () => request<Health>("/api/health"),
   cameras: () => request<CameraInfo[]>("/api/cameras"),
   events: (p: { status?: string; camera_id?: string; limit?: number } = {}) =>
