@@ -110,7 +110,8 @@ class Orchestrator:
                 continue
             try:
                 chain.append(build_client(provider, model or "", base, key,
-                                          data_class=self.ctx.settings.data_class, lab_hosts=self.cfg.lab_hosts))
+                                          data_class=self.ctx.settings.data_class, lab_hosts=self.cfg.lab_hosts,
+                                          timeout=self.cfg.llm_timeout_s))
             except LLMError as e:
                 self.ctx.log.append("agent_provider_unavailable", "orchestrator", {"provider": provider, "model": model, "reason": str(e)})
         if not any(isinstance(c, ScriptedPlanner) for c in chain):

@@ -65,7 +65,22 @@ export default function LiveWall() {
   // The top bar's camera filter narrows every part of the desk: tiles, people, alerts, the
   // summary and the timeline. The queue keeps loading every camera, so clearing the filter
   // shows everything again at once.
-  const shownCameras = useMemo(() => (cameras.data ? cameras.data.filter((c) => showsCamera(c.camera_id)) : undefined), [cameras.data, showsCamera]);
+  const [place, setPlace] = useState<"all" | "in_session" | "open_areas">("all");
+  const [section, setSection] = useState("");
+  const sections = useMemo(() => [...new Set((cameras.data ?? []).map((c) => c.session?.section).filter((s): s is string => !!s))].sort(), [cameras.data]);
+  const hasTimetable = (cameras.data ?? []).some((c) => c.room);
+  const shownCameras = useMemo(
+    () =>
+      cameras.data
+        ? cameras.data.filter(
+            (c) =>
+              showsCamera(c.camera_id) &&
+              (place === "all" || (place === "in_session" ? !!c.session : c.room_kind === "corridor" || c.room_kind === "entrance")) &&
+              (!section || c.session?.section === section),
+          )
+        : undefined,
+    [cameras.data, showsCamera, place, section],
+  );
   const tracks = useMemo(() => Object.fromEntries(Object.entries(allTracks).filter(([id]) => showsCamera(id))), [allTracks, showsCamera]);
   const queue = useMemo(
     () => ({ ...fullQueue, items: fullQueue.items ? fullQueue.items.filter((i) => showsCamera(i.camera_id)) : null }),
@@ -80,6 +95,29 @@ export default function LiveWall() {
           <span className="muted small">Boxes and identity tags are drawn by the server on each stream.</span>
         </div>
         <CameraFilterNote />
+        {hasTimetable && (
+          <div className="wall-filter" role="group" aria-label="Filter the wall by timetable">
+            <label>
+              Show
+              <select value={place} onChange={(e) => setPlace(e.target.value as typeof place)}>
+                <option value="all">All cameras</option>
+                <option value="in_session">Rooms with a class now</option>
+                <option value="open_areas">Corridors and entrances</option>
+              </select>
+            </label>
+            <label>
+              Section
+              <select value={section} onChange={(e) => setSection(e.target.value)} disabled={!sections.length}>
+                <option value="">Any section</option>
+                {sections.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         <DeskSummary items={queue.items} cameras={shownCameras ?? []} tracks={tracks} />
         {shownCameras === undefined ? (
           cameras.error ? (
@@ -304,7 +342,12 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
       </div>
       <figcaption>
         <span className="tile-name">{cam.name}</span>
-        <span className="tile-loc">{cam.location || cam.camera_id}</span>
+        <span className="tile-loc">{cam.room ? `${cam.room}${cam.room_kind === "classroom" ? "" : ` (${cam.room_kind})`}` : cam.location || cam.camera_id}</span>
+        {cam.room && (
+          <span className={`tile-session ${cam.session ? "on" : ""}`} title={cam.session ? `${cam.session.course_title || cam.session.course_code}, ${cam.session.start} to ${cam.session.end}` : "Nothing is timetabled here now"}>
+            {cam.session ? `${cam.session.label} ${cam.session.start} to ${cam.session.end}` : "No class now"}
+          </span>
+        )}
         <span className="tile-count" title="People tracked in the latest frame">
           {people} in view
         </span>

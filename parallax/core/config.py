@@ -162,6 +162,7 @@ class AgentConfig(BaseModel):
     )
     vlm_base_url: Optional[str] = Field(default=None, description="OpenAI-compatible endpoint serving Qwen3-VL-2B")
     vlm_model: str = "Qwen/Qwen3-VL-2B-Instruct"
+    llm_timeout_s: float = Field(default=90.0, description="Seconds to wait for one answer from the reasoning model. A 4B model on a CPU needs several minutes for a long prompt")
     max_rounds: int = 8
     max_seconds: float = 60.0
     max_cost_usd: float = 0.05
@@ -253,6 +254,12 @@ class AnnotationConfig(BaseModel):
     )
 
 
+class TimetableConfig(BaseModel):
+    timetable_file: Optional[str] = Field(default=None, description="CSV of room, weekday, start, end, section, course_code, course_title")
+    rooms_file: Optional[str] = Field(default=None, description="CSV of camera_id, room, kind that says which room each camera watches")
+    timezone: str = Field(default="Asia/Karachi", description="Time zone the timetable's wall-clock times are in")
+
+
 class Settings(BaseModel):
     site: str = "demo"
     strict_models: Optional[bool] = Field(
@@ -290,6 +297,7 @@ class Settings(BaseModel):
     annotation: AnnotationConfig = Field(default_factory=AnnotationConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
+    timetable: TimetableConfig = Field(default_factory=TimetableConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,
         description="YAML with an 'offsets' mapping of camera id to seconds; fills clock_offset_s of cameras that do not set it",

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -112,17 +113,64 @@ out = build_cache(settings, "/kaggle/working/" + OUT_NAME, bdir, version, log_ev
 print("cache", out, round(os.path.getsize(out) / 1e6), "MB in", round(time.time() - t0), "s")'''
 
 
-def notebook(site_yaml: str, out_name: str, appearance_kernel: str = "", extra_pip: list[str] | None = None) -> dict:
+# Re-embed mode: the detections, tracks and poses of an existing cache are kept and only the appearance
+# vectors are recomputed with the bundle. Used to replace a cache made with a contaminated model.
+REEMBED_TAIL = r'''import importlib.util, subprocess, sys
+old_cache = next(iter(glob.glob("/kaggle/input/**/campus_cache_old.pkl", recursive=True)))
+script = next(iter(glob.glob("/kaggle/input/**/reembed_cache.py", recursive=True)))
+onnx_file = next(f for f in json.loads((Path(bdir) / "manifest.json").read_text())["files"] if f.endswith(".onnx"))
+# onnxruntime-gpu 1.23.2 crashes (segmentation fault inside a run call) on the current Kaggle image, even with the
+# CPU provider, because its CUDA libraries are not there. The re-embed does not need a GPU for an hour of work on
+# 57 thousand crops, so the CPU build of onnxruntime replaces it for this kernel and the run is stable.
+subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "onnxruntime-gpu"], check=False)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--force-reinstall", "--no-deps", "onnxruntime==1.22.1"], check=True)
+gpu_ok = False
+print("onnxruntime CPU build installed for the re-embed", flush=True)
+# Installing supervision pulls in the full opencv-python next to the headless build Kaggle ships. Two copies of
+# cv2 in one environment corrupt memory and crash video decoding (a segmentation fault in cv2.read), so only the
+# headless build is kept.
+subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "opencv-python", "opencv-contrib-python", "opencv-python-headless"], check=False)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "opencv-python-headless==4.11.0.86"], check=True)
+# The re-embed runs as a child process, so a crash shows its own error text instead of a dead notebook kernel.
+site_file = "/kaggle/working/site.yaml"
+Path(site_file).write_text(yaml.safe_dump(site))
+cmd = [sys.executable, "-X", "faulthandler", "-u", script, "--site", site_file, "--cache", old_cache, "--bundle", str(bdir), "--out", "/kaggle/working/" + OUT_NAME]
+# The CUDA provider crashed a child process on this image even after the probe passed, so the CPU is used on purpose:
+# 57 thousand crops are an hour or so on four cores, and a crash costs more.
+cmd.append("--cpu")
+t0 = time.time()
+proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+print(proc.stdout[-6000:])
+assert proc.returncode == 0, f"re-embed failed with code {proc.returncode}"
+out = "/kaggle/working/" + OUT_NAME
+print("cache", out, round(os.path.getsize(out) / 1e6), "MB in", round(time.time() - t0), "s")'''
+
+
+def _build_cell(reembed: bool) -> str:
+    if not reembed:
+        return BUILD
+    head, sep, _ = BUILD.partition("t0 = time.time()\nout = build_cache(")
+    assert sep, "BUILD changed: the re-embed cell is cut at its build_cache call"
+    return head + REEMBED_TAIL
+
+
+def notebook(site_yaml: str, out_name: str, appearance_kernel: str = "", extra_pip: list[str] | None = None, reembed: bool = False) -> dict:
     def cell(src: str) -> dict:
         return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": src.splitlines(keepends=True)}
 
     params = f"SITE_YAML = r'''\n{site_yaml}\n'''\nOUT_NAME = {json.dumps(out_name)}\nREQUIRE_APPEARANCE = True\nAPPEARANCE_KERNEL = {json.dumps(appearance_kernel)}"
     return {
-        "cells": [cell(INSTALL.replace("__EXTRA_PIP__", json.dumps(extra_pip or []))), cell(params), cell(BUILD)],
+        "cells": [cell(INSTALL.replace("__EXTRA_PIP__", json.dumps(extra_pip or []))), cell(params), cell(_build_cell(reembed))],
         "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}},
         "nbformat": 4,
         "nbformat_minor": 5,
     }
+
+
+def cli_for_stage():
+    from parallax.pipelines.training import kaggle as kg
+
+    return kg.KaggleCLI()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -138,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fallback-detector", default="", help="detector for cameras without ground-truth boxes, for example rfdetr")
     ap.add_argument("--skip-cameras", nargs="*", default=[], help="cameras to leave out, for example ones cached on the laptop and merged later")
     ap.add_argument("--no-wait", action="store_true")
+    ap.add_argument("--reembed-cache", default="", help="existing cache to re-embed with the bundle, keeping its detections and poses (public data only)")
+    ap.add_argument("--reembed-dataset", default="tamkeensara/parallax-chirla-cache-old", help="private dataset that carries the old cache and the script")
     args = ap.parse_args(argv)
 
     site_yaml = Path(args.site).read_text()
@@ -155,9 +205,28 @@ def main(argv: list[str] | None = None) -> int:
     out_name = f"{name}_cache.pkl"
     folder = Path("runs/kaggle") / args.slug.replace("/", "__") / "push"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "notebook.ipynb").write_text(json.dumps(notebook(site_yaml, out_name, args.appearance_kernel, extra_pip), indent=1))
+    (folder / "notebook.ipynb").write_text(json.dumps(notebook(site_yaml, out_name, args.appearance_kernel, extra_pip, bool(args.reembed_cache)), indent=1))
     kernels = [args.appearance_kernel] if args.appearance_kernel else []
     sources = [args.footage, args.code] + (["tuyenldvn/falldataset-imvia"] if "le2i/" in site_yaml else [])
+    if args.reembed_cache:
+        if yaml.safe_load(site_yaml).get("data_class") != "public":
+            raise SystemExit("refusing: --reembed-cache sends the cache to Kaggle, so the site must be data_class: public")
+        stage = Path("runs/kaggle") / args.reembed_dataset.replace("/", "__") / "data"
+        stage.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(args.reembed_cache, stage / "campus_cache_old.pkl")
+        shutil.copyfile(ROOT / "scripts" / "module2" / "reembed_cache.py", stage / "reembed_cache.py")
+        (stage / "dataset-metadata.json").write_text(json.dumps({"title": args.reembed_dataset.split("/")[1], "id": args.reembed_dataset,
+                                                                  "licenses": [{"name": "other"}]}, indent=2))
+        stage_cli = cli_for_stage()
+        try:
+            made = stage_cli.run("datasets", "create", "-p", str(stage)).strip()
+        except Exception as e:
+            made = str(e)
+        print(made)
+        if "already in use" in made or "already exists" in made:
+            # The dataset exists from an earlier run: upload a new version, so the cache and the script are current.
+            print(stage_cli.run("datasets", "version", "-p", str(stage), "-m", "update").strip())
+        sources.append(args.reembed_dataset)
     meta = kg.build_metadata(args.slug, dataset_sources=sources, kernel_sources=kernels, enable_gpu=True, enable_internet=True)
     meta["code_file"] = "notebook.ipynb"
     (folder / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))

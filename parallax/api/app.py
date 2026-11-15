@@ -51,6 +51,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     from parallax.api.pipeline_routes import pipeline_router
 
     app.include_router(pipeline_router(ctx))
+    from parallax.api.timetable_routes import load_for, timetable_router
+
+    app.include_router(timetable_router(ctx, lambda: rt.sim_time))
+    timetable, _timetable_error = load_for(ctx)
 
     @app.middleware("http")
     async def require_sign_in(request, call_next):
@@ -87,10 +91,18 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     @app.get("/api/cameras")
     def cameras() -> list[dict[str, Any]]:
-        return [
-            {"camera_id": c.camera_id, "name": c.name, "location": c.location, "site": c.site, "fps": rt.metrics["fps"].get(c.camera_id, 0.0), "frames": rt.metrics["frames"].get(c.camera_id, 0), "running": rt.running}
-            for c in rt.cameras.values()
-        ]
+        out = []
+        for c in rt.cameras.values():
+            row = {"camera_id": c.camera_id, "name": c.name, "location": c.location, "site": c.site, "fps": rt.metrics["fps"].get(c.camera_id, 0.0), "frames": rt.metrics["frames"].get(c.camera_id, 0), "running": rt.running}
+            if timetable is not None:
+                # The session label follows the footage clock, so a replay of Monday 9 a.m. shows that class.
+                room = timetable.rooms.room_of(c.camera_id)
+                slot = timetable.session_for_camera(c.camera_id, rt.sim_time) if room and rt.sim_time else None
+                row["room"] = room
+                row["room_kind"] = timetable.rooms.room_kind.get(room) if room else None
+                row["session"] = slot.to_dict() if slot else None
+            out.append(row)
+        return out
 
     @app.get("/api/snapshot/{camera_id}")
     def snapshot(camera_id: str) -> Response:

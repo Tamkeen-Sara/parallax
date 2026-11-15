@@ -1,0 +1,11 @@
+camera_id,room,kind
+cam_cr1,CR1,classroom
+cam_cr2,CR2,classroom
+cam_cr3,CR3,classroom
+cam_cr4,CR4,classroom
+cam_cr5,CR5,classroom
+cam_cr6,CR6,classroom
+cam_cr7,CR7,classroom
+cam_corridor,Corridor,corridor
+cam_entrance_a,Entrance A,entrance
+cam_entrance_b,Entrance B,entrance
