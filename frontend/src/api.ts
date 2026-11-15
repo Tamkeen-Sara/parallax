@@ -34,6 +34,21 @@ export interface CameraInfo {
   fps: number;
   frames: number;
   running: boolean;
+  // Present only when the site has a timetable. The session follows the footage clock.
+  room?: string | null;
+  room_kind?: "classroom" | "corridor" | "entrance" | null;
+  session?: TimetableSlot | null;
+}
+
+export interface TimetableSlot {
+  room: string;
+  weekday: string;
+  start: string;
+  end: string;
+  section: string;
+  course_code: string;
+  course_title: string;
+  label: string;
 }
 
 export interface ParallaxEvent {

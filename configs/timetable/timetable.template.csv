@@ -1,0 +1,4 @@
+room,weekday,start,end,section,course_code,course_title
+CR1,Mon,09:00,10:00,CS-15E,CS000,Replace this row with a real course
+CR1,Mon,10:00,11:00,CS-15F,CS000,Replace this row with a real course
+CR2,Tue,09:00,10:30,CS-15E,CS000,Replace this row with a real course

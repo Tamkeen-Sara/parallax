@@ -1263,6 +1263,34 @@ a.gid:hover {
   font-size: 15px;
 }
 
+.wall-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  margin: 4px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.wall-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tile-session {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.tile-session.on {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  padding: 1px 6px;
+  border-radius: var(--radius);
+}
 .tile-loc {
   color: var(--muted);
   font-size: 13px;
