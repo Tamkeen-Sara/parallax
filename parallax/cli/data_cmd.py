@@ -131,6 +131,41 @@ def index_cmd(
     typer.echo(f"index written to {out}")
 
 
+@data_app.command("sample")
+def sample_cmd(
+    index: Path = typer.Option(..., "--index", help="Footage index folder or footage_index.csv"),
+    timetable: Path = typer.Option(..., "--timetable", help="Timetable CSV"),
+    rooms: Path = typer.Option(..., "--rooms", help="Camera to room CSV; camera ids must equal the index camera codes"),
+    out: Path = typer.Option(..., "--out", "-o", help="Plan CSV to write; must be outside the footage root"),
+    events: Optional[Path] = typer.Option(None, "--events", help="CSV of machine alarms: camera_code, ts (unix seconds), kind"),
+    footage_root: Optional[Path] = typer.Option(None, "--footage-root", help="Footage root, so an output path inside it is refused"),
+    seed: int = typer.Option(20261115, "--seed", help="Same seed and inputs always give the same plan"),
+    tier_a_sessions: int = typer.Option(6, "--a-sessions", help="Whole classes labelled densely"),
+    tier_b_minutes: float = typer.Option(240.0, "--b-minutes", help="Total minutes of sampled windows"),
+    timezone: str = typer.Option("Asia/Karachi", "--timezone"),
+) -> None:
+    """Choose which windows of the two weeks get manual ground truth (tiers A, B and C). Reads only the index."""
+    from parallax.core.footage import FootageGuard, FootageWriteRefused
+    from parallax.core.timetable import TimetableError, load_timetable
+    from parallax.pipelines.data.footage_index import read_index
+    from parallax.pipelines.data.sampling import build_plan, read_events, write_plan
+
+    try:
+        if footage_root:
+            FootageGuard.for_roots([footage_root]).check_output(out)
+        tt = load_timetable(timetable, rooms, timezone)
+        plan = build_plan(tt, read_index(index), read_events(events) if events else None, seed=seed,
+                          a_sessions=tier_a_sessions, b_budget_min=tier_b_minutes)
+    except (FootageWriteRefused, TimetableError) as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    write_plan(plan, out, timezone)
+    typer.echo(f"{len(plan.windows)} windows: A {plan.minutes('A'):.0f} min, B {plan.minutes('B'):.0f} min, C {plan.minutes('C'):.0f} min")
+    for n in plan.notes:
+        typer.secho(f"note: {n}", fg=typer.colors.YELLOW)
+    typer.echo(f"plan written to {out}")
+
+
 @data_app.command("prescreen")
 def prescreen_cmd(
     root: Path = typer.Argument(..., help="Footage root. It is only read."),

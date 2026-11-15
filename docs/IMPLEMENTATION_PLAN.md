@@ -378,6 +378,18 @@ Stand-ins (histogram appearance, heuristic gait, motion detection, scripted plan
 ### Task 2.13 Simple review screen (done)
 One list of choices: the labels, then Not sure. The proposal is highlighted. Up, Down and Enter do everything, the mouse does the same with a click, Tab moves between buttons, Left and Right step through footage, Space plays. A decision opens the next item at once, with an Undo last button.
 
+### Task 2.15 Timetable linked to cameras (done)
+- A timetable CSV and a camera to room CSV give the class in front of each camera at the footage time. The live wall shows the session and filters by room kind and section. `/api/timetable` answers what is on now, what was on at a moment, and which cameras and dated windows belong to a section or course. The loader ignores and reports columns that could hold names.
+- Acceptance: tests in `tests/test_timetable.py`.
+
+### Task 2.16 Ground truth sampling plan (done)
+- `parallax data sample` writes a seeded plan of windows: tier A whole classes plus the corridor and entrances around them, tier B short windows across every camera, weekday and hour, tier C a window around each machine alarm plus matched quiet windows. A window is a reference, never a copy of footage.
+- Acceptance: same seed gives the same plan, tier B stays within budget and never overlaps tier A, an output path inside the footage root is refused. Tests in `tests/test_sampling.py`.
+
+### Task 2.17 Section prior and ground truth labelling (not started)
+- Section membership as a confidence on a pseudonymous id, built from presence in timetabled classes, used as a re-identification prior, with a mapping slot for roll numbers that stays on the lab machine. Annotation guidelines and CVAT label configs per label type, pilot, double annotation with Cohen's kappa, and a frozen versioned release of the first two weeks.
+- Needs the real timetable, the supervisor's agreement on section grouping, and annotators.
+
 ## 5. Phase 3: swap test and full evaluation (target: 30 December to 19 January)
 
 ### Task 3.1 Swap test

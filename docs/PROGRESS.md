@@ -2,7 +2,7 @@
 
 This file tracks the implementation plan (`docs/IMPLEMENTATION_PLAN.md`) against what exists in the code. It says
 which tasks are built and tested, which are built but not yet run on real data or real servers, and which are
-not started. Update it in the same commit as the work. Last updated 13 November 2026.
+not started. Update it in the same commit as the work. Last updated 15 November 2026.
 
 ## Built and tested (CPU, no network)
 
@@ -17,6 +17,8 @@ not started. Update it in the same commit as the work. Last updated 13 November 
 | 2.10, 2.11, 2.12 | Module 2 repair, companion prior, concealing garment tag |
 | 2.13 | Simple review screen |
 | 2.14 | Strict real models mode (`strict_models`, `allow_standins`), reported by `/api/health` and a banner in the web app |
+| 2.15, 2.16 (new) | Timetable linked to cameras (`parallax/core/timetable.py`, `/api/timetable`, session label and filters on the live wall) and the ground truth sampling plan (`parallax data sample`, tiers A, B and C, seeded) |
+| 1.5 | Module 3 v2 text to person bundle trained on Kaggle (57.6 percent against 48.2 percent for v1) and promoted |
 | Extra | Pipeline tools page, per site session cookie, looped live replay, stored evidence clip on the live wall, vision re-rank for text search (`search.vlm_rerank`) |
 
 ## Built, not yet run for real
@@ -32,11 +34,16 @@ not started. Update it in the same commit as the work. Last updated 13 November 
 
 | Item | Note |
 | --- | --- |
-| 1.1 to 1.5 on real bundles | Appearance and gait bundles are promoted. Module 1 bundles (Sana) and the Module 3 text to person bundle (Furqan) are not |
+| 1.1 to 1.5 on real bundles | Appearance and gait bundles are promoted. The Module 1 bundles (Sana) are not. The Module 3 v2 bundle is promoted; Furqan's own export is still to come |
 | 1.9, 1.14 | Rehearsal datasets and proposer fine tuning on Kaggle |
 | 2.4 | PostgreSQL with pgvector (SQLite is the development default) |
 | 2.8, 2.9 | New evaluation suites, coverage view |
 | 3.1 to 3.3, phase 4 | Swap test, readiness report, one command evaluation, the campus run |
+
+## Agent evaluation (RQ3)
+
+The first agent against scripted planner run on 4 campus events was invalid: qwen3-4b on the CPU timed out on every
+case (`model_unreachable_cases` was 4), so only the scripted baseline numbers exist. The comparison needs the lab GPU.
 
 ## Parked work, in order
 
@@ -45,3 +52,5 @@ not started. Update it in the same commit as the work. Last updated 13 November 
 3. Module 3 training of a stronger text to person matcher (Kaggle, Furqan).
 4. Aggression detector (low priority).
 5. A real CVAT round trip.
+6. Section prior and attendance link: pseudonymous ids linked to a section through presence in timetabled classes, with a slot for roll numbers later. Needs the real timetable and the supervisor's agreement.
+7. Ground truth labelling of the sampled windows: guidelines, CVAT label configs, pilot, double annotation, frozen release.
