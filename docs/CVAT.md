@@ -103,4 +103,14 @@ from the mock server were found and fixed in `CvatClient`:
 * A "CVAT for video 1.1" export arrives as a zip holding annotations.xml, and the id attribute must be mutable
   (per box), because CVAT treats an immutable attribute as a property of the whole track and drops box level values.
 
-Not yet done: a person editing in the CVAT web page (the API edit stands in for it), the MOT format, and a long clip.
+Further checks on the same day, all on public Avenue footage:
+
+* A box dragged with the mouse in the CVAT web page (headless Chromium driven by Playwright, then Ctrl+S) was read
+  back as 1 corrected track with 49 unchanged.
+* The MOT 1.1 format on the full 58 second clip: 213 tracks, ids mapped back by overlap, all unchanged.
+* A 10 minute clip (15,212 frames, 2,475 tracks, 19 Avenue videos joined): the push took 3.5 minutes, the pull 38
+  seconds, and every track came back unchanged with its id.
+
+The source video must live outside the work folder, because the footage guard treats the folder of a source video as
+read only and refuses to write into it. Not yet done: a human annotator's full working session, and a clip with
+hundreds of hand corrections.
