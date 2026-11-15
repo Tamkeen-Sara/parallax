@@ -17,7 +17,7 @@
       },
       {
         "name": "parallax_track_id",
-        "mutable": false,
+        "mutable": true,
         "input_type": "text",
         "default_value": "",
         "values": []

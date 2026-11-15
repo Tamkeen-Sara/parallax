@@ -47,6 +47,8 @@ TRACK_KIND = "annot_track"
 TASK_KIND = "annot_task"
 CVAT_DIR = "cvat"
 XML_FORMAT = "CVAT for video 1.1"
+# CVAT names the same file format differently for import and export (checked against v2.82.0).
+XML_IMPORT_FORMAT = "CVAT 1.1"
 MOT_FORMAT = "MOT 1.1"
 
 
@@ -135,7 +137,7 @@ class CvatClient:
         return {}
 
     def create_task(self, name: str, label: str = "person") -> int:
-        labels = [{"name": label, "attributes": [{"name": ID_ATTRIBUTE, "mutable": False, "input_type": "text", "default_value": "", "values": []}]}]
+        labels = [{"name": label, "attributes": [{"name": ID_ATTRIBUTE, "mutable": True, "input_type": "text", "default_value": "", "values": []}]}]
         r = self._send("POST", "/api/tasks", json={"name": name, "labels": labels})
         return int(r.json()["id"])
 
@@ -145,7 +147,9 @@ class CvatClient:
         self._finish(r)
 
     def import_annotations(self, task_id: int, fmt: str, filename: str, payload: bytes) -> None:
-        r = self._send("POST", f"/api/tasks/{task_id}/annotations", params={"format": fmt, "filename": filename}, files={"annotation_file": (filename, payload)})
+        # No `filename` query parameter: CVAT would then look for a file sent earlier by its resumable upload and
+        # answer "No such file were uploaded". The file travels only in the multipart body (found against v2.82.0).
+        r = self._send("POST", f"/api/tasks/{task_id}/annotations", params={"format": fmt}, files={"annotation_file": (filename, payload)})
         self._finish(r)
 
     def export_annotations(self, task_id: int, fmt: str = XML_FORMAT) -> bytes:
@@ -164,6 +168,18 @@ class CvatClient:
         return self._send("GET", f"/api/tasks/{task_id}").json()
 
 
+def xml_text_from_export(payload: bytes) -> str:
+    """CVAT v2.82 returns a "CVAT for video 1.1" export as a zip that holds annotations.xml; older servers and the
+    mock return the bare XML. Both are accepted."""
+    if payload[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(payload)) as z:
+            names = [n for n in z.namelist() if n.lower().endswith("annotations.xml")]
+            if not names:
+                raise CvatError(f"the CVAT export zip holds no annotations.xml: {z.namelist()[:5]}")
+            return z.read(names[0]).decode("utf-8")
+    return payload.decode("utf-8")
+
+
 def _group(rows: list[TrackRow]) -> dict[int, list[TrackRow]]:
     out: dict[int, list[TrackRow]] = {}
     for r in rows:
@@ -180,7 +196,7 @@ def build_cvat_xml(rows: list[TrackRow], width: int, height: int, n_frames: int,
         f"      <name>{escape(task_name)}</name>", f"      <size>{n_frames}</size>", "      <mode>interpolation</mode>",
         "      <overlap>0</overlap>", "      <flipped>False</flipped>", "      <start_frame>0</start_frame>", f"      <stop_frame>{max(0, n_frames - 1)}</stop_frame>",
         f"      <labels><label><name>{escape(label)}</name><color></color><type>any</type><attributes><attribute><name>{ID_ATTRIBUTE}</name>"
-        "<mutable>False</mutable><input_type>text</input_type><default_value></default_value><values></values></attribute></attributes></label></labels>",
+        "<mutable>True</mutable><input_type>text</input_type><default_value></default_value><values></values></attribute></attributes></label></labels>",
         f"      <original_size><width>{width}</width><height>{height}</height></original_size>", "    </task>", "  </meta>",
     ]
     for idx, (tid, tr) in enumerate(tracks.items()):
@@ -318,7 +334,7 @@ def push_clip(client: CvatClient, manifest: dict[str, Any], work_dir: str | Path
     client.upload_video(task_id, work / manifest["proxy"])
     log.append("cvat_video_uploaded", actor="cvat", payload={"cvat_task_id": task_id, "proxy_sha256": manifest["proxy_sha256"]})
     if fmt == XML_FORMAT:
-        client.import_annotations(task_id, XML_FORMAT, "annotations.xml", (work / manifest["xml"]).read_bytes())
+        client.import_annotations(task_id, XML_IMPORT_FORMAT, "annotations.xml", (work / manifest["xml"]).read_bytes())
     else:
         client.import_annotations(task_id, MOT_FORMAT, "annotations_mot11.zip", (work / manifest["mot11"]).read_bytes())
     log.append("cvat_tracks_imported_to_cvat", actor="cvat", payload={"cvat_task_id": task_id, "format": fmt, "tracks": manifest["tracks"]})
@@ -343,7 +359,7 @@ def ingest_export(payload: bytes, fmt: str, clip_id: str, store: Any, log: Any, 
     scale = float(task["scale"])
     originals = {int(d["track_id"]): d for d in (store.get(TRACK_KIND, k) for k in _stored_ids(store, clip_id)) if d}
     if fmt == XML_FORMAT:
-        returned = parse_cvat_xml(payload.decode("utf-8"), scale)
+        returned = parse_cvat_xml(xml_text_from_export(payload), scale)
     else:
         orig_rows = {tid: [TrackRow(r[0], tid, r[1], r[2], r[3], r[4], 1.0) for r in d["rows"]] for tid, d in originals.items()}
         returned = remap_by_overlap(parse_cvat_mot11(payload, scale), orig_rows)
