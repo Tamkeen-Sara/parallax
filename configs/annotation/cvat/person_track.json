@@ -1,0 +1,49 @@
+[
+  {
+    "name": "person",
+    "color": "#2f6fdb",
+    "type": "rectangle",
+    "attributes": [
+      {
+        "name": "visibility",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "visible",
+        "values": [
+          "visible",
+          "partly_hidden",
+          "mostly_hidden"
+        ]
+      },
+      {
+        "name": "parallax_track_id",
+        "mutable": false,
+        "input_type": "text",
+        "default_value": "",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "object",
+    "color": "#d98c1f",
+    "type": "rectangle",
+    "attributes": [
+      {
+        "name": "object_class",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "other",
+        "values": [
+          "bag",
+          "backpack",
+          "suitcase",
+          "box",
+          "laptop",
+          "bicycle",
+          "other"
+        ]
+      }
+    ]
+  }
+]
