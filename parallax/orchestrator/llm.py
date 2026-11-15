@@ -406,7 +406,7 @@ def check_egress(provider: str, base_url: Optional[str], data_class: str, lab_ho
 
 
 def build_client(provider: str, model: str, base_url: Optional[str], api_key_env: Optional[str],
-                 data_class: str = "public", lab_hosts: tuple[str, ...] | list[str] = ()) -> LLMClient:
+                 data_class: str = "public", lab_hosts: tuple[str, ...] | list[str] = (), timeout: Optional[float] = None) -> LLMClient:
     """Create the client for ``provider`` after the egress check for this site's data class."""
     check_egress(provider, base_url, data_class, lab_hosts)
     if provider == "anthropic":
@@ -414,7 +414,7 @@ def build_client(provider: str, model: str, base_url: Optional[str], api_key_env
     if provider == "openai_compatible":
         if not base_url:
             raise LLMError("openai_compatible needs base_url")
-        return OpenAICompatClient(model, base_url, api_key_env)
+        return OpenAICompatClient(model, base_url, api_key_env, **({"timeout": timeout} if timeout else {}))
     if provider == "groq":
         return GroqClient(model, base_url, api_key_env)
     if provider == "scripted":

@@ -29,7 +29,7 @@ def test_reembed_notebook_is_valid_python_and_does_not_run_perception(script):
         ast.parse("".join(c["source"]))
     src = source(nb)
     assert "reembed_cache.py" in src and "build_cache(settings" not in src
-    assert "campus_cache_old.pkl" in src and "--cpu" in src and "onnxruntime==1.22.1" in src
+    assert "campus_cache_old.pkl" in src and "--cpu" in src and "onnxruntime==1.22.1" in src and "opencv-python-headless" in src
 
 
 def test_the_default_notebook_still_builds_the_cache(script):

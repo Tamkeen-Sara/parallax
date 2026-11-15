@@ -126,6 +126,11 @@ subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "onnxruntime-gpu
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--force-reinstall", "--no-deps", "onnxruntime==1.22.1"], check=True)
 gpu_ok = False
 print("onnxruntime CPU build installed for the re-embed", flush=True)
+# Installing supervision pulls in the full opencv-python next to the headless build Kaggle ships. Two copies of
+# cv2 in one environment corrupt memory and crash video decoding (a segmentation fault in cv2.read), so only the
+# headless build is kept.
+subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "opencv-python", "opencv-contrib-python", "opencv-python-headless"], check=False)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "opencv-python-headless==4.11.0.86"], check=True)
 # The re-embed runs as a child process, so a crash shows its own error text instead of a dead notebook kernel.
 site_file = "/kaggle/working/site.yaml"
 Path(site_file).write_text(yaml.safe_dump(site))
