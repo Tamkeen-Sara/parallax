@@ -29,7 +29,7 @@ def cvat_labels() -> list[dict]:
     return [
         {"name": "person", "color": "#2f6fdb", "type": "rectangle", "attributes": [
             _select("visibility", VISIBILITY, "visible"),
-            {"name": ID_ATTRIBUTE, "mutable": False, "input_type": "text", "default_value": "", "values": []},
+            {"name": ID_ATTRIBUTE, "mutable": True, "input_type": "text", "default_value": "", "values": []},
         ]},
         {"name": "object", "color": "#d98c1f", "type": "rectangle", "attributes": [
             _select("object_class", OBJECT_CLASSES, "other"),

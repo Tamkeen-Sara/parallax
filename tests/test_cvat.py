@@ -151,8 +151,13 @@ class MockCvat:
             elif what == "annotations":
                 fmt = req.url.params["format"]
                 body = req.content
+                # The real CVAT v2.82 refuses the export name on import and a filename query on a direct upload.
+                if fmt not in ("CVAT 1.1", "MOT 1.1"):
+                    return httpx.Response(400, json=[f"Unknown input format '{fmt}'"])
+                if "filename" in req.url.params:
+                    return httpx.Response(400, json=["No such file were uploaded"])
                 self.tasks[tid]["format"] = fmt
-                if fmt == "CVAT for video 1.1":
+                if fmt == "CVAT 1.1":
                     self.tasks[tid]["xml"] = body[body.index(b"<?xml"):].split(b"\r\n--")[0].decode()
                 else:
                     self.tasks[tid]["mot"] = True
@@ -168,7 +173,13 @@ class MockCvat:
         m = re.fullmatch(r"/api/results/(\d+)", path)
         if m:
             t = self.tasks[int(m.group(1))]
-            return httpx.Response(200, content=self.correct(t["xml"]).encode())
+            import io
+            import zipfile
+
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("annotations.xml", self.correct(t["xml"]))
+            return httpx.Response(200, content=buf.getvalue())
         return httpx.Response(404, json={"detail": path})
 
 
@@ -267,3 +278,25 @@ def test_config_comes_from_settings_and_the_environment_and_refuses_off_lab_host
 def test_no_base_url_is_hard_coded_in_the_client():
     with pytest.raises(cv.CvatError):
         cv.CvatClient("", "u", "p")
+
+
+def test_a_zipped_export_and_a_bare_xml_export_both_parse():
+    import io
+    import zipfile
+
+    xml = "<annotations><version>1.1</version></annotations>"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("annotations.xml", xml)
+    assert cv.xml_text_from_export(buf.getvalue()) == xml, "CVAT v2.82 sends a zip"
+    assert cv.xml_text_from_export(xml.encode()) == xml, "older servers and the mock send bare XML"
+    empty = io.BytesIO()
+    with zipfile.ZipFile(empty, "w") as z:
+        z.writestr("other.txt", "x")
+    with pytest.raises(cv.CvatError, match="no annotations.xml"):
+        cv.xml_text_from_export(empty.getvalue())
+
+
+def test_the_track_id_attribute_is_per_box_and_import_uses_cvats_import_name():
+    assert "<mutable>True</mutable>" in cv.build_cvat_xml([], 10, 10, 1)
+    assert cv.XML_IMPORT_FORMAT == "CVAT 1.1" and cv.XML_FORMAT == "CVAT for video 1.1"

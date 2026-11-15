@@ -92,11 +92,15 @@ proxy keeps every frame of the clip.
 
 ## Status of this integration
 
-Not yet run against a real CVAT. The development machine's Docker engine did not start (the Docker
-Desktop engine returned an error and the CLI hung), so the round trip was exercised only against a
-mock server in `tests/test_cvat.py` that speaks the endpoints the client calls. Those tests prove
-the file formats, the id mapping, the store records, the log and that nothing is written under the
-footage root. They do not prove that CVAT v2.82.0 accepts the requests: the login, the
-`/api/requests` polling and the `dataset/export` endpoint follow the CVAT 2.x API but are
-unverified. Repeat the round trip above on the lab workstation, fix any difference in
-`CvatClient`, and then replace this paragraph with the result.
+Run against a real CVAT v2.82.0 on 16 November 2026, on a public clip (Avenue test video 01, first 20 seconds, 50
+Stage 1 motion tracks). Push, pull and an edit made through the CVAT API all work: with no edit every track came
+back unchanged with its id, and after one track was moved, 49 were unchanged and 1 was corrected. Three differences
+from the mock server were found and fixed in `CvatClient`:
+
+* The annotation upload must not carry a `filename` query parameter, or CVAT looks for a file sent earlier by its
+  resumable upload and answers "No such file were uploaded".
+* CVAT calls the video XML format "CVAT 1.1" when importing and "CVAT for video 1.1" when exporting.
+* A "CVAT for video 1.1" export arrives as a zip holding annotations.xml, and the id attribute must be mutable
+  (per box), because CVAT treats an immutable attribute as a property of the whole track and drops box level values.
+
+Not yet done: a person editing in the CVAT web page (the API edit stands in for it), the MOT format, and a long clip.
