@@ -17,7 +17,7 @@ not started. Update it in the same commit as the work. Last updated 15 November 
 | 2.10, 2.11, 2.12 | Module 2 repair, companion prior, concealing garment tag |
 | 2.13 | Simple review screen |
 | 2.14 | Strict real models mode (`strict_models`, `allow_standins`), reported by `/api/health` and a banner in the web app |
-| 2.15, 2.16 (new) | Timetable linked to cameras (`parallax/core/timetable.py`, `/api/timetable`, session label and filters on the live wall) and the ground truth sampling plan (`parallax data sample`, tiers A, B and C, seeded) |
+| 2.15, 2.16 (new) | Timetable workbook importer (`parallax data timetable-import`, CR1 to CR7 only, 122 classes for Fall 2026, teacher columns never read), timetable linked to cameras (`parallax/core/timetable.py`, `/api/timetable`, session label and filters on the live wall) and the ground truth sampling plan (`parallax data sample`, tiers A, B and C, seeded) |
 | 1.5 | Module 3 v2 text to person bundle trained on Kaggle (57.6 percent against 48.2 percent for v1) and promoted |
 | Extra | Pipeline tools page, per site session cookie, looped live replay, stored evidence clip on the live wall, vision re-rank for text search (`search.vlm_rerank`) |
 
