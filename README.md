@@ -21,7 +21,9 @@ artifacts and a shared store, and an annotation engine labels footage for every 
 - No face recognition, no names, only pseudonymous ids. Faces are blurred in the interface.
 - Every significant step is written to a hash-chained event log, so decisions replay exactly.
 
-`CLAUDE.md` holds the full list of decisions and `docs/IMPLEMENTATION_PLAN.md` the task plan.
+`CLAUDE.md` holds the full list of decisions and `docs/IMPLEMENTATION_PLAN.md` the task plan. New to the project?
+Read `docs/PROJECT_GUIDE.md` first: it explains the problem, the solution, every component, what is built, what is left
+and how it is deployed, from the beginning.
 
 ## Setup
 
@@ -104,12 +106,19 @@ machine.
 
 | Part | State |
 |---|---|
-| Module 2 appearance | CLIP-ReID recipe on CLIP ViT-B/16, trained on Kaggle: rank-1 0.939 and mAP 0.878 on Market-1501; staged in the registry, not yet promoted |
-| Module 1 falls | Pose-window classifier trained on Le2i and checked on UR Fall; in production |
-| Module 3 search | CLIP ViT-B/32 fine-tuned on RSTPReid, rank-1 0.48 on its test set; in production |
-| Gait | Heuristic stand-in until a SkeletonGait bundle exists (research licence only) |
-| Reasoning agent | Local Qwen3 model through an OpenAI-compatible server; without one, a scripted planner that is labelled on every case and never reported as results |
+| Module 2 appearance | CLIP-ReID recipe on CLIP ViT-B/16, trained on Kaggle: rank-1 0.940 and mAP 0.874 on Market-1501; promoted to production, tagged `research` |
+| Module 2 gait | SkeletonGait trained on GREW, not fine tuned on campus data; in production, tagged `research` (OpenGait is academic use only) |
+| Module 1 falls | Pose-window classifier trained on Le2i and UR Fall (`fall-pose-window-v3`); in production, tagged `research`. The aggression branch is not ported yet |
+| Module 3 search | CLIP ViT-B/16 fine-tuned on RSTPReid (version 2): rank-1 0.576 on the test split against 0.137 zero-shot; in production, tagged `research` |
+| Reasoning agent | The loop, evidence board, guardrails and replay are built. A local Qwen3 model through an OpenAI-compatible server is the real agent. Without one, a scripted planner runs and is labelled on every case; it is never reported as results. The first local model comparison was invalid (CPU timeouts) and needs the lab GPU |
 | Annotation engine | Running on public CHIRLA pairs: Module 2 abstains on 17.8 percent and is right on 79.3 percent of the pairs it commits to (`results/annotation_engine.json`) |
+| CVAT | Round trip verified against a real CVAT v2.82.0 on public footage, including a mouse edit, the MOT format and a 10 minute clip (`docs/CVAT.md`) |
+| Timetable | Imported from the university workbook for CR1 to CR7 (122 weekly classes, 17 sections), linked to cameras, shown on the live wall |
+| Sampling plan | `parallax data sample` chooses the windows of the two weeks that get manual ground truth, in three tiers, reproducibly |
+| Section prior | Designed and approved, not built yet |
+| Database | SQLite by default; PostgreSQL with pgvector is not done yet |
+
+All four production bundles carry the `research` licence tag, so a product build would refuse them.
 
 Numbers on the synthetic demo footage are tests of the integrated system, not research results,
 and numbers on public data are never reported as campus results. `CLAUDE.md` lists every
@@ -145,6 +154,22 @@ Model proposers and judges run on Kaggle GPUs for public data (`annotate export-
 `annotate kaggle-run`) and on the lab workstation for campus data. See `docs/ANNOTATION.md` and
 `docs/LABELS.md`.
 
+## Timetable, sampling and ground truth
+
+The university timetable lives in a workbook that is kept out of git. Only the course code and subject columns are read,
+so no teacher name enters the platform.
+
+```bash
+parallax data timetable-import --xlsx "data/Timetable/<workbook>.xlsx" --out configs/timetable/seecs_fall2026.csv
+parallax data sample --index work/index --timetable configs/timetable/seecs_fall2026.csv     --rooms configs/timetable/seecs_rooms.csv --out work/ground_truth_plan.csv   # tiers A, B and C, seeded
+```
+
+A site file points at the two CSV files with a `timetable:` block (`timetable_file`, `rooms_file`, `timezone`). Templates are in
+`configs/timetable/`. With a timetable, `/api/timetable` answers what is on now, what was on at a moment, and which cameras
+and dated windows belong to a section, and the live wall shows the session on each tile with a filter by room kind and section.
+The generated local files are ignored by git. Annotators follow `docs/ANNOTATION_GUIDELINES.md`, and box and track corrections
+use CVAT with the menu in `configs/annotation/cvat/person_track.json`.
+
 ## How Kaggle training plugs in
 
 Notebooks end with `export_bundle(...)`, which writes a validated `bundle.zip`. On the
@@ -163,7 +188,7 @@ not. See `docs/TRAINING.md`.
 ## Repository map
 
 ```
-parallax/core/          spine: schemas, store, hash-chained log, bundles, labels, footage guard, licences
+parallax/core/          spine: schemas, store, hash-chained log, bundles, labels, footage guard, licences, timetable
 parallax/perception/    video feeds, RF-DETR and fallback detectors, ByteTrack, RTMPose
 parallax/modules/       Module 1 anomaly, Module 2 reid, Module 3 search
 parallax/live/          live runtime (three tiers) and the activity log
@@ -171,7 +196,7 @@ parallax/orchestrator/  reasoning agent, evidence board, model clients, guardrai
 parallax/pipelines/     data (footage index, reference clips), annotation, training, evaluation
 parallax/api/           FastAPI REST and WebSocket, sign in, annotation review endpoints
 frontend/               React, TypeScript and Vite web app (theme in src/theme)
-configs/                sites, annotation tasks, label mappings, suites, data manifests, training
+configs/                sites, annotation tasks, label mappings, suites, data manifests, training, timetable templates
 scripts/                footage audit, annotation runs, licence and contrast checks
 notebooks/kaggle/       training notebooks and export cells
 docs/                   plan, contracts, labels, annotation, UI, licences, operating guide
@@ -179,11 +204,14 @@ docs/                   plan, contracts, labels, annotation, UI, licences, opera
 
 ## Documentation
 
+- `docs/PROJECT_GUIDE.md`: the complete guide to the project, written for a newcomer.
+- `docs/PROGRESS.md`: what is built, what is waiting and what is parked.
 - `CLAUDE.md`: rules, decisions, architecture map, stand-ins, next work.
 - `docs/IMPLEMENTATION_PLAN.md`: phases and tasks with their acceptance tests.
 - `docs/OPERATING.md`: runbook for running, importing models and retraining.
 - `docs/CONTRACTS.md`: interfaces between parts, the bundle contract, the API, time.
 - `docs/LABELS.md`, `docs/ANNOTATION.md`: the label schema and the annotation engine.
+- `docs/ANNOTATION_GUIDELINES.md`, `docs/CVAT.md`: the instruction sheet for annotators and the CVAT round trip.
 - `docs/UI.md`: the design system and the review screen.
 - `docs/LICENCES.md`: the licence register.
 - `docs/MODULE2.md`, `docs/TRAINING.md`, `docs/DATA.md`, `docs/EVALUATION.md`, `docs/REAL_FOOTAGE.md`.
