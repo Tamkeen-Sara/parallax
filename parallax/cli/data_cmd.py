@@ -166,6 +166,25 @@ def sample_cmd(
     typer.echo(f"plan written to {out}")
 
 
+@data_app.command("timetable-import")
+def timetable_import_cmd(
+    xlsx: Path = typer.Option(..., "--xlsx", help="University timetable workbook"),
+    out: Path = typer.Option(..., "--out", "-o", help="Timetable CSV to write"),
+    first_room: int = typer.Option(1, "--first-room", help="First undergraduate classroom number to keep"),
+    last_room: int = typer.Option(7, "--last-room", help="Last undergraduate classroom number to keep"),
+) -> None:
+    """Turn the workbook into the platform's timetable CSV, keeping only the classrooms that have cameras."""
+    from parallax.pipelines.data.timetable_import import import_workbook, undergraduate_rooms, write_csv
+
+    res = import_workbook(xlsx, undergraduate_rooms(first_room, last_room))
+    write_csv(res, out)
+    typer.echo(f"{res.sheets} sheets, {res.blocks} section blocks, {len(res.rows)} classes kept in CR{first_room} to CR{last_room}")
+    typer.echo(f"{res.unplaced_sessions} advisory sessions have no room and were left out; classes in other rooms were skipped")
+    for p in res.problems:
+        typer.secho(f"note: {p}", fg=typer.colors.YELLOW)
+    typer.echo(f"timetable written to {out}")
+
+
 @data_app.command("prescreen")
 def prescreen_cmd(
     root: Path = typer.Argument(..., help="Footage root. It is only read."),

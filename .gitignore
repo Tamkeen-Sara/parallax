@@ -50,3 +50,6 @@ frontend/dist/
 /configs/sites/campus_real.yaml
 /configs/sites/campus_real_view.yaml
 /configs/sites/campus_real_live.yaml
+
+# Local timetable built from the university workbook for the campus site
+configs/timetable/seecs_*
