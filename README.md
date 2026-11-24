@@ -27,6 +27,9 @@ and how it is deployed, from the beginning.
 
 ## Setup
 
+Just cloned the repository? Follow `docs/SETUP.md`: `python scripts/setup_dev.py` does the whole setup, `python scripts/check_env.py`
+shows what is ready, and `python scripts/run_demo.py` starts the demo. The manual steps are below.
+
 You need Python 3.11 or newer, Node 22 and Git. FFmpeg is optional (ffprobe is used when
 present; PyAV is the fallback). On Windows, run the commands in PowerShell from the repository
 root.
