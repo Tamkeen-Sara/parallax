@@ -1,6 +1,6 @@
 # Set up Parallax on your laptop
 
-This guide takes you from a fresh clone of the repository to a running Parallax in about 15 minutes. You only need
+This guide takes you from a fresh clone of the repository to a running Parallax in about 20 minutes, most of it waiting. You only need
 the first five steps to start working. The later steps are optional and say what each one gives you.
 
 ## What you will have at the end
@@ -35,8 +35,8 @@ python scripts/setup_dev.py
 ```
 
 This one command creates a private Python environment in `.venv`, installs every package, creates your settings file
-`.env`, makes the working folders, builds the web app and runs a quick self test. It takes 5 to 10 minutes, mostly
-downloading packages. Each step prints `ok` or `FAILED`, and if something fails it stops and shows the error.
+`.env`, makes the working folders, builds the web app and runs a quick self test. It takes 10 to 15 minutes the first time,
+mostly downloading packages. It is safe to run again. Each step prints `ok` or `FAILED`, and if something fails it stops and shows the error.
 
 No Node.js? Use `python scripts/setup_dev.py --skip-frontend`. You can still run the tests.
 
@@ -66,8 +66,9 @@ At this point the first lines should say you can run the tests and the demo.
 python scripts/run_demo.py
 ```
 
-The first run makes synthetic camera footage (about 1.5 minutes). Then open http://localhost:8000 in your browser and press Ctrl+C
-in the terminal to stop. In the demo, a scripted planner stands in for the reasoning agent and every case says so. Its output
+The first run is slow. It makes synthetic camera footage (about 1.5 minutes) and then calibrates the re-identification module,
+so the page may not open for several minutes. Wait for the line that says the server is running, then open
+http://localhost:8000 in your browser. Press Ctrl+C in the terminal to stop. In the demo, a scripted planner stands in for the reasoning agent and every case says so. Its output
 is a demonstration and never a result.
 
 To run all the tests (about 17 minutes, CPU only, no network):

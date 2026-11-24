@@ -44,7 +44,8 @@ def main() -> int:
             return 1
     if not (ROOT / "frontend" / "dist" / "index.html").exists():
         print("Note: the web app is not built, so the browser page will be empty. Run: python scripts/setup_dev.py")
-    print(f"\nOpen http://localhost:{args.port} in your browser. Press Ctrl+C to stop.\n")
+    print("\nStarting the server. The first start takes several minutes because Module 2 is calibrated on the demo footage.")
+    print(f"When the server says it is running, open http://localhost:{args.port} in your browser. Press Ctrl+C to stop.\n")
     return parallax("serve", "--site", "configs/sites/demo.yaml", "--speed", str(args.speed), "--port", str(args.port))
 
 
