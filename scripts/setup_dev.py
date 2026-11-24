@@ -90,8 +90,12 @@ def check_node(required: bool) -> str:
 def make_venv() -> str:
     if venv_python().exists():
         return "already there"
-    run([sys.executable, "-m", "venv", str(ROOT / ".venv")], label="creating the virtual environment")
-    return "created"
+    broken = (ROOT / ".venv").exists()
+    # A folder without its Python is a broken environment (for example a half deleted one), so it is rebuilt from scratch.
+    run([sys.executable, "-m", "venv", "--clear", str(ROOT / ".venv")], label="creating the virtual environment")
+    if not venv_python().exists():
+        raise SetupError(f"the virtual environment was created but {venv_python()} is missing. Delete the .venv folder and run this script again.")
+    return "rebuilt (the old one was broken)" if broken else "created"
 
 
 @step("Python packages (the slow step, a few minutes)")
