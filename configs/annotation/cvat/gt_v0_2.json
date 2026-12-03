@@ -1,0 +1,341 @@
+[
+  {
+    "name": "person",
+    "color": "#2f6fdb",
+    "type": "rectangle",
+    "attributes": [
+      {
+        "name": "local_id",
+        "mutable": false,
+        "input_type": "text",
+        "default_value": "",
+        "values": [
+          ""
+        ]
+      },
+      {
+        "name": "visibility",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "visible",
+        "values": [
+          "visible",
+          "partly_hidden",
+          "mostly_hidden"
+        ]
+      },
+      {
+        "name": "posture",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "sitting",
+        "values": [
+          "sitting",
+          "standing",
+          "walking",
+          "running"
+        ]
+      },
+      {
+        "name": "activity",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "none",
+        "values": [
+          "none",
+          "using_phone",
+          "using_laptop",
+          "writing",
+          "reading",
+          "hand_raised",
+          "talking",
+          "head_down"
+        ]
+      },
+      {
+        "name": "teacher_activity",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "none",
+        "values": [
+          "none",
+          "at_board",
+          "writing_on_board",
+          "presenting",
+          "explaining"
+        ]
+      },
+      {
+        "name": "upper_garment_type",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "shirt",
+          "t_shirt",
+          "kameez",
+          "kurta",
+          "jacket",
+          "sweater",
+          "coat",
+          "other",
+          "covered_by_outer",
+          "cannot_see"
+        ]
+      },
+      {
+        "name": "lower_garment_type",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "trousers",
+          "jeans",
+          "shalwar",
+          "skirt",
+          "shorts",
+          "other",
+          "covered_by_outer",
+          "cannot_see"
+        ]
+      },
+      {
+        "name": "upper_colour",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "black",
+          "white",
+          "grey",
+          "blue",
+          "red",
+          "green",
+          "yellow",
+          "orange",
+          "pink",
+          "purple",
+          "brown",
+          "beige",
+          "multicolour",
+          "other",
+          "cannot_see"
+        ]
+      },
+      {
+        "name": "lower_colour",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "black",
+          "white",
+          "grey",
+          "blue",
+          "red",
+          "green",
+          "yellow",
+          "orange",
+          "pink",
+          "purple",
+          "brown",
+          "beige",
+          "multicolour",
+          "other",
+          "cannot_see"
+        ]
+      },
+      {
+        "name": "outer_layer",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "none",
+          "jacket",
+          "coat",
+          "shawl",
+          "dupatta",
+          "chador",
+          "abaya",
+          "other"
+        ]
+      },
+      {
+        "name": "head_covering",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "none",
+          "cap",
+          "hijab",
+          "scarf",
+          "turban",
+          "other",
+          "cannot_see"
+        ]
+      },
+      {
+        "name": "face_covering",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "none",
+          "partial",
+          "full",
+          "cannot_see"
+        ]
+      },
+      {
+        "name": "carried_item",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "unset",
+        "values": [
+          "unset",
+          "none",
+          "backpack",
+          "handbag",
+          "bag",
+          "laptop",
+          "other"
+        ]
+      },
+      {
+        "name": "description",
+        "mutable": false,
+        "input_type": "text",
+        "default_value": "",
+        "values": [
+          ""
+        ]
+      }
+    ]
+  },
+  {
+    "name": "object",
+    "color": "#d98c1f",
+    "type": "rectangle",
+    "attributes": [
+      {
+        "name": "object_class",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "bag",
+        "values": [
+          "bag",
+          "backpack",
+          "laptop"
+        ]
+      },
+      {
+        "name": "owner_local_id",
+        "mutable": false,
+        "input_type": "text",
+        "default_value": "",
+        "values": [
+          ""
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ignore",
+    "color": "#8a8a8a",
+    "type": "rectangle",
+    "attributes": []
+  },
+  {
+    "name": "scene",
+    "color": "#3b8f5a",
+    "type": "tag",
+    "attributes": [
+      {
+        "name": "room_state",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "class_in_progress",
+        "values": [
+          "class_in_progress",
+          "break",
+          "empty",
+          "other_activity"
+        ]
+      },
+      {
+        "name": "lighting",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "normal",
+        "values": [
+          "normal",
+          "low",
+          "backlit",
+          "mixed"
+        ]
+      },
+      {
+        "name": "quality",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "none",
+        "values": [
+          "none",
+          "blur",
+          "glare",
+          "heavy_compression",
+          "freeze"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "notable",
+    "color": "#c0392b",
+    "type": "tag",
+    "attributes": [
+      {
+        "name": "end_seconds",
+        "mutable": false,
+        "input_type": "number",
+        "default_value": "0",
+        "values": [
+          "0",
+          "100000",
+          "1"
+        ]
+      },
+      {
+        "name": "family",
+        "mutable": true,
+        "input_type": "select",
+        "default_value": "other",
+        "values": [
+          "safety",
+          "movement",
+          "object",
+          "policy",
+          "other"
+        ]
+      },
+      {
+        "name": "note",
+        "mutable": true,
+        "input_type": "text",
+        "default_value": "",
+        "values": [
+          ""
+        ]
+      }
+    ]
+  }
+]

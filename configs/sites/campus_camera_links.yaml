@@ -1,0 +1,12 @@
+# Which cameras people walk between, for the trajectory windows of the ground truth (docs/gt/BUILD_SPEC.md, T5).
+# The team fills these in. Codes are the F01 to F10 camera codes of the footage index; F01 to F07 are CR1 to CR7.
+# Nothing is guessed: while these lists are empty, no trajectory window is proposed.
+#
+# To add the classrooms that open off the corridor: corridor_doors: {F10: [F01, F02]}
+# Confirmed by the team on 4 December 2026: F08 and F09 are the two entrances and F10 is the ground floor corridor.
+entrance: [F08, F09]
+corridor: [F10]
+# Which classroom doors open off the corridor is not confirmed yet, so no classroom pair is listed.
+corridor_doors:
+  F10: []
+extra_pairs: []
