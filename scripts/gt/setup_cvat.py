@@ -27,7 +27,6 @@ from parallax.pipelines.gt.labels import gt_labels  # noqa: E402
 
 PROJECT = "gt-blind"
 TEST_TASK = "gt-export-test"
-COMPOSE = "docker-compose.cvat.yml"
 IMAGES_FORMAT = "CVAT for images 1.1"
 
 
@@ -70,8 +69,8 @@ def create_users(names: list[str], out: Path) -> None:
             "g, _ = Group.objects.get_or_create(name='user'); u.groups.add(g)\n"
             "print('created' if created else 'exists')\n"
         )
-        proc = subprocess.run(["docker", "compose", "-f", COMPOSE, "exec", "-T", "cvat_server", "python3", "manage.py", "shell", "-c", code],
-                              cwd=ROOT, capture_output=True, text=True)
+        # The server container is always called cvat_server, whether CVAT was started from its own clone or from this repository.
+        proc = subprocess.run(["docker", "exec", "-i", "cvat_server", "python3", "manage.py", "shell", "-c", code], capture_output=True, text=True)
         if proc.returncode != 0:
             raise CvatError(f"could not create user {name}: {proc.stderr.strip()[-300:]}")
         state = proc.stdout.strip().splitlines()[-1]
