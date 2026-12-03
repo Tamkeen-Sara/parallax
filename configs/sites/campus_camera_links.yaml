@@ -1,0 +1,15 @@
+# Which cameras people walk between, for the trajectory windows of the ground truth (docs/gt/BUILD_SPEC.md, T5).
+# The team fills these in. Codes are the F01 to F10 camera codes of the footage index; F01 to F07 are CR1 to CR7.
+# Nothing is guessed: while these lists are empty, no trajectory window is proposed.
+#
+# Example, once confirmed (these are placeholders, not facts):
+#   entrance: [F08]
+#   corridor: [F09]
+#   corridor_doors:
+#     F09: [F01, F02, F03]     # the classroom doors this corridor leads to
+#   extra_pairs:
+#     - [F08, F10]             # any other pair people walk between directly
+entrance: []
+corridor: []
+corridor_doors: {}
+extra_pairs: []
