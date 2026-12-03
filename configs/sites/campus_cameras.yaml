@@ -21,7 +21,7 @@ cameras:
   F05: {location: "Classroom camera 5"}
   F06: {location: "Classroom camera 6"}
   F07: {location: "Classroom camera 7"}
-  F08: {location: "SEECS undergraduate classroom, outside"}
-  F09: {location: "SEECS undergraduate, outside"}
+  F08: {location: "Entrance A, outside the undergraduate classrooms"}
+  F09: {location: "Entrance B, SEECS undergraduate block outside"}
   # F10 appears to record on motion only; the recorder administrator must confirm this.
-  F10: {location: "Undergraduate classroom, ground floor", notes: "may record on motion only"}
+  F10: {location: "Undergraduate classroom corridor, ground floor", notes: "may record on motion only"}
