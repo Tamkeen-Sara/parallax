@@ -56,8 +56,8 @@ def pieces(sources: list[Source], a: float, b: float) -> list[tuple[Source, floa
     return out
 
 
-def decode_span(path: Path, from_s: float, to_s: float) -> Iterator[Any]:
-    """Frames whose time from the start of the file is in [from_s, to_s)."""
+def decode_span(path: Path, from_s: float, to_s: float, with_time: bool = False) -> Iterator[Any]:
+    """Frames whose time from the start of the file is in [from_s, to_s); with_time yields (seconds, frame)."""
     import av
 
     # Some recorder files have a sparse seek index, so a backward seek can land after the
@@ -82,7 +82,7 @@ def decode_span(path: Path, from_s: float, to_s: float) -> Iterator[Any]:
                     continue
                 if t >= to_s - 1e-3:
                     return
-                yield frame
+                yield (t, frame) if with_time else frame
             else:
                 return
 
@@ -95,18 +95,25 @@ def frame_rate(path: Path) -> Fraction:
     return Fraction(rate).limit_denominator(1001) if rate else Fraction(25, 1)
 
 
-def write_clip(parts: list[tuple[Source, float, float]], root: Path, dest: Path) -> int:
-    """Encode the parts into one MP4. Returns the number of frames written."""
+def write_clip(parts: list[tuple[Source, float, float]], root: Path, dest: Path, fps: float | None = None) -> int:
+    """Encode the parts into one MP4. Returns the number of frames written.
+
+    With fps the clip is resampled to that rate: frame k of the clip is the first source frame at or after k / fps
+    seconds, so frame numbers map to time as k / fps.
+    """
     import av
 
-    rate = frame_rate(root / parts[0][0].rel_path)
+    rate = Fraction(fps).limit_denominator(1000) if fps else frame_rate(root / parts[0][0].rel_path)
     tmp = dest.with_suffix(".part.mp4")
     frames = 0
     try:
         with av.open(str(tmp), mode="w") as out:
             stream = None
+            elapsed = 0.0  # clip time at the start of this part
             for source, lo, hi in parts:
-                for frame in decode_span(root / source.rel_path, lo, hi):
+                for t, frame in decode_span(root / source.rel_path, lo, hi, with_time=True):
+                    if fps and elapsed + (t - lo) < frames / fps - 1e-3:
+                        continue  # resampling: skip source frames until the next output time
                     if stream is None:
                         stream = out.add_stream("libx264", rate=rate)
                         stream.width, stream.height = frame.width - frame.width % 2, frame.height - frame.height % 2
@@ -118,6 +125,7 @@ def write_clip(parts: list[tuple[Source, float, float]], root: Path, dest: Path)
                     for packet in stream.encode(picture):
                         out.mux(packet)
                     frames += 1
+                elapsed += hi - lo
             if stream is None:
                 raise GtError(f"no frames found for {dest.name}")
             for packet in stream.encode():
@@ -129,7 +137,7 @@ def write_clip(parts: list[tuple[Source, float, float]], root: Path, dest: Path)
 
 
 def cut_schedule(schedule: list[dict[str, str]], inventory: list[dict[str, str]], root: Path, out_dir: str | Path,
-                 only: set[str] | None = None, force: bool = False, progress=print) -> dict[str, Any]:
+                 only: set[str] | None = None, force: bool = False, progress=print, fps: float | None = None) -> dict[str, Any]:
     root = Path(root).resolve()
     out = safe_output(out_dir, root)
     out.mkdir(parents=True, exist_ok=True)
@@ -162,7 +170,8 @@ def cut_schedule(schedule: list[dict[str, str]], inventory: list[dict[str, str]]
                 shutil.copyfile(original, dest)  # the second copy is the same clip, under its own name
                 meta["copy_of"] = item["double_of"]
             else:
-                meta["frames"] = write_clip(parts, root, dest)
+                meta["frames"] = write_clip(parts, root, dest, fps=fps)
+                meta["fps"] = fps or "source"
             (out / f"{iid}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
             done.append(iid)
             progress(f"cut {iid} ({len(done)})")
