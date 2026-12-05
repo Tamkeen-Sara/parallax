@@ -1,0 +1,123 @@
+item_id,type,camera,room,date,start,end,quarter,section,course,stratum,split,assignee,double_of,session_id,per_person,videos,note
+S001,session,F04,CR4,2026-09-17,10:00:00,11:50:00,,2K26-BSCS-D,CS-1XX,session,train,Furqan,,CR4_20260917_1000,no,F04-9d24275f8a;F04-1319d539ad;F04-98787f6686;F04-8e9f4957f7;F04-4d46a65882,
+S002,session,F05,CR5,2026-09-17,14:00:00,14:50:00,,2K26-BSCS-E,CS-1XX,session,test,Furqan,,CR5_20260917_1400,no,F05-0170cac17c;F05-7ac3b3ba41;F05-ef8ce78396,
+S003,session,F02,CR2,2026-09-18,10:00:00,11:50:00,,2K26-BSCS-B,CS-110,session,train,Sana,,CR2_20260918_1000,no,F02-2f777e04c4;F02-3de5f2ab69;F02-42aeca052c;F02-ceaff67df8,
+S004,session,F01,CR1,2026-09-21,11:00:00,11:50:00,,2K26-BSCS-A,CS-1XX,session,train,Tamkeen,,CR1_20260921_1100,no,F01-39c5902a70;F01-af7f409a7b;F01-8b91301222,
+S005,session,F03,CR3,2026-09-28,12:00:00,12:50:00,,2K26-BEE-D,HU-114,session,train,Sana,,CR3_20260928_1200,yes,F03-e953a965c3;F03-73618495f5,
+S006,session,F03,CR3,2026-09-29,11:00:00,11:50:00,,2K26-BSCS-C,MATH-101,session,train,Furqan,,CR3_20260929_1100,no,F03-12aed44b87;F03-5166739544,
+S007,session,F03,CR3,2026-09-29,14:00:00,15:50:00,,2K23-BSCS-B,HU-107,session,train,Tamkeen,,CR3_20260929_1400,no,F03-a288e969a9;F03-ba6a104357;F03-58ff686fc0;F03-f3552d16d3,
+S008,session,F02,CR2,2026-09-30,14:00:00,14:50:00,,2K23-BSCS-C,HU-202,session,train,Tamkeen,,CR2_20260930_1400,yes,F02-52b1f68ea2;F02-575b825a2a;F02-6b659e0b87,
+S009,session,F05,CR5,2026-09-30,14:00:00,15:50:00,,2K26-BSDS-A,CS-108,session,test,Sana,,CR5_20260930_1400,no,F05-2c59f9d912;F05-a7d6389aa3;F05-4258cac8a3;F05-5189531f19;F05-26e2b3259f,
+S010,session,F05,CR5,2026-10-08,09:00:00,09:50:00,,2K26-BSDS-A,MATH-101,session,test,Tamkeen,,CR5_20261008_0900,no,F05-60ea6c0fa5;F05-66c802443c;F05-4f516a2ae4;F05-a38fda62d6,
+S011,session,F01,CR1,2026-10-08,10:00:00,10:50:00,,2K26-BSCS-A,MATH-101,session,test,Furqan,,CR1_20261008_1000,yes,F01-d34aada571;F01-363b560dd0,
+S012,session,F04,CR4,2026-10-09,11:00:00,12:50:00,,2K26-BSCS-D,CS-110,session,test,Tamkeen,,CR4_20261009_1100,yes,F04-cb4cab1651;F04-14f4214e20;F04-d5de8369cd;F04-15ea1437bc;F04-c6ce15d762,
+S013,session,F02,CR2,2026-10-09,12:00:00,12:50:00,,2K26-BSCS-B,MATH-125,session,test,Furqan,,CR2_20261009_1200,no,F02-b9566d4dbc;F02-b617f44422;F02-156d362854,
+S014,session,F04,CR4,2026-10-12,09:00:00,09:50:00,,2K26-BSCS-E,MATH-101,session,test,Sana,,CR4_20261012_0900,no,F04-a4fca39442;F04-9fe184f786;F04-676d315142,
+S015,session,F04,CR4,2026-10-12,15:00:00,15:50:00,,2K26-BSCS-D,MATH-101,session,test,Furqan,,CR4_20261012_1500,no,F04-7b1a202a0d;F04-ee72564dfd;F04-9caf526d37,
+S016,session,F05,CR5,2026-10-13,10:00:00,10:50:00,,2K23-BSCS-A,CS-251,session,test,Sana,,CR5_20261013_1000,yes,F05-fb5570188a;F05-e61050af1c,
+S017,session,F03,CR3,2026-10-14,11:00:00,11:50:00,,2K26-BSCS-C,CS-1XX,session,test,Sana,,CR3_20261014_1100,no,F03-13b4087ba5;F03-ad738bb582;F03-0878c2ffff,
+S018,session,F01,CR1,2026-10-14,14:00:00,14:50:00,,2K26-BSCS-A,CS-1XX,session,test,Tamkeen,,CR1_20261014_1400,no,F01-b8f7d6919f;F01-d87c8262fd;F01-68ea754e1c,
+D001,dense,F01,CR1,2026-09-17,09:30:06,09:30:36,3,2K26-BSCS-A,MATH-125,uniform,train,Sana,,CR1_20260917_0900,,F01-ac16a80b85,
+D002,dense,F04,CR4,2026-09-17,10:01:06,10:01:36,1,2K26-BSCS-D,CS-1XX,uniform,train,Furqan,,CR4_20260917_1000,,F04-9d24275f8a,
+D003,dense,F01,CR1,2026-09-17,11:43:32,11:44:02,4,2K26-BSCS-A,CS-1XX,targeted_low_light,train,Tamkeen,,CR1_20260917_1100,,F01-5fe02fc328,
+D004,dense,F05,CR5,2026-09-17,14:33:21,14:33:51,3,2K26-BSCS-E,CS-1XX,uniform,test,Furqan,,CR5_20260917_1400,,F05-ef8ce78396,
+D005,dense,F03,CR3,2026-09-18,09:21:03,09:21:33,2,2K26-BSCS-C,CS-110,uniform,train,Furqan,,CR3_20260918_0900,,F03-250c6bdbda,
+D006,dense,F02,CR2,2026-09-18,10:01:50,10:02:20,1,2K26-BSCS-B,CS-110,uniform,train,Sana,,CR2_20260918_1000,,F02-2f777e04c4,
+D007,dense,F05,CR5,2026-09-18,15:55:00,15:55:30,4,2K26-BEE-B,PHY-102,uniform,test,Furqan,,CR5_20260918_1520,,F05-8ccdd1c3a2,
+D008,dense,F02,CR2,2026-09-21,10:08:41,10:09:11,1,2K23-BSCS-D,HU-202,uniform,train,Tamkeen,,CR2_20260921_1000,,F02-993a4fd355,
+D009,dense,F01,CR1,2026-09-21,11:25:41,11:26:11,3,2K26-BSCS-A,CS-1XX,uniform,train,Tamkeen,,CR1_20260921_1100,,F01-af7f409a7b,
+D010,dense,F05,CR5,2026-09-21,14:01:08,14:01:38,1,2K26-BSDS-A,HU-131,uniform,test,Sana,,CR5_20260921_1400,,F05-3052e2c6a2,
+D011,dense,F03,CR3,2026-09-22,11:08:06,11:08:36,1,2K26-BSCS-C,MATH-101,targeted_low_light,train,Furqan,,CR3_20260922_1100,,F03-1ef6df8a76,
+D012,dense,F05,CR5,2026-09-22,12:31:02,12:31:32,3,2K24-BSCS-A,CS-333,uniform,test,Tamkeen,,CR5_20260922_1200,,F05-781267cbea,
+D013,dense,F02,CR2,2026-09-22,15:44:49,15:45:19,4,2K23-BSCS-C,MGT-271,uniform,train,Sana,,CR2_20260922_1500,,F02-a0ccaa2181,
+D014,dense,F02,CR2,2026-09-23,14:14:27,14:14:57,2,2K23-BSCS-C,HU-202,targeted_low_light,train,Furqan,,CR2_20260923_1400,,F02-e856468ed5,
+D015,dense,F01,CR1,2026-09-23,14:17:16,14:17:46,2,2K26-BSCS-A,CS-1XX,uniform,train,Sana,,CR1_20260923_1400,,F01-ddeb7f5867,
+D016,dense,F03,CR3,2026-09-24,11:43:13,11:43:43,4,2K26-BSCS-C,MATH-125,uniform,train,Tamkeen,,CR3_20260924_1100,,F03-bbcaabd546,
+D017,dense,F04,CR4,2026-09-25,09:15:58,09:16:28,2,2K26-BSCS-D,MATH-101,targeted_low_light,train,Furqan,,CR4_20260925_0900,,F04-7a9f53a4bf,
+D018,dense,F05,CR5,2026-09-25,12:02:06,12:02:36,1,2K26-BEE-B,EE-111,uniform,test,Sana,,CR5_20260925_1200,,F05-0ca6d2d6cf,
+D019,dense,F02,CR2,2026-09-25,12:32:42,12:33:12,3,2K26-BSCS-B,MATH-125,targeted_low_light,train,Tamkeen,,CR2_20260925_1200,,F02-ba6501a4e2,
+D020,dense,F04,CR4,2026-09-28,12:00:28,12:00:58,3,2K26-BSCS-E,CS-1XX,uniform,train,Furqan,,CR4_20260928_1100,,F04-f43a6d22f4,
+D021,dense,F03,CR3,2026-09-28,12:33:17,12:33:47,3,2K26-BEE-D,HU-114,uniform,train,Sana,,CR3_20260928_1200,,F03-73618495f5,
+D022,dense,F04,CR4,2026-09-28,14:25:07,14:25:37,3,2K26-BSCS-D,CS-1XX,targeted_low_light,train,Tamkeen,,CR4_20260928_1400,,F04-60e718c141,
+D023,dense,F03,CR3,2026-09-29,11:20:23,11:20:53,2,2K26-BSCS-C,MATH-101,uniform,train,Furqan,,CR3_20260929_1100,,F03-12aed44b87;F03-5166739544,
+D024,dense,F05,CR5,2026-09-29,12:10:36,12:11:06,1,2K24-BSCS-A,CS-333,uniform,test,Sana,,CR5_20260929_1200,,F05-6cb64b11ac,
+D025,dense,F03,CR3,2026-09-29,15:04:13,15:04:43,3,2K23-BSCS-B,HU-107,uniform,train,Tamkeen,,CR3_20260929_1400,,F03-58ff686fc0,
+D026,dense,F04,CR4,2026-09-30,10:33:42,10:34:12,3,2K26-BSCS-E,MATH-125,uniform,train,Tamkeen,,CR4_20260930_1000,,F04-bff3455158,
+D027,dense,F02,CR2,2026-09-30,14:06:58,14:07:28,1,2K23-BSCS-C,HU-202,uniform,train,Tamkeen,,CR2_20260930_1400,,F02-52b1f68ea2,
+D028,dense,F05,CR5,2026-09-30,15:38:24,15:38:54,4,2K26-BSDS-A,CS-108,uniform,test,Sana,,CR5_20260930_1400,,F05-26e2b3259f,
+D029,dense,F05,CR5,2026-10-08,09:13:24,09:13:54,2,2K26-BSDS-A,MATH-101,uniform,test,Tamkeen,,CR5_20261008_0900,,F05-60ea6c0fa5;F05-66c802443c,
+D030,dense,F01,CR1,2026-10-08,09:24:03,09:24:33,2,2K26-BSCS-A,MATH-125,uniform,test,Sana,,CR1_20261008_0900,,F01-feb4bcd66b,
+D031,dense,F01,CR1,2026-10-08,10:24:17,10:24:47,2,2K26-BSCS-A,MATH-101,uniform,test,Furqan,,CR1_20261008_1000,,F01-d34aada571,
+D032,dense,F03,CR3,2026-10-08,10:29:33,10:30:03,3,2K26-BSCS-C,CS-1XX,targeted_low_light,test,Furqan,,CR3_20261008_1000,,F03-bd40fc890e,
+D033,dense,F01,CR1,2026-10-09,10:40:22,10:40:52,4,2K26-BSCS-A,CS-117,targeted_low_light,test,Furqan,,CR1_20261009_0900,,F01-10daf2b84f,
+D034,dense,F04,CR4,2026-10-09,12:38:00,12:38:30,4,2K26-BSCS-D,CS-110,uniform,test,Tamkeen,,CR4_20261009_1100,,F04-15ea1437bc,
+D035,dense,F02,CR2,2026-10-09,12:47:56,12:48:26,4,2K26-BSCS-B,MATH-125,uniform,test,Furqan,,CR2_20261009_1200,,F02-156d362854,
+D036,dense,F04,CR4,2026-10-12,09:12:31,09:13:01,2,2K26-BSCS-E,MATH-101,uniform,test,Sana,,CR4_20261012_0900,,F04-9fe184f786,
+D037,dense,F04,CR4,2026-10-12,14:20:32,14:21:02,2,2K26-BSCS-D,CS-1XX,uniform,test,Sana,,CR4_20261012_1400,,F04-d64f7defbd,
+D038,dense,F04,CR4,2026-10-12,15:46:59,15:47:29,4,2K26-BSCS-D,MATH-101,uniform,test,Furqan,,CR4_20261012_1500,,F04-9caf526d37,
+D039,dense,F05,CR5,2026-10-13,10:03:04,10:03:34,1,2K23-BSCS-A,CS-251,uniform,test,Sana,,CR5_20261013_1000,,F05-fb5570188a,
+D040,dense,F01,CR1,2026-10-13,12:04:40,12:05:10,1,2K26-BSCS-A,MATH-125,targeted_low_light,test,Furqan,,CR1_20261013_1200,,F01-e9aa68239c,
+D041,dense,F02,CR2,2026-10-13,14:07:24,14:07:54,1,2K23-BSCS-C,CS-251,uniform,test,Tamkeen,,CR2_20261013_1400,,F02-e79c2bb709,
+D042,dense,F02,CR2,2026-10-14,09:43:57,09:44:27,4,2K26-BSCS-A,MATH-101,uniform,test,Tamkeen,,CR2_20261014_0900,,F02-801f389695,
+D043,dense,F03,CR3,2026-10-14,11:23:49,11:24:19,2,2K26-BSCS-C,CS-1XX,uniform,test,Sana,,CR3_20261014_1100,,F03-ad738bb582,
+D044,dense,F03,CR3,2026-10-14,14:18:30,14:19:00,2,2K23-BSCS-B,CS-251,uniform,test,Sana,,CR3_20261014_1400,,F03-d4f16e09d4,
+D045,dense,F01,CR1,2026-10-14,14:38:16,14:38:46,4,2K26-BSCS-A,CS-1XX,uniform,test,Tamkeen,,CR1_20261014_1400,,F01-d87c8262fd,
+D046,dense,F08,,2026-09-17,09:34:13,09:34:43,,,,uniform,train,Tamkeen,,F08_20260917_0934,,F08-44d492b537,
+D047,dense,F09,,2026-09-17,09:51:37,09:52:07,,,,uniform,train,Sana,,F09_20260917_0951,,F09-bca81c3231,
+D048,dense,F10,,2026-09-18,09:11:17,09:11:47,,,,uniform,train,Tamkeen,,F10_20260918_0911,,F10-5fddc3d3fb,
+D049,dense,F09,,2026-09-18,09:55:57,09:56:27,,,,targeted_changeover,train,Sana,,F09_20260918_0955,,F09-f2782f6634,
+D050,dense,F09,,2026-09-21,10:26:49,10:27:19,,,,uniform,train,Furqan,,F09_20260921_1026,,F09-825dfe2dd1;F09-3994033cdb,
+D051,dense,F08,,2026-09-21,12:42:37,12:43:07,,,,uniform,train,Furqan,,F08_20260921_1242,,F08-01d827be84,
+D052,dense,F09,,2026-09-21,15:13:40,15:14:10,,,,uniform,train,Tamkeen,,F09_20260921_1513,,F09-d8ef526576,
+D053,dense,F10,,2026-09-22,14:41:44,14:42:14,,,,uniform,train,Furqan,,F10_20260922_1441,,F10-30cb575b0c,
+D054,dense,F08,,2026-09-22,16:55:10,16:55:40,,,,uniform,train,Sana,,F08_20260922_1655,,F08-28939866e2,
+D055,dense,F10,,2026-09-23,11:48:30,11:49:00,,,,uniform,train,Furqan,,F10_20260923_1148,,F10-4e5d30d694,
+D056,dense,F09,,2026-09-23,15:19:33,15:20:03,,,,uniform,train,Furqan,,F09_20260923_1519,,F09-f218c9f778,
+D057,dense,F10,,2026-09-24,12:50:16,12:50:46,,,,targeted_changeover,train,Sana,,F10_20260924_1250,,F10-924a03812d,
+D058,dense,F08,,2026-09-24,13:19:59,13:20:29,,,,uniform,train,Tamkeen,,F08_20260924_1319,,F08-65498f399c,
+D059,dense,F08,,2026-09-25,10:50:38,10:51:08,,,,uniform,train,Furqan,,F08_20260925_1050,,F08-03386d5f25,
+D060,dense,F09,,2026-09-25,12:12:54,12:13:24,,,,uniform,train,Sana,,F09_20260925_1212,,F09-fa29cca6c1,
+D061,dense,F10,,2026-09-28,12:35:00,12:35:30,,,,uniform,train,Sana,,F10_20260928_1235,,F10-15e276e722,
+D062,dense,F08,,2026-09-28,12:50:05,12:50:35,,,,targeted_changeover,train,Furqan,,F08_20260928_1250,,F08-dd7cad8e05,
+D063,dense,F10,,2026-09-28,16:19:04,16:19:34,,,,uniform,train,Tamkeen,,F10_20260928_1619,,F10-d6ca8011af,
+D064,dense,F10,,2026-09-29,10:54:36,10:55:06,,,,targeted_changeover,train,Tamkeen,,F10_20260929_1054,,F10-2ec71faaca,
+D065,dense,F09,,2026-09-29,16:36:37,16:37:07,,,,uniform,train,Furqan,,F09_20260929_1636,,F09-4dbf553c1a,
+D066,dense,F08,,2026-09-30,13:39:45,13:40:15,,,,uniform,train,Sana,,F08_20260930_1339,,F08-9c19b02302,
+D067,dense,F09,,2026-09-30,14:55:12,14:55:42,,,,targeted_changeover,train,Tamkeen,,F09_20260930_1455,,F09-3a934f88ec,
+D068,dense,F08,,2026-10-27,11:36:52,11:37:22,,,,uniform,test,Tamkeen,,F08_20261027_1136,,F08-7949eaa1be,
+D069,dense,F09,,2026-10-27,15:54:58,15:55:28,,,,uniform,test,Sana,,F09_20261027_1554,,F09-2441c2ab50,
+D070,dense,F08,,2026-10-28,09:26:17,09:26:47,,,,uniform,test,Furqan,,F08_20261028_0926,,F08-f860ae5ef2,
+D071,dense,F10,,2026-10-28,15:04:10,15:04:40,,,,uniform,test,Furqan,,F10_20261028_1504,,F10-67e733e53d,
+D072,dense,F10,,2026-10-29,10:15:23,10:15:53,,,,uniform,test,Sana,,F10_20261029_1015,,F10-50ced0f790,
+D073,dense,F09,,2026-10-29,10:15:34,10:16:04,,,,uniform,test,Tamkeen,,F09_20261029_1015,,F09-89d9d6bc8a,
+D074,dense,F10,,2026-10-30,12:43:23,12:43:53,,,,uniform,test,Tamkeen,,F10_20261030_1243,,F10-acc29b1615,
+D075,dense,F08,,2026-10-30,15:18:12,15:18:42,,,,targeted_changeover,test,Sana,,F08_20261030_1518,,F08-5cafe6e1b1,
+T001,trajectory,F08,,2026-09-17,12:49:45,12:50:15,,,,trajectory,train,Tamkeen,,W01,,F08-74ce98c907,anchor check before labelling
+T002,trajectory,F09,,2026-09-17,12:49:45,12:50:15,,,,trajectory,train,Tamkeen,,W01,,F09-de361a507d,anchor check before labelling
+T003,trajectory,F10,,2026-09-17,12:49:45,12:50:15,,,,trajectory,train,Tamkeen,,W01,,F10-fd8d4eff02,anchor check before labelling
+T004,trajectory,F08,,2026-09-18,11:54:45,11:55:15,,,,trajectory,train,Tamkeen,,W02,,F08-1a9cb24544,anchor check before labelling
+T005,trajectory,F09,,2026-09-18,11:54:45,11:55:15,,,,trajectory,train,Tamkeen,,W02,,F09-e6a0d139f3,anchor check before labelling
+T006,trajectory,F10,,2026-09-18,11:54:45,11:55:15,,,,trajectory,train,Tamkeen,,W02,,F10-3bb5249094,anchor check before labelling
+T007,trajectory,F08,,2026-09-21,10:54:45,10:55:15,,,,trajectory,train,Furqan,,W03,,F08-44f558d23e,anchor check before labelling
+T008,trajectory,F09,,2026-09-21,10:54:45,10:55:15,,,,trajectory,train,Furqan,,W03,,F09-3994033cdb,anchor check before labelling
+T009,trajectory,F10,,2026-09-21,10:54:45,10:55:15,,,,trajectory,train,Furqan,,W03,,F10-c13d283e78,anchor check before labelling
+T010,trajectory,F08,,2026-09-23,10:54:45,10:55:15,,,,trajectory,train,Sana,,W04,,F08-ba5c9e3b8e,anchor check before labelling
+T011,trajectory,F09,,2026-09-23,10:54:45,10:55:15,,,,trajectory,train,Sana,,W04,,F09-a1068c0db9,anchor check before labelling
+T012,trajectory,F10,,2026-09-23,10:54:45,10:55:15,,,,trajectory,train,Sana,,W04,,F10-f8b0eae07b,anchor check before labelling
+T013,trajectory,F08,,2026-09-30,14:54:45,14:55:15,,,,trajectory,train,Furqan,,W05,,F08-38aaf2f86b,anchor check before labelling
+T014,trajectory,F09,,2026-09-30,14:54:45,14:55:15,,,,trajectory,train,Furqan,,W05,,F09-3a934f88ec,anchor check before labelling
+T015,trajectory,F10,,2026-09-30,14:54:45,14:55:15,,,,trajectory,train,Furqan,,W05,,F10-b8426f2dbf,anchor check before labelling
+T016,trajectory,F08,,2026-10-28,13:59:45,14:00:15,,,,trajectory,test,Sana,,W06,,F08-3c7fd80780,anchor check before labelling
+T017,trajectory,F09,,2026-10-28,13:59:45,14:00:15,,,,trajectory,test,Sana,,W06,,F09-f743c84972,anchor check before labelling
+T018,trajectory,F10,,2026-10-28,13:59:45,14:00:15,,,,trajectory,test,Sana,,W06,,F10-2c6294595a,anchor check before labelling
+X001,double,F05,CR5,2026-09-17,14:33:21,14:33:51,3,2K26-BSCS-E,CS-1XX,uniform,test,Sana,D004,CR5_20260917_1400,,F05-ef8ce78396,blind: do not open the other copy
+X002,double,F01,CR1,2026-09-21,11:25:41,11:26:11,3,2K26-BSCS-A,CS-1XX,uniform,train,Furqan,D009,CR1_20260921_1100,,F01-af7f409a7b,blind: do not open the other copy
+X003,double,F02,CR2,2026-09-23,14:14:27,14:14:57,2,2K23-BSCS-C,HU-202,targeted_low_light,train,Tamkeen,D014,CR2_20260923_1400,,F02-e856468ed5,blind: do not open the other copy
+X004,double,F04,CR4,2026-10-09,12:38:00,12:38:30,4,2K26-BSCS-D,CS-110,uniform,test,Furqan,D034,CR4_20261009_1100,,F04-15ea1437bc,blind: do not open the other copy
+X005,double,F05,CR5,2026-10-13,10:03:04,10:03:34,1,2K23-BSCS-A,CS-251,uniform,test,Tamkeen,D039,CR5_20261013_1000,,F05-fb5570188a,blind: do not open the other copy
+X006,double,F03,CR3,2026-10-14,14:18:30,14:19:00,2,2K23-BSCS-B,CS-251,uniform,test,Tamkeen,D044,CR3_20261014_1400,,F03-d4f16e09d4,blind: do not open the other copy
+X007,double,F10,,2026-09-18,09:11:17,09:11:47,,,,uniform,train,Sana,D048,F10_20260918_0911,,F10-5fddc3d3fb,blind: do not open the other copy
+X008,double,F09,,2026-09-25,12:12:54,12:13:24,,,,uniform,train,Furqan,D060,F09_20260925_1212,,F09-fa29cca6c1,blind: do not open the other copy
+X009,double,F08,,2026-09-28,12:50:05,12:50:35,,,,targeted_changeover,train,Sana,D062,F08_20260928_1250,,F08-dd7cad8e05,blind: do not open the other copy
+X010,double,F08,,2026-09-30,13:39:45,13:40:15,,,,uniform,train,Furqan,D066,F08_20260930_1339,,F08-9c19b02302,blind: do not open the other copy
+X011,double,F10,,2026-10-28,15:04:10,15:04:40,,,,uniform,test,Sana,D071,F10_20261028_1504,,F10-67e733e53d,blind: do not open the other copy

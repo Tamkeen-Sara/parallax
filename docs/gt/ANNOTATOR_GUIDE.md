@@ -7,7 +7,7 @@ Read this whole page before calibration. After calibration it becomes v1; every 
 1. Open the tracker sheet and take your next item (type, camera, date, time, link).
 2. Write the start time in the tracker.
 3. Label it (rules below). Dense clips in CVAT project `gt-blind`; session items in the session sheets while watching the source video with its on-screen clock.
-4. Export from CVAT ("CVAT for video 1.1") to the shared Drive folder for that item.
+4. Export from CVAT to the shared Drive folder for that item, in **both** formats: "CVAT for video 1.1" (boxes and tracks) and "CVAT for images 1.1" (the `scene` and `notable` tags, which the video format does not contain). The command `python scripts/gt/export_task.py --task <item id> --out "<Drive folder>/exports"` downloads both.
 5. Write the end time and set status to done. Questions go in the shared questions list, not in your head.
 6. Breaks every 90 minutes. Classroom clips in the morning.
 

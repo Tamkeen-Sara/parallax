@@ -1,0 +1,3 @@
+item_id,type,camera,room,date,start,end,quarter,section,course,stratum,split,assignee,double_of,session_id,per_person,videos,note
+calib_01,dense,F01,CR1,2026-09-17,09:15:00,09:15:30,,2K26-BSCS-A,,calibration,calibration,all,,,,,cut by Sana with cut_calib.py
+calib_02,dense,F03,CR3,2026-09-21,14:20:00,14:20:30,,2K26-BEE-D,MATH-101,calibration,calibration,all,,,,,

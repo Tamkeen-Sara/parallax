@@ -47,10 +47,12 @@ def item_times(item: dict[str, str]) -> tuple[float, float]:
 def pieces(sources: list[Source], a: float, b: float) -> list[tuple[Source, float, float]]:
     """(file, from offset, to offset) parts that make up [a, b]."""
     out = []
-    for s in sources:
-        lo, hi = max(a, s.start), min(b, s.start + s.duration)
+    covered = a  # duplicate or overlapping recordings must not repeat a stretch
+    for s in sorted(sources, key=lambda s: s.start):
+        lo, hi = max(covered, s.start), min(b, s.start + s.duration)
         if hi - lo > 0.05:
             out.append((s, lo - s.start, hi - s.start))
+            covered = hi
     return out
 
 
@@ -58,20 +60,31 @@ def decode_span(path: Path, from_s: float, to_s: float) -> Iterator[Any]:
     """Frames whose time from the start of the file is in [from_s, to_s)."""
     import av
 
-    with av.open(str(path), mode="r") as container:
-        stream = container.streams.video[0]
-        tb = float(stream.time_base)
-        origin = stream.start_time or 0
-        container.seek(origin + int(max(0.0, from_s - 0.01) / tb), stream=stream, backward=True, any_frame=False)
-        for frame in container.decode(stream):
-            if frame.pts is None:
-                continue
-            t = (frame.pts - origin) * tb
-            if t < from_s - 1e-3:
-                continue
-            if t >= to_s - 1e-3:
-                break
-            yield frame
+    # Some recorder files have a sparse seek index, so a backward seek can land after the
+    # requested time. Seek earlier by a growing margin until the first frame precedes it.
+    for margin in (0.0, 30.0, 120.0, 600.0, None):
+        with av.open(str(path), mode="r") as container:
+            stream = container.streams.video[0]
+            tb = float(stream.time_base)
+            origin = stream.start_time or 0
+            if margin is not None:
+                container.seek(origin + int(max(0.0, from_s - 0.01 - margin) / tb), stream=stream, backward=True, any_frame=False)
+            first = True
+            for frame in container.decode(stream):
+                if frame.pts is None:
+                    continue
+                t = (frame.pts - origin) * tb
+                if first:
+                    first = False
+                    if t > from_s + 0.5 and margin is not None:
+                        break  # landed too late; retry with a larger margin
+                if t < from_s - 1e-3:
+                    continue
+                if t >= to_s - 1e-3:
+                    return
+                yield frame
+            else:
+                return
 
 
 def frame_rate(path: Path) -> Fraction:
