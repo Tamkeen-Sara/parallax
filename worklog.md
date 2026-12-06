@@ -65,3 +65,10 @@ could tell which ones a product build may use. The register now has every Phase 
 MEVID, the gait, face and attribute benchmarks) and every candidate model (face, attribute,
 anomaly, fall, the model server), each tagged for research or product use, with unknown terms
 marked to verify rather than guessed. Site A has a configuration skeleton that loads, ready for D1.
+
+## 2026-12-07 05:05 - F5 fix: kernel names and following a run later
+
+The first site A run was created on Kaggle under a different name from the one requested, because
+Kaggle names a run after its title, so the laptop lost track of it. The runner now makes the title
+match the requested name, and a new command picks up any run already on Kaggle (for example after
+the laptop was switched off), waits for it and completes its record.

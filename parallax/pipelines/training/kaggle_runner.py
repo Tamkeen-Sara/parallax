@@ -201,7 +201,8 @@ def run_notebook(
         if push_dir.exists():
             shutil.rmtree(push_dir)
         code_file, kernel_type = with_bootstrap(source, push_dir)
-        meta = build_metadata(slug, dataset_sources=sources, enable_gpu=gpu, enable_internet=internet, title=name,
+        # Kaggle derives the kernel's slug from its title, so the title is the slug's own name.
+        meta = build_metadata(slug, dataset_sources=sources, enable_gpu=gpu, enable_internet=internet, title=slug.split("/", 1)[1],
                               kernel_sources=list(kernel_sources))
         meta.update({"code_file": code_file.name, "kernel_type": kernel_type})
         (push_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
@@ -210,32 +211,62 @@ def run_notebook(
             raise KaggleError(f"kaggle kernels push reported a problem: {pushed.strip()[:800]}\n{_hint(pushed)}")
         record.update(status="running", pushed_at=clock(), kernel_version=_kernel_version(pushed))
         save()
-        record["status"] = wait(slug, poll_seconds, timeout, cli, sleep=sleep, on_status=on_status)
     except KaggleError as e:
         record.update(status="failed", error=str(e))
-    finally:
-        if "pushed_at" in record:  # fetch the output, or the log of a failed run
-            try:
-                if file_pattern:
-                    (out_dir / "output").mkdir(parents=True, exist_ok=True)
-                    cli.run("kernels", "output", slug, "-p", str(out_dir / "output"), "--file-pattern", f"({file_pattern})" + r"|\.log$")
-                else:
-                    download(slug, out_dir / "output", cli)
-            except KaggleError as e:
-                record.setdefault("error", f"could not download the output: {e}")
-                if record["status"] == "complete":
-                    record["status"] = "failed"
-        record["finished_at"] = clock()
-        record["duration_s"] = round(record["finished_at"] - record["started_at"], 1)
-        record["files"] = _files(out_dir / "output")
-        save()
-        if index is not None:
-            index.parent.mkdir(parents=True, exist_ok=True)
-            with index.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({k: record.get(k) for k in ("name", "kernel", "kernel_version", "commit", "datasets", "gpu", "status", "duration_s", "out_dir", "started_at")}) + "\n")
+    return _finish(record, out_dir, cli, poll_seconds, timeout, sleep, clock, on_status, index)
+
+
+def _finish(record: dict[str, Any], out_dir: Path, cli: KaggleCLI, poll_seconds: float, timeout: float,
+            sleep: Callable[[float], None], clock: Callable[[], float], on_status: Optional[Callable[[str, float], None]],
+            index: Optional[Path]) -> dict[str, Any]:
+    """Wait for a pushed run, fetch its output (or the log of a failed run) and write the record."""
+    slug = record["kernel"]
+    file_pattern = None if record.get("downloaded") in (None, "everything") else record["downloaded"]
+    if record["status"] == "running":
+        try:
+            record["status"] = wait(slug, poll_seconds, timeout, cli, sleep=sleep, on_status=on_status)
+        except KaggleError as e:
+            record.update(status="failed", error=str(e))
+    if "pushed_at" in record:
+        try:
+            if file_pattern:
+                (out_dir / "output").mkdir(parents=True, exist_ok=True)
+                cli.run("kernels", "output", slug, "-p", str(out_dir / "output"), "--file-pattern", f"({file_pattern})" + r"|\.log$")
+            else:
+                download(slug, out_dir / "output", cli)
+        except KaggleError as e:
+            record.setdefault("error", f"could not download the output: {e}")
+            if record["status"] == "complete":
+                record["status"] = "failed"
+    record["finished_at"] = clock()
+    record["duration_s"] = round(record["finished_at"] - record["started_at"], 1)
+    record["files"] = _files(out_dir / "output")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "run.json").write_text(json.dumps(record, indent=2))
+    if index is not None:
+        index.parent.mkdir(parents=True, exist_ok=True)
+        with index.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({k: record.get(k) for k in ("name", "kernel", "kernel_version", "commit", "datasets", "gpu", "status", "duration_s", "out_dir", "started_at")}) + "\n")
     if record["status"] != "complete":
         raise KaggleError(f"Kaggle run {slug} {record['status']}: {record.get('error', '')}. The record and any log are in {out_dir}.")
     return record
+
+
+def resume(out: str | Path, slug: Optional[str] = None, poll_seconds: float = 30.0, timeout: float = 12 * 3600.0,
+           cli: Optional[KaggleCLI] = None, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time,
+           on_status: Optional[Callable[[str, float], None]] = None, index: Optional[Path] = INDEX) -> dict[str, Any]:
+    """Pick up a run that was pushed but not followed to the end (the laptop went to sleep, or the
+    wait failed): wait for it, fetch its output and complete ``<out>/run.json``. ``slug`` corrects
+    the kernel name when it differs from the record."""
+    out_dir = Path(out)
+    record = json.loads((out_dir / "run.json").read_text())
+    if "pushed_at" not in record:
+        raise KaggleError(f"the run in {out_dir} was never pushed; start it again with parallax kaggle run")
+    if slug:
+        record["kernel"] = check_slug(slug)
+    record.update(status="running")
+    record.pop("error", None)
+    return _finish(record, out_dir, cli or KaggleCLI(), poll_seconds, timeout, sleep, clock, on_status, index)
 
 
 # Derived datasets.

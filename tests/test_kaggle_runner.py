@@ -207,3 +207,25 @@ def test_large_outputs_stay_on_kaggle_and_earlier_runs_can_be_attached(tmp_path,
     out_call = next(c for c in fake.calls if c[:2] == ["kernels", "output"])
     assert out_call[-2] == "--file-pattern" and "manifest" in out_call[-1] and "log" in out_call[-1]
     assert rec["downloaded"] == r"manifest\.json$" and rec["kernel_sources"] == ["owner/meva-site-a"]
+
+
+def test_the_kernel_title_matches_the_slug_so_kaggle_keeps_the_name(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = FakeKaggle()
+    _run(tmp_path, fake, slug="owner/parallax-meva-site-a", code_dataset="owner/parallax-code")
+    meta = json.loads((fake.pushed_folder / "kernel-metadata.json").read_text())
+    assert meta["id"] == "owner/parallax-meva-site-a" and meta["title"] == "parallax-meva-site-a"
+
+
+def test_a_run_left_behind_is_followed_to_the_end(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "run.json").write_text(json.dumps({"name": "x", "kernel": "owner/wrong-name", "status": "failed", "error": "403",
+                                              "pushed_at": 1.0, "started_at": 0.0, "downloaded": "manifest\\.json$", "out_dir": str(out)}))
+    fake = FakeKaggle(statuses=("running", "complete"), output_files={"manifest.json": "{}"})
+    rec = kr.resume(out, slug="owner/right-name", cli=kg.KaggleCLI(runner=fake, check_credentials=False), sleep=lambda s: None,
+                    poll_seconds=0, index=None)
+    assert rec["status"] == "complete" and rec["kernel"] == "owner/right-name" and "error" not in rec
+    assert json.loads((out / "run.json").read_text())["files"] == [{"path": "manifest.json", "bytes": 2}]
+    assert any(c[:3] == ["kernels", "status", "owner/right-name"] for c in fake.calls)

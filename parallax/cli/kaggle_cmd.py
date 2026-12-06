@@ -50,6 +50,24 @@ def run(
                f"at commit {str(rec.get('commit'))[:10]}; {len(rec['files'])} files in {rec['out_dir']}/output")
 
 
+@kaggle_app.command("wait")
+def wait_cmd(
+    out: str = typer.Option(..., "--out", help="Folder of the run, holding its run.json"),
+    slug: Optional[str] = typer.Option(None, "--slug", help="Kernel owner/name, when it differs from the record"),
+    poll_seconds: float = typer.Option(30.0, "--poll-seconds"),
+) -> None:
+    """Follow a run that is already on Kaggle to the end: wait, fetch its output and complete run.json."""
+    from parallax.pipelines.training.kaggle import KaggleError
+    from parallax.pipelines.training.kaggle_runner import resume
+
+    try:
+        rec = resume(out, slug, poll_seconds=poll_seconds, on_status=lambda s, e: typer.echo(f"[{e / 60:6.1f} min] {s}"))
+    except KaggleError as e:
+        _fail(e)
+        return
+    typer.echo(f"{rec['kernel']} {rec['status']}; {len(rec['files'])} files in {rec['out_dir']}/output")
+
+
 def _publish(action: str, folder: str, slug: str, data_class: str, private: bool, message: str, licence: str) -> None:
     from parallax.pipelines.training.kaggle import KaggleError
     from parallax.pipelines.training.kaggle_runner import publish_dataset
