@@ -1,14 +1,47 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { users, type Account } from "../../api";
+import { api, users, type Account } from "../../api";
 import { useToast } from "../../motion";
 import { useSession } from "../../session";
 
-const ROLES = ["operator", "annotator", "adjudicator", "admin"] as const;
+const ROLES = ["viewer", "operator", "annotator", "adjudicator", "site_admin", "admin"] as const;
+const EVERY_SITE = "*";
 
-function RolePicker({ value, onChange }: { value: string[]; onChange: (r: string[]) => void }) {
+// Admin is a role over every site and the accounts, so it is offered only for the scope "every site".
+function rolesFor(scope: string): readonly string[] {
+  return scope === EVERY_SITE ? ROLES : ROLES.filter((r) => r !== "admin");
+}
+
+function scopeLabel(scope: string): string {
+  return scope === EVERY_SITE ? "every site" : scope;
+}
+
+function RoleSummary({ roles }: { roles: Record<string, string[]> }) {
+  const entries = Object.entries(roles).filter(([, rs]) => rs.length);
+  if (!entries.length) return <span className="muted small">no roles yet</span>;
+  return (
+    <div className="muted small">
+      {entries.map(([scope, rs]) => `${scopeLabel(scope)}: ${rs.join(", ")}`).join("; ")}
+    </div>
+  );
+}
+
+function ScopePicker({ value, sites, onChange }: { value: string; sites: string[]; onChange: (s: string) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Site the roles apply to">
+      <option value={EVERY_SITE}>Every site</option>
+      {sites.map((s) => (
+        <option key={s} value={s}>
+          {s}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function RolePicker({ value, scope, onChange }: { value: string[]; scope: string; onChange: (r: string[]) => void }) {
   return (
     <div className="role-picker">
-      {ROLES.map((r) => (
+      {rolesFor(scope).map((r) => (
         <label key={r} className={`chip${value.includes(r) ? " on" : ""}`}>
           <input type="checkbox" checked={value.includes(r)} onChange={(e) => onChange(e.target.checked ? [...value, r] : value.filter((x) => x !== r))} />
           {r}
@@ -18,9 +51,15 @@ function RolePicker({ value, onChange }: { value: string[]; onChange: (r: string
   );
 }
 
-function Row({ a, me, reload }: { a: Account; me: string; reload: () => void }) {
+function Row({ a, me, sites, reload }: { a: Account; me: string; sites: string[]; reload: () => void }) {
   const toast = useToast();
-  const [roles, setRoles] = useState<string[]>(a.roles.length ? a.roles : a.requested_role ? [a.requested_role] : []);
+  const [scope, setScope] = useState<string>(EVERY_SITE);
+  const held = (s: string) => a.roles[s] ?? [];
+  const [roles, setRoles] = useState<string[]>(held(EVERY_SITE).length ? held(EVERY_SITE) : a.requested_role ? [a.requested_role] : []);
+  const chooseScope = (s: string) => {
+    setScope(s);
+    setRoles(held(s));
+  };
   const [link, setLink] = useState<string | null>(null);
   const run = (p: Promise<unknown>, ok: string) =>
     p.then(() => {
@@ -39,10 +78,12 @@ function Row({ a, me, reload }: { a: Account; me: string; reload: () => void }) 
         {a.status === "pending" && a.requested_role ? <div className="muted small">asks for {a.requested_role}</div> : null}
       </td>
       <td>
-        <RolePicker value={roles} onChange={setRoles} />
+        <RoleSummary roles={a.roles} />
+        <ScopePicker value={scope} sites={sites} onChange={chooseScope} />
+        <RolePicker value={roles} scope={scope} onChange={setRoles} />
       </td>
       <td className="actions">
-        <button type="button" className="btn btn-primary" disabled={!roles.length} onClick={() => run(users.setRoles(a.pseudonym, roles), a.status === "pending" ? `${a.pseudonym} approved` : `Roles saved for ${a.pseudonym}`)}>
+        <button type="button" className="btn btn-primary" disabled={a.status === "pending" && !roles.length} onClick={() => run(users.setRoles(a.pseudonym, roles, scope), a.status === "pending" ? `${a.pseudonym} approved` : `Roles saved for ${a.pseudonym} on ${scopeLabel(scope)}`)}>
           {a.status === "pending" ? "Approve" : "Save roles"}
         </button>
         {a.status !== "pending" && a.pseudonym !== me ? (
@@ -82,11 +123,14 @@ export default function UsersPage() {
   const [list, setList] = useState<Account[] | null>(null);
   const [resets, setResets] = useState<{ pseudonym: string; requested_at: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ pseudonym: "", email: "", password: "", roles: ["operator"] as string[] });
+  const [form, setForm] = useState({ pseudonym: "", email: "", password: "", site: EVERY_SITE, roles: ["operator"] as string[] });
+  const [sites, setSites] = useState<string[]>([]);
 
   const reload = useCallback(() => {
     users.list().then(setList).catch((e) => setError(String(e.message ?? e)));
     users.resets().then(setResets).catch(() => setResets([]));
+    // A server with one site may not list sites; the scope "every site" still works there.
+    api.sites().then((l) => setSites(l.map((x) => x.site_id))).catch(() => setSites([]));
   }, []);
   useEffect(reload, [reload]);
 
@@ -95,7 +139,7 @@ export default function UsersPage() {
     try {
       await users.create({ ...form, email: form.email || undefined });
       toast(`Account ${form.pseudonym} created`);
-      setForm({ pseudonym: "", email: "", password: "", roles: ["operator"] });
+      setForm({ pseudonym: "", email: "", password: "", site: EVERY_SITE, roles: ["operator"] });
       reload();
     } catch (err) {
       toast(String((err as Error).message).replace(/^\d+\s*/, ""), "error");
@@ -107,7 +151,7 @@ export default function UsersPage() {
       <header className="page-hero">
         <p className="eyebrow">Administration</p>
         <h1>Users</h1>
-        <p className="muted">Approve requests, choose roles, disable accounts and hand out reset links. Every change is logged.</p>
+        <p className="muted">Approve requests, choose the roles each account holds on every site or on one site, disable accounts and hand out reset links. Every change is logged.</p>
       </header>
       {error ? <p className="form-error">{error}</p> : null}
       {resets.length ? (
@@ -128,7 +172,7 @@ export default function UsersPage() {
           </thead>
           <tbody>
             {list.map((a) => (
-              <Row key={`${a.pseudonym}-${a.status}-${a.roles.join()}`} a={a} me={session?.pseudonym ?? ""} reload={reload} />
+              <Row key={`${a.pseudonym}-${a.status}-${JSON.stringify(a.roles)}`} a={a} me={session?.pseudonym ?? ""} sites={sites} reload={reload} />
             ))}
           </tbody>
         </table>
@@ -149,8 +193,12 @@ export default function UsersPage() {
             <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} minLength={10} required />
           </label>
           <div className="field-block">
+            <span>Site</span>
+            <ScopePicker value={form.site} sites={sites} onChange={(site) => setForm({ ...form, site, roles: form.roles.filter((r) => rolesFor(site).includes(r)) })} />
+          </div>
+          <div className="field-block">
             <span>Roles</span>
-            <RolePicker value={form.roles} onChange={(roles) => setForm({ ...form, roles })} />
+            <RolePicker value={form.roles} scope={form.site} onChange={(roles) => setForm({ ...form, roles })} />
           </div>
           <button type="submit" className="btn btn-primary" disabled={!form.roles.length}>
             Create

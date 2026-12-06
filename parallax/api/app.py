@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import datetime as _dt
 import queue
 import threading
 import time
@@ -17,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from parallax.core.strict import strict_enabled
 from parallax.core.context import Context
-from parallax.core.schemas import Correction, EventStatus
+from parallax.core.schemas import Correction
 from parallax.live.runtime import Runtime
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -57,6 +56,15 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     timetable, _timetable_error = load_for(ctx)
 
     @app.middleware("http")
+    async def one_site(request, call_next):
+        """This application holds one site. A request that names another site is refused, so a
+        misrouted request can never be answered with this site's data."""
+        wanted = request.query_params.get("site")
+        if wanted is not None and wanted != ctx.settings.site:
+            return JSONResponse({"detail": f"No site {wanted!r} here; this server holds {ctx.settings.site!r}."}, status_code=404)
+        return await call_next(request)
+
+    @app.middleware("http")
     async def require_sign_in(request, call_next):
         """With auth.required, every API path needs a session with a role allowed there."""
         if ctx is None or not ctx.settings.auth.required:
@@ -67,8 +75,8 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
         if s is None:
             return JSONResponse({"detail": "Sign in first. Your session may have expired."}, status_code=401)
-        if not ({"admin", *roles} & set(s["roles"])):
-            return JSONResponse({"detail": "Your role does not allow this screen."}, status_code=403)
+        if not auth_mod.permitted(s["roles"], roles, request.url.path, request.method):
+            return JSONResponse({"detail": "Your role on this site does not allow this screen."}, status_code=403)
         return await call_next(request)
 
     # Health and cameras.
@@ -77,6 +85,8 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return {
             "status": "ok",
             "site": ctx.settings.site,
+            "site_id": ctx.settings.site,
+            "data_class": ctx.settings.data_class,
             "cameras": len(rt.cameras),
             "uptime_s": round(time.time() - state["started"], 1),
             "running": rt.running,
@@ -517,9 +527,13 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     # WebSocket fan-out of the bus.
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:
+        wanted = sock.query_params.get("site")
+        if wanted is not None and wanted != ctx.settings.site:
+            await sock.close(code=4404)
+            return
         if ctx is not None and ctx.settings.auth.required:
             s = auth_mod.session_for(ctx, sock.query_params.get("token") or sock.cookies.get(auth_mod.cookie_name(ctx)))
-            if s is None or not ({"admin", "operator"} & set(s["roles"])):
+            if s is None or not auth_mod.permitted(s["roles"], ("operator",), "/ws", "GET"):
                 await sock.close(code=4401)
                 return
         await sock.accept()

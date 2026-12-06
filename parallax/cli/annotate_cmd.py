@@ -211,7 +211,7 @@ def study_cmd(
 @annotate_app.command("add-user")
 def add_user_cmd(
     pseudonym: str = typer.Option(..., "--pseudonym", help="One word such as ann03; never a real name"),
-    roles: str = typer.Option("annotator", "--roles", help="Comma separated: operator, annotator, adjudicator, admin"),
+    roles: str = typer.Option("annotator", "--roles", help="Comma separated: viewer, operator, annotator, adjudicator, site_admin, admin"),
     password_env: str = typer.Option("PARALLAX_NEW_PASSWORD", "--password-env", help="Environment variable holding the password"),
     site: str = typer.Option(DEFAULT_SITE, "--site"),
 ) -> None:

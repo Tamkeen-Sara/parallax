@@ -43,6 +43,8 @@ const operator = (el: JSX.Element) => <RequireRole roles={["operator"]}>{el}</Re
 const annotator = (el: JSX.Element) => <RequireRole roles={["annotator"]}>{el}</RequireRole>;
 const adjudicator = (el: JSX.Element) => <RequireRole roles={["adjudicator"]}>{el}</RequireRole>;
 const admin = (el: JSX.Element) => <RequireRole roles={["admin"]}>{el}</RequireRole>;
+const accounts = (el: JSX.Element) => <RequireRole roles={["admin"]} accounts>{el}</RequireRole>;
+const actor = (el: JSX.Element) => <RequireRole roles={["operator"]} act>{el}</RequireRole>;
 
 export default function App() {
   return (
@@ -62,7 +64,7 @@ export default function App() {
             <Route path="/cases/:id" element={operator(<CasePage />)} />
             <Route path="/events/:id" element={operator(<EventPage />)} />
             <Route path="/search" element={operator(<SearchPage />)} />
-            <Route path="/ask" element={operator(<AskPage />)} />
+            <Route path="/ask" element={actor(<AskPage />)} />
             <Route path="/people" element={operator(<PeoplePage />)} />
             <Route path="/people/:gid" element={operator(<IdentityPage />)} />
             <Route path="/activity" element={operator(<ActivityPage />)} />
@@ -73,7 +75,7 @@ export default function App() {
             <Route path="/admin" element={admin(<AdminLayout />)}>
               <Route index element={<Navigate to="overview" replace />} />
               <Route path="overview" element={<OverviewPage />} />
-              <Route path="users" element={<UsersPage />} />
+              <Route path="users" element={accounts(<UsersPage />)} />
               <Route path="registry" element={<RegistryPage />} />
               <Route path="training" element={<TrainingPage />} />
               <Route path="eval" element={<EvalPage />} />

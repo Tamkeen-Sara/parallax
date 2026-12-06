@@ -22,6 +22,7 @@ import cv2
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
+from parallax.api import auth as A
 from parallax.api.auth import requirer, session_for
 from parallax.core.privacy import blur_heads
 from parallax.pipelines.annotation import review_service as rs
@@ -164,7 +165,7 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
 
         tasks = [{"name": n, "awaiting": len(items_of(ctx, n, "awaiting_review"))} for n in sorted(task_specs)]
         annotators = sorted(u["pseudonym"] for u in ctx.store.query("user", limit=100_000)
-                            if "annotator" in (u.get("roles") or []) and u.get("status", "active") == "active")
+                            if "annotator" in A.roles_on(u, ctx.settings.site) and u.get("status", "active") == "active")
         return {"tasks": [t for t in tasks if t["awaiting"] > 0], "annotators": annotators}
 
     @router.post("/annotate/study")
@@ -179,7 +180,7 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
             raise HTTPException(status_code=400, detail=f"Choose at least one known task. Unknown: {unknown}")
         if not annotators:
             raise HTTPException(status_code=400, detail="Choose at least one annotator.")
-        have = {u["pseudonym"] for u in ctx.store.query("user", limit=100_000) if "annotator" in (u.get("roles") or [])}
+        have = {u["pseudonym"] for u in ctx.store.query("user", limit=100_000) if "annotator" in A.roles_on(u, ctx.settings.site)}
         if [a for a in annotators if a not in have]:
             raise HTTPException(status_code=400, detail="Every chosen account must have the annotator role.")
         try:

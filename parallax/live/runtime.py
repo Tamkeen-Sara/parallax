@@ -28,7 +28,7 @@ from parallax.core.schemas import Camera, Event, EventStatus, Verdict
 from parallax.live.activity import ActivityLog
 from parallax.modules.anomaly.module import AnomalyModule
 from parallax.modules.base import FrameContext, ToolSpec
-from parallax.modules.reid.module import ReIDModule, safe_ref
+from parallax.modules.reid.module import ReIDModule
 from parallax.modules.search.module import SearchModule
 from parallax.orchestrator.agent import Orchestrator
 from parallax.perception.pipeline import Perception
@@ -301,7 +301,7 @@ class Runtime:
             return
         ev.payload["alerted"] = True
         cam = self.cameras.get(ev.camera_id)
-        alert = {"event_id": ev.event_id, "kind": ev.kind, "severity": ev.severity.value, "camera_id": ev.camera_id, "location": cam.location or cam.name if cam else ev.camera_id, "ts": ev.ts_start, "why": why}
+        alert = {"site_id": self.ctx.settings.site, "event_id": ev.event_id, "kind": ev.kind, "severity": ev.severity.value, "camera_id": ev.camera_id, "location": cam.location or cam.name if cam else ev.camera_id, "ts": ev.ts_start, "why": why}
         self.metrics["alerts"] += 1
         self.ctx.bus.publish("alert", alert)
         self.ctx.log.append("alert_sent", "live", alert)

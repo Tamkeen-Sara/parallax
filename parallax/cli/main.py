@@ -61,44 +61,48 @@ SITE = typer.Option("configs/sites/demo.yaml", "--site", "-s", help="Site config
 
 @app.command()
 def serve(
-    site: str = SITE,
+    sites: list[str] = typer.Option(["configs/sites/demo.yaml"], "--site", "-s", help="Site configuration file; repeat to serve several sites together (the first holds the accounts)"),
     host: str = typer.Option("0.0.0.0", help="Interface to bind"),
     port: int = typer.Option(8000, help="Port"),
-    reset: bool = typer.Option(False, "--reset/--no-reset", help="Start from an empty store (the registry is kept). Off by default: a restart keeps every identity and carries on."),
+    reset: bool = typer.Option(False, "--reset/--no-reset", help="Start every site from an empty store (the registry and accounts are kept). Off by default: a restart keeps every identity and carries on."),
     live: bool = typer.Option(True, help="Start the live pipeline on startup"),
     speed: float = typer.Option(1.0, help="Playback speed for recorded footage"),
     build: str = typer.Option("", "--build", help="research (any bundle allowed for research) or product (product-tagged bundles only); default from the site file"),
 ) -> None:
-    """Run the live pipeline, the API and the web application."""
+    """Run the live pipeline, the API and the web application for one site or several."""
     import uvicorn
 
-    from parallax.api.app import create_app
+    from parallax.api.multisite import create_multisite_app
+    from parallax.core.bundle import BundleError
     from parallax.core.config import load_settings
     from parallax.core.context import Context
     from parallax.demo.run import calibrate_site, ensure_footage, reset_store
 
-    settings = load_settings(site)
-    ensure_footage(settings)
-    if settings.reid.site_calibration and not Path(settings.reid.site_calibration).exists():
-        typer.echo("No site calibration yet; calibrating Module 2 on the first recording day.")
-        calibrate_site(site)
-    if reset:
-        reset_store(settings)
-    settings.live.speed = speed
-    if build:
-        if build not in ("research", "product"):
-            typer.secho("--build must be research or product", fg=typer.colors.RED, err=True)
-            raise typer.Exit(code=2)
-        settings.build = build  # type: ignore[assignment]
-    ctx = Context.from_settings(settings)
-    from parallax.core.bundle import BundleError
-
+    if build and build not in ("research", "product"):
+        typer.secho("--build must be research or product", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    contexts = []
+    for site in sites:
+        settings = load_settings(site)
+        ensure_footage(settings)
+        if settings.reid.site_calibration and not Path(settings.reid.site_calibration).exists():
+            typer.echo(f"No site calibration yet for {settings.site}; calibrating Module 2 on the first recording day.")
+            calibrate_site(site)
+        if reset:
+            reset_store(settings)
+        settings.live.speed = speed
+        if build:
+            settings.build = build  # type: ignore[assignment]
+        contexts.append(Context.from_settings(settings))
     try:
-        app_ = create_app(ctx, start_live=live)
-    except BundleError as e:
+        app_ = create_multisite_app(contexts, start_live=live)
+    except (BundleError, ValueError) as e:
         typer.secho(str(e), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=3)
-    typer.echo(f"Parallax on http://{host}:{port}  (site {settings.site}, {settings.build} build, {len(settings.cameras)} recordings)")
+    for ctx in contexts:
+        s = ctx.settings
+        typer.echo(f"Site {s.site}: {s.build} build, {s.data_class} data, {len(s.cameras)} recordings")
+    typer.echo(f"Parallax on http://{host}:{port}  (add ?site=<site id> to choose a site; the first is the default)")
     uvicorn.run(app_, host=host, port=port, log_level="warning")
 
 

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, sentenceCites, sentenceText, type Case, type Claim, type LogRecord, type ReplayResult, type Verdict } from "../api";
 import { fmtDateTime, fmtDuration, fmtPct, fmtUsd, humanize } from "../util";
+import { useSession } from "../session";
 import { ClaimStatusBadge, ClipButton, ClipPlayer, Empty, Lightbox, Thumb, VerdictBadge } from "./ui";
 
 // The clip for a claim: the event it rests on if there is one, otherwise its first sighting.
@@ -242,6 +243,8 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
 }
 
 function CaseActions({ data }: { data: Case }) {
+  // A viewer may replay a case to check it, but correcting a verdict is a change.
+  const { canAct } = useSession();
   const [replay, setReplay] = useState<ReplayResult | null>(null);
   const [replayErr, setReplayErr] = useState<string | null>(null);
   const [replaying, setReplaying] = useState(false);
@@ -300,6 +303,7 @@ function CaseActions({ data }: { data: Case }) {
           </div>
         ) : null}
       </div>
+      {canAct ? (
       <form className="panel correction" onSubmit={submit}>
         <h2 className="panel-title">Correct this verdict</h2>
         <label className="field">
@@ -323,6 +327,9 @@ function CaseActions({ data }: { data: Case }) {
         {saveErr ? <p className="form-error">{saveErr}</p> : null}
         {saved ? <p className="form-ok">{saved}</p> : null}
       </form>
+      ) : (
+        <p className="muted small">Your role on this site is to view; an operator can correct this verdict.</p>
+      )}
     </section>
   );
 }

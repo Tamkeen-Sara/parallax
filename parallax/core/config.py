@@ -330,6 +330,11 @@ class Settings(BaseModel):
         description="Which registry version each module loads: production, latest, or an explicit version",
     )
 
+    @property
+    def site_id(self) -> str:
+        """The site's id, which every stored document carries (``site`` in older site files)."""
+        return self.site
+
 
 def _apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
     for key, value in os.environ.items():
@@ -355,10 +360,20 @@ def load_settings(path: Optional[str | Path] = None) -> Settings:
                 candidate = (Path.cwd() / src)
                 cam["source"] = str(candidate if candidate.exists() else (base_dir / src))
     data = _apply_env_overrides(data)
+    # "site_id" is the name used by newer site files; "site" by older ones. They name the same thing.
+    if "site_id" in data:
+        sid = data.pop("site_id")
+        if data.get("site") not in (None, sid):
+            raise ValueError(f"site file sets both site ({data['site']}) and site_id ({sid}); keep one")
+        data["site"] = sid
     offsets_file = data.get("clock_offsets_file")
     if offsets_file:
         apply_clock_offsets(data.get("cameras", []), read_clock_offsets(_resolve_relative(offsets_file, path)))
-    return Settings(**data)
+    settings = Settings(**data)
+    # Every camera belongs to the site whose file lists it.
+    for cam in settings.cameras:
+        cam.site = settings.site
+    return settings
 
 
 def _resolve_relative(target: str, site_path: Optional[str | Path]) -> Path:

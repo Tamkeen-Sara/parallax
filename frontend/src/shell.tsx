@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { api, currentSite, setCurrentSite, type SiteInfo } from "./api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SiteProvider, useSite } from "./cameras";
 import { LiveProvider, useLive } from "./useLive";
@@ -94,7 +95,7 @@ function Rail() {
         <div className="nav-group">
           <div className="nav-group-label">Administration</div>
           <RailItem to="/admin/overview" label="Overview" icon="overview" />
-          <RailItem to="/admin/users" label="Users" icon="people" />
+          {isRole("admin") ? <RailItem to="/admin/users" label="Users" icon="people" /> : null}
           <RailItem to="/admin/registry" label="Models" icon="admin" />
           <RailItem to="/admin/annotation" label="Annotation" icon="review" />
           <RailItem to="/admin/system" label="System" icon="activity" />
@@ -152,6 +153,39 @@ function UserMenu() {
   );
 }
 
+// The sites this server holds that the account has a role on. Switching reloads the page, so every
+// screen, the roles shown and the live feed move to the new site together.
+function SitePicker({ current }: { current: string | null }) {
+  const [sites, setSites] = useState<SiteInfo[] | null>(null);
+  useEffect(() => {
+    api
+      .sites()
+      .then((list) => {
+        setSites(list);
+        const chosen = currentSite();
+        if (chosen && !list.some((x) => x.site_id === chosen)) setCurrentSite(null);
+      })
+      .catch(() => setSites(null));
+  }, []);
+  const list = sites ?? (current ? [{ site_id: current } as SiteInfo] : []);
+  return (
+    <label className="topbar-field">
+      <span className="topbar-label">Site</span>
+      <select
+        value={current ?? ""}
+        disabled={list.length < 2}
+        aria-label="Site"
+        onChange={(e) => {
+          setCurrentSite(e.target.value);
+          window.location.reload();
+        }}
+      >
+        {list.length ? list.map((x) => <option key={x.site_id} value={x.site_id}>{x.site_id}</option>) : <option value="">Not connected</option>}
+      </select>
+    </label>
+  );
+}
+
 function DeskStatus() {
   const { connected } = useLive();
   const { health, cameras, cameraFilter, setCameraFilter } = useSite();
@@ -159,12 +193,7 @@ function DeskStatus() {
   const apiUp = !!h && !health.error;
   return (
     <>
-      <label className="topbar-field">
-        <span className="topbar-label">Site</span>
-        <select value={h?.site ?? ""} disabled aria-label="Site">
-          <option value={h?.site ?? ""}>{h?.site ?? "Not connected"}</option>
-        </select>
-      </label>
+      <SitePicker current={h?.site ?? null} />
       <label className="topbar-field">
         <span className="topbar-label">Camera</span>
         <select value={cameraFilter} onChange={(e) => setCameraFilter(e.target.value)} aria-label="Camera filter">
@@ -293,13 +322,19 @@ export function AppShell() {
   );
 }
 
-export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
-  const { hasRole, home } = useSession();
-  if (hasRole(...roles)) return <>{children}</>;
+/** ``accounts`` screens need an administrator of every site; ``act`` screens change things, so a
+ *  viewer may not open them. */
+export function RequireRole({ roles, children, accounts = false, act = false }: { roles: Role[]; children: ReactNode; accounts?: boolean; act?: boolean }) {
+  const { hasRole, isRole, canAct, home } = useSession();
+  const allowed = accounts ? isRole("admin") : hasRole(...roles) && (!act || canAct);
+  if (allowed) return <>{children}</>;
   return (
     <div className="page narrow">
       <h1>Not part of your role</h1>
-      <p className="muted">This screen is for {roles.join(" or ")} accounts. An administrator can change your role.</p>
+      <p className="muted">
+        This screen is for {accounts ? "administrators of every site" : act ? `${roles.join(" or ")} accounts that may make changes` : `${roles.join(" or ")} accounts`} on
+        this site. An administrator can change your role.
+      </p>
       <Link to={home()} className="btn">
         Go to your home screen
       </Link>

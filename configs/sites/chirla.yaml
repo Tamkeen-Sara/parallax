@@ -4,7 +4,8 @@
 # identity numbers measure Re-ID rather than detector errors. CHIRLA has no keypoints, so the
 # gait channel abstains here. On the GPU workstation, set detector: rfdetr and pose: rtmpose for
 # the full perception stack; the sidecar files still supply ground truth for the identity suite.
-site: chirla
+# Site B of Phase A. Both CHIRLA site files share one store and are one site.
+site_id: chirla_b
 # CHIRLA ships ground truth boxes and keypoints, the standard ground truth protocol. The site names this on purpose;
 # the health endpoint and the web app report it.
 allow_standins: [detector:sidecar, pose:sidecar]
@@ -15,37 +16,37 @@ cameras:
 - camera_id: cam01
   name: CHIRLA camera 1
   location: Office, camera 1
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_002/camera_1_2023-06-02-12-09-07.avi
   start_time: '2023-06-02T12:09:07'
 - camera_id: cam02
   name: CHIRLA camera 2
   location: Office, camera 2
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_002/camera_2_2023-06-02-12-09-07.avi
   start_time: '2023-06-02T12:09:07'
 - camera_id: cam03
   name: CHIRLA camera 3
   location: Office, camera 3
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_002/camera_3_2023-06-02-12-09-07.avi
   start_time: '2023-06-02T12:09:07'
 - camera_id: cam01
   name: CHIRLA camera 1
   location: Office, camera 1
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_006/camera_1_2023-06-13-13-24-46.avi
   start_time: '2023-06-13T13:24:46'
 - camera_id: cam02
   name: CHIRLA camera 2
   location: Office, camera 2
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_006/camera_2_2023-06-13-13-24-46.avi
   start_time: '2023-06-13T13:24:46'
 - camera_id: cam03
   name: CHIRLA camera 3
   location: Office, camera 3
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_006/camera_3_2023-06-13-13-24-46.avi
   start_time: '2023-06-13T13:24:46'
 perception:

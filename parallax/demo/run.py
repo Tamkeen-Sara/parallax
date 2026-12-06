@@ -12,35 +12,17 @@ from parallax.core.config import Settings, load_settings
 from parallax.core.context import Context
 
 
-KEPT_ON_RESET = ("user",)
-
-
 def reset_store(settings: Settings) -> None:
-    """Delete the run's store, evidence and event log. The artifact registry and accounts are kept.
+    """Delete the site's documents, vectors, evidence and event log. The artifact registry, the
+    accounts and their sign ins are kept, and so are other sites that share the same database."""
+    from parallax.core.store import Store
 
-    Replaying the footage from the start should not sign everyone out for good, so account
-    documents are read first and written back into the new store. Sessions are not kept.
-    """
     s = settings.store
-    kept: list[tuple[str, dict]] = []
-    db = Path(s.url.replace("sqlite:///", "")) if s.url.startswith("sqlite:///") else None
-    if db is not None and db.exists():
-        from parallax.core.store import Store
-
-        old = Store(s.url, s.evidence_dir)
-        kept = [(k, d) for k in KEPT_ON_RESET for d in old.query(k, limit=1_000_000)]
-        old.engine.dispose()
-    if db is not None:
-        db.unlink(missing_ok=True)
+    store = Store(s.url, s.evidence_dir, site_id=settings.site)
+    store.reset()
+    store.engine.dispose()
     shutil.rmtree(s.evidence_dir, ignore_errors=True)
     Path(s.eventlog_path).unlink(missing_ok=True)
-    if kept:
-        from parallax.core.store import Store
-
-        new = Store(s.url, s.evidence_dir)
-        for kind, doc in kept:
-            new.put(kind, doc["pseudonym"], doc, ts=doc.get("created_at"), status=doc.get("status"))
-        new.engine.dispose()
 
 
 def ensure_footage(settings: Settings) -> list[str]:

@@ -76,7 +76,7 @@ def test_snapshot_and_restore_round_trip(tmp_path):
     assert res["log_ok"]
     from parallax.core.store import Store
 
-    assert Store(ctx.settings.store.url, ctx.settings.store.evidence_dir).get("note", "a") == {"v": 2}
+    assert Store(ctx.settings.store.url, ctx.settings.store.evidence_dir, site_id=ctx.settings.site).get("note", "a")["v"] == 2
 
 
 def test_nightly_logs_every_job_and_continues_after_a_failure(tmp_path):

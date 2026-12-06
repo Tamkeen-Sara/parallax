@@ -5,6 +5,8 @@ import { useSession, type Role } from "../session";
 // those roles open. It reads only the session, so it shows exactly what the server granted.
 
 const ROLE_TEXT: Record<Role, string> = {
+  viewer: "Sees the live desk, cases, people and activity of a site, but changes nothing and cannot search by photo.",
+  site_admin: "Runs one site: everything an operator, annotator and adjudicator does there, plus its models, evaluation and health. Accounts stay with administrators.",
   operator: "Runs the live desk: the camera wall, alerts by severity, cited cases, person search and the activity log.",
   annotator: "Reviews machine proposals one item at a time, with the mouse or the keyboard, and follows their own progress.",
   adjudicator: "Settles items that two annotators labelled differently, so every label ends with one final answer.",
@@ -36,7 +38,9 @@ export default function ProfilePage() {
   if (!session) return null;
   const roles = session.roles as Role[];
   // Only the account's own roles open screens here, so an admin sees admin screens and the desk, not another person's queue.
-  const screens = SCREENS.filter((s) => isRole(...s.roles) || (session.roles.includes("admin") && s.roles.includes("operator")));
+  // A viewer opens the operator's reading screens; asking the agent is a change, so it is left out.
+  const reader = ["admin", "site_admin", "viewer"].some((r) => session.roles.includes(r));
+  const screens = SCREENS.filter((s) => isRole(...s.roles) || (reader && s.roles.includes("operator") && (s.to !== "/ask" || !isRole("viewer") || isRole("operator"))));
   return (
     <div className="page profile">
       <section className="profile-head panel">

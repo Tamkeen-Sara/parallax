@@ -11,7 +11,12 @@ only deliberately, and update every side of a contract in the same commit.
   hash of its event id, so the same footage always gives the same ids (`parallax/core/ids.py`).
   Operator questions, corrections and uploads keep random ids.
 - `store.py` is the shared store: `put/get/query` for JSON documents by `kind`, and
-  `add_vector/search` for vectors by `collection`.
+  `add_vector/search` for vectors by `collection`. Every row and every JSON document carries a
+  **`site_id`**, the `site_id` (or older `site`) of the site file that opened the store, and every
+  read and write is limited to that site, so several sites can share one database without seeing
+  each other. Accounts are global: the kinds `user`, `session`, `auth_failure`, `password_reset` and
+  `reset_request` are stored under the site id `*` and read through `Store.accounts`. A database made
+  before sites existed is migrated when it is first opened, and its rows take the opening site's id.
   Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`, `companion_edge` and `gallery_state` (Module 2 only, never served by the API), `track_boxes`, `attire_tag` and `analysis_report` (the evaluation side only, never read by decision code).
   Vector collections in use: `reid_tracklet` (Module 2 aggregated appearance per tracklet), `search_tracklet` (Module 3 text-searchable vector per tracklet).
 - `eventlog.py` is the hash-chained append-only log. Every pipeline writes its significant steps here.
@@ -81,7 +86,8 @@ regression_tolerance: 0.01
 
 | Method and path | Returns |
 |---|---|
-| `GET /api/health` | `{status, site, cameras, uptime_s, running, sim_time}` |
+| `GET /api/sites` | `[{site_id, data_class, cameras, roles, home}]`: the sites served here on which the caller holds a role, with those roles |
+| `GET /api/health` | `{status, site, site_id, data_class, cameras, uptime_s, running, sim_time}` |
 | `GET /api/cameras` | `[{camera_id, name, location, site, fps, frames, running, frame_ts, frame_idx, mode}]`; `frame_ts` and `frame_idx` are the footage time and number of the newest frame the server processed |
 | `GET /api/stream/{camera_id}` | MJPEG stream of annotated frames (boxes, global ids) |
 | `GET /api/snapshot/{camera_id}` | latest annotated JPEG, with headers `X-Frame-Ts` and `X-Frame-Idx` |
@@ -97,7 +103,7 @@ regression_tolerance: 0.01
 | `GET /api/identities/{global_id}` | `{identity, trajectory: [Tracklet]}` |
 | `GET /api/tracklets?camera_id=&global_id=&limit=` | `[Tracklet]` |
 | `POST /api/search` body `{query, camera_id?, ts_from?, ts_to?, k?}` | `{parsed, results: [{tracklet_id, global_id, camera_id, ts, score, thumb_ref, matched}]}` |
-| `POST /api/search/image` multipart `photo` or `tracklet_id`, `reason`, `ts_from`, `ts_to`, `camera_ids?` (comma separated), `k?` | `{results: [{tracklet_id, score, camera_id, ts, end_ts, thumb_ref, clip_url, module2_verdict, module2_id}], searched_tracklets, window, faces_masked, logged, score_meaning, embedder}`. Operators and admins only. Faces are masked before embedding, a reason and a window are required (422), calls are limited per user (429), and every call is written to the event log as `search_by_image` |
+| `POST /api/search/image` multipart `photo` or `tracklet_id`, `reason`, `ts_from`, `ts_to`, `camera_ids?` (comma separated), `k?` | `{results: [{tracklet_id, score, camera_id, ts, end_ts, thumb_ref, clip_url, module2_verdict, module2_id}], searched_tracklets, window, faces_masked, logged, score_meaning, embedder}`. Operators, site administrators and administrators only. Faces are masked before embedding, a reason and a window are required (422), calls are limited per user (429), and every call is written to the event log as `search_by_image` |
 | `GET /api/activity?camera_id=&limit=` | `[ActivitySummary]` |
 | `GET /api/evidence/{ref}` | JPEG evidence image |
 | `GET /api/registry` | registry entries |
@@ -106,6 +112,31 @@ regression_tolerance: 0.01
 | `GET /api/log/verify` | `{ok, records, broken_at}` |
 | `GET /api/metrics/live` | `{fps, frames, tier_counts, escalation_rate, latency_ms, api_cost_usd, queue, dropped, mode}`; `dropped` counts frames skipped in realtime mode and is always 0 in replay mode |
 | `GET /metrics` | Prometheus text format |
+
+### Sites and roles
+
+One server may serve several sites (`parallax serve --site a.yaml --site b.yaml`). Every route,
+the WebSocket included, takes an optional **`site`** query parameter. Without it the request goes to
+the site in the `parallax_site` cookie, which the web app sets when the operator switches site, and
+otherwise to the first site. An unknown site answers 404 (the WebSocket closes with code 4404).
+
+An account's `roles` is a map from site id to roles, for example
+`{"meva_a": ["operator"], "*": ["viewer"]}`, where `*` means every site. A plain list, as older
+accounts hold, means those roles on every site. The roles on a site are that site's roles plus the
+`*` roles. `/api/auth/me` returns `{pseudonym, roles, site, site_roles}`, where `roles` are the
+effective roles on the requested site and `site_roles` is the whole map.
+
+| Role | May |
+|---|---|
+| `viewer` | read every screen of the site (GET) and run text search; no photo search, acknowledgements, corrections or questions to the agent |
+| `operator` | the live wall, events, cases, search (photo search included), questions to the agent |
+| `annotator`, `adjudicator` | the review and adjudication screens |
+| `site_admin` | everything on that site (it includes viewer, operator, annotator and adjudicator) except the accounts |
+| `admin` | everything on every site, and the accounts (`/api/users`); granted only for `*`, and given for one site it counts as `site_admin` there |
+
+An account without a role on a site gets 403 from every route of that site, so an operator of
+one site sees nothing of another. `POST /api/users/{pseudonym}/roles` body `{roles, site?}` sets the
+roles on one site (`*` by default) and keeps the others; a map replaces all of them.
 
 WebSocket `GET /ws` pushes `{topic, data}` messages. Topics: `tracks`, `event`, `event_update`,
 `alert`, `case`, `identity`, `activity`, `metrics`.

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type ParallaxEvent } from "../api";
 import { useSite } from "../cameras";
+import { useSession } from "../session";
 import { AsyncBlock, ClipButton, ClipPlayer, Empty, EventStatusBadge, KeyValue, Lightbox, PageHeader, SeverityBadge, Thumb } from "../components/ui";
 import { useLiveTopic } from "../useLive";
 import { fmtDateTime, fmtDuration, fmtPct, humanize, useAsync } from "../util";
@@ -13,6 +14,7 @@ export default function EventPage() {
   const { cameraName, cameraLocation } = useSite();
   const [box, setBox] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
+  const { canAct } = useSession();
   const [acking, setAcking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -70,6 +72,8 @@ export default function EventPage() {
                   <ClipButton small={false} onClick={() => setWatching(true)} />
                   {acked ? (
                     <span className="acked-by">Acknowledged by {acked}</span>
+                  ) : !canAct ? (
+                    <span className="muted small">Not acknowledged yet</span>
                   ) : (
                     <button type="button" className="btn" onClick={ack} disabled={acking}>
                       {acking ? "Acknowledging" : "Acknowledge"}

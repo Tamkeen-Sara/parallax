@@ -5,6 +5,7 @@ import { useSite } from "../cameras";
 import { Empty, ErrorNote, GidChip, Loading, PageHeader, SearchTabs, Thumb } from "../components/ui";
 import { fmtDateTime, fmtPct } from "../util";
 import PhotoSearch from "./PhotoSearch";
+import { useSession } from "../session";
 
 function toTs(v: string): number | undefined {
   if (!v) return undefined;
@@ -28,6 +29,8 @@ function parsedTerms(p: SearchResponse["parsed"]): string[] {
 
 export default function SearchPage() {
   const [mode, setMode] = useState<"text" | "photo">("text");
+  // Search by photo is logged and limited to operators; a viewer searches by description only.
+  const { canAct: canPhoto } = useSession();
 
   return (
     <div className="page">
@@ -40,11 +43,13 @@ export default function SearchPage() {
         <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
           By description
         </button>
-        <button type="button" aria-pressed={mode === "photo"} onClick={() => setMode("photo")}>
-          By photo
-        </button>
+        {canPhoto ? (
+          <button type="button" aria-pressed={mode === "photo"} onClick={() => setMode("photo")}>
+            By photo
+          </button>
+        ) : null}
       </div>
-      {mode === "photo" ? <PhotoSearch /> : null}
+      {mode === "photo" && canPhoto ? <PhotoSearch /> : null}
       {mode === "text" ? <DescriptionSearch /> : null}
     </div>
   );

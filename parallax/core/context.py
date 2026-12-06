@@ -20,16 +20,21 @@ class Context:
     log: EventLog
     registry: Registry
     bus: Bus = field(default_factory=Bus)
+    # Sites served together share one sign in; this names the site whose cookie they all use.
+    auth_scope: Optional[str] = None
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "Context":
         s = settings.store
-        return cls(
+        ctx = cls(
             settings=settings,
-            store=Store(s.url, s.evidence_dir),
+            store=Store(s.url, s.evidence_dir, site_id=settings.site),
             log=EventLog(s.eventlog_path),
             registry=Registry(s.artifacts_dir),
         )
+        if ctx.store.migrated:
+            ctx.log.append("store_migrated_to_sites", "store", {"site_id": settings.site, "rows": ctx.store.migrated})
+        return ctx
 
     @classmethod
     def load(cls, config_path: Optional[str | Path] = None) -> "Context":

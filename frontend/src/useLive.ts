@@ -1,5 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { sessionToken, type IdentityVerdictKind, type Severity } from "./api";
+import { sessionToken, withSite, type IdentityVerdictKind, type Severity } from "./api";
 
 export type Topic = "tracks" | "event" | "event_update" | "alert" | "case" | "identity" | "activity" | "metrics";
 
@@ -50,7 +50,7 @@ function wsUrl(): string {
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
   // The token goes along because browsers share cookies between localhost ports.
   const token = sessionToken();
-  return `${proto}://${window.location.host}/ws${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+  return `${proto}://${window.location.host}${withSite(`/ws${token ? `?token=${encodeURIComponent(token)}` : ""}`)}`;
 }
 
 // Tracks arrive many times per second per camera, so they are batched into state at most

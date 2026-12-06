@@ -93,7 +93,7 @@ def account_router(ctx: Any) -> APIRouter:
 
     @router.get("/auth/me")
     def me(user: dict[str, Any] = Depends(require())) -> dict[str, Any]:
-        return {"pseudonym": user["pseudonym"], "roles": user["roles"]}
+        return {"pseudonym": user["pseudonym"], "roles": user["roles"], "site": ctx.settings.site, "site_roles": user.get("site_roles", {})}
 
     @router.get("/users")
     def users(user: dict[str, Any] = Depends(require("admin"))) -> list[dict[str, Any]]:
@@ -102,15 +102,17 @@ def account_router(ctx: Any) -> APIRouter:
     @router.post("/users")
     def create(body: dict[str, Any] = Body(...), user: dict[str, Any] = Depends(require("admin"))) -> dict[str, Any]:
         try:
-            return A.create_user(ctx, str(body.get("pseudonym", "")), str(body.get("password", "")), list(body.get("roles") or []),
-                                 body.get("email"), by=user["pseudonym"])
+            roles = body.get("roles") or []
+            return A.create_user(ctx, str(body.get("pseudonym", "")), str(body.get("password", "")), roles if isinstance(roles, dict) else list(roles),
+                                 body.get("email"), by=user["pseudonym"], on=str(body.get("site") or A.ALL_SITES))
         except A.AuthError as e:
             raise fail(e)
 
     @router.post("/users/{pseudonym}/roles")
     def roles(pseudonym: str, body: dict[str, Any] = Body(...), user: dict[str, Any] = Depends(require("admin"))) -> dict[str, Any]:
         try:
-            return A.approve(ctx, user["pseudonym"], pseudonym, list(body.get("roles") or []))
+            roles = body.get("roles") or []
+            return A.approve(ctx, user["pseudonym"], pseudonym, roles if isinstance(roles, dict) else list(roles), body.get("site"))
         except A.AuthError as e:
             raise fail(e)
 

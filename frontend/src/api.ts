@@ -412,7 +412,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const token = sessionToken();
   try {
-    res = await fetch(path, {
+    res = await fetch(withSite(path), {
       ...init,
       headers: {
         Accept: "application/json",
@@ -517,13 +517,70 @@ export interface EvalJob {
     summary?: { status: string; pass: number; fail: number; skipped: number; error: number };
   } | null;
 }
+// The site this tab works on. One server can hold several sites; every API call names the chosen
+// one with ?site=, and a cookie carries it for plain links to images, clips and frames. With no
+// choice yet the server answers for its first site.
+const SITE_KEY = "parallax-site";
+const SITE_COOKIE = "parallax_site";
+
+function readSite(): string | null {
+  try {
+    return localStorage.getItem(SITE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+let chosenSite: string | null = readSite();
+
+function writeSiteCookie(site: string | null): void {
+  if (typeof document === "undefined") return;
+  document.cookie = site
+    ? `${SITE_COOKIE}=${encodeURIComponent(site)}; path=/; SameSite=Strict`
+    : `${SITE_COOKIE}=; path=/; max-age=0; SameSite=Strict`;
+}
+writeSiteCookie(chosenSite);
+
+export function currentSite(): string | null {
+  return chosenSite;
+}
+
+export function setCurrentSite(site: string | null): void {
+  chosenSite = site;
+  try {
+    if (site) localStorage.setItem(SITE_KEY, site);
+    else localStorage.removeItem(SITE_KEY);
+  } catch {
+    // Storage blocked: the choice lasts until the page reloads.
+  }
+  writeSiteCookie(site);
+}
+
+/** The path with ?site= added for API calls, unless it already names one. */
+export function withSite(path: string): string {
+  if (!chosenSite || !(path.startsWith("/api/") || path.startsWith("/ws")) || path.startsWith("/api/sites") || /[?&]site=/.test(path)) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}site=${encodeURIComponent(chosenSite)}`;
+}
+
 const enc = encodeURIComponent;
 
 export const OPERATOR = "operator";
 
 export interface Session {
   pseudonym: string;
+  /** Roles on the current site, as the server computed them. */
   roles: string[];
+  /** Every role of the account, by site id; "*" means every site. */
+  site_roles?: Record<string, string[]>;
+  site?: string;
+}
+
+export interface SiteInfo {
+  site_id: string;
+  data_class: "campus" | "public";
+  cameras: number;
+  roles: string[];
+  home: boolean;
 }
 
 export interface ReviewItem {
@@ -577,7 +634,8 @@ export interface AuthConfig {
 
 export interface Account {
   pseudonym: string;
-  roles: string[];
+  /** Roles by site id; "*" means every site. */
+  roles: Record<string, string[]>;
   status: "pending" | "active" | "disabled";
   email: string | null;
   google: boolean;
@@ -600,8 +658,9 @@ export const auth = {
 
 export const users = {
   list: () => request<Account[]>("/api/users"),
-  create: (body: { pseudonym: string; password: string; roles: string[]; email?: string }) => request<Account>("/api/users", json(body)),
-  setRoles: (pseudonym: string, roles: string[]) => request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/roles`, json({ roles })),
+  create: (body: { pseudonym: string; password: string; roles: string[]; site?: string; email?: string }) => request<Account>("/api/users", json(body)),
+  /** Set the roles on one site ("*" for every site), keeping the account's roles on other sites. */
+  setRoles: (pseudonym: string, roles: string[], site = "*") => request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/roles`, json({ roles, site })),
   setStatus: (pseudonym: string, status: "active" | "disabled") =>
     request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/status`, json({ status })),
   resets: () => request<{ pseudonym: string; requested_at: number }[]>("/api/users/resets"),
@@ -674,6 +733,7 @@ export const pipeline = {
 export const api = {
   playback: (cameraId: string) => request<{ ref: string; url: string }>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
   health: () => request<Health>("/api/health"),
+  sites: () => request<SiteInfo[]>("/api/sites"),
   cameras: () => request<CameraInfo[]>("/api/cameras"),
   events: (p: { status?: string; camera_id?: string; limit?: number } = {}) =>
     request<ParallaxEvent[]>(`/api/events${qs(p)}`),

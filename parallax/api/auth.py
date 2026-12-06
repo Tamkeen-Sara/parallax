@@ -7,10 +7,14 @@ after ``auth.session_hours``; the store keeps only its SHA-256 hash. The token i
 bearer token and as an HttpOnly, SameSite=Strict cookie, so images, camera streams and the
 WebSocket work without the page handling it.
 
-Roles: ``operator`` (the live desk), ``annotator`` (reviews assigned items), ``adjudicator``
-(settles disagreements) and ``admin`` (everything, including users). People are known by a
-pseudonym in every study table; an email address, when given, is kept only for sign in and
-password resets.
+Roles: ``viewer`` (sees a site's desk, cases and results but changes nothing and cannot search by
+photo), ``operator`` (the live desk), ``annotator`` (reviews assigned items), ``adjudicator``
+(settles disagreements), ``site_admin`` (everything on one site except accounts) and ``admin``
+(everything on every site, including accounts). Roles are held per site, as a map from site id to
+roles, where ``*`` means every site: ``{"meva_a": ["operator"], "*": ["viewer"]}``. A server for one
+site sees, for each account, the roles on that site plus the ``*`` roles (``roles_on``). People are
+known by a pseudonym in every study table; an email address, when given, is kept only for sign in
+and password resets.
 
 Sign up creates a pending account with no role. An administrator approves it and chooses its
 roles. A forgotten password gets a one-time reset link that expires after an hour: it is emailed
@@ -40,7 +44,10 @@ import time
 from email.message import EmailMessage
 from typing import Any, Callable, Optional
 
-ROLES = ("operator", "annotator", "adjudicator", "admin")
+ROLES = ("viewer", "operator", "annotator", "adjudicator", "site_admin", "admin")
+ALL_SITES = "*"
+# What site_admin includes on its own site, besides the administrator screens of that site.
+SITE_ADMIN_INCLUDES = ("viewer", "operator", "annotator", "adjudicator")
 ITERATIONS = 200_000
 RESET_SECONDS = 3600
 LOCK_FAILURES = 10
@@ -48,10 +55,16 @@ LOCK_WINDOW = 15 * 60
 COOKIE = "parallax_session"
 
 
+def _site_of(ctx: Any) -> str:
+    return str(getattr(ctx.settings, "site", "") or "")
+
+
 def cookie_name(ctx: Any) -> str:
-    """The session cookie name of one site. Browsers share cookies between localhost ports, so two servers
-    on one machine would otherwise overwrite each other's sign in; the site name keeps them apart."""
-    site = "".join(ch if ch.isalnum() else "_" for ch in str(getattr(ctx.settings, "site", "") or ""))
+    """The session cookie name of one server. Browsers share cookies between localhost ports, so two servers
+    on one machine would otherwise overwrite each other's sign in; the site name keeps them apart. Sites
+    served together share one sign in, so they share the cookie of the first site (``auth_scope``)."""
+    scope = getattr(ctx, "auth_scope", None) or _site_of(ctx)
+    site = "".join(ch if ch.isalnum() else "_" for ch in str(scope))
     return f"{COOKIE}_{site}" if site else COOKIE
 PSEUDONYM_RE = re.compile(r"^[a-z][a-z0-9_.-]{2,31}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -99,28 +112,81 @@ def _status(u: dict[str, Any]) -> str:
     return u.get("status") or ("active" if u.get("active", True) else "disabled")
 
 
+def normalise_roles(value: Any) -> dict[str, list[str]]:
+    """Roles as a map from site id to roles. A plain list, as accounts made before sites existed
+    hold, means those roles on every site."""
+    if not value:
+        return {}
+    if isinstance(value, (list, tuple)):
+        return {ALL_SITES: sorted(set(value))}
+    return {str(site): sorted(set(rs)) for site, rs in dict(value).items() if rs}
+
+
+def roles_on(user: dict[str, Any], site: str) -> list[str]:
+    """The roles an account holds on one site: that site's roles plus the ones for every site.
+    ``admin`` counts only for every site; given for one site it means ``site_admin`` there.
+    ``site_admin`` includes viewer, operator, annotator and adjudicator."""
+    m = normalise_roles(user.get("site_roles", user.get("roles")))
+    out = set(m.get(ALL_SITES, []))
+    for r in m.get(site, []) if site != ALL_SITES else []:
+        out.add("site_admin" if r == "admin" else r)
+    if "site_admin" in out:
+        out.update(SITE_ADMIN_INCLUDES)
+    return sorted(out)
+
+
+def permitted(roles: list[str], required: tuple[str, ...], path: str, method: str) -> bool:
+    """Whether roles held on the request's site allow a route that needs ``required`` (besides admin).
+
+    ``site_admin`` may use every route of its site except account management. ``viewer`` may read
+    wherever an operator may (GET, and the text search, which is a query sent as POST), but may not
+    search by photo or change anything.
+    """
+    held = set(roles)
+    if "admin" in held or held & set(required):
+        return True
+    if "site_admin" in held and not path.startswith("/api/users"):
+        return True
+    reading = method in ("GET", "HEAD") or (method == "POST" and path.rstrip("/") == "/api/search")
+    return "viewer" in held and reading and "operator" in required and not path.startswith("/api/search/image")
+
+
+def _check_roles(m: dict[str, list[str]]) -> dict[str, list[str]]:
+    bad = sorted({r for rs in m.values() for r in rs if r not in ROLES})
+    if bad or not any(m.values()):
+        raise AuthError(f"Roles must be chosen from {', '.join(ROLES)}.")
+    if any("admin" in rs for site, rs in m.items() if site != ALL_SITES):
+        raise AuthError("admin is for every site; use site_admin for one site.")
+    return m
+
+
+def _roles_map(roles: Any, on: str = ALL_SITES) -> dict[str, list[str]]:
+    """``roles`` given as a map, or as a list meaning those roles on site ``on``."""
+    return _check_roles(normalise_roles(roles) if isinstance(roles, dict) else ({on: sorted(set(roles))} if roles else {}))
+
+
 def _put_user(ctx: Any, user: dict[str, Any]) -> None:
     user["status"] = _status(user)
+    user["roles"] = normalise_roles(user.get("roles"))
     ctx.store.put("user", user["pseudonym"], user, ts=user.get("created_at", time.time()), status=user["status"])
 
 
 def public_user(u: dict[str, Any]) -> dict[str, Any]:
-    return {"pseudonym": u["pseudonym"], "roles": u["roles"], "status": _status(u), "email": u.get("email"),
+    return {"pseudonym": u["pseudonym"], "roles": normalise_roles(u.get("roles")), "status": _status(u), "email": u.get("email"),
             "google": bool(u.get("google_sub")), "created_at": u.get("created_at"), "requested_role": u.get("requested_role")}
 
 
-def create_user(ctx: Any, pseudonym: str, password: str, roles: list[str], email: Optional[str] = None,
-                by: str = "cli") -> dict[str, Any]:
-    """An active account with roles, made by an administrator or from the command line."""
+def create_user(ctx: Any, pseudonym: str, password: str, roles: Any, email: Optional[str] = None,
+                by: str = "cli", on: str = ALL_SITES) -> dict[str, Any]:
+    """An active account with roles, made by an administrator or from the command line. ``roles``
+    is a map from site to roles, or a list meaning those roles on site ``on`` (every site by default)."""
     p = _check_pseudonym(pseudonym)
-    bad = [r for r in roles if r not in ROLES]
-    if bad or not roles:
-        raise AuthError(f"Roles must be chosen from {', '.join(ROLES)}.")
+    m = _roles_map(roles, on)
     _check_password(password)
     if ctx.store.get("user", p):
         raise AuthError(f"The pseudonym {p} is taken.")
     salt = secrets.token_bytes(16)
-    user = {"pseudonym": p, "roles": sorted(set(roles)), "status": "active", "salt": salt.hex(),
+    user = {"pseudonym": p, "roles": m, "status": "active", "salt": salt.hex(),
             "hash": _hash(password, salt), "email": (email or "").strip().lower() or None, "created_at": time.time(),
             "approved_by": by}
     _put_user(ctx, user)
@@ -138,27 +204,32 @@ def sign_up(ctx: Any, pseudonym: str, email: str, password: str, requested_role:
     if not EMAIL_RE.match(email):
         raise AuthError("Enter a valid email address; it is used only for sign in and password resets.")
     _domain_ok(ctx, email)
-    if requested_role not in ROLES or requested_role == "admin":
-        raise AuthError("Request the operator, annotator or adjudicator role. Administrators are appointed.")
+    if requested_role not in ROLES or requested_role in ("admin", "site_admin"):
+        raise AuthError("Request the viewer, operator, annotator or adjudicator role. Administrators are appointed.")
     _check_password(password)
     if ctx.store.get("user", p) or _find_by_email(ctx, email):
         raise AuthError("That pseudonym or email is already registered. Sign in, or use Forgot password.")
     salt = secrets.token_bytes(16)
-    user = {"pseudonym": p, "roles": [], "status": "pending", "salt": salt.hex(), "hash": _hash(password, salt),
+    user = {"pseudonym": p, "roles": {}, "status": "pending", "salt": salt.hex(), "hash": _hash(password, salt),
             "email": email, "requested_role": requested_role, "created_at": time.time()}
     _put_user(ctx, user)
     ctx.log.append("auth.sign_up", "auth", {"pseudonym": p, "requested_role": requested_role})
     return public_user(user)
 
 
-def approve(ctx: Any, admin: str, pseudonym: str, roles: list[str]) -> dict[str, Any]:
+def approve(ctx: Any, admin: str, pseudonym: str, roles: Any, on: Optional[str] = None) -> dict[str, Any]:
+    """Activate an account and set its roles. A map replaces all of them; a list sets the roles on
+    site ``on`` and keeps the account's roles on other sites (every site when ``on`` is not given)."""
     u = ctx.store.get("user", pseudonym)
     if u is None:
         raise AuthError(f"No account {pseudonym}.")
-    bad = [r for r in roles if r not in ROLES]
-    if bad or not roles:
-        raise AuthError(f"Roles must be chosen from {', '.join(ROLES)}.")
-    u.update({"roles": sorted(set(roles)), "status": "active", "approved_by": admin})
+    if isinstance(roles, dict) or on is None:
+        m = _roles_map(roles, ALL_SITES)
+    else:
+        m = normalise_roles(u.get("roles"))
+        m[on] = sorted(set(roles))
+        m = _check_roles({k: v for k, v in m.items() if v})
+    u.update({"roles": m, "status": "active", "approved_by": admin})
     _put_user(ctx, u)
     ctx.log.append("auth.approved", "auth", {"pseudonym": pseudonym, "roles": u["roles"], "by": admin})
     return public_user(u)
@@ -187,10 +258,11 @@ def _session(ctx: Any, user: dict[str, Any], how: str) -> dict[str, Any]:
     cfg = _cfg(ctx)
     hours = cfg.session_hours if cfg is not None else 12
     token = secrets.token_urlsafe(32)
-    session = {"pseudonym": user["pseudonym"], "roles": user["roles"], "expires": time.time() + hours * 3600}
+    here = roles_on(user, _site_of(ctx))
+    session = {"pseudonym": user["pseudonym"], "expires": time.time() + hours * 3600}
     ctx.store.put("session", _sha(token), session, ts=time.time())
-    ctx.log.append("auth.sign_in", "auth", {"pseudonym": user["pseudonym"], "roles": user["roles"], "how": how})
-    return {"token": token, "pseudonym": user["pseudonym"], "roles": user["roles"], "expires": session["expires"]}
+    ctx.log.append("auth.sign_in", "auth", {"pseudonym": user["pseudonym"], "roles": here, "how": how})
+    return {"token": token, "pseudonym": user["pseudonym"], "roles": here, "site_roles": normalise_roles(user.get("roles")), "expires": session["expires"]}
 
 
 def sign_in(ctx: Any, identifier: str, password: str) -> dict[str, Any]:
@@ -221,7 +293,9 @@ def session_for(ctx: Any, token: Optional[str]) -> Optional[dict[str, Any]]:
     u = ctx.store.get("user", s["pseudonym"])
     if not u or _status(u) != "active":
         return None
-    return {**s, "roles": u["roles"]}
+    # Roles are read from the account on every request, for the site this server holds, so a role
+    # change or a role on another site takes effect at once.
+    return {**s, "roles": roles_on(u, _site_of(ctx)), "site_roles": normalise_roles(u.get("roles"))}
 
 
 def sign_out(ctx: Any, token: str) -> None:
@@ -335,7 +409,7 @@ def google_sign_in(ctx: Any, credential: str, verifier: Optional[Callable[[str, 
         pseudonym = f"g.{base}"
         while ctx.store.get("user", pseudonym):
             pseudonym = f"g.{base}{secrets.randbelow(1000)}"
-        user = {"pseudonym": pseudonym, "roles": [], "status": "pending", "email": email, "google_sub": sub,
+        user = {"pseudonym": pseudonym, "roles": {}, "status": "pending", "email": email, "google_sub": sub,
                 "requested_role": "operator", "created_at": time.time()}
         _put_user(ctx, user)
         ctx.log.append("auth.sign_up", "auth", {"pseudonym": pseudonym, "requested_role": "operator", "how": "google"})
@@ -365,7 +439,7 @@ def requirer(ctx: Any) -> Callable[..., Any]:
             s = session_for(ctx, token_from(authorization, request.cookies.get(cookie_name(ctx))))
             if s is None:
                 raise HTTPException(status_code=401, detail="Sign in first. Your session may have expired.")
-            if roles and not ({"admin", *roles} & set(s["roles"])):
+            if roles and not permitted(s["roles"], tuple(r for r in roles if r != "admin"), request.url.path, request.method):
                 raise HTTPException(status_code=403, detail=f"This needs one of the roles {sorted(roles)}.")
             return s
         return dep

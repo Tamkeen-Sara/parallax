@@ -31,3 +31,12 @@ events, which a fingerprint of each run proves. Replaying stored footage is now 
 not only in Re-ID: events, alerts, cases and activity summaries are recognised and not repeated. The
 activity log was also fixed to count people who were still in view when its window closed. The live
 wall now shows the server's frame and its time instead of a clip playing on its own in the browser.
+
+## 2026-12-07 02:20 - F3 Site id everywhere and roles per site
+
+The platform assumed one site, so two sites sharing a database would mix their people and events,
+and an account was either allowed everything or nothing. Now every stored record says which site it
+belongs to and each site only ever reads its own, old databases are converted on first open, and one
+server can serve several sites with a site picker in the web app. Roles are held per site, with two
+new ones (a read only viewer and a site administrator), so an operator of one site sees nothing of
+another, and the screens hide the actions a role may not take.

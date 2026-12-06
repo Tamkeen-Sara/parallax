@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, snapshotUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
 import { useSite } from "../cameras";
+import { useSession } from "../session";
 import { CameraFilterNote } from "../components/CameraFilterNote";
 import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, SeverityBadge } from "../components/ui";
 import { useLive, useLiveTopic, type AlertMessage, type TracksMessage } from "../useLive";
@@ -183,6 +184,7 @@ function DeskSummary({ items, cameras, tracks }: { items: QueueItem[] | null; ca
 // are open it says so plainly.
 function AttentionPanel({ queue }: { queue: AlertQueueState }) {
   const { cameraName } = useSite();
+  const { canAct } = useSession();
   const top = (queue.items ?? [])
     .filter(isOpen)
     .sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || b.ts - a.ts)
@@ -225,9 +227,11 @@ function AttentionPanel({ queue }: { queue: AlertQueueState }) {
                 <button type="button" className="btn btn-small" onClick={() => queue.open(i)}>
                   {i.case_id ? "Open case" : "Open event"}
                 </button>
-                <button type="button" className="btn btn-small btn-primary" disabled={queue.busy.has(i.event_id)} onClick={() => void queue.ack(i.event_id)}>
-                  {queue.busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
-                </button>
+                {canAct ? (
+                  <button type="button" className="btn btn-small btn-primary" disabled={queue.busy.has(i.event_id)} onClick={() => void queue.ack(i.event_id)}>
+                    {queue.busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
+                  </button>
+                ) : null}
               </div>
             </article>
           ))}
@@ -530,6 +534,7 @@ const QUEUE_PAGE = 20;
 
 function AlertQueue({ queue }: { queue: AlertQueueState }) {
   const { cameraName } = useSite();
+  const { canAct } = useSession();
   const { items, error, ackErr, busy, load, ack, open } = queue;
   const [filter, setFilter] = useState<"open" | "all">("open");
   const [limit, setLimit] = useState(QUEUE_PAGE);
@@ -590,7 +595,7 @@ function AlertQueue({ queue }: { queue: AlertQueueState }) {
               <div className="qi-actions">
                 {i.acked_by ? (
                   <span className="acked-by">Acknowledged by {i.acked_by}</span>
-                ) : (
+                ) : !canAct ? null : (
                   <button type="button" className="btn btn-small" disabled={busy.has(i.event_id)} onClick={() => ack(i.event_id)}>
                     {busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
                   </button>

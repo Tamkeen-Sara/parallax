@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { useSession } from "../../session";
 
 const TABS = [
   { to: "overview", label: "Overview" },
@@ -13,10 +14,13 @@ const TABS = [
 ];
 
 export default function AdminLayout() {
+  // Account management is for administrators of every site; a site admin sees the other tabs.
+  const { isRole } = useSession();
+  const tabs = TABS.filter((t) => t.to !== "users" || isRole("admin"));
   return (
     <div className="admin">
       <nav className="tabs" aria-label="Admin sections">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} className={({ isActive }) => `tab${isActive ? " active" : ""}`}>
             {t.label}
           </NavLink>
