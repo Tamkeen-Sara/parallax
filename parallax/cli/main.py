@@ -64,7 +64,7 @@ def serve(
     site: str = SITE,
     host: str = typer.Option("0.0.0.0", help="Interface to bind"),
     port: int = typer.Option(8000, help="Port"),
-    reset: bool = typer.Option(True, help="Start from an empty store (the registry is kept)"),
+    reset: bool = typer.Option(False, "--reset/--no-reset", help="Start from an empty store (the registry is kept). Off by default: a restart keeps every identity and carries on."),
     live: bool = typer.Option(True, help="Start the live pipeline on startup"),
     speed: float = typer.Option(1.0, help="Playback speed for recorded footage"),
     build: str = typer.Option("", "--build", help="research (any bundle allowed for research) or product (product-tagged bundles only); default from the site file"),
@@ -100,6 +100,20 @@ def serve(
         raise typer.Exit(code=3)
     typer.echo(f"Parallax on http://{host}:{port}  (site {settings.site}, {settings.build} build, {len(settings.cameras)} recordings)")
     uvicorn.run(app_, host=host, port=port, log_level="warning")
+
+
+@app.command("reset")
+def reset_cmd(site: str = SITE, yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation")) -> None:
+    """Delete the site's identities, tracklets, cases, evidence and event log. Accounts are kept."""
+    from parallax.core.config import load_settings
+    from parallax.demo.run import reset_store
+
+    settings = load_settings(site)
+    if not yes and not typer.confirm(f"This deletes every identity, case and event of site '{settings.site}'. Continue?", default=False):
+        typer.echo("Nothing changed.")
+        raise typer.Exit(code=1)
+    reset_store(settings)
+    typer.echo(f"Site '{settings.site}' reset.")
 
 
 @demo_app.command("footage")

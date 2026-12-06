@@ -98,6 +98,7 @@ class ReIDModule(Module):
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
                 self.gait.set_calibration(site_cal["gait_centre"], site_cal["gait_scale"])
         self.gallery = Gallery(cfg, self.gait, calibration)
+        restored = self._restore_gallery(ctx)
         self.builder = TrackletBuilder(cfg, self.gait, ctx.settings.perception.sample_fps)
         self.pending: list[tuple[TrackletData, Optional[np.ndarray], float]] = []
         self.listeners: list = []  # callables receiving (TrackletData) after a verdict
@@ -113,7 +114,27 @@ class ReIDModule(Module):
         self.last_segment: dict[tuple[str, int], str] = {}
         self.seen: dict[str, Seen] = {}  # every decided tracklet with appearance, for consolidation
         self._last_consolidation: Optional[float] = None
-        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}})
+        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}, "restored_identities": restored, "next_id_number": self.gallery.next_no})
+
+    @staticmethod
+    def _id_number(gid: Optional[str]) -> int:
+        digits = str(gid or "")[1:]
+        return int(digits) if str(gid or "").startswith("P") and digits.isdigit() else 0
+
+    def _restore_gallery(self, ctx) -> int:
+        """Reload identities, the companion graph and the id counter that an earlier run saved, so a
+        restart carries on with the same people instead of starting again at P1. Returns how many
+        identities were restored."""
+        store = ctx.store
+        identities = store.query("identity", limit=1_000_000)
+        state = store.get("gallery_state", "reid")
+        if not identities and state is None:
+            return 0
+        used = max((self._id_number(d.get("global_id")) for d in identities), default=0)
+        for d in store.query("tracklet", limit=1_000_000):
+            used = max(used, self._id_number(d.get("global_id")))
+        self.gallery.restore(state, identities, store.query("companion_edge", limit=1_000_000), used)
+        return len(self.gallery.ids)
 
     # Tier 1, every frame.
     def on_frame(self, fc: FrameContext) -> list:
@@ -322,6 +343,7 @@ class ReIDModule(Module):
             self.ctx.store.put("identity", ident.gid, doc, ts=ident.first_ts, global_id=ident.gid, status="provisional" if ident.provisional else "confirmed")
         for gone in [g for _, g, _ in merges]:
             self.ctx.store.put("identity", gone, {"global_id": gone, "merged_into": True}, global_id=gone, status="merged")
+        self.ctx.store.put("gallery_state", "reid", self.gallery.state_doc())
         self.ctx.bus.publish("identity", {"count": len(self.gallery.ids), "stats": dict(self.stats)})
 
     def _live_labels(self, fc: FrameContext) -> None:

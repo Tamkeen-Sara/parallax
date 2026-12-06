@@ -91,8 +91,34 @@ class Identity:
             "outfit_vectors": [o.vec.round(5).tolist() for o in self.outfits],
             "outfit_meta": [{"count": o.count, "first_ts": o.first_ts, "last_ts": o.last_ts} for o in self.outfits],
             "gait_vector": self.gait.round(5).tolist() if self.gait is not None else None,
+            "gait_count": self.gait_count,
             "intervals": self.intervals[-200:],
         }
+
+    @classmethod
+    def from_doc(cls, doc: dict[str, Any]) -> "Identity":
+        """Rebuild an identity from the document written by ``to_doc``, so a restart keeps the profile."""
+        vectors = doc.get("outfit_vectors") or []
+        meta = doc.get("outfit_meta") or []
+        outfits = [
+            Outfit(np.asarray(v, dtype=np.float32), int(m.get("count", 1)), float(m.get("first_ts", 0.0)), float(m.get("last_ts", 0.0)))
+            for v, m in zip(vectors, meta)
+        ]
+        gait = doc.get("gait_vector")
+        return cls(
+            gid=doc["global_id"],
+            created_ts=float(doc.get("created_ts", 0.0)),
+            provisional=bool(doc.get("provisional", True)),
+            outfits=outfits,
+            gait=np.asarray(gait, dtype=np.float32) if gait is not None else None,
+            gait_count=int(doc.get("gait_count", 1 if gait is not None else 0)),
+            intervals=[(float(a), float(b), str(c)) for a, b, c in doc.get("intervals", [])],
+            sightings=int(doc.get("sightings", 0)),
+            cameras=set(doc.get("cameras", [])),
+            days=set(doc.get("days", [])),
+            thumb_ref=doc.get("thumb_ref"),
+            merged_from=list(doc.get("merged_from", [])),
+        )
 
 
 @dataclass
@@ -177,6 +203,28 @@ class Gallery:
         ch.gait_weight = g_w / (a_w + g_w)
         ch.route = "appearance" if g_w == 0 else ("gait-led" if g_w > a_w else "appearance-led")
         return Scored(fused, ch)
+
+    def state_doc(self) -> dict[str, Any]:
+        """What the gallery keeps besides its identities: the id counter and the per-camera means."""
+        return {
+            "next_no": self.next_no,
+            "cam_n": dict(self.cam_n),
+            "cam_mean": {c: m.round(5).tolist() for c, m in self.cam_mean.items()},
+        }
+
+    def restore(self, state: Optional[dict[str, Any]], identities: list[dict[str, Any]], edges: list[dict[str, Any]], used_numbers: int = 0) -> None:
+        """Load a saved gallery. ``used_numbers`` is the highest id number seen anywhere in the store
+        (identities, merged identities, tracklets), so a number once shown to an operator is never
+        handed to a different person, even if the saved counter lags behind."""
+        for doc in identities:
+            if doc.get("merged_into") or "outfit_vectors" not in doc:
+                continue
+            self.ids[doc["global_id"]] = Identity.from_doc(doc)
+        state = state or {}
+        self.cam_n = {c: int(n) for c, n in state.get("cam_n", {}).items()}
+        self.cam_mean = {c: np.asarray(m, dtype=np.float32) for c, m in state.get("cam_mean", {}).items()}
+        self.next_no = max(int(state.get("next_no", 1)), used_numbers + 1, 1)
+        self.companions.restore(edges)
 
     def reserve_gid(self) -> str:
         """Take the next id number now, for a person on screen who is clearly new, without

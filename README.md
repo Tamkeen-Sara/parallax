@@ -96,8 +96,9 @@ python -m parallax.cli.main serve --site configs/sites/campus_real.yaml --no-res
 docker compose -f docker-compose.models.yml up -d vlm llm
 ```
 
-`--no-reset` keeps the store and `--no-live` skips the replay. Without `--no-reset` a server wipes its
-store on start and keeps only the accounts. Login cookies are shared between ports on one host name,
+A server keeps its store across restarts: identities, their ids and the companion graph are reloaded, and
+new people get the next unused id number. Pass `--reset` to wipe the store on start (accounts are kept), or
+run `parallax reset --site <site>`, which asks for confirmation. `--no-live` skips the replay. Login cookies are shared between ports on one host name,
 so use a second browser profile when two stores are open.
 
 The real recording lives in `data/Footage`, which is read only and ignored by git. Build the
