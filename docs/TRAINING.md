@@ -210,6 +210,30 @@ All commands take `--site configs/sites/<site>.yaml` to choose which registry, s
 they act on; without it they use `configs/sites/demo.yaml`, or default settings if that file
 does not exist.
 
+## Running any notebook on Kaggle
+
+Notebooks that are not training configs (perception caches, data converters, the component
+reproductions of Phase A, smoke tests) run with one command:
+
+```bash
+parallax kaggle run notebooks/kaggle/parallax_smoke.ipynb --gpu --datasets owner/a,owner/b --out runs/kaggle/smoke
+```
+
+It builds the Parallax wheel from the current commit (uncommitted edits stay on your machine unless
+you pass `--include-uncommitted`), publishes it as a new version of the private code dataset
+`<you>/parallax-code`, puts an install cell in front of the notebook (or install lines in front of a
+`.py` script), pushes the kernel with the datasets, GPU and Internet settings you gave, waits, and
+downloads its output into `<out>/output`. `<out>/run.json` records the commit, the datasets, the
+kernel version, the start and end times, the duration, the status and every file that arrived; a
+failed run keeps its record and its log there too. Each run also adds one line to
+`runs/kaggle/index.jsonl`.
+
+Derived public datasets go up with `parallax kaggle dataset create <folder> --slug owner/name
+--data-class public` (private unless `--public`) and `parallax kaggle dataset version <folder> --slug
+owner/name --data-class public -m "what changed"`. Campus data never goes to Kaggle: the command
+needs `--data-class public` every time, and it refuses a folder inside a footage root or a folder
+whose manifest declares `data_class: campus`.
+
 ## Checking the pipeline without a GPU
 
 ```bash

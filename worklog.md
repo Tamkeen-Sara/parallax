@@ -49,3 +49,11 @@ similarity search happens inside the database, and every schema change is a numb
 is applied automatically, so old databases of either kind are brought up to date safely. The whole
 test suite runs on both databases, which also caught a search bug where vectors of different sizes
 in one collection crashed the SQLite search.
+
+## 2026-12-07 04:40 - F5 Kaggle runner for any notebook
+
+Only training configs could run on Kaggle, and every other notebook was pushed and fetched by hand
+with nothing recording which code it ran. Now one command ships the code exactly as committed,
+runs any notebook or script on Kaggle with the chosen datasets and GPU, brings the results back and
+writes a record of the run (commit, datasets, duration, status, files); large outputs can stay on
+Kaggle. Public derived datasets can be published privately, and campus data is refused.

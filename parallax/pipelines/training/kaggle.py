@@ -203,8 +203,13 @@ def publish_code(
     poll_seconds: float = 10.0,
     timeout: float = 900.0,
     sleep: Callable[[float], None] = time.sleep,
+    source: str = "working_tree",
 ) -> dict[str, Any]:
     """Upload a wheel of the local code as a new version of a private Kaggle dataset.
+
+    ``source`` says what the builder built from: ``working_tree`` (the default builder, edits
+    included) or ``commit`` (a builder that exports the commit, so the wheel is exactly that commit
+    whatever the working tree holds).
 
     The kernel attaches this dataset and installs the wheel, so a run on Kaggle uses exactly the
     code on this machine, committed or not, and the repository can stay private. ``BUILD.json``
@@ -222,7 +227,9 @@ def publish_code(
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
     wheel = (builder or _build_wheel)(folder, root)
-    build = {"wheel": wheel.name, "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **_git_state(root)}
+    build = {"wheel": wheel.name, "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **_git_state(root), "source": source}
+    if source == "commit":
+        build["uncommitted_changes"] = False
     (folder / "BUILD.json").write_text(json.dumps(build, indent=2))
     name = dataset_slug.split("/", 1)[1]
     (folder / "dataset-metadata.json").write_text(json.dumps({"title": name, "id": dataset_slug, "licenses": [{"name": "other"}]}, indent=2))

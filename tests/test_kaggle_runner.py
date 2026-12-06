@@ -1,0 +1,209 @@
+"""``parallax kaggle run`` and ``parallax kaggle dataset``, with the Kaggle CLI replaced by a fake."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from parallax.pipelines.training import kaggle as kg
+from parallax.pipelines.training import kaggle_runner as kr
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakeKaggle:
+    """Answers the kaggle commands the runner uses and remembers each call."""
+
+    def __init__(self, statuses=("queued", "running", "complete"), push_out="Kernel version 7 successfully pushed.", output_files=None):
+        self.calls: list[list[str]] = []
+        self.statuses = list(statuses)
+        self.push_out = push_out
+        self.output_files = output_files if output_files is not None else {"smoke.json": '{"gpu": "Tesla T4"}'}
+        self.pushed_folder: Path | None = None
+
+    def __call__(self, args, timeout):
+        a = list(args)[1:]  # drop the kaggle executable
+        self.calls.append(a)
+        ok = lambda out: subprocess.CompletedProcess(a, 0, out, "")  # noqa: E731
+        if a[:2] == ["config", "view"]:
+            return ok("- username: someone\n- path: None\n")
+        if a[:2] == ["datasets", "status"]:
+            return ok("ready")
+        if a[:1] == ["datasets"]:
+            return ok("Dataset version is being created.")
+        if a[:2] == ["kernels", "push"]:
+            self.pushed_folder = Path(a[a.index("-p") + 1])
+            return ok(self.push_out)
+        if a[:2] == ["kernels", "status"]:
+            s = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+            return ok(f'{a[2]} has status "{s}"')
+        if a[:2] == ["kernels", "output"]:
+            out = Path(a[a.index("-p") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            for name, text in self.output_files.items():
+                (out / name).write_text(text)
+            return ok("Output file downloaded")
+        return subprocess.CompletedProcess(a, 1, "", "unknown command")
+
+
+def _fake_wheel(out_dir: Path, repo_root: Path) -> Path:
+    w = out_dir / "parallax-0.1.0-py3-none-any.whl"
+    w.write_bytes(b"wheel")
+    return w
+
+
+def _notebook(tmp_path: Path) -> Path:
+    nb = {"nbformat": 4, "nbformat_minor": 5, "metadata": {}, "cells": [{"cell_type": "code", "metadata": {}, "outputs": [], "execution_count": None, "source": ["print('hi')\n"]}]}
+    p = tmp_path / "My Smoke_Test.ipynb"
+    p.write_text(json.dumps(nb))
+    return p
+
+
+def _run(tmp_path, fake, notebook=None, **kw):
+    return kr.run_notebook(notebook or _notebook(tmp_path), cli=kg.KaggleCLI(runner=fake, check_credentials=False),
+                           code_builder=_fake_wheel, repo_root=ROOT, sleep=lambda s: None, out=tmp_path / "out",
+                           index=tmp_path / "index.jsonl", poll_seconds=0, **kw)
+
+
+def test_a_run_publishes_code_pushes_waits_and_records_everything(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = FakeKaggle()
+    rec = _run(tmp_path, fake, datasets=["owner/meva-site-a"], gpu=True)
+    assert rec["status"] == "complete" and rec["kernel"] == "someone/my-smoke-test" and rec["kernel_version"] == 7
+    assert rec["code_dataset"] == "someone/parallax-code"
+    assert rec["datasets"] == ["owner/meva-site-a", "someone/parallax-code"]
+    assert rec["commit"] and len(rec["commit"]) == 40
+    assert rec["files"] == [{"path": "smoke.json", "bytes": len('{"gpu": "Tesla T4"}')}]
+    assert rec["duration_s"] >= 0
+    saved = json.loads((tmp_path / "out" / "run.json").read_text())
+    assert saved["status"] == "complete" and saved["kernel_version"] == 7
+    assert (tmp_path / "out" / "output" / "smoke.json").exists()
+    meta = json.loads((fake.pushed_folder / "kernel-metadata.json").read_text())
+    assert meta["enable_gpu"] is True and meta["is_private"] is True and meta["kernel_type"] == "notebook"
+    assert meta["dataset_sources"] == ["owner/meva-site-a", "someone/parallax-code"]
+    nb = json.loads((fake.pushed_folder / meta["code_file"]).read_text())
+    assert "parallax-*.whl" in "".join(nb["cells"][0]["source"]), "the install cell comes first"
+    assert "".join(nb["cells"][1]["source"]) == "print('hi')\n"
+    line = json.loads((tmp_path / "index.jsonl").read_text().strip())
+    assert line["status"] == "complete" and line["kernel"] == "someone/my-smoke-test"
+    order = [c[:2] for c in fake.calls]
+    assert order.index(["datasets", "status"]) < order.index(["kernels", "push"]) < order.index(["kernels", "output"])
+
+
+def test_a_script_runs_as_a_script_kernel(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    script = tmp_path / "cache.py"
+    script.write_text("print('cache')\n")
+    fake = FakeKaggle()
+    _run(tmp_path, fake, notebook=script, slug="owner/perception-cache", code_dataset="owner/parallax-code")
+    meta = json.loads((fake.pushed_folder / "kernel-metadata.json").read_text())
+    assert meta["kernel_type"] == "script" and meta["id"] == "owner/perception-cache" and meta["enable_gpu"] is False
+    body = (fake.pushed_folder / "cache.py").read_text()
+    assert body.index("parallax-*.whl") < body.index("print('cache')")
+    assert ["config", "view"] not in [c[:2] for c in fake.calls], "no account lookup when both slugs are given"
+
+
+def test_a_failed_run_keeps_its_record_and_log_and_raises(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = FakeKaggle(statuses=("running", "error"), output_files={"my-smoke-test.log": "Traceback: boom"})
+    with pytest.raises(kg.KaggleError, match="failed"):
+        _run(tmp_path, fake)
+    rec = json.loads((tmp_path / "out" / "run.json").read_text())
+    assert rec["status"] == "failed" and "error" in rec["error"]
+    assert rec["files"] == [{"path": "my-smoke-test.log", "bytes": len("Traceback: boom")}]
+
+
+def test_the_code_wheel_is_built_from_the_commit_not_the_working_tree(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)  # noqa: E731
+    git("init", "-q")
+    git("config", "user.email", "t@example.org")
+    git("config", "user.name", "t")
+    (repo / "a.txt").write_text("committed")
+    git("add", "a.txt")
+    git("commit", "-q", "-m", "one")
+    (repo / "a.txt").write_text("edited after the commit")
+    (repo / "b.txt").write_text("never committed")
+    commit = kr.export_commit(repo, tmp_path / "export")
+    assert len(commit) == 40
+    assert (tmp_path / "export" / "a.txt").read_text() == "committed"
+    assert not (tmp_path / "export" / "b.txt").exists()
+
+
+def test_kernel_names_are_valid_slugs():
+    assert kr.kernel_name("Parallax Smoke_GPU v2") == "parallax-smoke-gpu-v2"
+    assert kr.kernel_name("a") == "axx"
+    kg.check_slug("owner/" + kr.kernel_name("x" * 80))
+
+
+# Derived datasets.
+
+def _dataset(tmp_path: Path, manifest: dict | None = None) -> Path:
+    d = tmp_path / "derived"
+    d.mkdir()
+    (d / "cameras.csv").write_text("camera_id\nG328\n")
+    if manifest is not None:
+        (d / "manifest.json").write_text(json.dumps(manifest))
+    return d
+
+
+def test_dataset_create_is_private_and_writes_metadata(tmp_path):
+    fake = FakeKaggle()
+    folder = _dataset(tmp_path, {"data_class": "public", "licence": "CC BY 4.0"})
+    res = kr.publish_dataset("create", folder, "owner/parallax-meva-site-a", "public", licence="CC-BY-4.0", cli=kg.KaggleCLI(runner=fake, check_credentials=False))
+    call = fake.calls[-1]
+    assert call[:2] == ["datasets", "create"] and "--public" not in call and res["private"] is True
+    meta = json.loads((folder / "dataset-metadata.json").read_text())
+    assert meta == {"title": "parallax-meva-site-a", "id": "owner/parallax-meva-site-a", "licenses": [{"name": "CC-BY-4.0"}]}
+    kr.publish_dataset("version", folder, "owner/parallax-meva-site-a", "public", message="add GPS", cli=kg.KaggleCLI(runner=fake, check_credentials=False))
+    assert fake.calls[-1][:2] == ["datasets", "version"] and fake.calls[-1][-1] == "add GPS"
+
+
+def test_campus_data_never_goes_to_kaggle(tmp_path, monkeypatch):
+    fake = FakeKaggle()
+    cli = kg.KaggleCLI(runner=fake, check_credentials=False)
+    folder = _dataset(tmp_path, {"site": "seecs", "data_class": "campus"})
+    with pytest.raises(kg.KaggleError, match="only public data"):
+        kr.publish_dataset("create", folder, "owner/parallax-campus", "campus", cli=cli)
+    with pytest.raises(kg.KaggleError, match="declares data_class: campus"):
+        kr.publish_dataset("create", folder, "owner/parallax-campus", "public", cli=cli)
+    footage = tmp_path / "footage"
+    inside = footage / "export"
+    inside.mkdir(parents=True)
+    monkeypatch.setenv("PARALLAX_FOOTAGE_ROOTS", str(footage))
+    with pytest.raises(Exception, match="footage folder"):
+        kr.publish_dataset("create", inside, "owner/parallax-export", "public", cli=cli)
+    assert fake.calls == [], "nothing was sent"
+
+
+def test_dataset_metadata_for_another_slug_is_refused(tmp_path):
+    folder = _dataset(tmp_path)
+    (folder / "dataset-metadata.json").write_text(json.dumps({"id": "owner/other-dataset"}))
+    with pytest.raises(kg.KaggleError, match="names owner/other-dataset"):
+        kr.publish_dataset("version", folder, "owner/parallax-meva-site-a", "public", cli=kg.KaggleCLI(runner=FakeKaggle(), check_credentials=False))
+
+
+def test_dataset_cli_needs_the_data_class(tmp_path):
+    from typer.testing import CliRunner
+
+    from parallax.cli.main import app
+
+    folder = _dataset(tmp_path)
+    res = CliRunner().invoke(app, ["kaggle", "dataset", "create", str(folder), "--slug", "owner/parallax-meva-site-a"])
+    assert res.exit_code != 0 and "data-class" in res.output
+
+
+def test_large_outputs_stay_on_kaggle_and_earlier_runs_can_be_attached(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = FakeKaggle()
+    rec = _run(tmp_path, fake, slug="owner/perception-cache", code_dataset="owner/parallax-code",
+               kernel_sources=["owner/meva-site-a"], file_pattern=r"manifest\.json$")
+    meta = json.loads((fake.pushed_folder / "kernel-metadata.json").read_text())
+    assert meta["kernel_sources"] == ["owner/meva-site-a"]
+    out_call = next(c for c in fake.calls if c[:2] == ["kernels", "output"])
+    assert out_call[-2] == "--file-pattern" and "manifest" in out_call[-1] and "log" in out_call[-1]
+    assert rec["downloaded"] == r"manifest\.json$" and rec["kernel_sources"] == ["owner/meva-site-a"]

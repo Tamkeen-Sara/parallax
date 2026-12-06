@@ -7,6 +7,7 @@
     parallax bundle ...            model bundles and the registry
     parallax eval ...              evaluation suites and the release gate
     parallax db ...                schema revision of the store (SQLite or PostgreSQL)
+    parallax kaggle ...            run any notebook on Kaggle; publish derived public datasets
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from parallax.cli.annotate_cmd import annotate_app
 from parallax.cli.campus_cmd import campus_app
 from parallax.cli.data_cmd import data_app
 from parallax.cli.eval_cmd import eval_app
+from parallax.cli.kaggle_cmd import kaggle_app
 from parallax.cli.train_cmd import train_app
 from parallax.cli.users_cmd import users_app
 from parallax.cli.ops_cmd import ops_app
@@ -48,6 +50,7 @@ app.add_typer(annotate_app, name="annotate")
 app.add_typer(campus_app, name="campus")
 app.add_typer(users_app, name="users")
 app.add_typer(ops_app, name="ops")
+app.add_typer(kaggle_app, name="kaggle")
 demo_app = typer.Typer(help="Synthetic demo footage, site calibration and a headless end-to-end run.", no_args_is_help=True)
 reid_app = typer.Typer(help="Module 2 utilities.", no_args_is_help=True)
 case_app = typer.Typer(help="Agent cases.", no_args_is_help=True)
