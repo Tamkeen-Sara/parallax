@@ -34,6 +34,14 @@ the date. Do not rely on an unverified row for a product decision.
 | `skeletongait`, `opengait` | SkeletonGait in OpenGait | repository | Academic use only as stated in the plan; verify the repository terms | research | Module 2 gait channel, ablation only | unverified |
 | `irra` | IRRA text to person matcher (Jiang and Ye) | repository | Not known; verify the repository | research | Module 3 text to image recipe | unverified |
 | `vadclip` | VadCLIP | repository | Not known; verify the repository | research | Module 1 aggression head recipe | unverified |
+| `yunet`, `face_detection_yunet` | YuNet face detector (OpenCV Zoo) | 2023mar | MIT | product | C4 face detection, first choice for the Module 2 face channel | unverified |
+| `sface`, `face_recognition_sface` | SFace face embedding (OpenCV Zoo) | 2021dec | Apache 2.0 | product | C4 face embedding, first choice for the Module 2 face channel | unverified |
+| `insightface`, `scrfd`, `arcface`, `buffalo_l` | InsightFace SCRFD detector and ArcFace embedding packs | buffalo_l | Code MIT; the pretrained packs are for non-commercial research only | research | C4 alternative with stronger published numbers | unverified |
+| `adaface` | AdaFace (Kim et al.) | repository | Code MIT; the weights carry the research terms of their training sets (MS1MV2, WebFace4M); verify | research | C4 alternative | unverified |
+| `rethinking-par`, `par-baseline` | Pedestrian attribute strong baseline ("Rethinking of Pedestrian Attribute Recognition", Jia et al.) | repository | Not known; verify the repository | research | C9 attribute model, with head covering, face covering and outer layer heads added | unverified |
+| `c7-video-anomaly` | Video anomaly model chosen in C7 | to choose | Record the licence when the model is chosen | research | C7 reproduction on Avenue and Module 1 Tier 2; tagged research until checked | unverified |
+| `c8-fall` | Fall model chosen in C8 | to choose | Record the licence when the model is chosen | research | C8 reproduction on Le2i and Module 1 Tier 2; tagged research until checked | unverified |
+| `vllm` | vLLM | current | Apache 2.0 | product | Serves Qwen3 (C10, on Kaggle and the lab workstation) and Qwen3-VL on the lab network | unverified |
 
 ## Reasoning, vision and annotation models
 
@@ -107,8 +115,13 @@ trained on them are tagged `research` unless their terms say otherwise.
 | `xd_violence` | XD-Violence | release | Named from memory; verify availability and terms | research | Aggression training | unverified |
 | `ucf_crime` | UCF-Crime | release | Named from memory; verify availability and terms | research | Aggression training | unverified |
 | `rstpreid` | RSTPReid | release | Research use | research | Module 3 text to person search | unverified |
-| `meva` | MEVA | release | CC BY 4.0 | product | Optional multi camera rehearsal | unverified |
-| `mevid` | MEVID annotations | release | Verify | research | Optional cross day clothing change Re-ID | unverified |
+| `meva` | MEVA (Kitware), videos, KRTD camera models, site map, coarse 3D site model, activity annotations and actor GPS logs | public release on the MEVA S3 bucket | CC BY 4.0 | product | Phase A site A (D1): a camera subset republished as the private Kaggle dataset `parallax-meva-site-a`, with attribution in its manifest | unverified |
+| `mevid` | MEVID person Re-ID annotations on MEVA (Kitware/mevid on GitHub) | release | Verify on the repository; the videos underneath are MEVA (CC BY 4.0) | research | Phase A site A identities, clothing change Re-ID (C2, M1) | unverified |
+| `grew` | GREW gait dataset | release | Research use, licence agreement required | research | C5 SkeletonGait reproduction, with GREW and with RTMPose keypoints | unverified |
+| `lfw` | Labeled Faces in the Wild | release | No licence stated on the site; research use by convention | research | C4 face verification benchmark | unverified |
+| `pa100k`, `pa-100k` | PA-100K pedestrian attributes | release | Research use only | research | C9 attribute benchmark | unverified |
+| `rapv2`, `rap` | RAP v2 pedestrian attributes | release | Research use, agreement required | research | C9 alternative benchmark | unverified |
+| `peta` | PETA pedestrian attributes | release | Research use | research | C9 alternative benchmark | unverified |
 
 ## Keeping the register current
 

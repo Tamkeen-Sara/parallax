@@ -1,0 +1,57 @@
+# Site A of Phase A: a subset of MEVA (Kitware, CC BY 4.0), public data only.
+# This is a skeleton. Task D1 fills every place marked "D1": scripts/meva/select_subset.py picks 8 to
+# 12 cameras over one or two days where MEVID identities and evaluation level activity labels
+# overlap, the Kaggle notebook publishes them as the private dataset parallax-meva-site-a, and the
+# converters write the camera list, camera models, site map, 3D model, labels and GPS truth below.
+# The file loads as it is (no cameras yet), so the platform and its tests can name the site now.
+site_id: meva_a
+data_class: public
+cameras: []
+# D1: one entry per selected camera and recording, for example
+# - camera_id: G328
+#   name: MEVA G328
+#   location: <from the MEVA camera list>
+#   site: meva_a
+#   source: data/meva_a/videos/<date>/<hour>/<file>.avi
+#   start_time: '<recording start, from the MEVA file name>'
+#   fps: 30
+perception:
+  # Real perception on public footage. D2 builds the perception cache on Kaggle, so the laptop
+  # replays site A from the cache without running the detector.
+  detector: rfdetr
+  pose: rtmpose
+  tracker: bytetrack
+  sample_fps: 5
+  min_person_height: 40
+  track_lost_seconds: 1.5
+reid:
+  embedder: auto
+  # D1: MEVA has overlapping views; list each group of cameras that see the same place at once.
+  overlap_groups: []
+  site_calibration: runs/calibration/reid_meva_a.json
+# D1: converted MEVA material, in the formats of docs/CONTRACTS.md. Paths are filled by the converters.
+# meva:
+#   camera_models: data/meva_a/krtd/            # KRTD camera models
+#   site_map: data/meva_a/site_map.png
+#   site_model: data/meva_a/site_model.ply      # coarse 3D model for the frontend 3D view
+#   activities: data/meva_a/activities.jsonl    # evaluation level activity labels
+#   identities: data/meva_a/mevid.jsonl         # MEVID identities
+#   gps_truth: data/meva_a/gps.jsonl            # actor GPS logs
+activity:
+  window_seconds: 60
+agent:
+  # The local reasoning model is the default (C10, M4). Point base_url at the OpenAI-compatible
+  # server on the lab workstation.
+  provider: openai_compatible
+  model: qwen3:8b
+  base_url: http://localhost:11434/v1
+store:
+  url: sqlite:///runs/meva_a/parallax.db
+  evidence_dir: runs/meva_a/evidence
+  eventlog_path: runs/meva_a/eventlog.jsonl
+  artifacts_dir: artifacts
+live:
+  mode: replay
+auth:
+  required: true
+  allow_signup: true

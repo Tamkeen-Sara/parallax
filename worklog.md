@@ -57,3 +57,11 @@ with nothing recording which code it ran. Now one command ships the code exactly
 runs any notebook or script on Kaggle with the chosen datasets and GPU, brings the results back and
 writes a record of the run (commit, datasets, duration, status, files); large outputs can stay on
 Kaggle. Public derived datasets can be published privately, and campus data is refused.
+
+## 2026-12-07 04:42 - F6 Licence register and site config skeletons
+
+Phase A brings in new datasets and models, and the licence register did not list them, so nobody
+could tell which ones a product build may use. The register now has every Phase A dataset (MEVA,
+MEVID, the gait, face and attribute benchmarks) and every candidate model (face, attribute,
+anomaly, fall, the model server), each tagged for research or product use, with unknown terms
+marked to verify rather than guessed. Site A has a configuration skeleton that loads, ready for D1.
