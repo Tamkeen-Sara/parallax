@@ -30,3 +30,45 @@ def test_phase_a_datasets_and_models_are_in_the_licence_register():
                    "yunet", "sface", "insightface", "rethinking-par", "c7-video-anomaly", "c8-fall", "vllm", "alembic", "psycopg"):
         assert needed in ids, needed
 
+
+def test_site_a_selection_meets_the_phase_a_rules():
+    """The committed selection: 8 to 12 cameras, indoor and outdoor views, an overlapping pair, a
+    chain of at least three views that do not overlap, March clips that carry labels and GPS."""
+    import json
+
+    sel = json.loads((ROOT / "configs/meva/site_a_selection.json").read_text())
+    cams = {c["camera"] for c in sel["clips"]}
+    assert 8 <= len(cams) <= 12
+    first = sel["windows"][0]
+    assert first["indoor"] and first["outdoor"]
+    assert first["overlapping_sets"], "at least one pair of overlapping views"
+    sets = {c: s for c, s in first["camera_sets"].items()}
+    distinct = len({s for s in sets.values() if s}) + sum(1 for s in sets.values() if not s)
+    assert distinct >= 3, "a chain of views that do not overlap"
+    assert all(c["date"].startswith("2018-03") for c in sel["clips"]), "labels and GPS exist for March only"
+    assert {c["slot"] for c in sel["clips"]} <= set(sel["gps_slots"])
+    assert "CC BY 4.0" in sel["licence"] and sel["selection_seed"] == 0
+    assert sel["total_bytes"] == sum(c["bytes"] for c in sel["clips"]) and sel["total_bytes"] > 0
+
+
+def test_site_a_truth_files_and_site_file_agree_with_the_selection():
+    import gzip
+    import json
+
+    sel = json.loads((ROOT / "configs/meva/site_a_selection.json").read_text())
+    truth = ROOT / "configs/meva/site_a"
+    cams = json.loads((truth / "cameras.json").read_text())
+    assert {c["camera"] for c in cams} == {c["camera"] for c in sel["clips"]}
+    for c in cams:
+        if c["camera_model"]:
+            assert (truth / c["camera_model"]).exists()
+    acts = [json.loads(line) for line in (truth / "activities.jsonl").read_text().splitlines()]
+    assert acts and {a["clip"] for a in acts} <= {c["name"] for c in sel["clips"]}
+    with gzip.open(truth / "gps.jsonl.gz", "rt") as f:
+        first = json.loads(f.readline())
+    assert {"slot", "logger", "utc", "lat", "lon"} <= set(first)
+    s = load_settings(ROOT / "configs/sites/meva_a.yaml")
+    assert len(s.cameras) == len(sel["clips"]) and {c.site for c in s.cameras} == {"meva_a"}
+    assert s.reid.overlap_groups, "overlapping views are declared"
+    total = sum(p.stat().st_size for p in truth.rglob("*") if p.is_file())
+    assert total < 5_000_000, "only small files go into the repository"

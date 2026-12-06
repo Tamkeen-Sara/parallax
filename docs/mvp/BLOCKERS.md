@@ -1,0 +1,57 @@
+# Phase A blockers and deviations
+
+Each entry is something in `PHASE_A_SPEC.md` that cannot be done exactly as written, what was done
+instead, and the decision that is still open. Newest first.
+
+## D1. MEVA site A (7 December 2026)
+
+### The Kaggle Dataset is the output of a Kaggle run
+
+The spec asks the notebook to publish the subset "as the private Kaggle Dataset
+`parallax-meva-site-a`". A Kaggle notebook cannot create a Dataset from its own output through the
+API unless the account's API key is stored inside the notebook, and keys are never put in pushed
+code (CLAUDE.md rule 5). The Kaggle command line tool also has no command that turns a run's
+output into a Dataset.
+
+Done instead: the run `parallax-meva-site-a` (notebooks/kaggle/meva_site_a.py) writes the videos,
+annotations, GPS logs, camera models, site model and `manifest.json` to its output, which Kaggle
+keeps privately with the run. Later runs attach it directly with
+`parallax kaggle run ... --kernels <owner>/parallax-meva-site-a`, exactly as they would attach a
+Dataset. Only the manifest and the log come back to the laptop (`--download manifest`).
+
+Open: if a standalone Dataset is wanted (for example to share it with teammates' accounts), open
+the run's Output tab on kaggle.com and choose "New Dataset" once. Nothing else changes.
+
+### MEVID gives no clip or time for its tracks
+
+MEVID's annotation files (`track_*_info.txt`) give person, outfit and camera for each tracklet, but
+not the clip or the time; its image names carry the same fields. So MEVID alone cannot say which
+identity is where on a selected clip, which M1 needs for MTMC IDF1 on site A.
+
+Done instead: the selection counts a clip as MEVID footage when it is in MEVID's own list of
+supporting clips (`mevid-v1-video-URLS.txt`), and ranks cameras by their MEVID tracklets.
+`configs/meva/site_a/mevid_cameras.json` records 146 MEVID identities on the 12 selected cameras
+over all MEVID dates.
+
+Open, to decide before M1: how to get per clip identity truth. Options:
+1. Match MEVID image chips to the Kitware per frame person boxes (the KPF geom files of the same
+   clips, in the Kaggle output) by box size and appearance, which links Kitware track ids to MEVID
+   person ids. This needs the MEVID chips (30.5 GB train, 13 GB test), which should be read on
+   Kaggle, never downloaded to the laptop.
+2. Use the actor GPS logs with the camera models to tie Kitware tracks across cameras (part of P3).
+3. Measure M1 on CHIRLA (site B) for MTMC IDF1, and on MEVID's own query and gallery protocol for
+   clothing change, and use site A only for the platform demonstration.
+
+### Large site files stay out of git
+
+The coarse 3D site model (`mutc_coarse.ply`, about 83 MB) and the aerial base layer used as the
+site map (`base_layer.tif`, about 61 MB) are too large for the repository. They are in the Kaggle
+output under `site_model/`. U2 needs a reduced version of the 3D model for the browser.
+
+### Other limits of the public data
+
+- Activity labels and GPS logs exist for the March 2018 session only, so site A is March only.
+- GPS logger ids are not linked to MEVID person ids; within the March session one person kept one
+  logger.
+- KRTD camera models exist for 6 of the 12 selected cameras (G339, G340, G341, G424, G505, G506).
+  P3's ground plane projection works on those six.

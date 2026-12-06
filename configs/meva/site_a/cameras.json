@@ -1,0 +1,128 @@
+[
+ {
+  "camera": "G326",
+  "views": {
+   "2018-03-07": "int"
+  },
+  "camera_set": "3-329",
+  "camera_model": null,
+  "clips": 8,
+  "mevid_tracklets_all_dates": 164
+ },
+ {
+  "camera": "G329",
+  "views": {
+   "2018-03-07": "int"
+  },
+  "camera_set": "3-329",
+  "camera_model": null,
+  "clips": 8,
+  "mevid_tracklets_all_dates": 202
+ },
+ {
+  "camera": "G339",
+  "views": {
+   "2018-03-07": "ext",
+   "2018-03-11": "ext"
+  },
+  "camera_set": null,
+  "camera_model": "camera_models/2018-03-05.14-20-00.14-25-00.school.G339.krtd",
+  "clips": 13,
+  "mevid_tracklets_all_dates": 608
+ },
+ {
+  "camera": "G340",
+  "views": {
+   "2018-03-07": "ext"
+  },
+  "camera_set": "3-424",
+  "camera_model": "camera_models/2018-03-05.13-30-00.13-35-00.bus.G340.krtd",
+  "clips": 5,
+  "mevid_tracklets_all_dates": 256
+ },
+ {
+  "camera": "G341",
+  "views": {
+   "2018-03-07": "ext",
+   "2018-03-11": "ext"
+  },
+  "camera_set": "3-336",
+  "camera_model": "camera_models/2018-03-05.15-55-00.16-00-00.hospital.G341.krtd",
+  "clips": 19,
+  "mevid_tracklets_all_dates": 673
+ },
+ {
+  "camera": "G419",
+  "views": {
+   "2018-03-07": "int",
+   "2018-03-11": "int"
+  },
+  "camera_set": "3-420",
+  "camera_model": null,
+  "clips": 22,
+  "mevid_tracklets_all_dates": 318
+ },
+ {
+  "camera": "G420",
+  "views": {
+   "2018-03-07": "int",
+   "2018-03-11": "int"
+  },
+  "camera_set": "3-420",
+  "camera_model": null,
+  "clips": 20,
+  "mevid_tracklets_all_dates": 479
+ },
+ {
+  "camera": "G423",
+  "views": {
+   "2018-03-07": "int",
+   "2018-03-11": "int"
+  },
+  "camera_set": "3-423",
+  "camera_model": null,
+  "clips": 13,
+  "mevid_tracklets_all_dates": 169
+ },
+ {
+  "camera": "G424",
+  "views": {
+   "2018-03-07": "ext",
+   "2018-03-11": "ext"
+  },
+  "camera_set": "3-424",
+  "camera_model": "camera_models/2018-03-05.18-25-00.18-29-31.school.G424.krtd",
+  "clips": 15,
+  "mevid_tracklets_all_dates": 433
+ },
+ {
+  "camera": "G505",
+  "views": {
+   "2018-03-07": "ext"
+  },
+  "camera_set": "3-505",
+  "camera_model": "camera_models/2018-03-05.13-20-01.13-25-00.bus.G505.krtd",
+  "clips": 7,
+  "mevid_tracklets_all_dates": 133
+ },
+ {
+  "camera": "G506",
+  "views": {
+   "2018-03-07": "ext"
+  },
+  "camera_set": "3-505",
+  "camera_model": "camera_models/2018-03-05.13-15-00.13-20-00.bus.G506.krtd",
+  "clips": 8,
+  "mevid_tracklets_all_dates": 552
+ },
+ {
+  "camera": "G508",
+  "views": {
+   "2018-03-07": "int"
+  },
+  "camera_set": "3-508",
+  "camera_model": null,
+  "clips": 7,
+  "mevid_tracklets_all_dates": 256
+ }
+]
