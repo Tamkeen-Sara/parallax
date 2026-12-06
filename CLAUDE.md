@@ -167,6 +167,12 @@ For the reasoning model, run an OpenAI-compatible server on the workstation (for
 `agent.vlm_base_url`. A hosted API (`anthropic`, `groq`) works only on a `data_class: public`
 site, as an experiment.
 
+## Work log (from the project owner, strict)
+
+Every finished task gets an entry in `worklog.md` at the repository root, in the same commit as the
+task: date and time, task name, and two or three plain sentences in conceptual terms (what the problem
+was and what was done about it), the way you would explain it to the owner. No line by line code detail.
+
 ## Writing and code conventions (from the project owner, strict)
 
 - Never use em dashes or en dashes anywhere: code, comments, docs, UI text, commit messages.
