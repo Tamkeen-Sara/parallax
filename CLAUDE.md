@@ -17,7 +17,9 @@ stand-ins, and what to build next.
    Face are for public data only. A site file declares `data_class: campus` or `public`; the
    default is `campus`, and on a campus site the agent refuses every model host outside the lab
    network (`parallax.orchestrator.llm.check_egress`).
-4. No face recognition, no names, only pseudonymous ids. No emotion or intent inference.
+4. Face recognition is allowed as an identity channel (team decision, 6 December 2026). Identities stay
+   pseudonymous (P17) everywhere in the platform; any mapping to real names stays on the lab machine.
+   No emotion or intent inference.
 5. Never commit datasets, footage of real people, weights, evidence crops or API keys.
 6. Never report scripted planner output, synthetic footage numbers or stand-in model numbers as
    results.
@@ -58,7 +60,8 @@ Fixed decisions (do not change without the team):
   research only datasets are never redistributed. Keeping the tags is what lets the platform
   become a product later by swapping the few research components.
 - Cameras do not overlap. Two sites: SEECS and an Islamic institute (held out for transfer).
-- No face recognition, no names, pseudonymous ids such as P17. No emotion or intent inference.
+- Face recognition is one channel of Module 2 (decision of 6 December 2026); ids stay pseudonymous such as P17.
+  No emotion or intent inference. Attire is a search attribute and an evaluation slice, never an alert rule.
 - Three-tier cascade: Tier 1 on every frame, Tier 2 specialist second look on flagged clips
   only (confident harm alerts at once), Tier 3 reasoning agent only for uncertain cases and
   operator questions.
@@ -176,6 +179,9 @@ site, as an experiment.
 - Do not commit datasets, footage of real people, weights, evidence crops or API keys.
 
 ## Next work, in priority order
+
+Phase A (from 7 December 2026) is defined in `docs/mvp/PHASE_A_SPEC.md`. It takes priority over the
+list below wherever they differ; read it after this file.
 
 `docs/IMPLEMENTATION_PLAN.md` is the authoritative task list (phases 0 to 4, each task with its
 acceptance test, one commit per task). The items below are the model and data work inside it.
