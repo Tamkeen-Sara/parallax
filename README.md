@@ -97,7 +97,9 @@ docker compose -f docker-compose.models.yml up -d vlm llm
 ```
 
 A server keeps its store across restarts: identities, their ids and the companion graph are reloaded, and
-new people get the next unused id number. Pass `--reset` to wipe the store on start (accounts are kept), or
+new people get the next unused id number. Playing a recording that is already in the store again is
+recognised (same camera, same recorder times, same boxes): those people keep their stored ids and nothing is
+stored twice. Pass `--reset` to wipe the store on start (accounts are kept), or
 run `parallax reset --site <site>`, which asks for confirmation. `--no-live` skips the replay. Login cookies are shared between ports on one host name,
 so use a second browser profile when two stores are open.
 

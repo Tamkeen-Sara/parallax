@@ -96,7 +96,21 @@ class ReIDConfig(BaseModel):
         default=0.0,
         description="Revisit past decisions this often (seconds of footage): assign ambiguous tracklets and merge split identities. 0 turns it off",
     )
-    consolidate_margin: float = Field(default=0.05, description="Lead over the runner-up an ambiguous tracklet needs to join an identity")
+    restore_seen_hours: float = Field(
+        default=24.0,
+        description=(
+            "On a restart, the decided tracklets of this many hours before the last stored one are reloaded for consolidation, "
+            "so it can still compare against them. 0 reloads all of them (memory grows with the store)"
+        ),
+    )
+    recognise_replays: bool = Field(
+        default=True,
+        description=(
+            "Treat a tracklet whose boxes repeat a stored tracklet of the same camera at the same recorder times as that "
+            "observation seen again (the recording was played again): it takes the stored id and teaches the gallery nothing"
+        ),
+    )
+    consolidate_margin: float = Field(default=0.05,description="Lead over the runner-up an ambiguous tracklet needs to join an identity")
     consolidate_merge: Optional[float] = Field(
         default=None, description="Linkage at which two identities are merged; defaults to the calibrated accept threshold"
     )

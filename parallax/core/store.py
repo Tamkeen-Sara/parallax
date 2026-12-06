@@ -228,6 +228,11 @@ class Store:
         order = idx[np.argsort(-sims[idx])][:k]
         return [{"key": keys[i], "owner": own[i], "score": float(sims[i]), "meta": metas[i]} for i in order]
 
+    def vectors(self, collection: str) -> dict[str, np.ndarray]:
+        """Every vector of a collection by key."""
+        keys, _, mat, _ = self._load_collection(collection)
+        return {k: mat[i].copy() for i, k in enumerate(keys)}
+
     def get_vector(self, collection: str, key: str) -> Optional[np.ndarray]:
         with self.engine.connect() as conn:
             r = conn.execute(select(vectors.c.vec).where(and_(vectors.c.collection == collection, vectors.c.key == key))).first()

@@ -61,10 +61,15 @@ def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = No
     from parallax.modules.reid.calibrate import calibrate, save
     from parallax.live.runtime import Runtime
 
+    import tempfile
+
     settings = load_settings(site)
     ensure_footage(settings)
-    tmp = Path("runs/_calibration_tmp")
-    shutil.rmtree(tmp, ignore_errors=True)
+    # A new, empty store for every calibration. A fixed folder could keep an earlier calibration's
+    # store when its database file was still open (Windows refuses the delete), and that store's
+    # tracklets would then be recognised as footage already seen.
+    Path("runs").mkdir(exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="_calibration_", dir="runs"))
     settings.store.url = f"sqlite:///{tmp}/p.db"
     settings.store.evidence_dir = str(tmp / "evidence")
     settings.store.eventlog_path = str(tmp / "log.jsonl")
@@ -84,6 +89,8 @@ def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = No
     cal["calibrated_on"] = sorted({_dt.datetime.fromtimestamp(t.record.start_ts).strftime("%Y-%m-%d") for t in collected})
     cal["tracklets"] = len(collected)
     save(cal, target)
+    rt.stop()
+    ctx.store.engine.dispose()
     shutil.rmtree(tmp, ignore_errors=True)
     return {"path": target, **cal}
 
