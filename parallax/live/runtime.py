@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import queue
+import random
 import threading
 import time
 from collections import defaultdict
@@ -22,6 +23,7 @@ import cv2
 import numpy as np
 
 from parallax.core.context import Context
+from parallax.core.ids import stable_id
 from parallax.core.schemas import Camera, Event, EventStatus, Verdict
 from parallax.live.activity import ActivityLog
 from parallax.modules.anomaly.module import AnomalyModule
@@ -32,6 +34,11 @@ from parallax.orchestrator.agent import Orchestrator
 from parallax.perception.pipeline import Perception
 from parallax.perception.video import Feed, merged_feeds
 from parallax.pipelines.evaluation.attire import AttireAnalysis
+
+# Realtime mode skips frames once processing is this many wall seconds behind the footage clock.
+REALTIME_LAG_S = 0.5
+# A case waits at most this many seconds of footage for the people involved to be identified.
+CASE_WAIT_FOOTAGE_S = 25.0
 
 SEVERITY_BGR = {"critical": (40, 40, 230), "high": (40, 60, 230), "medium": (30, 160, 240), "low": (160, 160, 160), "info": (160, 160, 160)}
 
@@ -48,6 +55,11 @@ def id_colour(gid: Optional[str]) -> tuple[int, int, int]:
 class Runtime:
     def __init__(self, ctx: Context):
         self.ctx = ctx
+        # Every random number generator starts from the run's seed, so a replay is repeatable.
+        self.seed = int(ctx.settings.live.seed)
+        random.seed(self.seed)
+        np.random.seed(self.seed)
+        self.mode = ctx.settings.live.mode
         from parallax.core.strict import check_models
 
         # Stops here when a stand-in would run without being allowed; the allowed ones are logged and reported.
@@ -95,10 +107,14 @@ class Runtime:
         for c in s.cameras:
             self.cameras.setdefault(c.camera_id, c)
         self.latest_jpeg: dict[str, bytes] = {}
+        # Footage time and frame number of the newest processed frame per camera: the web app shows
+        # these, so the operator always sees the server's own clock.
+        self.latest_ts: dict[str, float] = {}
+        self.latest_frame_idx: dict[str, int] = {}
         self.latest_frame: dict[str, np.ndarray] = {}
         self.frame_cond = threading.Condition()
         self.cases: "queue.Queue[tuple[str, Optional[str]]]" = queue.Queue()
-        self.metrics: dict[str, Any] = {"fps": {}, "frames": defaultdict(int), "latency_ms": {}, "tier_counts": {}, "api_cost_usd": 0.0, "queue": 0, "sim_time": None, "cases": 0, "alerts": 0}
+        self.metrics: dict[str, Any] = {"fps": {}, "frames": defaultdict(int), "latency_ms": {}, "tier_counts": {}, "api_cost_usd": 0.0, "queue": 0, "sim_time": None, "cases": 0, "alerts": 0, "dropped": 0, "mode": self.mode}
         self._fps_t: dict[str, float] = {}
         self.running = False
         self.finished = False
@@ -106,8 +122,12 @@ class Runtime:
         self.started_at = time.time()
         self.sim_time: Optional[float] = None
         self.banner: dict[str, tuple[float, str, str]] = {}
-        self._worker = threading.Thread(target=self._case_worker, daemon=True, name="case-worker")
-        self._worker.start()
+        # In replay mode cases wait here and run on the playback loop, in footage order, once the
+        # people involved have been identified. In realtime mode a worker thread takes them.
+        self._pending_cases: list[str] = []
+        if self.mode == "realtime":
+            self._worker = threading.Thread(target=self._case_worker, daemon=True, name="case-worker")
+            self._worker.start()
 
     # Playback.
     def sessions(self) -> list[list[Camera]]:
@@ -121,7 +141,7 @@ class Runtime:
 
     def run(self) -> None:
         self.running = True
-        self.ctx.log.append("live_start", "live", {"cameras": sorted(self.cameras), "recordings": len(self.ctx.settings.cameras)})
+        self.ctx.log.append("live_start", "live", {"cameras": sorted(self.cameras), "recordings": len(self.ctx.settings.cameras), "mode": self.mode, "seed": self.seed})
         live_cfg = self.ctx.settings.live
         passes = 0
         try:
@@ -171,13 +191,19 @@ class Runtime:
                         delay = (fr.ts - sim0) / max(0.05, live_cfg.speed) - (time.time() - wall0)
                         if delay > 0:
                             time.sleep(min(delay, 1.0))
+                        elif self.mode == "realtime" and delay < -REALTIME_LAG_S:
+                            # Behind the clock on a live feed: skip to stay current. Replay mode never does this.
+                            self.metrics["dropped"] += 1
+                            continue
                     self.process(fr)
+                    self._run_ready_cases(fr.ts)
                     last_ts = fr.ts
                 for f in feeds:
                     f.close()
                 self.reid.flush(last_ts + 1)
                 for ev in self.anomaly.due_second_looks(last_ts + 60):
                     self._after_tier2(ev)
+                self._run_ready_cases(last_ts, force=True)
                 for s in self.activity.tick(last_ts, force=True):
                     pass
                 self.analysis.tick(last_ts, force=True)
@@ -204,6 +230,8 @@ class Runtime:
         self.activity.tick(fr.ts)
         self.analysis.tick(fr.ts)
         self.sim_time = fr.ts
+        self.latest_ts[fr.camera_id] = fr.ts
+        self.latest_frame_idx[fr.camera_id] = fr.frame_idx
         jpeg = self._render(fr, fc, res)
         t4 = time.perf_counter()
         with self.frame_cond:
@@ -251,7 +279,6 @@ class Runtime:
         self.ctx.store.save_image(ref, img)
         ev.evidence_refs.append(ref)
         self._save_event(ev, "event")
-        self.activity.on_event(ev.model_dump(mode="json"))
         self.banner[ev.camera_id] = (ev.ts_start, f"{ev.kind.replace('_', ' ')} flagged", ev.severity.value)
         self.ctx.log.append("event_flagged", "anomaly", {"event_id": ev.event_id, "kind": ev.kind, "camera_id": ev.camera_id, "score": ev.score})
 
@@ -263,11 +290,11 @@ class Runtime:
         self.ctx.log.append("tier2", "anomaly", {"event_id": ev.event_id, "status": ev.status.value, "score": ev.score, "tier2": ev.payload.get("tier2")})
         if ev.status == EventStatus.confirmed:
             self._alert(ev, "Tier 2 confident")
-            self.cases.put(("event", ev.event_id))
+            self._queue_case(ev.event_id)
         elif ev.status == EventStatus.escalated:
-            self.cases.put(("event", ev.event_id))
+            self._queue_case(ev.event_id)
         self._save_event(ev, "event_update")
-        self.metrics["queue"] = self.cases.qsize()
+        self.metrics["queue"] = self._queued()
 
     def _alert(self, ev: Event, why: str) -> None:
         if ev.payload.get("alerted"):
@@ -281,6 +308,40 @@ class Runtime:
         self.banner[ev.camera_id] = (ev.ts_start, f"ALERT {ev.kind.replace('_', ' ')}", ev.severity.value)
 
     # Tier 3.
+    def _queue_case(self, event_id: str) -> None:
+        if self.mode == "realtime":
+            self.cases.put(("event", event_id))
+        else:
+            self._pending_cases.append(event_id)
+
+    def _queued(self) -> int:
+        return self.cases.qsize() if self.mode == "realtime" else len(self._pending_cases)
+
+    def _case_ready(self, ev: Event, now: float) -> bool:
+        """The people involved have left the camera and been identified, or 25 s of footage have
+        passed since the event, whichever comes first. Both are read on the footage clock."""
+        return now - ev.ts_end >= CASE_WAIT_FOOTAGE_S or all(self.ctx.store.get("tracklet", t) is not None for t in ev.tracklet_ids)
+
+    def _run_ready_cases(self, now: float, force: bool = False) -> None:
+        """Replay mode: run the waiting cases that are ready, in the order their events were queued."""
+        if not self._pending_cases:
+            return
+        still = []
+        for eid in self._pending_cases:
+            ev = self.anomaly.events.get(eid)
+            if ev is None:
+                continue
+            if force or self._case_ready(ev, now):
+                try:
+                    self.ctx.bus.publish("event_update", ev.model_dump(mode="json"))
+                    self.run_case(event=ev)
+                except Exception as e:  # one failing case must not stop playback; it is logged
+                    self.ctx.log.append("case_error", "orchestrator", {"ref": eid, "error": f"{type(e).__name__}: {e}"})
+            else:
+                still.append(eid)
+        self._pending_cases = still
+        self.metrics["queue"] = len(still)
+
     def _case_worker(self) -> None:
         while True:
             kind, ref = self.cases.get()
@@ -292,12 +353,7 @@ class Runtime:
                     # Wait until the people involved have left the camera and been identified, so
                     # the agent investigates resolved identities rather than people still in view.
                     waited = 0.0
-                    while (
-                        self.running
-                        and any(self.ctx.store.get("tracklet", t) is None for t in ev.tracklet_ids)
-                        and waited < 30.0
-                        and (self.sim_time or 0) - ev.ts_end < 25.0
-                    ):
+                    while self.running and not self._case_ready(ev, self.sim_time or 0) and waited < 30.0:
                         time.sleep(0.2)
                         waited += 0.2
                     self.ctx.bus.publish("event_update", ev.model_dump(mode="json"))
@@ -310,7 +366,8 @@ class Runtime:
 
     def run_case(self, event: Optional[Event] = None, question: Optional[str] = None):
         snap = event.model_dump(mode="json") if event else None
-        case = self.orchestrator.run(event=snap, question=question)
+        # The same event always opens the same case, so a second run is comparable with the first.
+        case = self.orchestrator.run(event=snap, question=question, case_id=stable_id("case", event.event_id) if event else None)
         doc = case.model_dump(mode="json")
         doc["event_snapshot"] = snap
         # Index cases on the footage clock, like events, so time windows line up for replayed footage.
@@ -341,7 +398,8 @@ class Runtime:
         return self.run_case(question=question)
 
     def drain_cases(self, timeout: float = 300.0) -> None:
-        """Wait until the case worker has finished every queued case."""
+        """Finish every queued case: in replay mode run them now, in realtime mode wait for the worker."""
+        self._run_ready_cases(self.sim_time or 0.0, force=True)
         t0 = time.time()
         while self.cases.unfinished_tasks and time.time() - t0 < timeout:
             time.sleep(0.1)

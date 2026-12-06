@@ -93,7 +93,8 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def cameras() -> list[dict[str, Any]]:
         out = []
         for c in rt.cameras.values():
-            row = {"camera_id": c.camera_id, "name": c.name, "location": c.location, "site": c.site, "fps": rt.metrics["fps"].get(c.camera_id, 0.0), "frames": rt.metrics["frames"].get(c.camera_id, 0), "running": rt.running}
+            row = {"camera_id": c.camera_id, "name": c.name, "location": c.location, "site": c.site, "fps": rt.metrics["fps"].get(c.camera_id, 0.0), "frames": rt.metrics["frames"].get(c.camera_id, 0), "running": rt.running,
+                   "frame_ts": rt.latest_ts.get(c.camera_id), "frame_idx": rt.latest_frame_idx.get(c.camera_id), "mode": rt.mode}
             if timetable is not None:
                 # The session label follows the footage clock, so a replay of Monday 9 a.m. shows that class.
                 room = timetable.rooms.room_of(c.camera_id)
@@ -109,7 +110,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         jpg = rt.latest_jpeg.get(camera_id)
         if jpg is None:
             raise HTTPException(404, "no frame yet")
-        return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        # The footage time of this frame, from the server's clock, for any client that wants it.
+        ts, idx = rt.latest_ts.get(camera_id), rt.latest_frame_idx.get(camera_id)
+        headers = {"Cache-Control": "no-store", "X-Frame-Ts": "" if ts is None else f"{ts:.3f}", "X-Frame-Idx": "" if idx is None else str(idx)}
+        return Response(jpg, media_type="image/jpeg", headers=headers)
 
     @app.get("/api/stream/{camera_id}")
     def stream(camera_id: str) -> StreamingResponse:
@@ -568,4 +572,4 @@ def _summary(run: dict[str, Any]) -> dict[str, Any]:
 
 def _small_metrics(rt: Runtime) -> dict[str, Any]:
     m = rt.live_metrics()
-    return {k: m[k] for k in ("fps", "tier_counts", "escalation_rate", "latency_ms", "api_cost_usd", "queue", "sim_time", "running")}
+    return {k: m[k] for k in ("fps", "tier_counts", "escalation_rate", "latency_ms", "api_cost_usd", "queue", "sim_time", "running", "dropped", "mode")}

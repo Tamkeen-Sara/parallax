@@ -98,6 +98,7 @@ def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = No
 def run_demo(site: str, reset: bool = True, questions: Optional[list[str]] = None) -> dict[str, Any]:
     """Headless end-to-end run: footage, calibration if missing, live pipeline, agent cases,
     sample operator questions, and the multi-camera identity evaluation suite."""
+    from parallax.live.digest import run_digest
     from parallax.live.runtime import Runtime
     from parallax.orchestrator.replay import replay_case
 
@@ -128,6 +129,7 @@ def run_demo(site: str, reset: bool = True, questions: Optional[list[str]] = Non
         "eval": run,
         "log": ctx.log.verify(),
         "identities": len([d for d in ctx.store.query("identity") if not d.get("merged_into")]),
+        "digest": run_digest(ctx.store),
     }
 
 
@@ -143,6 +145,9 @@ def summary_text(res: dict[str, Any]) -> str:
         lines.append(f"Case {c['case_id']} ({what}): {c['verdict']}{' / ' + c['severity'] if c.get('severity') else ''}, {len(c['explanation'])} cited sentence{'s' if len(c['explanation']) != 1 else ''}, model {c['model']}.")
     ok = sum(1 for r in res["replays"] if r.get("ok"))
     lines.append(f"Replay from the log: {ok} of {len(res['replays'])} cases reproduced exactly. Log chain valid: {res['log']['ok']} ({res['log']['records']} records).")
+    if res.get("digest"):
+        d = res["digest"]
+        lines.append(f"Run digest: {d['events']} events {d['event_digest'][:16]}, {d['tracklets']} tracklets {d['identity_digest'][:16]}.")
     if res.get("eval"):
         for r in res["eval"].get("results", []):
             mets = {k: v for k, v in (r.get("metrics") or {}).items() if isinstance(v, (int, float)) and v == v}

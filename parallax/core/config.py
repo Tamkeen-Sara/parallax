@@ -202,7 +202,16 @@ class StoreConfig(BaseModel):
 
 
 class LiveConfig(BaseModel):
-    realtime: bool = True
+    mode: Literal["replay", "realtime"] = Field(
+        default="replay",
+        description=(
+            "replay: every sampled frame is processed in order, however slow, and agent cases run in footage order, so the "
+            "same footage, bundles and config always give the same identities and events. realtime: for live cameras; frames "
+            "are dropped when processing falls behind the clock and cases run on a worker thread, so runs can differ"
+        ),
+    )
+    seed: int = Field(default=0, description="Seed of every random number generator in a run, recorded in the event log")
+    realtime: bool = Field(default=True, description="Pace recorded footage to the wall clock (times speed). Pacing alone never changes results")
     speed: float = 1.0
     loop: bool = False
     stream_jpeg_quality: int = 70

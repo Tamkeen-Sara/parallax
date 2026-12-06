@@ -174,10 +174,12 @@ class Orchestrator:
             ]
         )
 
-    def run(self, event: Optional[dict[str, Any]] = None, question: Optional[str] = None, replay: Optional[dict[str, Any]] = None) -> Case:
-        """Run one case. With ``replay``, model responses and tool results come from the log."""
+    def run(self, event: Optional[dict[str, Any]] = None, question: Optional[str] = None, replay: Optional[dict[str, Any]] = None, case_id: Optional[str] = None) -> Case:
+        """Run one case. With ``replay``, model responses and tool results come from the log.
+        ``case_id`` names the case; the runtime derives it from the event, so the same event always
+        opens the same case. Operator questions get a random id."""
         case = Case(
-            case_id=replay["case_id"] if replay else f"case-{uuid.uuid4().hex[:10]}",
+            case_id=replay["case_id"] if replay else (case_id or f"case-{uuid.uuid4().hex[:10]}"),
             origin="event" if event else "question",
             event_id=event["event_id"] if event else None,
             question=question,

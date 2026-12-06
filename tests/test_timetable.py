@@ -99,7 +99,8 @@ def _client(tmp_path, sim_time):
     cams = {"cam_cr1": SimpleNamespace(camera_id="cam_cr1", name="CR1", location="", site="s"),
             "cam_corridor": SimpleNamespace(camera_id="cam_corridor", name="Corridor", location="", site="s")}
     rt = SimpleNamespace(cameras=cams, latest_jpeg={}, frame_cond=threading.Condition(), finished=True, running=False,
-                         stop_flag=threading.Event(), sim_time=sim_time, metrics={"fps": {}, "frames": {}})
+                         stop_flag=threading.Event(), sim_time=sim_time, metrics={"fps": {}, "frames": {}},
+                         latest_ts={}, latest_frame_idx={}, mode="replay")
     return TestClient(create_app(ctx, runtime=rt, start_live=False))
 
 
@@ -127,7 +128,8 @@ def test_timetable_endpoints(tmp_path):
 def test_site_without_a_timetable_says_so(tmp_path):
     ctx = make_ctx(tmp_path)
     rt = SimpleNamespace(cameras={}, latest_jpeg={}, frame_cond=threading.Condition(), finished=True, running=False,
-                         stop_flag=threading.Event(), sim_time=None, metrics={"fps": {}, "frames": {}})
+                         stop_flag=threading.Event(), sim_time=None, metrics={"fps": {}, "frames": {}},
+                         latest_ts={}, latest_frame_idx={}, mode="replay")
     client = TestClient(create_app(ctx, runtime=rt, start_live=False))
     assert client.get("/api/timetable").json()["configured"] is False
     assert client.get("/api/timetable/now").status_code == 404

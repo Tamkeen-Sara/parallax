@@ -300,9 +300,14 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   const [attempt, setAttempt] = useState(0);
   const people = live?.tracks.length ?? 0;
   const shownFps = typeof fps === "number" ? fps : cam.fps;
-  // With no live feed the tile plays the newest stored evidence clip of the camera, if there is one.
+  // The tile always shows the frame the server processed, and the time printed under it is the
+  // server's footage time for that frame. A reload or a second browser shows the same moment.
+  const frameTs = live?.ts ?? cam.frame_ts ?? null;
+  // A stored evidence clip plays only when asked for, and is labelled as stored, never as live.
   const [clip, setClip] = useState<string | null>(null);
+  const [clipOpen, setClipOpen] = useState(false);
   useEffect(() => {
+    setClipOpen(false);
     if (cam.running) {
       setClip(null);
       return;
@@ -326,23 +331,26 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   return (
     <figure className="tile">
       <div className="tile-frame">
-        {clip ? (
-          <video className="tile-clip" src={clip} autoPlay loop muted playsInline preload="auto" onCanPlay={(e) => void e.currentTarget.play().catch(() => undefined)} controls aria-label={`Stored evidence clip of ${cam.name}`} />
+        {clip && clipOpen ? (
+          <video className="tile-clip" src={clip} autoPlay muted playsInline preload="auto" controls aria-label={`Stored evidence clip of ${cam.name}, not live`} />
         ) : failed ? (
           <div className="tile-nosignal">
             <span>No signal</span>
             <span className="muted small">Retrying the stream</span>
           </div>
         ) : (
-          <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
+          <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`${cam.running ? "Live view" : "Last processed frame"} of ${cam.name}`} onError={() => setFailed(true)} />
         )}
         <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
-          {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : clip ? "Evidence clip" : "Stopped"}
+          {clip && clipOpen ? "Stored clip" : cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}
         </span>
       </div>
       <figcaption>
         <span className="tile-name">{cam.name}</span>
         <span className="tile-loc">{cam.room ? `${cam.room}${cam.room_kind === "classroom" ? "" : ` (${cam.room_kind})`}` : cam.location || cam.camera_id}</span>
+        <span className="tile-time num" title="Footage time of the frame shown, from the server">
+          {frameTs ? `Frame ${fmtDateTime(frameTs)}` : "No frame yet"}
+        </span>
         {cam.room && (
           <span className={`tile-session ${cam.session ? "on" : ""}`} title={cam.session ? `${cam.session.course_title || cam.session.course_code}, ${cam.session.start} to ${cam.session.end}` : "Nothing is timetabled here now"}>
             {cam.session ? `${cam.session.label} ${cam.session.start} to ${cam.session.end}` : "No class now"}
@@ -351,6 +359,11 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
         <span className="tile-count" title="People tracked in the latest frame">
           {people} in view
         </span>
+        {clip && !cam.running && (
+          <button type="button" className="tile-clip-toggle" onClick={() => setClipOpen((o) => !o)}>
+            {clipOpen ? "Back to the last processed frame" : "Play the stored evidence clip"}
+          </button>
+        )}
       </figcaption>
     </figure>
   );

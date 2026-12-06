@@ -6,10 +6,13 @@ only deliberately, and update every side of a contract in the same commit.
 ## 1. Shared spine (`parallax/core`)
 
 - `schemas.py` holds every record type. The **tracklet id** (`<camera_id>:<local_track_id>:<start_frame>`) is
-  the join key between modules.
+  the join key between modules. **Event ids** (`ev-` plus 12 hex) are a hash of the camera, the kind,
+  the footage time and the coarse box position, and an event's **case id** (`case-` plus 12 hex) is a
+  hash of its event id, so the same footage always gives the same ids (`parallax/core/ids.py`).
+  Operator questions, corrections and uploads keep random ids.
 - `store.py` is the shared store: `put/get/query` for JSON documents by `kind`, and
   `add_vector/search` for vectors by `collection`.
-  Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`, `companion_edge` (Module 2 only, never served by the API), `attire_tag` and `analysis_report` (the evaluation side only, never read by decision code).
+  Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`, `companion_edge` and `gallery_state` (Module 2 only, never served by the API), `track_boxes`, `attire_tag` and `analysis_report` (the evaluation side only, never read by decision code).
   Vector collections in use: `reid_tracklet` (Module 2 aggregated appearance per tracklet), `search_tracklet` (Module 3 text-searchable vector per tracklet).
 - `eventlog.py` is the hash-chained append-only log. Every pipeline writes its significant steps here.
 - `bundle.py` is the model bundle contract and the artifact registry (standard library only).
@@ -79,9 +82,9 @@ regression_tolerance: 0.01
 | Method and path | Returns |
 |---|---|
 | `GET /api/health` | `{status, site, cameras, uptime_s, running, sim_time}` |
-| `GET /api/cameras` | `[{camera_id, name, location, site, fps, frames, running}]` |
+| `GET /api/cameras` | `[{camera_id, name, location, site, fps, frames, running, frame_ts, frame_idx, mode}]`; `frame_ts` and `frame_idx` are the footage time and number of the newest frame the server processed |
 | `GET /api/stream/{camera_id}` | MJPEG stream of annotated frames (boxes, global ids) |
-| `GET /api/snapshot/{camera_id}` | latest annotated JPEG |
+| `GET /api/snapshot/{camera_id}` | latest annotated JPEG, with headers `X-Frame-Ts` and `X-Frame-Idx` |
 | `GET /api/events?status=&camera_id=&limit=` | `[Event]` newest first |
 | `GET /api/events/{event_id}` | `Event` |
 | `POST /api/events/{event_id}/ack` body `{operator}` | `Event` |
@@ -101,7 +104,7 @@ regression_tolerance: 0.01
 | `GET /api/eval/runs` and `GET /api/eval/runs/{run_id}` | evaluation runs |
 | `GET /api/analysis/attire?limit=` (administrators only) | `{interval_minutes, limit_note, reports: [analysis_report]}` newest first |
 | `GET /api/log/verify` | `{ok, records, broken_at}` |
-| `GET /api/metrics/live` | `{fps, frames, tier_counts, escalation_rate, latency_ms, api_cost_usd, queue}` |
+| `GET /api/metrics/live` | `{fps, frames, tier_counts, escalation_rate, latency_ms, api_cost_usd, queue, dropped, mode}`; `dropped` counts frames skipped in realtime mode and is always 0 in replay mode |
 | `GET /metrics` | Prometheus text format |
 
 WebSocket `GET /ws` pushes `{topic, data}` messages. Topics: `tracks`, `event`, `event_update`,
@@ -119,3 +122,18 @@ is corrected time: the recording's start time, plus the frame offset, plus the c
 applies an offset itself. `Frame.recorded_ts` is the time on the camera's own clock and is used
 only to key the perception cache, so changing an offset never invalidates a cache. The footage
 index records each video's offset and corrected start time.
+
+## Replay and determinism
+
+`live.mode: replay` (the default) processes every sampled frame in order and runs agent cases on the
+playback loop in footage order; `live.mode: realtime` is for live cameras, drops frames when behind
+and runs cases on a worker thread. `live.seed` seeds every random generator and is logged in
+`live_start`. With replay mode, the same footage, bundles and config give the same identities and
+events; `parallax log digest` prints a hash of each (`parallax/live/digest.py`), which two runs must share.
+
+Footage that is already in the store can be played again without changing it: Module 2 recognises a
+tracklet whose boxes repeat a stored tracklet of the same camera at the same times and gives it the
+stored id without storing it again; the anomaly module recognises an event id that is already stored
+and does not flag, alert or investigate it again; an activity summary is rebuilt from the stored
+tracklets and events of its window, and every window touched by a recording is rebuilt once more at
+its end.

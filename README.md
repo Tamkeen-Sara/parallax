@@ -99,7 +99,12 @@ docker compose -f docker-compose.models.yml up -d vlm llm
 A server keeps its store across restarts: identities, their ids and the companion graph are reloaded, and
 new people get the next unused id number. Playing a recording that is already in the store again is
 recognised (same camera, same recorder times, same boxes): those people keep their stored ids and nothing is
-stored twice. Pass `--reset` to wipe the store on start (accounts are kept), or
+stored twice; the same holds for events, alerts, cases and the activity log.
+
+Recorded footage runs in `live.mode: replay` (the default): every frame is processed in order and agent
+cases run in footage order, so two runs of the same footage, bundles and config give the same ids and
+events. `parallax log digest --site <site>` prints a fingerprint of both to compare runs. Live cameras use
+`live.mode: realtime`, which skips frames when processing falls behind. Pass `--reset` to wipe the store on start (accounts are kept), or
 run `parallax reset --site <site>`, which asks for confirmation. `--no-live` skips the replay. Login cookies are shared between ports on one host name,
 so use a second browser profile when two stores are open.
 

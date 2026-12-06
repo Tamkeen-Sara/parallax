@@ -20,3 +20,14 @@ individual sightings from before, and playing the same recording again made the 
 person was in two places at once, so it gave them new ids. Now the old sightings are reloaded (the last
 24 hours), and the system recognises a replay because it is the same camera, at the same moment, with
 the person in the same place, so it reuses the stored id and records nothing twice.
+
+## 2026-12-07 01:49 - F2 Deterministic replay
+
+Running the same footage twice could give different results: event and case ids were random, and
+the agent's investigations ran on a separate thread racing the video, so what it saw depended on
+timing. Now ids are derived from what was seen, every frame is processed in order, and
+investigations happen at a fixed point in the footage, so two runs give exactly the same people and
+events, which a fingerprint of each run proves. Replaying stored footage is now harmless everywhere,
+not only in Re-ID: events, alerts, cases and activity summaries are recognised and not repeated. The
+activity log was also fixed to count people who were still in view when its window closed. The live
+wall now shows the server's frame and its time instead of a clip playing on its own in the browser.

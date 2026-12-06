@@ -34,6 +34,10 @@ export interface CameraInfo {
   fps: number;
   frames: number;
   running: boolean;
+  // Footage time and frame number of the newest frame the server processed on this camera.
+  frame_ts?: number | null;
+  frame_idx?: number | null;
+  mode?: "replay" | "realtime";
   // Present only when the site has a timetable. The session follows the footage clock.
   room?: string | null;
   room_kind?: "classroom" | "corridor" | "entrance" | null;

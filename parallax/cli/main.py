@@ -188,5 +188,14 @@ def log_verify(site: str = SITE) -> None:
     typer.echo(json.dumps(Context.load(site).log.verify(), indent=2))
 
 
+@log_app.command("digest")
+def log_digest(site: str = SITE) -> None:
+    """Fingerprint of the site's identities and events; two replay runs of the same footage print the same values."""
+    from parallax.core.context import Context
+    from parallax.live.digest import run_digest
+
+    typer.echo(json.dumps(run_digest(Context.load(site).store), indent=2))
+
+
 if __name__ == "__main__":
     app()
