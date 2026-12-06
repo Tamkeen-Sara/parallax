@@ -1,5 +1,6 @@
-# Development stack. The platform runs with SQLite by default; the postgres service is ready
-# for the move to PostgreSQL with pgvector (set PARALLAX__STORE__URL to the commented value).
+# Development stack. The platform runs with SQLite by default. For PostgreSQL with pgvector, start
+# the postgres profile (docker compose --profile postgres up -d) and set PARALLAX__STORE__URL to the
+# commented value; the store creates and migrates its tables itself.
 services:
   parallax:
     build: .
@@ -16,7 +17,7 @@ services:
       # - ${PARALLAX_FOOTAGE:-./data/Footage}:/app/data/Footage:ro
     environment:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
-      # - PARALLAX__STORE__URL=postgresql+psycopg://parallax:parallax@postgres:5432/parallax
+      # - PARALLAX__STORE__URL=postgresql://parallax:parallax@postgres:5432/parallax
   postgres:
     image: pgvector/pgvector:pg16
     environment:
@@ -25,6 +26,11 @@ services:
       POSTGRES_DB: parallax
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parallax -d parallax"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     profiles: [postgres]
   prometheus:
     image: prom/prometheus:latest

@@ -40,3 +40,12 @@ belongs to and each site only ever reads its own, old databases are converted on
 server can serve several sites with a site picker in the web app. Roles are held per site, with two
 new ones (a read only viewer and a site administrator), so an operator of one site sees nothing of
 another, and the screens hide the actions a role may not take.
+
+## 2026-12-07 02:46 - F4 PostgreSQL with pgvector
+
+The store only ever ran on a single SQLite file, and its schema changes were patched in by hand
+when a database was opened. Now the same store also runs on PostgreSQL with pgvector, where
+similarity search happens inside the database, and every schema change is a numbered migration that
+is applied automatically, so old databases of either kind are brought up to date safely. The whole
+test suite runs on both databases, which also caught a search bug where vectors of different sizes
+in one collection crashed the SQLite search.

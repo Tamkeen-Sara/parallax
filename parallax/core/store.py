@@ -2,11 +2,13 @@
 
 Records (tracklets, identities, events, cases, activity summaries, corrections, evaluation
 runs) are kept as JSON documents with a few indexed columns, which keeps the schema stable
-while the prototype evolves. Vectors live in a separate table and are searched exactly with
-NumPy, which is fast enough at the scale of one campus prototype.
+while the prototype evolves. Vectors live in a separate table.
 
-The default backend is SQLite. The same code runs on PostgreSQL by changing ``store.url``;
-moving vector search to pgvector is a contained change in ``VectorTable.search``.
+Two backends run the same code. SQLite is the default for tests and quick runs, and vectors are
+searched exactly with NumPy there. PostgreSQL with pgvector (``store.url`` starting with
+``postgresql://``) is the production store, and vectors are ranked by cosine distance in the
+database. The schema is managed by Alembic (``parallax/core/migrations``): every ``Store``
+upgrades its database to the newest revision when it opens it.
 
 Every row belongs to a site (``site_id``), and ids are unique per site, so several sites can share
 one database without seeing each other: a ``Store`` only ever reads and writes the rows of its own
@@ -41,9 +43,13 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 metadata = MetaData()
+
+# Text columns carry no length limit (migration 0004): SQLite never enforced one, and ids such as
+# annotation item ids are longer than the first schema allowed.
 
 # Kinds that belong to no site: accounts and what signing in needs.
 GLOBAL_KINDS = frozenset({"user", "session", "auth_failure", "password_reset", "reset_request"})
@@ -52,13 +58,13 @@ GLOBAL_SITE = "*"
 docs = Table(
     "docs",
     metadata,
-    Column("site_id", String(64), primary_key=True),
-    Column("kind", String(32), primary_key=True),
-    Column("id", String(96), primary_key=True),
-    Column("camera_id", String(64), nullable=True),
+    Column("site_id", String, primary_key=True),
+    Column("kind", String, primary_key=True),
+    Column("id", String, primary_key=True),
+    Column("camera_id", String, nullable=True),
     Column("ts", Float, nullable=True),
-    Column("global_id", String(64), nullable=True),
-    Column("status", String(32), nullable=True),
+    Column("global_id", String, nullable=True),
+    Column("status", String, nullable=True),
     Column("updated_at", Float, nullable=False),
     Column("doc", Text, nullable=False),
 )
@@ -69,17 +75,31 @@ Index("ix_docs_site_kind_cam", docs.c.site_id, docs.c.kind, docs.c.camera_id)
 vectors = Table(
     "vectors",
     metadata,
-    Column("site_id", String(64), primary_key=True),
-    Column("collection", String(48), primary_key=True),
-    Column("key", String(128), primary_key=True),
-    Column("owner", String(96), nullable=True),
-    Column("camera_id", String(64), nullable=True),
+    Column("site_id", String, primary_key=True),
+    Column("collection", String, primary_key=True),
+    Column("key", String, primary_key=True),
+    Column("owner", String, nullable=True),
+    Column("camera_id", String, nullable=True),
     Column("ts", Float, nullable=True),
     Column("dim", Float, nullable=False),
     Column("vec", LargeBinary, nullable=False),
     Column("meta", Text, nullable=True),
 )
 Index("ix_vectors_site_collection_owner", vectors.c.site_id, vectors.c.collection, vectors.c.owner)
+
+
+def _engine_url(url: str) -> str:
+    """``postgresql://`` means the psycopg 3 driver, which the ``postgres`` extra installs."""
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    return url
+
+
+def _vector_literal(v: np.ndarray) -> str:
+    """A float32 vector in pgvector's text form; nine significant digits round trip exactly."""
+    return "[" + ",".join(f"{x:.9g}" for x in v) + "]"
 
 
 def _dump(obj: Any, site_id: str) -> str:
@@ -97,49 +117,60 @@ class Store:
             Path(url.replace("sqlite:///", "")).parent.mkdir(parents=True, exist_ok=True)
             self.engine = create_engine(url, connect_args={"check_same_thread": False}, future=True)
         else:
-            self.engine = create_engine(url, future=True, pool_pre_ping=True)
-        self.is_sqlite = url.startswith("sqlite")
+            self.engine = create_engine(_engine_url(url), future=True, pool_pre_ping=True)
+        self.is_sqlite = self.engine.dialect.name == "sqlite"
+        self.is_postgres = self.engine.dialect.name == "postgresql"
         if not site_id or site_id == GLOBAL_SITE:
             raise ValueError("a store needs a site id, and '*' is reserved for accounts")
         self.site_id = site_id
         self.accounts: "Store" = self
         self._lock = threading.RLock()
-        self.migrated = self._migrate()
-        metadata.create_all(self.engine)
+        self.migrated = self._upgrade()
         self.evidence_dir = Path(evidence_dir)
         self.evidence_dir.mkdir(parents=True, exist_ok=True)
-        self._vec_cache: dict[str, tuple[list[str], list[Optional[str]], np.ndarray, list[dict[str, Any]]]] = {}
+        # Per collection: keys, owners, vectors, metadata, and one matrix per vector size for search.
+        self._vec_cache: dict[str, tuple[list[str], list[Optional[str]], list[np.ndarray], list[dict[str, Any]], dict[int, tuple[np.ndarray, np.ndarray]]]] = {}
 
-    def _migrate(self) -> int:
-        """Give a database written before sites existed its site column. Rows are copied into the new
-        tables with this store's site (accounts get ``*``), and the site is written into each document.
-        Returns the number of rows migrated; 0 when there was nothing to do."""
-        insp = inspect(self.engine)
-        if "docs" not in insp.get_table_names() or "site_id" in {c["name"] for c in insp.get_columns("docs")}:
-            return 0
-        moved = 0
+    def _upgrade(self) -> int:
+        """Bring the database to the newest schema revision. A database made before migrations
+        existed is stamped with the revision its tables match first. Returns the number of rows
+        moved to a site by the site migration; 0 when there was nothing to move."""
+        from parallax.core.migrations import HEAD
+
         with self._lock, self.engine.begin() as conn:
-            conn.execute(text("ALTER TABLE docs RENAME TO docs_before_sites"))
-            has_vectors = "vectors" in insp.get_table_names()
-            if has_vectors:
-                conn.execute(text("ALTER TABLE vectors RENAME TO vectors_before_sites"))
-            metadata.create_all(conn)
-            for r in conn.execute(text("SELECT kind, id, camera_id, ts, global_id, status, updated_at, doc FROM docs_before_sites")).all():
-                site = GLOBAL_SITE if r[0] in GLOBAL_KINDS else self.site_id
-                try:
-                    body = json.loads(r[7])
-                    doc = json.dumps({**body, "site_id": site}, default=str) if isinstance(body, dict) else r[7]
-                except ValueError:
-                    doc = r[7]
-                conn.execute(docs.insert().values(site_id=site, kind=r[0], id=r[1], camera_id=r[2], ts=r[3], global_id=r[4], status=r[5], updated_at=r[6], doc=doc))
-                moved += 1
-            if has_vectors:
-                for r in conn.execute(text("SELECT collection, key, owner, camera_id, ts, dim, vec, meta FROM vectors_before_sites")).all():
-                    conn.execute(vectors.insert().values(site_id=self.site_id, collection=r[0], key=r[1], owner=r[2], camera_id=r[3], ts=r[4], dim=r[5], vec=r[6], meta=r[7]))
-                    moved += 1
-                conn.execute(text("DROP TABLE vectors_before_sites"))
-            conn.execute(text("DROP TABLE docs_before_sites"))
-        return moved
+            if self.is_postgres:
+                # Two processes opening one new database must not both run the migrations.
+                conn.execute(text("SELECT pg_advisory_xact_lock(7340211)"))
+            tables = set(inspect(conn).get_table_names())
+            if "alembic_version" in tables and conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD:
+                return 0
+            from alembic import command
+            from alembic.config import Config
+
+            cfg = Config()
+            cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+            cfg.attributes.update(connection=conn, site_id=self.site_id, moved=0)
+            if "alembic_version" not in tables and "docs" in tables:
+                cols = {c["name"] for c in inspect(conn).get_columns("docs")}
+                command.stamp(cfg, "0002" if "site_id" in cols else "0001")
+            command.upgrade(cfg, "head")
+            return int(cfg.attributes["moved"])
+
+    def schema_revision(self) -> Optional[str]:
+        """The Alembic revision the database is at."""
+        with self.engine.connect() as conn:
+            if "alembic_version" not in inspect(conn).get_table_names():
+                return None
+            return conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+
+    def _upsert(self, conn: Any, table: Table, row: dict[str, Any], keys: list[str]) -> None:
+        insert = sqlite_insert if self.is_sqlite else postgres_insert if self.is_postgres else None
+        if insert is None:
+            conn.execute(delete(table).where(and_(*[table.c[k] == row[k] for k in keys])))
+            conn.execute(table.insert().values(**row))
+            return
+        stmt = insert(table).values(**row)
+        conn.execute(stmt.on_conflict_do_update(index_elements=keys, set_={k: row[k] for k in row if k not in keys}))
 
     def _site(self, kind: str) -> str:
         return GLOBAL_SITE if kind in GLOBAL_KINDS else self.site_id
@@ -174,13 +205,7 @@ class Store:
             doc=_dump(doc, site),
         )
         with self._lock, self.engine.begin() as conn:
-            if self.is_sqlite:
-                stmt = sqlite_insert(docs).values(**row)
-                stmt = stmt.on_conflict_do_update(index_elements=["site_id", "kind", "id"], set_={k: row[k] for k in row if k not in ("site_id", "kind", "id")})
-                conn.execute(stmt)
-            else:
-                conn.execute(delete(docs).where(and_(docs.c.site_id == site, docs.c.kind == kind, docs.c.id == id)))
-                conn.execute(docs.insert().values(**row))
+            self._upsert(conn, docs, row, ["site_id", "kind", "id"])
 
     def get(self, kind: str, id: str) -> Optional[dict[str, Any]]:
         if self._shared(kind):
@@ -213,7 +238,8 @@ class Store:
             conds.append(docs.c.ts >= ts_from)
         if ts_to is not None:
             conds.append(docs.c.ts <= ts_to)
-        order = docs.c.ts.desc() if newest_first else docs.c.ts.asc()
+        # Documents without a time come last when newest first and first otherwise, on both backends.
+        order = docs.c.ts.desc().nulls_last() if newest_first else docs.c.ts.asc().nulls_first()
         with self.engine.connect() as conn:
             rows = conn.execute(select(docs.c.doc).where(and_(*conds)).order_by(order).limit(limit)).all()
         return [json.loads(r[0]) for r in rows]
@@ -260,13 +286,10 @@ class Store:
             meta=json.dumps(meta or {}, default=str),
         )
         with self._lock, self.engine.begin() as conn:
-            if self.is_sqlite:
-                stmt = sqlite_insert(vectors).values(**row)
-                stmt = stmt.on_conflict_do_update(index_elements=["site_id", "collection", "key"], set_={k: row[k] for k in row if k not in ("site_id", "collection", "key")})
-                conn.execute(stmt)
-            else:
-                conn.execute(delete(vectors).where(and_(vectors.c.site_id == self.site_id, vectors.c.collection == collection, vectors.c.key == key)))
-                conn.execute(vectors.insert().values(**row))
+            self._upsert(conn, vectors, row, ["site_id", "collection", "key"])
+            if self.is_postgres:
+                conn.execute(text("UPDATE vectors SET embedding = CAST(:e AS vector) WHERE site_id = :s AND collection = :c AND key = :k"),
+                             {"e": _vector_literal(v), "s": self.site_id, "c": collection, "k": key})
             self._vec_cache.pop(collection, None)
 
     def _load_collection(self, collection: str):
@@ -279,35 +302,65 @@ class Store:
                 ).all()
             keys = [r[0] for r in rows]
             owners = [r[1] for r in rows]
-            mat = np.stack([np.frombuffer(r[2], dtype=np.float32) for r in rows]) if rows else np.zeros((0, 1), np.float32)
+            vecs = [np.frombuffer(r[2], dtype=np.float32) for r in rows]
             metas = [json.loads(r[3] or "{}") for r in rows]
-            self._vec_cache[collection] = (keys, owners, mat, metas)
+            self._vec_cache[collection] = (keys, owners, vecs, metas, {})
             return self._vec_cache[collection]
+
+    def _matrix(self, collection: str, dim: int) -> tuple[np.ndarray, np.ndarray]:
+        """Row numbers and stacked vectors of one size in a collection."""
+        with self._lock:
+            _, _, vecs, _, by_dim = self._load_collection(collection)
+            if dim not in by_dim:
+                idx = np.array([i for i, v in enumerate(vecs) if v.shape[0] == dim], dtype=int)
+                by_dim[dim] = (idx, np.stack([vecs[i] for i in idx]) if idx.size else np.zeros((0, dim), np.float32))
+            return by_dim[dim]
 
     def search(
         self, collection: str, query: np.ndarray, k: int = 10, owners: Optional[Iterable[str]] = None
     ) -> list[dict[str, Any]]:
-        keys, own, mat, metas = self._load_collection(collection)
-        if len(keys) == 0:
-            return []
+        """The ``k`` vectors of a collection most similar to ``query`` by cosine similarity, best
+        first, optionally only those whose owner is in ``owners``. Vectors of another size never match."""
+        if self.is_postgres:
+            return self._search_pgvector(collection, query, k, owners)
+        keys, own, _, metas, _ = self._load_collection(collection)
         q = np.asarray(query, dtype=np.float32).ravel()
-        if mat.shape[1] != q.shape[0]:
+        rows, mat = self._matrix(collection, int(q.shape[0]))
+        if rows.size == 0:
             return []
         q = q / (np.linalg.norm(q) + 1e-8)
         sims = mat @ q / (np.linalg.norm(mat, axis=1) + 1e-8)
-        idx = np.arange(len(keys))
+        pos = np.arange(rows.size)
         if owners is not None:
             allowed = set(owners)
-            idx = np.array([i for i in idx if own[i] in allowed], dtype=int)
-            if idx.size == 0:
+            pos = np.array([j for j in pos if own[rows[j]] in allowed], dtype=int)
+            if pos.size == 0:
                 return []
-        order = idx[np.argsort(-sims[idx])][:k]
-        return [{"key": keys[i], "owner": own[i], "score": float(sims[i]), "meta": metas[i]} for i in order]
+        # Ties are broken by key, as in the database search.
+        names = np.array([keys[rows[j]] for j in pos])
+        order = pos[np.lexsort((names, -sims[pos]))][:k]
+        return [{"key": keys[rows[j]], "owner": own[rows[j]], "score": float(sims[j]), "meta": metas[rows[j]]} for j in order]
+
+    def _search_pgvector(self, collection: str, query: np.ndarray, k: int, owners: Optional[Iterable[str]]) -> list[dict[str, Any]]:
+        q = np.asarray(query, dtype=np.float32).ravel()
+        params: dict[str, Any] = {"q": _vector_literal(q), "s": self.site_id, "c": collection, "d": int(q.shape[0]), "k": int(k)}
+        where = "site_id = :s AND collection = :c AND embedding IS NOT NULL AND vector_dims(embedding) = :d"
+        if owners is not None:
+            params["owners"] = list(owners)
+            if not params["owners"]:
+                return []
+            where += " AND owner = ANY(:owners)"
+        sql = text(f"SELECT key, owner, meta, 1 - (embedding <=> CAST(:q AS vector)) AS score FROM vectors WHERE {where} "
+                   "ORDER BY embedding <=> CAST(:q AS vector), key LIMIT :k")
+        with self.engine.connect() as conn:
+            rows = conn.execute(sql, params).all()
+        # A zero vector has no direction; NumPy scores it 0 and so does this.
+        return [{"key": r[0], "owner": r[1], "score": float(r[3]) if r[3] == r[3] and r[3] is not None else 0.0, "meta": json.loads(r[2] or "{}")} for r in rows]
 
     def vectors(self, collection: str) -> dict[str, np.ndarray]:
         """Every vector of a collection by key."""
-        keys, _, mat, _ = self._load_collection(collection)
-        return {k: mat[i].copy() for i, k in enumerate(keys)}
+        keys, _, vecs, _, _ = self._load_collection(collection)
+        return {k: vecs[i].copy() for i, k in enumerate(keys)}
 
     def get_vector(self, collection: str, key: str) -> Optional[np.ndarray]:
         with self.engine.connect() as conn:

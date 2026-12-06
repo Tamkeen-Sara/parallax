@@ -17,6 +17,12 @@ only deliberately, and update every side of a contract in the same commit.
   each other. Accounts are global: the kinds `user`, `session`, `auth_failure`, `password_reset` and
   `reset_request` are stored under the site id `*` and read through `Store.accounts`. A database made
   before sites existed is migrated when it is first opened, and its rows take the opening site's id.
+  The schema is owned by the Alembic revisions in `parallax/core/migrations` (0001 documents and
+  vectors, 0002 sites, 0003 pgvector, 0004 text without length limits); `Store` upgrades on open, and a change to the tables is a new
+  revision plus the matching table definition in `store.py`, which a test keeps equal. Two backends
+  behave the same: SQLite (default; vectors searched with NumPy) and PostgreSQL with pgvector
+  (`postgresql://` url; vectors ranked by cosine distance in the database). `search` returns the
+  `k` best vectors of the query's size, best first, ties broken by key.
   Document kinds in use: `tracklet`, `identity`, `event`, `case`, `activity`, `correction`, `eval_run`, `dataset_release`, `training_run`, `companion_edge` and `gallery_state` (Module 2 only, never served by the API), `track_boxes`, `attire_tag` and `analysis_report` (the evaluation side only, never read by decision code).
   Vector collections in use: `reid_tracklet` (Module 2 aggregated appearance per tracklet), `search_tracklet` (Module 3 text-searchable vector per tracklet).
 - `eventlog.py` is the hash-chained append-only log. Every pipeline writes its significant steps here.

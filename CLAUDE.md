@@ -141,7 +141,8 @@ by registering a bundle or switching a config value, with no code change elsewhe
 - Agent: when no local model is reachable, `ScriptedPlanner` runs the loop and every case says
   `scripted-offline-planner`. It is not the reasoning agent and must never be reported as agent
   results.
-- Database: SQLite in development until the PostgreSQL with pgvector stack (plan task 2.4).
+- Database: SQLite is the default for development and tests. PostgreSQL with pgvector is ready
+  (`store.url: postgresql://...`, schema by Alembic) and the suite passes on both.
 
 ## Commands
 
@@ -203,8 +204,8 @@ acceptance test, one commit per task). The items below are the model and data wo
    normalised keypoints) and check keypoint shift between RTMPose and its training data.
 4. Sana: add the Module 1 export cell to the v3 notebook so `anomaly/fall` and
    `anomaly/aggression` arrive as bundles; port the aggression branch into `AnomalyModule`.
-5. Furqan: export the IRRA-style matcher as `search/text_image`; move the store to PostgreSQL
-   with pgvector (`Store.search` is the only place that changes); Firebase push for alerts.
+5. Furqan: export the IRRA-style matcher as `search/text_image`; Firebase push for alerts. The
+   store already runs on PostgreSQL with pgvector (Phase A F4).
 6. Run the agent with the local Qwen3 model and measure evidential soundness, abstention effect
    and replay on the orchestrator suite; compare with the scripted planner. A hosted model on
    public data is an optional ablation for paper P3.

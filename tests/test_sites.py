@@ -45,6 +45,7 @@ def test_every_stored_document_carries_its_site(tmp_path):
     assert {d["site_id"] for kind in ("event", "activity") for d in s.query(kind)} == {"meva_a"}
 
 
+@pytest.mark.sqlite_only
 def test_a_database_from_before_sites_is_migrated_to_the_site_that_opens_it(tmp_path):
     db = tmp_path / "old.db"
     con = sqlite3.connect(db)

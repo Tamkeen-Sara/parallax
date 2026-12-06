@@ -23,6 +23,33 @@ jobs:
         run: python scripts/check_licences.py
       - name: Evaluation suites
         run: parallax eval run --all || true
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: parallax
+          POSTGRES_PASSWORD: parallax
+          POSTGRES_DB: parallax
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U parallax" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PARALLAX_TEST_POSTGRES_URL: postgresql://parallax:parallax@localhost:5432/parallax
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -e '.[serve,dev,postgres]'
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install nbformat
+      - name: Tests on PostgreSQL with pgvector
+        run: python -m pytest -q
   web:
     runs-on: ubuntu-latest
     steps:

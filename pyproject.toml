@@ -24,6 +24,8 @@ dependencies = [
   "openpyxl>=3.1",
   "typer>=0.12",
   "sqlalchemy>=2.0",
+  # Schema migrations of the store; every Store upgrades its database on open.
+  "alembic>=1.13",
   "httpx>=0.27",
   "python-dotenv>=1.0",
   # Reads container headers for the footage index when ffprobe is not installed.
@@ -41,8 +43,9 @@ perception = ["rfdetr>=1.2", "rtmlib>=0.0.13", "onnxruntime-gpu>=1.17"]
 train = ["torch>=2.2", "torchvision>=0.17", "open_clip_torch>=2.24", "onnx>=1.15", "onnxruntime>=1.17", "scikit-learn>=1.4"]
 # Data pipeline extras.
 data = ["kaggle>=1.6", "huggingface_hub>=0.23"]
-# Postgres with pgvector instead of the default SQLite store.
-postgres = ["psycopg[binary]>=3.1", "pgvector>=0.2"]
+# PostgreSQL with pgvector instead of the default SQLite store (store.url: postgresql://...).
+# pgvector is a server extension; the client needs only the driver.
+postgres = ["psycopg[binary]>=3.1"]
 # Google sign in (optional; off unless auth.google_client_id is set).
 auth = ["google-auth>=2.30", "requests>=2.31"]
 dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "python-multipart>=0.0.9", "uvicorn>=0.29"]
@@ -54,7 +57,7 @@ parallax = "parallax.cli.main:app"
 include = ["parallax*"]
 
 [tool.setuptools.package-data]
-parallax = ["core/*.json"]
+parallax = ["core/*.json", "core/migrations/*.mako"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

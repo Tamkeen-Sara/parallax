@@ -103,6 +103,14 @@ python -m parallax.cli.main serve --site configs/sites/demo.yaml --site configs/
 docker compose -f docker-compose.models.yml up -d vlm llm
 ```
 
+The store is SQLite by default. For PostgreSQL with pgvector, install the driver
+(`pip install -e '.[postgres]'`), start the database (`docker compose --profile postgres up -d
+postgres`) and set `store.url: postgresql://parallax:parallax@localhost:5432/parallax` in the site file
+or `PARALLAX__STORE__URL` in the environment. The store creates and migrates its tables itself with
+Alembic; `parallax db current --site <site>` shows the schema revision and `parallax db upgrade`
+applies it ahead of time. Several sites may point at the same database, since every row carries its
+site. `make test-postgres` runs the whole test suite on PostgreSQL.
+
 A server keeps its store across restarts: identities, their ids and the companion graph are reloaded, and
 new people get the next unused id number. Playing a recording that is already in the store again is
 recognised (same camera, same recorder times, same boxes): those people keep their stored ids and nothing is
@@ -138,7 +146,7 @@ machine.
 | Timetable | Imported from the university workbook for CR1 to CR7 (122 weekly classes, 17 sections), linked to cameras, shown on the live wall |
 | Sampling plan | `parallax data sample` chooses the windows of the two weeks that get manual ground truth, in three tiers, reproducibly |
 | Section prior | Designed and approved, not built yet |
-| Database | SQLite by default; PostgreSQL with pgvector is not done yet |
+| Database | SQLite by default; PostgreSQL with pgvector works (`store.url: postgresql://...`) and the full suite passes on both |
 
 All four production bundles carry the `research` licence tag, so a product build would refuse them.
 

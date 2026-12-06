@@ -6,6 +6,7 @@
     parallax train ...             training pipeline (local or Kaggle)
     parallax bundle ...            model bundles and the registry
     parallax eval ...              evaluation suites and the release gate
+    parallax db ...                schema revision of the store (SQLite or PostgreSQL)
 """
 
 from __future__ import annotations
@@ -51,10 +52,12 @@ demo_app = typer.Typer(help="Synthetic demo footage, site calibration and a head
 reid_app = typer.Typer(help="Module 2 utilities.", no_args_is_help=True)
 case_app = typer.Typer(help="Agent cases.", no_args_is_help=True)
 log_app = typer.Typer(help="The hash-chained event log.", no_args_is_help=True)
+db_app = typer.Typer(help="The store database: schema revision and migrations.", no_args_is_help=True)
 app.add_typer(demo_app, name="demo")
 app.add_typer(reid_app, name="reid")
 app.add_typer(case_app, name="case")
 app.add_typer(log_app, name="log")
+app.add_typer(db_app, name="db")
 
 SITE = typer.Option("configs/sites/demo.yaml", "--site", "-s", help="Site configuration file")
 
@@ -199,6 +202,52 @@ def log_digest(site: str = SITE) -> None:
     from parallax.live.digest import run_digest
 
     typer.echo(json.dumps(run_digest(Context.load(site).store), indent=2))
+
+
+def _open_store(site: str):
+    from parallax.core.config import load_settings
+    from parallax.core.store import Store
+
+    settings = load_settings(site)
+    return settings, Store(settings.store.url, settings.store.evidence_dir, site_id=settings.site)
+
+
+@db_app.command("upgrade")
+def db_upgrade(site: str = SITE) -> None:
+    """Bring the site's store to the newest schema revision. Opening a store does this too; this
+    command does it ahead of time, for example before a server starts on a new PostgreSQL database."""
+    from parallax.core.migrations import HEAD
+
+    settings, store = _open_store(site)
+    moved = f", {store.migrated} rows moved to site {settings.site}" if store.migrated else ""
+    typer.echo(f"Store of site {settings.site} ({store.engine.dialect.name}) is at revision {store.schema_revision()} (newest {HEAD}){moved}.")
+    store.engine.dispose()
+
+
+@db_app.command("current")
+def db_current(site: str = SITE) -> None:
+    """Print the schema revision of the site's store without changing anything."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from parallax.core.config import load_settings
+    from parallax.core.migrations import HEAD
+    from parallax.core.store import _engine_url
+
+    settings = load_settings(site)
+    url = settings.store.url
+    if url.startswith("sqlite:///") and not Path(url[len("sqlite:///"):]).exists():
+        typer.echo(f"Store of site {settings.site}: no database yet (newest revision {HEAD}).")
+        return
+    engine = create_engine(_engine_url(url))
+    with engine.connect() as conn:
+        tables = inspect(conn).get_table_names()
+        rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar() if "alembic_version" in tables else None
+    engine.dispose()
+    if rev is None:
+        state = "made before migrations; the next open stamps and upgrades it" if "docs" in tables else "empty"
+        typer.echo(f"Store of site {settings.site} ({engine.dialect.name}): {state} (newest revision {HEAD}).")
+    else:
+        typer.echo(f"Store of site {settings.site} ({engine.dialect.name}): revision {rev}{'' if rev == HEAD else f', behind the newest {HEAD}'}.")
 
 
 if __name__ == "__main__":

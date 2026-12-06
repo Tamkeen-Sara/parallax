@@ -245,15 +245,22 @@ def test_a_repeat_needs_the_same_boxes_at_the_same_times():
 
 def test_reset_command_asks_before_deleting(site):
     from parallax.cli.main import app
+    from parallax.core.store import Store
 
     runner = CliRunner()
     settings = load_settings(site)
-    db = Path(settings.store.url.replace("sqlite:///", ""))
-    assert db.exists()
+
+    def identities() -> int:
+        store = Store(settings.store.url, settings.store.evidence_dir, site_id=settings.site)
+        try:
+            return store.count("identity")
+        finally:
+            store.engine.dispose()
+
+    before = identities()
+    assert before > 0
     refused = runner.invoke(app, ["reset", "--site", site], input="n\n")
-    assert refused.exit_code == 1 and db.exists()
+    assert refused.exit_code == 1 and identities() == before, "answering no changes nothing"
     done = runner.invoke(app, ["reset", "--site", site, "--yes"])
     assert done.exit_code == 0
-    from parallax.core.store import Store
-
-    assert Store(settings.store.url, settings.store.evidence_dir).count("identity") == 0
+    assert identities() == 0

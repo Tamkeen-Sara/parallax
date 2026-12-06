@@ -59,6 +59,7 @@ def test_retention_deletes_old_work_files_and_keeps_referenced_ones(tmp_path):
     assert fresh.exists(), "a dry run deletes nothing"
 
 
+@pytest.mark.sqlite_only
 def test_snapshot_and_restore_round_trip(tmp_path):
     ctx = make_ctx(tmp_path)
     ctx.store.put("note", "a", {"v": 1})

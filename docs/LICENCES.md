@@ -61,6 +61,8 @@ the date. Do not rely on an unverified row for a product decision.
 | `x-anylabeling` | X-AnyLabeling | any | GPL 3.0 | research | Optional standalone helper, never embedded | unverified |
 | `postgresql` | PostgreSQL | 16 | PostgreSQL licence | product | Store in production | unverified |
 | `pgvector` | pgvector | current | PostgreSQL licence | product | Vector search in the store | unverified |
+| `alembic` | Alembic | 1.13 or later | MIT | product | Schema migrations of the store | unverified |
+| `psycopg` | psycopg 3 | 3.1 or later | LGPL 3.0 | product | PostgreSQL driver, installed unmodified as a library and never copied into this repository; the team should confirm the product tag | unverified |
 | `redis` | Redis | to pin | BSD 3 up to 7.2; RSALv2 or SSPL from 7.4; AGPL 3.0 option from 8.0 | research | Cache and queue; pin 7.2 or use Valkey (BSD 3) for a product build | unverified |
 | `mlflow` | MLflow | current | Apache 2.0 | product | Training run tracking | unverified |
 | `prometheus` | Prometheus | current | Apache 2.0 | product | Metrics | unverified |
