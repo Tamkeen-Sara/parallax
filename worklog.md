@@ -108,3 +108,11 @@ SigLIP 2 and face records and the display proxies, but showed that pose and appe
 CPU, which would take a day for all of site A. The notebook now loads the GPU libraries for those
 models and stops if they still miss the GPU, and site A is split into one run per day that are
 joined on the laptop.
+
+## 2026-12-08 13:15 - Kaggle runner: stuck queued kernels
+
+The two site A cache runs sat in Kaggle's queue for hours even with both GPU slots free. The cause
+was that each kernel had been pushed while its fresh code upload was still being processed, because
+Kaggle briefly keeps reporting the previous upload as ready. The runner now pauses before trusting
+that status and reports a kernel that stays queued for an hour as stuck with the recovery steps;
+both day runs were pushed again from their saved folders and started at once.

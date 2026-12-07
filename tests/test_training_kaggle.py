@@ -256,3 +256,28 @@ def test_nonzero_exit_includes_hint():
 
     with pytest.raises(kg.KaggleError, match="credentials"):
         kg.status(SLUG, kg.KaggleCLI(runner=runner, check_credentials=False))
+
+
+def test_code_publish_pauses_before_trusting_ready(tmp_path):
+    # Right after an upload Kaggle still reports the previous version as ready, so the first
+    # status check after the upload comes only after the settle pause.
+    fake = FakeKaggle()
+    fake.dataset_exists = True
+    sleeps: list[float] = []
+    kg.publish_code("tamkeensara/parallax-code", _cli(fake), repo_root=REPO, work_dir=tmp_path / "c", builder=_fake_wheel,
+                    sleep=sleeps.append, settle_seconds=90)
+    assert sleeps == [90]
+    assert [c[1:3] for c in fake.calls] == [["datasets", "status"], ["datasets", "version"], ["datasets", "status"]]
+
+
+def test_wait_reports_a_kernel_stuck_in_the_queue():
+    t = iter(range(0, 100_000, 600))
+    with pytest.raises(kg.KaggleError, match="still queued after 60 minutes"):
+        kg.wait(SLUG, poll_seconds=1, cli=_cli(FakeKaggle(statuses=["queued"])), sleep=lambda s: None, clock=lambda: next(t))
+    # A queue that clears in time, and no limit at all, both still reach the end.
+    t = iter(range(0, 100_000, 600))
+    fake = FakeKaggle(statuses=["queued", "queued", "running", "complete"])
+    assert kg.wait(SLUG, poll_seconds=1, cli=_cli(fake), sleep=lambda s: None, clock=lambda: next(t)) == "complete"
+    t = iter(range(0, 100_000, 600))
+    fake = FakeKaggle(statuses=["queued"] * 9 + ["complete"])
+    assert kg.wait(SLUG, poll_seconds=1, cli=_cli(fake), sleep=lambda s: None, clock=lambda: next(t), queued_limit=None) == "complete"

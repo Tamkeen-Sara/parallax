@@ -240,6 +240,13 @@ stuck version holds the slots: pushing any new GPU kernel then fails with "Maxim
 count of 2 reached". Deleting the stuck kernel (`kaggle kernels delete -y <owner>/<kernel>`) frees
 them; deleting a single version does not work in kaggle 2.2. Plan GPU runs two at a time.
 
+A kernel pushed while its new code dataset version is still being processed can also stay queued
+for hours with no error, even with both slots free. The runner therefore waits 90 seconds after the
+code upload before it trusts the dataset's "ready" status, and `parallax kaggle wait` reports a
+kernel still queued after an hour as stuck. To recover a stuck run, delete the kernel and push its
+existing folder again, which reuses the code already uploaded:
+`kaggle kernels push -p runs/kaggle/<run>/push`, then `parallax kaggle wait --out runs/kaggle/<run> --slug <owner>/<run>`.
+
 ## Checking the pipeline without a GPU
 
 ```bash

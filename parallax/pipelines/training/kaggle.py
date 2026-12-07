@@ -204,6 +204,7 @@ def publish_code(
     timeout: float = 900.0,
     sleep: Callable[[float], None] = time.sleep,
     source: str = "working_tree",
+    settle_seconds: float = 90.0,
 ) -> dict[str, Any]:
     """Upload a wheel of the local code as a new version of a private Kaggle dataset.
 
@@ -216,7 +217,10 @@ def publish_code(
     beside the wheel records the commit and whether there were uncommitted changes, and the
     notebook prints it, so every training log says which code produced the bundle. The dataset is
     created private on first use. Pushing waits until Kaggle has processed the new version, since
-    a kernel started earlier would attach the previous one.
+    a kernel started earlier would attach the previous one. Right after an upload Kaggle still
+    reports the previous version as ``ready``, so the first status check comes only after
+    ``settle_seconds``. Without that pause a kernel pushed at once sat queued for hours (D2, 8
+    December 2026).
     """
     if not DATASET_SLUG_RE.match(dataset_slug or ""):
         raise KaggleError(f"invalid code dataset slug '{dataset_slug}'. Use owner/name with a lowercase name of 5 to 50 letters, digits and hyphens, for example tamkeensara/parallax-code.")
@@ -249,6 +253,7 @@ def publish_code(
     else:
         out = cli.run("datasets", "create", "-p", str(folder))
     if wait_ready:
+        sleep(settle_seconds)
         start = time.monotonic()
         while True:
             st = cli.run("datasets", "status", dataset_slug).strip().lower()
@@ -358,8 +363,14 @@ def wait(
     clock: Callable[[], float] = time.monotonic,
     on_status: Optional[Callable[[str, float], None]] = None,
     max_transient_failures: int = 10,
+    queued_limit: Optional[float] = 3600.0,
 ) -> str:
-    """Poll until the kernel completes. Returns ``complete``; raises ``KaggleError`` on failure or timeout."""
+    """Poll until the kernel completes. Returns ``complete``; raises ``KaggleError`` on failure or timeout.
+
+    A kernel that is still ``queued`` after ``queued_limit`` seconds is reported as stuck rather
+    than waited on for the whole timeout. The two causes seen so far are a kernel pushed before
+    its code dataset version finished processing, and stale queued versions holding the
+    account's two GPU sessions. ``None`` waits on a queue without limit."""
     cli = cli or KaggleCLI()
     start = clock()
     last = ""
@@ -384,6 +395,13 @@ def wait(
         last = st
         if st in DONE:
             return st
+        if st == "queued" and queued_limit is not None and elapsed >= queued_limit:
+            raise KaggleError(
+                f"kernel {slug} is still queued after {elapsed / 60:.0f} minutes. Check Your Work on kaggle.com for other "
+                "queued or running GPU versions (the account holds at most two GPU sessions, queued ones included). "
+                f"If none, delete the kernel (kaggle kernels delete -y {slug}) and push its push folder again with "
+                "kaggle kernels push -p <run dir>/push once the code dataset shows ready."
+            )
         if st in FAILED:
             raise KaggleError(
                 f"kernel {slug} finished with status '{st}'. Download its log with: "
