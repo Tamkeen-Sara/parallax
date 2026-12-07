@@ -81,8 +81,17 @@ class SigLIPChannel:
                 inputs["pixel_values"] = inputs["pixel_values"].half()
             with self.torch.no_grad():
                 feats = self.net.get_image_features(**inputs)
-            out.extend({"vec": v} for v in _unit(feats.float().cpu().numpy()))
+            out.extend({"vec": v} for v in _unit(image_features(feats)))
         return out
+
+
+def image_features(out: Any) -> np.ndarray:
+    """The image vectors from ``get_image_features``: a tensor in older transformers releases, an
+    output object carrying ``pooler_output`` in newer ones."""
+    t = out if hasattr(out, "float") else getattr(out, "pooler_output", None)
+    if t is None:
+        raise RuntimeError(f"get_image_features returned {type(out).__name__} without pooler_output")
+    return t.float().cpu().numpy()
 
 
 def fetch(url: str, models_dir: Path) -> Path:

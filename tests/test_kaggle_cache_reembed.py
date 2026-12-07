@@ -44,3 +44,10 @@ def test_reembed_refuses_a_campus_site(script, tmp_path):
     cache.write_bytes(b"x")
     with pytest.raises(SystemExit, match="data_class: public"):
         script.main(["--site", str(site), "--reembed-cache", str(cache), "--no-wait"])
+
+
+def test_the_notebook_keeps_bytetrack(script):
+    """supervision 0.31 dropped ByteTrack; the notebook pins it after every extra install and stops if it is missing."""
+    src = source(script.notebook("site: x\n", "x.pkl", "", ["rfdetr"]))
+    assert src.count('pip(SUPERVISION') == 2 and 'supervision>=0.20,<0.31' in src
+    assert 'hasattr(sv, "ByteTrack")' in src

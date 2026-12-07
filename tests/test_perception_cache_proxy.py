@@ -109,3 +109,16 @@ def test_pack_keeps_only_people_with_a_record():
     packed = pack(recs, [0, 2, 5])
     assert packed["rows"] == [2] and packed["boxes"] == [[1, 2, 3, 4]] and packed["scores"] == [0.9]
     assert pack([None], [0]) is None
+
+
+def test_siglip_features_from_either_transformers_output():
+    import torch
+
+    from parallax.perception.channels import image_features
+
+    t = torch.ones(2, 3)
+
+    class Output:
+        pooler_output = t
+
+    assert image_features(t).shape == (2, 3) and image_features(Output()).shape == (2, 3)

@@ -34,7 +34,10 @@ def pip(*a):
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *a], check=True)
 wheel = sorted(glob.glob("/kaggle/input/**/parallax-*.whl", recursive=True))[-1]
 pip("--no-deps", wheel)
-pip("supervision>=0.20", "python-dotenv", "typer", "tokenizers")
+# supervision 0.31 removed ByteTrack, and the tracker then falls back to IoU matching, which swaps
+# identities far more often; the pin matches pyproject.toml and is applied again after any extra.
+SUPERVISION = "supervision>=0.20,<0.31"
+pip(SUPERVISION, "python-dotenv", "typer", "tokenizers")
 # The newest onnxruntime-gpu needs CUDA 13 and Kaggle has CUDA 12, so it silently ran on the CPU
 # (2.7 hours for the campus site). 1.23.2 is the last CUDA 12 build.
 try:
@@ -44,6 +47,9 @@ except subprocess.CalledProcessError:
 pip("--no-deps", "rtmlib")
 if EXTRA_PIP:
     pip(*EXTRA_PIP)
+    pip(SUPERVISION)
+import supervision as sv
+assert hasattr(sv, "ByteTrack"), f"supervision {sv.__version__} has no ByteTrack; the cache would use the IoU tracker"
 import onnxruntime as ort
 print("parallax from", wheel, "| onnxruntime", ort.__version__, "providers", ort.get_available_providers())'''
 
