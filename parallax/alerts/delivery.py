@@ -7,9 +7,10 @@ web push notification through Firebase Cloud Messaging to every device an accoun
 this site (``POST /api/alerts/push-tokens``).
 
 Firebase is a Google service outside the lab network. On a public data site the notification
-says the rule's name, the severity and the camera's location. On a campus site push is off unless
-the site enables ``alerts.push_on_campus``, and even then the notification carries no text derived
-from footage: a fixed title and body and the alert id, which the app opens on the lab server.
+says the rule's name, the severity and the camera's location. On a campus site the notification
+carries no text derived from footage: a fixed title and body and the alert id, which the app opens
+on the lab server (team decision of 7 December 2026; ``alerts.push_on_campus: false`` turns push
+off for a campus site).
 No notification ever carries an image.
 """
 
@@ -117,7 +118,7 @@ class Delivery:
         if not cfg.push:
             return False, "push is off for this site (alerts.push)"
         if self.ctx.settings.data_class != "public" and not cfg.push_on_campus:
-            return False, "push is off on a campus site unless alerts.push_on_campus is set"
+            return False, "push is off for this campus site (alerts.push_on_campus is false)"
         if self.sender is None:
             return False, "no Firebase project is configured (alerts.fcm_project_id)"
         return True, ""

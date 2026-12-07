@@ -215,13 +215,19 @@ def test_a_campus_push_carries_nothing_from_footage(tmp_path):
         assert "image" not in str(m).lower()
 
 
-def test_push_is_off_on_campus_unless_enabled_and_dead_tokens_are_forgotten(tmp_path):
+def test_campus_push_is_content_free_and_can_be_turned_off_and_dead_tokens_are_forgotten(tmp_path):
     sent = []
     sender = FcmSender("proj", post=lambda url, body, headers: sent.append(body) or (410 if body["message"]["token"] == "gone" else 200), token=lambda: "t")
     rule = AlertRule(name="r", kind="health", condition={"check": "offline"}, recipients=[{"pseudonym": "opa01", "channels": ["web", "push"]}])
     campus = _ctx(tmp_path / "c", "campus", push=True)
     register_token(campus, "opa01", "tok-1")
-    report = Delivery(campus, sender).deliver(_alert(), rule)
+    assert Delivery(campus, sender).deliver(_alert(), rule)["push"] == ["opa01"]
+    assert sent[-1]["message"]["notification"] == {"title": CAMPUS_TITLE, "body": CAMPUS_BODY}
+    assert sent[-1]["message"]["data"] == {"alert_id": "al-1", "site_id": "meva_a"}, "nothing from footage leaves the lab"
+    sent.clear()
+    quiet = _ctx(tmp_path / "q", "campus", push=True, push_on_campus=False)
+    register_token(quiet, "opa01", "tok-1")
+    report = Delivery(quiet, sender).deliver(_alert(), rule)
     assert report["push"] == [] and "campus" in report["push_skipped"] and sent == []
     public = _ctx(tmp_path / "p", push=True)
     register_token(public, "opa01", "tok-1")

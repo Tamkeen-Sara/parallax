@@ -297,8 +297,11 @@ class AlertsConfig(BaseModel):
     rules: list[dict[str, Any]] = Field(default_factory=list, description="Rules that seed a new site, as AlertRule documents")
     push: bool = Field(default=False, description="Send phone notifications through Firebase Cloud Messaging")
     push_on_campus: bool = Field(
-        default=False,
-        description="Allow push on a campus site. Even then a notification carries no text from footage, only a fixed message and the alert id",
+        default=True,
+        description=(
+            "Push on a campus site (allowed by the team decision of 7 December 2026). The notification carries no text from "
+            "footage, only a fixed message and the alert id. Set false to keep a campus site's alerts in the web app only"
+        ),
     )
     fcm_project_id: str = Field(default="", description="Firebase project id; empty disables push")
     fcm_credentials_file: Optional[str] = Field(default=None, description="Firebase service account JSON. Never committed")

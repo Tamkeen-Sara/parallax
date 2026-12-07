@@ -91,3 +91,10 @@ alert moves through raised, acknowledged, resolved or false alarm with each step
 alarm becomes feedback for the module that raised it, and delivery goes to the web app and, once
 the team creates a Firebase project, to phones. On a campus site, push is off by default and
 carries no text derived from footage.
+
+## 2026-12-07 17:05 - P1 follow-up: campus push decided
+
+The team decided that phone notifications may be sent for campus alerts as long as they carry
+nothing from the footage. Push is now on by default for campus sites when push is enabled, and the
+notification there is always a fixed message with the alert id, which the phone opens on the lab
+server; a site can still switch it off.

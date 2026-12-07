@@ -188,8 +188,8 @@ platform}` (viewer and up), `GET|POST /api/alert-rules`, `PUT|DELETE /api/alert-
 
 Delivery: web through the bus; push through Firebase Cloud Messaging HTTP v1 (`alerts.push`,
 `alerts.fcm_project_id`, `alerts.fcm_credentials_file`). A public site's notification names the rule,
-severity and location. On a campus site push is off unless `alerts.push_on_campus`, and then the
-notification is a fixed text with the alert id only. Never an image.
+severity and location. On a campus site the notification is a fixed text with the alert id only (team decision of 7 December
+2026; `alerts.push_on_campus: false` turns push off there). Never an image.
 
 ## Time
 

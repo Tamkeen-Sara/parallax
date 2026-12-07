@@ -16,7 +16,9 @@ stand-ins, and what to build next.
    cloud model or general API. Campus data trains only on the lab workstation. Kaggle and Hugging
    Face are for public data only. A site file declares `data_class: campus` or `public`; the
    default is `campus`, and on a campus site the agent refuses every model host outside the lab
-   network (`parallax.orchestrator.llm.check_egress`).
+   network (`parallax.orchestrator.llm.check_egress`). Alert push through Firebase is allowed on a
+   campus site only as a content-free notification: a fixed message and the alert id (team decision,
+   7 December 2026).
 4. Face recognition is allowed as an identity channel (team decision, 6 December 2026). Identities stay
    pseudonymous (P17) everywhere in the platform; any mapping to real names stays on the lab machine.
    No emotion or intent inference.

@@ -14,13 +14,12 @@ phone needs a Firebase project, a service account file and a web app registered 
 phone, which only the team can create. Open: create the project, set the three
 `PARALLAX__ALERTS__` values from `.env.example`, and run the acceptance on site A.
 
-### Push on a campus site
+### Push on a campus site (decided 7 December 2026)
 
 Firebase is a Google service outside the lab network, and CLAUDE.md rule 3 forbids sending text
-derived from campus footage to an external service. Done instead: push is off on a campus site by
-default; with `alerts.push_on_campus` it sends only a fixed message and the alert id, and the phone
-opens the alert on the lab server. Open: the team and supervisor decide whether even this is
-allowed in Phase B, or whether campus alerts stay in the web app on the lab network.
+derived from campus footage to an external service. Decision: a content-free push is allowed on a
+campus site. The notification is a fixed message and the alert id only, and the phone opens the
+alert on the lab server. `alerts.push_on_campus: false` keeps a campus site's alerts in the web app.
 
 ### The web screens wait for U1 approval
 
