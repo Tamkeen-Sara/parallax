@@ -384,7 +384,7 @@ def convert(selection: dict, cache: Path, out_dir: Path) -> dict:
         f"metadata. Licence: {LICENCE}",
         "",
         "The videos, the per frame boxes (KPF geom files), the coarse 3D site model and the aerial base",
-        "layer are too large for git; they are in the Kaggle run output `parallax-meva-site-a` (see its",
+        "layer are too large for git; they are in the Kaggle run output `meva-site-a` (see its",
         "`manifest.json`).",
         "",
         "| File | Contents |",

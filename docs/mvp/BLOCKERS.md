@@ -13,10 +13,10 @@ API unless the account's API key is stored inside the notebook, and keys are nev
 code (CLAUDE.md rule 5). The Kaggle command line tool also has no command that turns a run's
 output into a Dataset.
 
-Done instead: the run `parallax-meva-site-a` (notebooks/kaggle/meva_site_a.py) writes the videos,
+Done instead: the run `meva-site-a` (notebooks/kaggle/meva_site_a.py) writes the videos,
 annotations, GPS logs, camera models, site model and `manifest.json` to its output, which Kaggle
 keeps privately with the run. Later runs attach it directly with
-`parallax kaggle run ... --kernels <owner>/parallax-meva-site-a`, exactly as they would attach a
+`parallax kaggle run ... --kernels <owner>/meva-site-a`, exactly as they would attach a
 Dataset. Only the manifest and the log come back to the laptop (`--download manifest`).
 
 Open: if a standalone Dataset is wanted (for example to share it with teammates' accounts), open

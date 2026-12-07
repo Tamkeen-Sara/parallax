@@ -4,7 +4,7 @@ Written by `scripts/meva/convert.py` from `configs/meva/site_a_selection.json` a
 metadata. Licence: "Multiview Extended Video with Activities" (MEVA) dataset by Kitware Inc. and IARPA, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). MEVID annotations are derived from MEVA under the same licence.
 
 The videos, the per frame boxes (KPF geom files), the coarse 3D site model and the aerial base
-layer are too large for git; they are in the Kaggle run output `parallax-meva-site-a` (see its
+layer are too large for git; they are in the Kaggle run output `meva-site-a` (see its
 `manifest.json`).
 
 | File | Contents |

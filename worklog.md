@@ -72,3 +72,11 @@ The first site A run was created on Kaggle under a different name from the one r
 Kaggle names a run after its title, so the laptop lost track of it. The runner now makes the title
 match the requested name, and a new command picks up any run already on Kaggle (for example after
 the laptop was switched off), waits for it and completes its record.
+
+## 2026-12-07 13:15 - D1 complete: MEVA site A is on Kaggle
+
+The site A download ran to the end on Kaggle while the laptop was off: 145 clips from 12 cameras
+over two March days, with their activity annotations, GPS logs, camera models, MEVID annotations
+and the site model, 629 files and 17.2 GB in all. Its manifest lists every file with its size and
+checksum, the CC BY 4.0 licence and the selection seed, and it matches the committed selection
+exactly, so later Kaggle runs such as the perception cache can attach this run as their input.
