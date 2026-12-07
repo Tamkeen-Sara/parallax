@@ -458,6 +458,11 @@ ROUTE_ROLES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("/api/training", "*", ()),
     ("/api/analysis", "*", ()),
     ("/api/pipeline", "*", ()),
+    # Alert rules and scripted test signals: site administrators and administrators only.
+    ("/api/alert-rules", "*", ()),
+    ("/api/alerts/test-signal", "*", ()),
+    # Registering a device for push is open to every role that may read alerts, viewers included.
+    ("/api/alerts/push-tokens", "POST", ("viewer", "operator")),
     ("/api/log/verify", "*", ("operator",)),
     ("/api/search/image", "POST", ("operator",)),
     ("/api/", "*", ("operator",)),

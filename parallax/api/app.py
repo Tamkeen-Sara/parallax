@@ -53,6 +53,22 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     from parallax.api.timetable_routes import load_for, timetable_router
 
     app.include_router(timetable_router(ctx, lambda: rt.sim_time))
+    from parallax.api.alert_routes import alert_router
+
+    def caller(request) -> str:
+        """The signed in account, for the log; ``operator`` when the site runs without sign in."""
+        if not ctx.settings.auth.required:
+            return "operator"
+        sess = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
+        return sess["pseudonym"] if sess else "operator"
+
+    from parallax.alerts.engine import AlertEngine
+
+    # A runtime always has its engine; a stand-in runtime (tests, tools) gets one of its own. An
+    # app built without a site (stream tests) has no alerts.
+    if ctx is not None:
+        engine = getattr(rt, "alerts", None) or AlertEngine(ctx)
+        app.include_router(alert_router(ctx, engine, caller, lambda: getattr(rt, "sim_time", None)))
     timetable, _timetable_error = load_for(ctx)
 
     @app.middleware("http")

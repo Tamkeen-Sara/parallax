@@ -25,6 +25,7 @@ import numpy as np
 from parallax.core.context import Context
 from parallax.core.ids import stable_id
 from parallax.core.schemas import Camera, Event, EventStatus, Verdict
+from parallax.alerts.engine import AlertEngine, HealthMonitor, MovementMonitor, Signal
 from parallax.live.activity import ActivityLog
 from parallax.modules.anomaly.module import AnomalyModule
 from parallax.modules.base import FrameContext, ToolSpec
@@ -106,6 +107,12 @@ class Runtime:
         self.cameras: dict[str, Camera] = {}
         for c in s.cameras:
             self.cameras.setdefault(c.camera_id, c)
+        # P1: every alert goes through the engine and the site's rules.
+        self.alerts = AlertEngine(ctx, location_of=self._location)
+        self.alerts.rules.seed(s.alerts.rules)
+        self.movement = MovementMonitor(self.alerts.rules, s.alerts.movement_track_ttl_s)
+        self.health = HealthMonitor(s.alerts.health_check_every_s)
+        self.reid.decision_listeners.append(self._identity_signal)
         self.latest_jpeg: dict[str, bytes] = {}
         # Footage time and frame number of the newest processed frame per camera: the web app shows
         # these, so the operator always sees the server's own clock.
@@ -171,6 +178,7 @@ class Runtime:
                             feeds.append(Feed(c, self.ctx.settings.perception.sample_fps))
                     except RuntimeError as e:
                         self.ctx.log.append("feed_dropped", "live", {"camera_id": c.camera_id, "reason": str(e)})
+                        self._signals([HealthMonitor.offline(c.camera_id, self.sim_time or time.time(), str(e))])
                 wall0, sim0 = time.time(), None
                 last_ts = 0.0
                 for fr in merged_feeds(feeds):
@@ -189,6 +197,7 @@ class Runtime:
                         elif self.mode == "realtime" and delay < -REALTIME_LAG_S:
                             # Behind the clock on a live feed: skip to stay current. Replay mode never does this.
                             self.metrics["dropped"] += 1
+                            self._signals(self.health.on_drop(fr.camera_id, fr.ts))
                             continue
                     self.process(fr)
                     self._run_ready_cases(fr.ts)
@@ -222,7 +231,12 @@ class Runtime:
             self._after_tier2(ev)
         t3 = time.perf_counter()
         self.activity.observe_camera(fr.camera_id, fr.ts)
-        self.activity.tick(fr.ts)
+        for summary in self.activity.tick(fr.ts) or []:
+            self._signals([Signal("analytics", summary.camera_id, summary.window_end, f"{summary.camera_id}:{metric}", "activity",
+                                  {"metric": metric, "value": value, "window_start": summary.window_start, "window_end": summary.window_end})
+                           for metric, value in (("occupancy", summary.persons), ("events", summary.events))])
+        self._signals(self.movement.on_frame(fr.camera_id, fr.ts, [(o.local_track_id, o.bbox.as_list()) for o in res.persons]))
+        self._signals(self.health.on_frame(fr.camera_id, fr.ts, fr.image))
         self.analysis.tick(fr.ts)
         self.sim_time = fr.ts
         self.latest_ts[fr.camera_id] = fr.ts
@@ -280,6 +294,10 @@ class Runtime:
     def _save_event(self, ev: Event, topic: str) -> None:
         self.ctx.store.put("event", ev.event_id, ev, camera_id=ev.camera_id, ts=ev.ts_start, status=ev.status.value)
         self.ctx.bus.publish(topic, ev.model_dump(mode="json"))
+        if ev.status != EventStatus.confirmed:
+            # Confirmed events reach the engine through _alert; other statuses may match a rule an
+            # administrator wrote (for example every flagged fall).
+            self._anomaly_signal(ev, ev.status.value)
 
     def _after_tier2(self, ev: Event) -> None:
         self.ctx.log.append("tier2", "anomaly", {"event_id": ev.event_id, "status": ev.status.value, "score": ev.score, "tier2": ev.payload.get("tier2")})
@@ -292,15 +310,46 @@ class Runtime:
         self.metrics["queue"] = self._queued()
 
     def _alert(self, ev: Event, why: str) -> None:
+        """A confident anomaly outcome (Tier 2 confirmed, or the agent's abnormal verdict) goes to the
+        alert engine; the site's anomaly rules decide whether it alerts."""
         if ev.payload.get("alerted"):
             return
+        outcome = "abnormal" if why.startswith("agent") else "confirmed"
+        raised = self._anomaly_signal(ev, outcome, why)
+        if not raised:
+            return
         ev.payload["alerted"] = True
-        cam = self.cameras.get(ev.camera_id)
-        alert = {"site_id": self.ctx.settings.site, "event_id": ev.event_id, "kind": ev.kind, "severity": ev.severity.value, "camera_id": ev.camera_id, "location": cam.location or cam.name if cam else ev.camera_id, "ts": ev.ts_start, "why": why}
-        self.metrics["alerts"] += 1
+        alert = {"site_id": self.ctx.settings.site, "event_id": ev.event_id, "kind": ev.kind, "severity": ev.severity.value, "camera_id": ev.camera_id,
+                 "location": self._location(ev.camera_id), "ts": ev.ts_start, "why": why, "alert_ids": [a["alert_id"] for a in raised]}
+        # The live wall's queue listens to this message, keyed by the event.
         self.ctx.bus.publish("alert", alert)
         self.ctx.log.append("alert_sent", "live", alert)
         self.banner[ev.camera_id] = (ev.ts_start, f"ALERT {ev.kind.replace('_', ' ')}", ev.severity.value)
+
+    def _anomaly_signal(self, ev: Event, outcome: str, why: str = "") -> list[dict[str, Any]]:
+        sig = Signal("anomaly", ev.camera_id, ev.ts_start, ev.event_id, ev.source_module,
+                     {"event_kind": ev.kind, "outcome": outcome, "score": round(float(ev.score), 4), "event_severity": ev.severity.value, "why": why},
+                     [ev.event_id, *ev.tracklet_ids])
+        return self._signals([sig])
+
+    def _identity_signal(self, t, decision: dict[str, Any]) -> None:
+        if decision.get("verdict") != "known" or not decision.get("global_id"):
+            return
+        tracklet = t.record
+        self._signals([Signal("identity", tracklet.camera_id, tracklet.end_ts, f"{decision['global_id']}:{tracklet.tracklet_id}", "reid",
+                              {"global_id": decision["global_id"], "verdict": decision["verdict"], "score": decision["score"], "route": decision["route"]},
+                              [tracklet.tracklet_id])])
+
+    def _signals(self, signals: list[Signal]) -> list[dict[str, Any]]:
+        raised: list[dict[str, Any]] = []
+        for sig in signals:
+            raised += self.alerts.signal(sig)
+        self.metrics["alerts"] += len(raised)
+        return raised
+
+    def _location(self, camera_id: Optional[str]) -> str:
+        cam = self.cameras.get(camera_id or "")
+        return (cam.location or cam.name) if cam else (camera_id or "")
 
     # Tier 3.
     def _queue_case(self, event_id: str) -> None:

@@ -290,6 +290,22 @@ class TimetableConfig(BaseModel):
     timezone: str = Field(default="Asia/Karachi", description="Time zone the timetable's wall-clock times are in")
 
 
+class AlertsConfig(BaseModel):
+    """The alert engine (``parallax.alerts``). Rules live in the store and are edited in the web app;
+    ``rules`` only seeds a site that has none yet (otherwise the defaults are used)."""
+
+    rules: list[dict[str, Any]] = Field(default_factory=list, description="Rules that seed a new site, as AlertRule documents")
+    push: bool = Field(default=False, description="Send phone notifications through Firebase Cloud Messaging")
+    push_on_campus: bool = Field(
+        default=False,
+        description="Allow push on a campus site. Even then a notification carries no text from footage, only a fixed message and the alert id",
+    )
+    fcm_project_id: str = Field(default="", description="Firebase project id; empty disables push")
+    fcm_credentials_file: Optional[str] = Field(default=None, description="Firebase service account JSON. Never committed")
+    movement_track_ttl_s: float = 10.0
+    health_check_every_s: float = 1.0
+
+
 class Settings(BaseModel):
     site: str = "demo"
     strict_models: Optional[bool] = Field(
@@ -325,6 +341,7 @@ class Settings(BaseModel):
     live: LiveConfig = Field(default_factory=LiveConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
     annotation: AnnotationConfig = Field(default_factory=AnnotationConfig)
+    alerts: AlertsConfig = Field(default_factory=AlertsConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     timetable: TimetableConfig = Field(default_factory=TimetableConfig)

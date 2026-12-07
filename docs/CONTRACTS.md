@@ -145,10 +145,51 @@ one site sees nothing of another. `POST /api/users/{pseudonym}/roles` body `{rol
 roles on one site (`*` by default) and keeps the others; a map replaces all of them.
 
 WebSocket `GET /ws` pushes `{topic, data}` messages. Topics: `tracks`, `event`, `event_update`,
-`alert`, `case`, `identity`, `activity`, `metrics`.
+`alert`, `alert_raised`, `alert_update`, `alert_notice`, `case`, `identity`, `activity`, `metrics`.
 
 `tracks` data: `{camera_id, ts, frame_idx, tracks: [{local_track_id, bbox: [x1,y1,x2,y2], global_id, label, verdict, tentative}]}`.
 `alert` data: `{event_id, kind, severity, camera_id, location, ts}` (text only, never images or faces).
+`alert` stays the live wall's message for anomaly alerts, keyed by the event. `alert_raised` and
+`alert_update` carry the full alert document of every kind (below); `alert_notice` names the
+recipients of the web channel.
+
+### Alerts (Phase A P1, `parallax/alerts`)
+
+Modules never alert. They and two monitors produce signals `{kind, camera_id, ts, subject, source,
+facts, refs}`; the engine evaluates the site's enabled rules of that kind and raises alerts.
+
+| Kind | Produced by | Facts a rule reads |
+| --- | --- | --- |
+| `anomaly` | Module 1 and the agent, on every event status and on the confident outcomes | `event_kind`, `outcome` (an event status, or `confirmed` and `abnormal`), `score` |
+| `identity` | Module 2, on every decision | `global_id`, `verdict` (only `known` matches), `score`, `route` |
+| `movement` | `MovementMonitor`, per frame, from each movement rule's zone | `rule_id`, `type` (`zone_entry`, `loitering`, `wrong_way`, `after_hours`) |
+| `analytics` | the activity log, per camera window | `metric` (`occupancy`, `events`), `value` |
+| `health` | `HealthMonitor` and the feeds | `check` (`offline`, `frozen` with `seconds`, `dropped_frames` with `rate`) |
+
+A rule (store kind `alert_rule`): `{rule_id, name, kind, condition, severity, cooldown_s, recipients:
+[{pseudonym | role, channels: [web, push], min_severity}], enabled, updated_by, updated_at}`. A
+condition or name that uses attire is refused (`check_no_attire`, built from the clothing attributes
+of the label schema). A new site is seeded from `alerts.rules` or the defaults (confirmed anomalies,
+camera offline, camera frozen). Cooldowns run on footage time; a cooldown of 0 alerts once per subject.
+
+An alert (store kind `alert`, status = state): `{alert_id, site_id, rule_id, rule_name, kind,
+severity, camera_id, location, ts, subject, source, refs, facts, state, history, delivery}`. Its id is
+a hash of rule, camera, subject and footage time, so footage played again raises nothing twice.
+States: `raised`, then `acknowledged`, then `resolved` or `false_alarm`; each step is logged
+(`alert_raised`, `alert_acknowledged`, `alert_resolved`, `alert_false_alarm`) with who and when. A false
+alarm also stores a `feedback` document for the source module with the alert's refs and the note.
+
+Routes: `GET /api/alerts?state=&kind=&camera_id=`, `GET /api/alerts/summary`, `GET /api/alerts/{id}`
+(the alert and its log), `POST /api/alerts/{id}/acknowledge|resolve|false-alarm` body `{note?}`
+(operator; a step that is not allowed answers 409), `POST /api/alerts/push-tokens` body `{token,
+platform}` (viewer and up), `GET|POST /api/alert-rules`, `PUT|DELETE /api/alert-rules/{id}` and
+`POST /api/alerts/test-signal` (site_admin and admin; a scripted signal, logged as
+`alert_test_signal`).
+
+Delivery: web through the bus; push through Firebase Cloud Messaging HTTP v1 (`alerts.push`,
+`alerts.fcm_project_id`, `alerts.fcm_credentials_file`). A public site's notification names the rule,
+severity and location. On a campus site push is off unless `alerts.push_on_campus`, and then the
+notification is a fixed text with the alert id only. Never an image.
 
 ## Time
 

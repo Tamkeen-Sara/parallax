@@ -108,6 +108,7 @@ class ReIDModule(Module):
         self.builder = TrackletBuilder(cfg, self.gait, ctx.settings.perception.sample_fps)
         self.pending: list[tuple[TrackletData, Optional[np.ndarray], float]] = []
         self.listeners: list = []  # callables receiving (TrackletData) after a verdict
+        self.decision_listeners: list = []  # callables receiving (tracklet, the logged decision), such as the alert engine
         self.closed_count = 0
         self.stats = {"tracklets": 0, "known": 0, "unknown": 0, "ambiguous": 0, "purity_splits": 0, "merges": 0, "embed_ms": 0.0}
         self.live_labels: dict[tuple[str, int], dict[str, Any]] = {}
@@ -353,14 +354,13 @@ class ReIDModule(Module):
         if app is not None:
             self.ctx.store.add_vector("reid_tracklet", r.tracklet_id, app, owner=r.global_id, camera_id=r.camera_id, ts=r.start_ts)
             self.seen[r.tracklet_id] = Seen(app, r.camera_id, r.start_ts, r.end_ts, v.global_id, float(r.attributes.get("crop_quality", 1.0)))
-        self.ctx.log.append(
-            "reid_verdict",
-            "reid",
-            {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3], "reliability": v.reliability, "companion_supported": v.companion_supported, "companion": v.companion},
-        )
+        decision = {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3], "reliability": v.reliability, "companion_supported": v.companion_supported, "companion": v.companion}
+        self.ctx.log.append("reid_verdict", "reid", decision)
         self.gallery.note_decision(t, v)
         for fn in self.listeners:
             fn(t)
+        for fn in self.decision_listeners:
+            fn(t, decision)
 
     def _consolidate(self, now: float) -> list[tuple[str, str, float]]:
         """Revisit past decisions (see consolidate.py); returns the identity merges it made."""

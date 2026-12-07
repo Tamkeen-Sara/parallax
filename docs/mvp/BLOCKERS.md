@@ -3,6 +3,30 @@
 Each entry is something in `PHASE_A_SPEC.md` that cannot be done exactly as written, what was done
 instead, and the decision that is still open. Newest first.
 
+## P1. Alert engine (7 December 2026)
+
+### The phone half of the acceptance needs a Firebase project
+
+The engine, the five kinds, the rules, the lifecycle and web delivery are done and tested, and each
+kind fires from a scripted signal (`POST /api/alerts/test-signal`). Push delivery is written
+against the Firebase Cloud Messaging HTTP v1 API and tested with a fake sender, but reaching a test
+phone needs a Firebase project, a service account file and a web app registered for push on the
+phone, which only the team can create. Open: create the project, set the three
+`PARALLAX__ALERTS__` values from `.env.example`, and run the acceptance on site A.
+
+### Push on a campus site
+
+Firebase is a Google service outside the lab network, and CLAUDE.md rule 3 forbids sending text
+derived from campus footage to an external service. Done instead: push is off on a campus site by
+default; with `alerts.push_on_campus` it sends only a fixed message and the alert id, and the phone
+opens the alert on the lab server. Open: the team and supervisor decide whether even this is
+allowed in Phase B, or whether campus alerts stay in the web app on the lab network.
+
+### The web screens wait for U1 approval
+
+The alert centre, the toasts and the rules editor are U2 screens (`/monitor/alerts`,
+`/admin/rules` in `docs/mvp/IA.md`). The API they need is in place.
+
 ## D1. MEVA site A (7 December 2026)
 
 ### The Kaggle Dataset is the output of a Kaggle run

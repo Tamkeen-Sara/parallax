@@ -80,3 +80,14 @@ over two March days, with their activity annotations, GPS logs, camera models, M
 and the site model, 629 files and 17.2 GB in all. Its manifest lists every file with its size and
 checksum, the CC BY 4.0 licence and the selection seed, and it matches the committed selection
 exactly, so later Kaggle runs such as the perception cache can attach this run as their input.
+
+## 2026-12-07 16:40 - P1: the alert engine
+
+Alerts used to come straight from Module 1, with no rules, no way to close an alert and no phone
+delivery. Now every module and two new monitors (movement in zones, camera health) send signals to
+one engine that applies each site's rules for five kinds of alert: anomaly, watchlist identity,
+movement, analytics threshold and system health. Rules that mention attire are refused; every
+alert moves through raised, acknowledged, resolved or false alarm with each step logged, a false
+alarm becomes feedback for the module that raised it, and delivery goes to the web app and, once
+the team creates a Firebase project, to phones. On a campus site, push is off by default and
+carries no text derived from footage.

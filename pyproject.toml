@@ -46,6 +46,7 @@ data = ["kaggle>=1.6", "huggingface_hub>=0.23"]
 # PostgreSQL with pgvector instead of the default SQLite store (store.url: postgresql://...).
 # pgvector is a server extension; the client needs only the driver.
 postgres = ["psycopg[binary]>=3.1"]
+alerts = ["google-auth>=2.20"]  # Firebase Cloud Messaging push for alerts (P1)
 # Google sign in (optional; off unless auth.google_client_id is set).
 auth = ["google-auth>=2.30", "requests>=2.31"]
 dev = ["pytest>=8", "scikit-learn>=1.4", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "onnx>=1.15", "fastapi>=0.110", "python-multipart>=0.0.9", "uvicorn>=0.29"]
