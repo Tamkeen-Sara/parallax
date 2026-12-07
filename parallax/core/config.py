@@ -211,6 +211,13 @@ class LiveConfig(BaseModel):
         ),
     )
     seed: int = Field(default=0, description="Seed of every random number generator in a run, recorded in the event log")
+    session_gap_s: float = Field(
+        default=120.0,
+        description=(
+            "A stretch longer than this without footage ends a playback session: the next recordings start a new one and "
+            "the clock jumps over the gap. Sites recorded in short clips spread over a day (MEVA) play clip group by clip group"
+        ),
+    )
     realtime: bool = Field(default=True, description="Pace recorded footage to the wall clock (times speed). Pacing alone never changes results")
     speed: float = 1.0
     loop: bool = False

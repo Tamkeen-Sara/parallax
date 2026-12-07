@@ -72,3 +72,33 @@ def test_site_a_truth_files_and_site_file_agree_with_the_selection():
     assert s.reid.overlap_groups, "overlapping views are declared"
     total = sum(p.stat().st_size for p in truth.rglob("*") if p.is_file())
     assert total < 5_000_000, "only small files go into the repository"
+
+
+def test_site_a_replays_from_the_cache_and_proxies():
+    """D2: the laptop plays the display proxies that the Kaggle cache run writes, one per clip, and
+    each name maps back to the original video on Kaggle."""
+    import json
+
+    import yaml
+
+    sel = json.loads((ROOT / "configs/meva/site_a_selection.json").read_text())
+    s = load_settings(ROOT / "configs/sites/meva_a.yaml")
+    assert s.perception.cache == "data/meva_a/cache/meva_a_cache.pkl"
+    # Sources resolve to absolute paths once loaded; their endings name the proxies.
+    got = sorted("/".join(Path(c.source).parts[-4:]) for c in s.cameras)
+    assert got == sorted(f"data/meva_a/proxy/{c['name']}.r13.mp4" for c in sel["clips"])
+    raw = yaml.safe_load((ROOT / "configs/sites/meva_a.yaml").read_text(encoding="utf-8"))
+    assert all("fps" not in c for c in raw["cameras"]), "a proxy's frame rate comes from the proxy file"
+
+
+def test_frame_sizes_come_from_the_cache():
+    from parallax.pipelines.data.meva import apply_proxies
+
+    text = "cameras:\n- camera_id: G1\n  source: data/meva_a/proxy/a.r13.mp4\n  start_time: '2018-03-07T11:00:00'\n" \
+           "- camera_id: G2\n  source: data/meva_a/proxy/b.r13.mp4\n  frame_size: [1, 1]\n  start_time: '2018-03-07T11:00:00'\n" \
+           "- camera_id: G3\n  source: data/meva_a/proxy/c.r13.mp4\n"
+    proxies = {"a.r13": {"file": "a.r13.mp4", "frame_size": [1920, 1080]}, "b.r13": {"file": "b.r13.mp4", "frame_size": [1280, 720]}}
+    out, missing = apply_proxies(text, proxies)
+    assert missing == ["c.r13"]
+    assert "frame_size: [1920, 1080]" in out and "frame_size: [1280, 720]" in out and "frame_size: [1, 1]" not in out
+    assert apply_proxies(out, proxies)[0] == out, "running it twice changes nothing"

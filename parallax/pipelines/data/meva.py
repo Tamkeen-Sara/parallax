@@ -18,7 +18,7 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 
 BUCKET = "https://mevadata-public-01.s3.amazonaws.com"
 REPO = "https://gitlab.kitware.com/meva/meva-data-repo/-/raw/master"
@@ -399,3 +399,31 @@ def convert(selection: dict, cache: Path, out_dir: Path) -> dict:
     ]
     (out_dir / "README.md").write_text("\n".join(readme) + "\n", encoding="utf-8")
     return counts
+
+
+def apply_proxies(site_text: str, proxies: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
+    """Set ``frame_size`` on every recording of a site file whose display proxy is in a cache.
+
+    ``proxies`` is ``meta["proxies"]`` of a perception cache built with proxies: per recording
+    name, the proxy file and the original frame size. The site file is edited as text so its
+    comments stay. Returns the new text and the recordings that have no proxy in the cache.
+    """
+    out, missing = [], []
+    lines = site_text.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        m = re.match(r"^(\s+)source: (\S+)\.mp4\s*$", line)
+        i += 1
+        if not m:
+            continue
+        if i < len(lines) and re.match(r"^\s+frame_size:", lines[i]):
+            i += 1  # replaced below
+        info = proxies.get(Path(m.group(2)).name)
+        if info and info.get("frame_size"):
+            w, h = info["frame_size"]
+            out.append(f"{m.group(1)}frame_size: [{int(w)}, {int(h)}]")
+        else:
+            missing.append(Path(m.group(2)).name)
+    return "\n".join(out) + ("\n" if site_text.endswith("\n") else ""), missing

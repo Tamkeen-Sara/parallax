@@ -32,7 +32,7 @@ from parallax.modules.reid.module import ReIDModule
 from parallax.modules.search.module import SearchModule
 from parallax.orchestrator.agent import Orchestrator
 from parallax.perception.pipeline import Perception
-from parallax.perception.video import Feed, merged_feeds
+from parallax.perception.video import Feed, group_sessions, merged_feeds
 from parallax.pipelines.evaluation.attire import AttireAnalysis
 
 # Realtime mode skips frames once processing is this many wall seconds behind the footage clock.
@@ -131,13 +131,8 @@ class Runtime:
 
     # Playback.
     def sessions(self) -> list[list[Camera]]:
-        groups: dict[str, list[Camera]] = defaultdict(list)
-        for c in self.ctx.settings.cameras:
-            f = Feed(c, self.ctx.settings.perception.sample_fps)
-            day = _dt.datetime.fromtimestamp(f.start_ts).strftime("%Y-%m-%d") if not f.is_stream else "live"
-            f.close()
-            groups[day].append(c)
-        return [groups[k] for k in sorted(groups)]
+        s = self.ctx.settings
+        return group_sessions(s.cameras, s.perception.sample_fps, s.live.session_gap_s)
 
     def run(self) -> None:
         self.running = True

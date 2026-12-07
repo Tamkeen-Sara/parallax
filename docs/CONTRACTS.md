@@ -160,6 +160,25 @@ applies an offset itself. `Frame.recorded_ts` is the time on the camera's own cl
 only to key the perception cache, so changing an offset never invalidates a cache. The footage
 index records each video's offset and corrected start time.
 
+## Perception cache
+
+A perception cache (`parallax/perception/cache.py`, built on a GPU with `build_cache`) is a pickle
+`{meta, sessions}`. Each frame entry holds `camera_id`, `frame_idx`, `src_frame_idx` (the frame number in
+the original recording), `ts` (recorder time), `shape`, `persons` and `objects` (observation dumps),
+`embs` (one appearance vector per person, float16) and, when the cache was built with channels,
+`channels: {name: {rows, vecs, boxes?, scores?}}`: the person rows a channel looked at on this frame,
+their float16 vectors, and for `face` the face box in frame coordinates and its score. Channels look at
+each track once per `every_s` seconds. `meta.channels` names each channel's model; `meta.proxies` maps
+each recording name to its display proxy (`file`, `fps`, `frames`, `proxy_size`, `frame_size`). A proxy
+holds only the sampled frames at the sampling rate, so frame k of the proxy is cache frame k of that
+recording; the site file sets `frame_size` on the recording so decoded frames are in the cache's
+coordinates. `CachedPerception` serves observations with the live frame's `ts` and `frame_idx` and keeps
+the served entry in `cache.current_frame` for channel consumers.
+
+Playback sessions (`group_sessions`): recordings of one day with no gap longer than
+`live.session_gap_s` play together; the clock jumps between sessions. The runtime and the cache builder
+use the same grouping.
+
 ## Replay and determinism
 
 `live.mode: replay` (the default) processes every sampled frame in order and runs agent cases on the

@@ -25,13 +25,14 @@ MARK = "cameras: []"
 
 
 def site_cameras(selection: dict) -> list[dict]:
-    """One site file camera per selected clip; videos are read from data/meva_a/videos once fetched."""
+    """One site file camera per selected clip. The laptop plays the display proxy that D2 writes
+    with the perception cache (data/meva_a/proxy); Kaggle maps the name back to the original video."""
     out = []
     for c in selection["clips"]:
         date, start = c["name"].split(".")[:2]
         out.append({"camera_id": c["camera"], "name": f"MEVA {c['camera']}", "location": f"MUTC {c['site']}", "site": "meva_a",
-                    "source": f"data/meva_a/videos/{date}/{start[:2]}/{c['name']}.r13.avi",
-                    "start_time": f"{date}T{start.replace('-', ':')}", "fps": 30})
+                    "source": f"data/meva_a/proxy/{c['name']}.r13.mp4",
+                    "start_time": f"{date}T{start.replace('-', ':')}"})
     return out
 
 

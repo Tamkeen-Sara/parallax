@@ -20,7 +20,6 @@ from __future__ import annotations
 import datetime as dt
 import pickle
 import time
-from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
@@ -49,52 +48,146 @@ def _local_utc_offset_s() -> float:
 
 
 def sessions_of(settings) -> list[list]:
-    """Recordings grouped by recording day, in day order, as the live runtime plays them."""
-    from parallax.perception.video import Feed
+    """Recordings in playback sessions, in the order the live runtime plays them."""
+    from parallax.perception.video import group_sessions
 
-    groups: dict[str, list] = defaultdict(list)
-    for c in settings.cameras:
-        f = Feed(c, settings.perception.sample_fps)
-        groups[dt.datetime.fromtimestamp(f.start_ts).strftime("%Y-%m-%d")].append(c)
-        f.close()
-    return [groups[k] for k in sorted(groups)]
+    return group_sessions(settings.cameras, settings.perception.sample_fps, settings.live.session_gap_s)
 
 
-def build_cache(settings, out_path: str | Path, appearance_dir: Optional[Path] = None, appearance_version: Optional[str] = None, log_every: int = 500) -> Path:
-    """Run perception and the appearance embedder over every recording of a site and store it."""
+class ProxyWriter:
+    """A reduced display copy of one recording, holding exactly the sampled frames.
+
+    Frame k of the proxy is the k-th sampled frame, and the proxy's frame rate is the sampling
+    rate, so a feed reading the proxy at that rate meets the same frames at the times the cache
+    stores for it. H.264 through ffmpeg when it is installed (a few megabytes per five minute
+    clip), otherwise OpenCV's MPEG-4 writer.
+    """
+
+    def __init__(self, path: Path, fps: float, width: int):
+        self.path, self.fps, self.width = Path(path), fps, width
+        self.size: Optional[tuple[int, int]] = None
+        self.source_size: Optional[tuple[int, int]] = None
+        self.proc = None
+        self.writer = None
+        self.frames = 0
+
+    def _open(self, w: int, h: int) -> None:
+        import shutil
+        import subprocess
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.source_size = (w, h)
+        tw = min(self.width, w)
+        self.size = (tw - tw % 2, int(round(h * tw / w / 2)) * 2)
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            cmd = [ffmpeg, "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{self.size[0]}x{self.size[1]}",
+                   "-r", f"{self.fps:g}", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+                   "-movflags", "+faststart", str(self.path)]
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        else:
+            import cv2
+
+            self.writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, self.size)
+
+    def write(self, image: np.ndarray) -> int:
+        """Write one sampled frame and return its index in the proxy."""
+        import cv2
+
+        if self.size is None:
+            self._open(image.shape[1], image.shape[0])
+        small = cv2.resize(image, self.size, interpolation=cv2.INTER_AREA)
+        if self.proc is not None:
+            self.proc.stdin.write(small.tobytes())
+        else:
+            self.writer.write(small)
+        self.frames += 1
+        return self.frames - 1
+
+    def close(self) -> None:
+        if self.proc is not None:
+            self.proc.stdin.close()
+            if self.proc.wait() != 0:
+                raise RuntimeError(f"ffmpeg failed writing {self.path}")
+        if self.writer is not None:
+            self.writer.release()
+
+
+def build_cache(settings, out_path: str | Path, appearance_dir: Optional[Path] = None, appearance_version: Optional[str] = None,
+                log_every: int = 500, proxy_dir: Optional[str | Path] = None, proxy_width: int = 960, channels: Optional[list] = None) -> Path:
+    """Run perception and the appearance embedder over every recording of a site and store it.
+
+    ``proxy_dir``: also write a display proxy of each recording there (``<stem>.mp4``), so the
+    replay machine needs the proxies and the cache, not the original videos. Frame times and
+    indices in the cache then follow the proxy, and ``src_frame_idx`` keeps the frame number in
+    the original recording, which annotations use. ``channels``: extra per-person channels
+    (``parallax.perception.channels``), run on each track at their own cadence.
+    """
     from parallax.modules.reid.embedders import build_embedder
     from parallax.modules.reid.module import crop
+    from parallax.perception.channels import pack
     from parallax.perception.pipeline import Perception
-    from parallax.perception.video import Feed, merged_feeds
+    from parallax.perception.video import Feed
 
     embedder = build_embedder("bundle" if appearance_dir else "histogram", appearance_dir)
     perception = Perception(settings.perception)
+    channels = channels or []
+    last_look: dict[tuple[str, str, int], float] = {}
+    proxies: dict[str, dict[str, Any]] = {}
     sessions: list[list[dict[str, Any]]] = []
     t0 = time.time()
     n = 0
     for cams in sessions_of(settings):
         feeds = [Feed(c, settings.perception.sample_fps) for c in cams]
+        writers = [ProxyWriter(Path(proxy_dir) / f"{Path(c.source).stem}.mp4", f.fps / f.step, proxy_width) if proxy_dir else None
+                   for c, f in zip(cams, feeds)]
         frames = []
-        for fr in merged_feeds(feeds):
+        pending = {i: f.read() for i, f in enumerate(feeds)}
+        while live := {i: fr for i, fr in pending.items() if fr is not None}:
+            i = min(live, key=lambda k: live[k].ts)
+            fr = live[i]
+            pending[i] = feeds[i].read()
             res = perception(fr)
-            embs = embedder.embed([crop(fr.image, o.bbox.as_list()) for o in res.persons]) if res.persons else np.zeros((0, 1), np.float32)
-            frames.append({
-                # Stored on the recorder's clock, so changing a clock offset later never invalidates a cache.
-                "camera_id": fr.camera_id, "frame_idx": fr.frame_idx, "ts": fr.recorded_ts, "shape": tuple(fr.image.shape[:2]),
+            boxes = [o.bbox.as_list() for o in res.persons]
+            embs = embedder.embed([crop(fr.image, b) for b in boxes]) if res.persons else np.zeros((0, 1), np.float32)
+            # Stored on the recorder's clock, so changing a clock offset later never invalidates a cache.
+            ts, idx = fr.recorded_ts, fr.frame_idx
+            if writers[i] is not None:
+                k = writers[i].write(fr.image)
+                ts, idx = feeds[i].start_ts - feeds[i].clock_offset_s + k / writers[i].fps, k
+            entry = {
+                "camera_id": fr.camera_id, "frame_idx": idx, "src_frame_idx": fr.frame_idx, "ts": ts, "shape": tuple(fr.image.shape[:2]),
                 "persons": [o.model_dump() for o in res.persons], "objects": [o.model_dump() for o in res.objects],
                 "embs": np.asarray(embs, np.float16),
-            })
+            }
+            for ch in channels:
+                rows = []
+                for r, o in enumerate(res.persons):
+                    key = (ch.name, fr.camera_id, o.local_track_id)
+                    if key not in last_look or fr.ts - last_look[key] >= ch.every_s:
+                        last_look[key] = fr.ts
+                        rows.append(r)
+                packed = pack(ch(fr.image, [boxes[r] for r in rows]), rows) if rows else None
+                if packed is not None:
+                    entry.setdefault("channels", {})[ch.name] = packed
+            frames.append(entry)
             n += 1
             if log_every and n % log_every == 0:
                 print(f"  {n} frames, {time.time() - t0:.0f} s", flush=True)
-        for f in feeds:
+        for c, f, w in zip(cams, feeds, writers):
             f.close()
+            if w is not None:
+                w.close()
+                proxies[Path(c.source).stem] = {"file": w.path.name, "fps": w.fps, "frames": w.frames, "proxy_size": list(w.size or ()),
+                                                "frame_size": list(w.source_size or ())}
         sessions.append(frames)
     meta = {
         "site": settings.site, "detector": settings.perception.detector, "fallback_detector": settings.perception.fallback_detector,
         "pose": settings.perception.pose, "sample_fps": settings.perception.sample_fps, "embedder": embedder.name,
         "appearance": appearance_version, "frames": n, "seconds": round(time.time() - t0, 1),
         "utc_offset_s": _local_utc_offset_s(),
+        "channels": {ch.name: {"model": ch.model, "every_s": ch.every_s} for ch in channels},
+        "proxies": proxies,
     }
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -116,6 +209,9 @@ class PerceptionCache:
         offset = float(self.meta.get("utc_offset_s", 0.0))
         self.index = {frame_key(f["camera_id"], f["ts"], offset): f for s in self.sessions for f in s}
         self.current_embs: np.ndarray = np.zeros((0, 1), np.float32)
+        # The cached frame being served, so consumers of the extra channels (face, SigLIP) read
+        # the records of the same frame as perception.
+        self.current_frame: Optional[dict[str, Any]] = None
 
     def get(self, camera_id: str, ts: float) -> Optional[dict[str, Any]]:
         return self.index.get(frame_key(camera_id, ts))
@@ -145,12 +241,14 @@ class CachedPerception:
             # The recording differs from the one the cache was built from (for example a new clip).
             self.misses += 1
             self.cache.current_embs = np.zeros((0, 1), np.float32)
+            self.cache.current_frame = None
             return PerceptionResult(frame, [], [], {"cache_miss": 1.0})
         self.cache.current_embs = f["embs"]
-        # Observations take the live frame's time, so tracklets, events and the activity log all
+        # Observations take the live frame's time and index, so tracklets, events and the activity log all
         # stay on this machine's clock whatever time zone built the cache.
-        persons = [Observation(**{**p, "ts": frame.ts}) for p in f["persons"]]
-        objects = [ObjectObservation(**{**o, "ts": frame.ts}) for o in f.get("objects", [])]
+        self.cache.current_frame = f
+        persons = [Observation(**{**p, "ts": frame.ts, "frame_idx": frame.frame_idx}) for p in f["persons"]]
+        objects = [ObjectObservation(**{**o, "ts": frame.ts, "frame_idx": frame.frame_idx}) for o in f.get("objects", [])]
         return PerceptionResult(frame, persons, objects, {"detect": 0.0, "track": 0.0, "pose": 0.0})
 
 

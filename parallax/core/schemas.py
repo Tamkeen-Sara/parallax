@@ -48,6 +48,13 @@ class Camera(BaseModel):
         default=None, description="Wall-clock time of frame 0 for recorded files"
     )
     fps_override: Optional[float] = None
+    frame_size: Optional[tuple[int, int]] = Field(
+        default=None,
+        description=(
+            "Width and height every decoded frame is resized to. A reduced display copy of a recording (a proxy built "
+            "with its perception cache) sets the original size here, so its frames are in the coordinates the cache uses"
+        ),
+    )
     clock_offset_s: float = Field(
         default=0.0,
         description=(
