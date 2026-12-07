@@ -122,3 +122,28 @@ def test_siglip_features_from_either_transformers_output():
         pooler_output = t
 
     assert image_features(t).shape == (2, 3) and image_features(Output()).shape == (2, 3)
+
+
+def test_caches_of_separate_days_merge_into_one(tmp_path):
+    import pickle
+
+    import pytest
+
+    from parallax.perception.cache import merge_caches
+
+    def cache(name, stem, ts, **meta):
+        base = {"site": "meva_a", "detector": "rfdetr", "pose": "rtmpose", "sample_fps": 5.0, "embedder": "e", "appearance": "v1",
+                "utc_offset_s": 0.0, "channels": {}, "frames": 2, "seconds": 10.0, "proxies": {stem: {"file": f"{stem}.mp4"}}}
+        p = tmp_path / name
+        p.write_bytes(pickle.dumps({"meta": {**base, **meta}, "sessions": [[{"camera_id": "G1", "ts": ts}, {"camera_id": "G1", "ts": ts + 1}]]}))
+        return p
+
+    day2, day1 = cache("b.pkl", "rec-b", 2000.0), cache("a.pkl", "rec-a", 1000.0)
+    meta = merge_caches([day2, day1], tmp_path / "m.pkl")
+    merged = PerceptionCache(tmp_path / "m.pkl")
+    assert meta["frames"] == 4 and set(meta["proxies"]) == {"rec-a", "rec-b"}
+    assert [s[0]["ts"] for s in merged.sessions] == [1000.0, 2000.0], "sessions in time order"
+    with pytest.raises(ValueError, match="share recordings"):
+        merge_caches([day1, day1], tmp_path / "x.pkl")
+    with pytest.raises(ValueError, match="appearance"):
+        merge_caches([day1, cache("c.pkl", "rec-c", 3000.0, appearance="v2")], tmp_path / "y.pkl")

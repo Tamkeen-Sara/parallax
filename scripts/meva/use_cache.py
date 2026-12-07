@@ -1,9 +1,10 @@
 """Make site A replay from a downloaded perception cache and its display proxies.
 
-    python scripts/meva/use_cache.py --run runs/kaggle/perception-cache-meva-a
+    python scripts/meva/use_cache.py --run runs/kaggle/perception-cache-meva-a-2018-03-07 runs/kaggle/perception-cache-meva-a-2018-03-11
 
-Moves the cache and the proxies of a finished D2 run (``parallax kaggle run`` output) into
-``data/meva_a/cache`` and ``data/meva_a/proxy``, sets ``frame_size`` on every recording of
+Moves the caches and the proxies of finished D2 runs (``parallax kaggle run`` output; one run per
+day when the site was split) into ``data/meva_a``, joins the caches into one, and writes it to
+``data/meva_a/cache/meva_a_cache.pkl`` with the proxies in ``data/meva_a/proxy``. It then sets ``frame_size`` on every recording of
 ``configs/sites/meva_a.yaml`` from the cache, and reports any recording whose proxy is missing.
 Public data only (MEVA, CC BY 4.0).
 """
@@ -19,27 +20,31 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from parallax.perception.cache import merge_caches  # noqa: E402
 from parallax.pipelines.data.meva import apply_proxies  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--run", type=Path, required=True, help="folder of the Kaggle run, holding output/")
+    ap.add_argument("--run", type=Path, nargs="+", required=True, help="folders of the Kaggle runs, each holding output/")
     ap.add_argument("--data", type=Path, default=ROOT / "data/meva_a")
     ap.add_argument("--site-file", type=Path, default=ROOT / "configs/sites/meva_a.yaml")
     a = ap.parse_args(argv)
-    out = a.run / "output"
-    caches = sorted(out.rglob("*_cache.pkl"))
+    caches = sorted(p for r in a.run for p in (r / "output").rglob("*_cache.pkl"))
     if not caches:
-        raise SystemExit(f"no *_cache.pkl under {out}")
+        raise SystemExit(f"no *_cache.pkl under {[str(r / 'output') for r in a.run]}")
     (a.data / "cache").mkdir(parents=True, exist_ok=True)
     (a.data / "proxy").mkdir(parents=True, exist_ok=True)
-    cache = a.data / "cache" / caches[0].name
-    shutil.move(str(caches[0]), cache)
+    cache = a.data / "cache" / "meva_a_cache.pkl"
+    if len(caches) == 1:
+        shutil.copyfile(caches[0], cache)
+    else:
+        merge_caches(caches, cache)
     moved = 0
-    for p in out.rglob("*.mp4"):
-        shutil.move(str(p), a.data / "proxy" / p.name)
-        moved += 1
+    for r in a.run:
+        for p in (r / "output").rglob("*.mp4"):
+            shutil.move(str(p), a.data / "proxy" / p.name)
+            moved += 1
     with open(cache, "rb") as fh:
         meta = pickle.load(fh)["meta"]
     text, missing = apply_proxies(a.site_file.read_text(encoding="utf-8"), meta.get("proxies", {}))

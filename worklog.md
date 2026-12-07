@@ -98,3 +98,13 @@ The team decided that phone notifications may be sent for campus alerts as long 
 nothing from the footage. Push is now on by default for campus sites when push is enabled, and the
 notification there is always a fixed message with the alert id, which the phone opens on the lab
 server; a site can still switch it off.
+
+## 2026-12-07 23:45 - D2: smoke run passed, ready for the full site A run
+
+The first test runs stalled because Kaggle allows two GPU sessions per account and two stuck
+queued runs held both, so every new GPU run waited without an error; deleting the stuck kernel
+freed them. The two clip smoke run then built a complete cache with tracks, poses, appearance,
+SigLIP 2 and face records and the display proxies, but showed that pose and appearance ran on the
+CPU, which would take a day for all of site A. The notebook now loads the GPU libraries for those
+models and stops if they still miss the GPU, and site A is split into one run per day that are
+joined on the laptop.

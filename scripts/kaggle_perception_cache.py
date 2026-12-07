@@ -51,6 +51,11 @@ if EXTRA_PIP:
 import supervision as sv
 assert hasattr(sv, "ByteTrack"), f"supervision {sv.__version__} has no ByteTrack; the cache would use the IoU tracker"
 import onnxruntime as ort
+# onnxruntime-gpu needs cuDNN 9, which the Kaggle image ships only inside the PyTorch pip packages.
+# preload_dlls loads it from there; without it RTMPose and the appearance model silently ran on the
+# CPU (21 minutes for 10 minutes of two cameras), so the build cell checks a real session below.
+if hasattr(ort, "preload_dlls"):
+    ort.preload_dlls()
 print("parallax from", wheel, "| onnxruntime", ort.__version__, "providers", ort.get_available_providers())'''
 
 BUILD = r'''import glob, json, os, time
@@ -101,6 +106,8 @@ def le2i_recording(src):
 
 
 site = yaml.safe_load(SITE_YAML)
+if "site_id" in site:  # newer site files name the site site_id; Settings calls it site
+    site["site"] = site.pop("site_id")
 for cam in site["cameras"]:
     src = cam["source"]
     if "meva_a/" in src:
@@ -124,6 +131,12 @@ if bundle_zip:
     version = imp["version"]
     bdir = reg.resolve("reid", "appearance", version)
 print("appearance bundle", version, "| recordings", len(settings.cameras))
+if bdir is not None:
+    import onnxruntime as ort
+    onnx_file = next(f for f in json.loads((Path(bdir) / "manifest.json").read_text())["files"] if f.endswith(".onnx"))
+    used = ort.InferenceSession(str(Path(bdir) / onnx_file), providers=["CUDAExecutionProvider", "CPUExecutionProvider"]).get_providers()
+    print("appearance session providers", used)
+    assert "CUDAExecutionProvider" in used, "onnxruntime cannot use the GPU; the cache would take hours on the CPU"
 from parallax.perception.channels import build_channels
 channels = build_channels(CHANNELS, "/kaggle/tmp/channel_models", device="cuda", every_s=CHANNEL_EVERY_S)
 print("channels", [(c.name, c.model) for c in channels], "| proxies", bool(PROXIES))
@@ -217,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fallback-detector", default="", help="detector for cameras without ground-truth boxes, for example rfdetr")
     ap.add_argument("--skip-cameras", nargs="*", default=[], help="cameras to leave out, for example ones cached on the laptop and merged later")
     ap.add_argument("--max-recordings", type=int, default=0, help="only the first N recordings in time order, for a smoke run")
+    ap.add_argument("--day", default="", help="only the recordings of one day (YYYY-MM-DD), to split a site over parallel runs")
     ap.add_argument("--channels", nargs="*", default=[], help="extra per-person channels: siglip, face")
     ap.add_argument("--channel-every-s", type=float, default=1.0, help="seconds between two looks of a channel at one track")
     ap.add_argument("--proxies", action="store_true", help="also write display proxies, so the laptop replays without the original videos")
@@ -233,6 +247,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.skip_cameras:
         site["cameras"] = [c for c in site["cameras"] if c["camera_id"] not in args.skip_cameras]
         site_yaml = yaml.safe_dump(site, sort_keys=False)
+    if args.day:
+        site = yaml.safe_load(site_yaml)
+        site["cameras"] = [c for c in site["cameras"] if str(c.get("start_time", "")).startswith(args.day)]
+        if not site["cameras"]:
+            raise SystemExit(f"no recordings on {args.day}")
+        site_yaml = yaml.safe_dump(site, sort_keys=False)
     if args.max_recordings:
         site_yaml = first_recordings(site_yaml, args.max_recordings)
     extra_pip = []
@@ -243,8 +263,8 @@ def main(argv: list[str] | None = None) -> int:
     if "rfdetr" in (args.fallback_detector, site.get("perception", {}).get("detector")):
         extra_pip = ["rfdetr"]
     name = site.get("site_id") or site.get("site")
-    out_name = f"{name}_cache.pkl"
-    run_name = kr.kernel_name(f"perception-cache-{name}" + (f"-smoke{args.max_recordings}" if args.max_recordings else ""))
+    out_name = f"{name}_{args.day}_cache.pkl" if args.day else f"{name}_cache.pkl"
+    run_name = kr.kernel_name(f"perception-cache-{name}" + (f"-{args.day}" if args.day else "") + (f"-smoke{args.max_recordings}" if args.max_recordings else ""))
     work = Path(args.out_dir or Path("runs/kaggle") / run_name)
     work.mkdir(parents=True, exist_ok=True)
     nb_path = work / f"{run_name}.ipynb"

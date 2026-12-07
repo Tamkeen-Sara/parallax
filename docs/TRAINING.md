@@ -234,6 +234,12 @@ owner/name --data-class public -m "what changed"`. Campus data never goes to Kag
 needs `--data-class public` every time, and it refuses a folder inside a footage root or a folder
 whose manifest declares `data_class: campus`.
 
+Kaggle runs at most two GPU sessions per account at a time, and a queued version counts as a
+session even while it waits. If GPU runs stay "Queued" for hours while CPU runs start at once, a
+stuck version holds the slots: pushing any new GPU kernel then fails with "Maximum batch GPU session
+count of 2 reached". Deleting the stuck kernel (`kaggle kernels delete -y <owner>/<kernel>`) frees
+them; deleting a single version does not work in kaggle 2.2. Plan GPU runs two at a time.
+
 ## Checking the pipeline without a GPU
 
 ```bash

@@ -51,3 +51,26 @@ def test_the_notebook_keeps_bytetrack(script):
     src = source(script.notebook("site: x\n", "x.pkl", "", ["rfdetr"]))
     assert src.count('pip(SUPERVISION') == 2 and 'supervision>=0.20,<0.31' in src
     assert 'hasattr(sv, "ByteTrack")' in src
+
+
+def test_the_notebook_loads_cudnn_and_stops_without_the_gpu(script):
+    src = source(script.notebook("site_id: x\n", "x.pkl", "owner/train", []))
+    assert "ort.preload_dlls()" in src and 'assert "CUDAExecutionProvider" in used' in src
+    assert 'site["site"] = site.pop("site_id")' in src
+
+
+def test_a_site_splits_into_one_run_per_day(script, tmp_path, monkeypatch):
+    import yaml
+
+    site = tmp_path / "s.yaml"
+    site.write_text(yaml.safe_dump({"site_id": "meva_a", "data_class": "public", "perception": {"detector": "rfdetr"}, "cameras": [
+        {"camera_id": "G1", "name": "G1", "source": "data/meva_a/proxy/a.r13.mp4", "start_time": "2018-03-07T11:00:00"},
+        {"camera_id": "G1", "name": "G1", "source": "data/meva_a/proxy/b.r13.mp4", "start_time": "2018-03-11T11:00:00"}]}), encoding="utf-8")
+    out = tmp_path / "run"
+    assert script.main(["--site", str(site), "--day", "2018-03-11", "--out-dir", str(out), "--footage", "", "--no-wait"]) == 0
+    nb = next(out.glob("*.ipynb"))
+    assert nb.name == "perception-cache-meva-a-2018-03-11.ipynb"
+    src = nb.read_text()
+    assert "b.r13.mp4" in src and "a.r13.mp4" not in src and "meva_a_2018-03-11_cache.pkl" in src
+    with pytest.raises(SystemExit, match="no recordings"):
+        script.main(["--site", str(site), "--day", "2018-03-09", "--out-dir", str(out), "--footage", "", "--no-wait"])

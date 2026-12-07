@@ -272,3 +272,35 @@ class CachedEmbedder:
         if len(rows) != len(crops):
             raise RuntimeError("the perception cache and the live frame disagree on the people in view")
         return np.asarray(rows, np.float32)
+
+
+def merge_caches(paths: list[str | Path], out_path: str | Path) -> dict[str, Any]:
+    """Join caches of disjoint recordings of one site (for example one Kaggle run per day) into one.
+
+    The caches must come from the same site, models, channels and sampling rate, and must not share a
+    recording; frame keys are on each recording's own clock, so joining needs no time shift when the
+    caches were built in the same time zone. Sessions are kept and put in time order."""
+    loaded = []
+    for p in paths:
+        with open(p, "rb") as fh:
+            loaded.append(pickle.load(fh))
+    first = loaded[0]["meta"]
+    same = ("site", "detector", "pose", "sample_fps", "embedder", "appearance", "utc_offset_s", "channels")
+    for d in loaded[1:]:
+        diff = [k for k in same if d["meta"].get(k) != first.get(k)]
+        if diff:
+            raise ValueError(f"the caches differ in {diff}; build them with the same settings")
+    proxies: dict[str, Any] = {}
+    for d in loaded:
+        shared = set(proxies) & set(d["meta"].get("proxies", {}))
+        if shared:
+            raise ValueError(f"the caches share recordings: {sorted(shared)[:3]}")
+        proxies.update(d["meta"].get("proxies", {}))
+    sessions = sorted((s for d in loaded for s in d["sessions"] if s), key=lambda s: s[0]["ts"])
+    meta = {**first, "frames": sum(d["meta"]["frames"] for d in loaded), "seconds": round(sum(d["meta"]["seconds"] for d in loaded), 1),
+            "proxies": proxies, "merged_from": [str(p) for p in paths]}
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "wb") as fh:
+        pickle.dump({"meta": meta, "sessions": sessions}, fh)
+    return meta
