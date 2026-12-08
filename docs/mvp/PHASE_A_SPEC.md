@@ -220,8 +220,53 @@ baseline pipeline, measured on site A unless stated.
 - Every page states in one line what it is for and what the user can do there; empty states explain
   what will appear. Admin pages replace the current tab maze with the Admin area structure.
 
+## S. No stand-ins and no empty values (applies to every page and every task)
+
+A page that renders is not a page that works. Every value the platform shows must come from a real
+producer on sites A and B. The frontend audit of 7 December 2026 found raw "None", "Not gated" and "No
+pinned version" cells in Evaluation, raw JSON on the event page, empty Training and Registry pages, and
+the stand-in banner on every page. These are functional gaps, not styling.
+
+### S1. Remove the stand-ins on real sites
+- Every stand-in listed in `CLAUDE.md` ("What is real and what is a stand-in") is replaced on sites A
+  and B by its real component: RF-DETR and RTMPose instead of sidecar or motion detection, the CLIP-ReID
+  appearance bundle instead of the histogram embedder, the SkeletonGait bundle instead of the heuristic
+  gait, the fall bundle instead of the persistence rule, the search bundle instead of colour attributes,
+  the local reasoning model instead of the scripted planner, PostgreSQL instead of SQLite.
+- Add `allow_standins: false` as the default for every site with `data_class: public` or `campus`. A
+  site that would load a stand-in refuses to start and names the missing bundle. Stand-ins stay only for
+  the synthetic demo and the CPU test suite.
+- Acceptance: the stand-in banner is empty on sites A and B.
+
+### S2. Every displayed value has a real producer
+- Write `docs/mvp/FIELD_MAP.md`: for every page, every field it shows, the API route that serves it and
+  the code that produces it. Mark each producer real, stand-in, missing or obsolete.
+- Fix every stand-in and missing producer. Nothing is removed from the platform; an obsolete field moves
+  to where it belongs or is replaced by the value it was meant to show.
+- Known items: Evaluation metrics without pass marks, "Change vs pinned" with no pinned version (pin the
+  production version of every bundle after the C tasks), Training and Registry reading an empty registry
+  on the laptop (read the real registry and the Kaggle run records), the event page showing raw payload
+  JSON (render it as fields with meaning).
+
+### S3. No raw placeholders in the interface
+- The interface never shows "None", "null", "undefined", "NaN", "n/a" or an empty table without words.
+  A value that is legitimately absent shows one sentence that says why and when it will appear.
+- Evaluation groups metrics into gated metrics (each with its pass mark and the reason for it) and
+  monitors (no ground truth, so no threshold, stated once for the group). Each run starts with a summary:
+  what passed, what failed, and what changed since the pinned version.
+- S3 never hides a missing producer: fix S2 first, then the wording.
+
+### S4. Automated page audit
+- `scripts/ui_audit.py` (Playwright) signs in once per role on site A and on site B, opens every route
+  including detail pages reached from real ids, and fails on: placeholder text from S3, the stand-in
+  banner, console errors, API calls that return 4xx or 5xx, and empty tables or charts where the site has
+  data. It saves a screenshot of every page under `runs/ui_audit/<site>/`.
+- It runs at the end of every U and P task and in CI against a recorded site A store.
+- Acceptance: the audit passes on sites A and B with zero findings.
+
 ## A. Acceptance
 
+- A0. The S4 page audit passes on both sites with zero findings.
 - A1. One command each: `parallax eval run --site meva_a --all` and the same for `chirla_b`, writing
   every result table; `results/README.md` lists each table with its run id.
 - A2. A demo script in `docs/DEMO_SCRIPT.md` that walks through every area on site A, restarts the
