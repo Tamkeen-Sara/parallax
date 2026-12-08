@@ -193,6 +193,29 @@ def _git_state(repo_root: Path) -> dict[str, Any]:
     return {"commit": git("rev-parse", "HEAD") or None, "uncommitted_changes": bool(git("status", "--porcelain"))}
 
 
+def wait_dataset_ready(dataset_slug: str, cli: KaggleCLI, poll_seconds: float = 10.0, timeout: float = 900.0,
+                       sleep: Callable[[float], None] = time.sleep, required: bool = True) -> Optional[str]:
+    """Wait until Kaggle has processed a dataset. A kernel pushed while one of its datasets is still
+    being processed can sit queued for hours with no error (D2, 8 December 2026). With
+    ``required`` false, a dataset whose status cannot be read (another owner's public dataset) is
+    skipped and None returned."""
+    start = time.monotonic()
+    while True:
+        try:
+            st = cli.run("datasets", "status", dataset_slug).strip().lower()
+        except KaggleError:
+            if required:
+                raise
+            return None
+        if "ready" in st:
+            return st
+        if "error" in st:
+            raise KaggleError(f"Kaggle could not process the dataset {dataset_slug}: {st}")
+        if time.monotonic() - start > timeout:
+            raise KaggleError(f"the dataset {dataset_slug} was still '{st}' after {timeout:.0f} seconds")
+        sleep(poll_seconds)
+
+
 def publish_code(
     dataset_slug: str,
     cli: Optional[KaggleCLI] = None,
@@ -254,16 +277,7 @@ def publish_code(
         out = cli.run("datasets", "create", "-p", str(folder))
     if wait_ready:
         sleep(settle_seconds)
-        start = time.monotonic()
-        while True:
-            st = cli.run("datasets", "status", dataset_slug).strip().lower()
-            if "ready" in st:
-                break
-            if "error" in st:
-                raise KaggleError(f"Kaggle could not process the code dataset {dataset_slug}: {st}")
-            if time.monotonic() - start > timeout:
-                raise KaggleError(f"the code dataset {dataset_slug} was still '{st}' after {timeout:.0f} seconds")
-            sleep(poll_seconds)
+        wait_dataset_ready(dataset_slug, cli, poll_seconds, timeout, sleep)
     return {"dataset": dataset_slug, "created": not exists, "folder": str(folder), "build": build, "output": out.strip()}
 
 

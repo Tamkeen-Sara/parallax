@@ -46,6 +46,7 @@ from parallax.pipelines.training.kaggle import (
     download,
     publish_code,
     wait,
+    wait_dataset_ready,
 )
 
 INDEX = Path("runs/kaggle/index.jsonl")
@@ -195,6 +196,10 @@ def run_notebook(
     try:
         builder = code_builder or (None if include_uncommitted else commit_wheel_builder())
         code = publish_code(code_dataset, cli, repo_root=repo_root, builder=builder, sleep=sleep, source="working_tree" if include_uncommitted else "commit")
+        # Every other attached dataset must be processed too, or the kernel can stay queued for hours.
+        for d in sources:
+            if d != code_dataset:
+                wait_dataset_ready(d, cli, sleep=sleep, required=False)
         record["code"] = code["build"]
         record["commit"] = code["build"].get("commit")
         push_dir = out_dir / "push"

@@ -145,3 +145,10 @@ place of the real components. It now names all three, and a real site that would
 to start unless its site file allows it on purpose. Sites A and B now use PostgreSQL with pgvector
 in Docker, so site A runs without any database stand-in; the older development sites allow SQLite
 explicitly.
+
+## 2026-12-09 01:45 - Kaggle runner: every attached dataset is ready before a push
+
+The site A replay sat queued for half an hour because it was pushed minutes after its new bundles
+dataset was uploaded, the same trap as the code dataset earlier. The runner now waits until every
+attached dataset of ours shows ready before it pushes, and skips public datasets of other owners
+whose status cannot be read.

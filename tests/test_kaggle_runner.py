@@ -229,3 +229,35 @@ def test_a_run_left_behind_is_followed_to_the_end(tmp_path, monkeypatch):
     assert rec["status"] == "complete" and rec["kernel"] == "owner/right-name" and "error" not in rec
     assert json.loads((out / "run.json").read_text())["files"] == [{"path": "manifest.json", "bytes": 2}]
     assert any(c[:3] == ["kernels", "status", "owner/right-name"] for c in fake.calls)
+
+
+def test_every_attached_dataset_is_ready_before_the_kernel_is_pushed(tmp_path, monkeypatch):
+    # A kernel pushed while an attached dataset was still being processed sat queued for hours.
+    monkeypatch.chdir(tmp_path)
+
+    class Processing(FakeKaggle):
+        def __init__(self):
+            super().__init__()
+            self.left = {"owner/bundles": 2}
+
+        def __call__(self, args, timeout):
+            a = list(args)[1:]
+            if a[:2] == ["datasets", "status"] and a[2] in self.left:
+                if a[2] == "other/public-data":
+                    self.calls.append(a)
+                    return subprocess.CompletedProcess(a, 1, "", "403 Client Error: Forbidden")
+                if self.left[a[2]]:
+                    self.calls.append(a)
+                    self.left[a[2]] -= 1
+                    return subprocess.CompletedProcess(a, 0, "running", "")
+            return super().__call__(args, timeout)
+
+    fake = Processing()
+    fake.left["other/public-data"] = 0
+    rec = _run(tmp_path, fake, datasets=["owner/bundles", "other/public-data"], gpu=True)
+    assert rec["status"] == "complete"
+    calls = [tuple(c[:3]) for c in fake.calls]
+    push = calls.index(("kernels", "push", "-p"))
+    assert [c for c in calls[:push] if c == ("datasets", "status", "owner/bundles")] == [("datasets", "status", "owner/bundles")] * 3
+    # Another owner's dataset whose status cannot be read does not stop the run.
+    assert ("datasets", "status", "other/public-data") in calls[:push]
