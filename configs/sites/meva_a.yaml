@@ -1067,6 +1067,11 @@ spatial:
   origin_lat: 39.04977294
   origin_lon: -85.52924953
   ground_z_m: 0.0
+  # Measured on 8 December 2026: projected through the models as published and placed with this origin,
+  # 0 of 162 sampled ground paths met a GPS logger within 15 m; turned by 180 degrees about the origin,
+  # 78 did, and on G341, which holds most matches, the remaining offset is about 3 m. Of the five
+  # candidates tried (none, swapped axes, either axis negated, both negated) only this one fits.
+  frame_rotation_deg: 180
   truth_gps: configs/meva/site_a/gps.jsonl.gz
   truth_utc_offset_hours: -4
   transitions_file: data/meva_a/transitions.json

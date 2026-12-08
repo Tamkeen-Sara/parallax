@@ -11,6 +11,7 @@ appearance-only label is shown so the operator sees ids live.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -25,6 +26,7 @@ from parallax.modules.reid.consolidate import Seen, assign_unassigned, find_merg
 from parallax.modules.reid.embedders import build_embedder
 from parallax.modules.reid.gait import build_gait
 from parallax.modules.reid.gallery import Gallery, _day
+from parallax.spatial.transitions import TransitPrior
 from parallax.modules.reid.replay_match import best_repeat
 from parallax.modules.reid.tracklets import TrackletBuilder
 
@@ -105,6 +107,13 @@ class ReIDModule(Module):
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
                 self.gait.set_calibration(site_cal["gait_centre"], site_cal["gait_scale"])
         self.gallery = Gallery(cfg, self.gait, calibration)
+        sp = ctx.settings.spatial
+        self.gallery.transit = TransitPrior.load(sp.transitions_file, sp.transition_slack_s)
+        if self.gallery.transit is not None:
+            # The hash ties every later decision to the exact floors used, for replay.
+            digest = hashlib.sha1(Path(sp.transitions_file).read_bytes()).hexdigest()[:16]  # type: ignore[arg-type]
+            ctx.log.append("reid_transit_prior", "reid", {"file": sp.transitions_file, "sha1": digest, "pairs": len(self.gallery.transit.floors),
+                                                          "slack_s": sp.transition_slack_s})
         self.seen: dict[str, Seen] = {}  # every decided tracklet with appearance, for consolidation
         # Latest end time of the tracklets stored before this run, per camera: a new tracklet can
         # only repeat stored footage if it starts before this.

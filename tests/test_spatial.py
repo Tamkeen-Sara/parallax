@@ -135,3 +135,49 @@ def test_the_site_a_models_put_the_ground_in_front_of_each_camera():
         assert not np.isnan(g).any(), cam
         assert np.all(np.hypot(*(g - m.centre[:2]).T) < 80), cam
         assert np.abs(m.project(np.hstack([g, np.zeros((3, 1))])) - px).max() < 1.0, cam
+
+
+def test_a_track_walked_by_a_gps_logger_is_matched_and_the_shifted_clock_is_not(tmp_path):
+    import gzip
+    import json as _json
+    from datetime import timedelta, timezone
+
+    from parallax.spatial.evaluate import evaluate, load_gps, match_path
+    from parallax.spatial.ground import latlon_from_enu
+
+    ctx = _ctx(tmp_path)
+    _walk(ctx, tmp_path)
+    lat0, lon0 = 39.04977294, -85.52924953
+    # The logger walks the same line at the same wall time: 0 to 4 m north over four seconds, then on
+    # north at the same pace, with a point every second, recorded in UTC (local time plus four hours).
+    rows = []
+    for k in range(-20, 40):
+        lat, lon = latlon_from_enu(0.0, k * 1.0, lat0, lon0)
+        utc = datetime.fromtimestamp(T0 + k) + timedelta(hours=4)
+        rows.append({"logger": "G1", "utc": utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "lat": lat, "lon": lon})
+    gz = tmp_path / "gps.jsonl.gz"
+    with gzip.open(gz, "wt", encoding="utf-8") as f:
+        f.write("\n".join(_json.dumps(r) for r in rows))
+    ctx.settings.spatial.truth_gps = str(gz)
+    gps = load_gps(str(gz), lat0, lon0, -4.0)
+    assert gps["G1"][0][20] == pytest.approx(T0)
+    path = identity_path(ctx, "P1")["segments"][0]["ground_path"]
+    m = match_path(path, gps, 0.0, 3.0)
+    assert m["logger"] == "G1" and m["median_m"] < 0.6
+    assert match_path(path, gps, 300.0, 3.0) is None
+    res = evaluate(ctx, match_radius_m=3.0, min_points=3)
+    pe = res["path_error"]
+    assert pe["matched"] == 1 and pe["control_matched"] == 0 and pe["error_m"]["median"] < 0.6
+    assert res["transition_error"] is None and "one day" in res["transition_error_note"]
+
+
+def test_a_rotated_model_frame_is_turned_into_true_east_and_north(tmp_path):
+    ctx = _ctx(tmp_path)
+    _walk(ctx, tmp_path)
+    plain = identity_path(ctx, "P1")["segments"][0]["ground_path"][-1]
+    ctx.settings.spatial.frame_rotation_deg = 180.0
+    from parallax.spatial import trajectory
+
+    trajectory._site.cache_clear()
+    turned = identity_path(ctx, "P1")["segments"][0]["ground_path"][-1]
+    assert turned["north"] == pytest.approx(-plain["north"], abs=0.01) and turned["east"] == pytest.approx(-plain["east"], abs=0.01)

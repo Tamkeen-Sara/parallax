@@ -250,6 +250,25 @@ and end, verdict, thumbnail, `clip` as an `/api/clip?tracklet_id=` link, and `gr
 `GET /api/spatial/cameras` returns each modelled camera's ground position, height above the ground,
 compass bearing of its view, latitude and longitude, and the configured cameras `without_model`.
 
+`spatial.frame_rotation_deg` turns the models' frame into true east and north before anything is
+returned. MEVA site A needs 180 degrees: projected as published, no ground path met a GPS logger.
+
+Transition times. `parallax spatial transitions --site <file>` learns, from the stored tracklets, every
+direct move of one identity between two different cameras (a gap from 0 to `--max-gap-s`, 600 by
+default) and writes `spatial.transitions_file`: per directed camera pair the moves, minimum, 5th
+percentile, median and 90th percentile, and `floor_s` (the 5th percentile, set only with at least
+`--min-moves` moves). Module 2 loads the file at start, logs `reid_transit_prior` with its sha1, and
+treats a candidate identity as infeasible when it would have crossed a pair faster than
+`floor_s - spatial.transition_slack_s`. A pair without a floor never forbids anything.
+
+Evaluation. `parallax spatial evaluate --site <file> --out results/trajectory.json` matches every
+ground path to the GPS logger nearest to it over the path (within `--match-radius-m`; the logger is
+interpolated across at most 12 seconds, since MEVA loggers record every 10 seconds) and reports the
+matched share, the median distance, and a control: the same matching with the GPS clock shifted by five
+minutes. It learns transits before the second day and reports the error of the held out moves against
+the learned pair medians, and how many held out moves had both ends matched to the same logger. GPS
+times are UTC; `spatial.truth_utc_offset_hours` turns them into the recordings' local time.
+
 ## Time
 
 Every timestamp a module sees (`Frame.ts`, observations, tracklets, events, activity entries)

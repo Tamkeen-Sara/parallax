@@ -1,0 +1,175 @@
+"""Trajectory evaluation against public truth (Phase A P3).
+
+Path error. MEVA's actors carried GPS loggers, but no label says which logger belongs to which
+track, so each ground path is matched to the logger that stayed nearest to it over the path, and the
+error is the median distance to that logger. Picking the nearest logger flatters the error, so the
+same matching is also run with the GPS clock shifted by ``control_shift_s``: a path then lies near a
+logger only by chance. The share of paths matched with the true clock, against the share matched
+with the shifted clock, says whether the matches mean anything. GPS heights are too noisy to use,
+so the error is in the ground plane only.
+
+Transition time error. Transit times are learned from the tracks before ``split_ts`` and used to
+predict the moves after it: the error of a move is its transit time less the learned median of its
+camera pair. Moves whose two ends matched the same GPS logger are counted as confirmed by GPS.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+from collections import defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Optional
+
+import numpy as np
+
+from parallax.core.context import Context
+from parallax.spatial import transitions as tr
+from parallax.spatial.ground import enu_from_latlon
+from parallax.spatial.trajectory import SpatialSite, segment_path
+
+
+def load_gps(path: str | Path, lat0: float, lon0: float, utc_offset_hours: float) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Each logger's points as site timestamps and east, north metres. The site clock reads the
+    recordings' local wall time on this machine, so UTC is moved to that wall time first and then
+    read the same way, which keeps both on one clock whatever machine runs this."""
+    p = Path(path)
+    opener = gzip.open if p.suffix == ".gz" else open
+    per: dict[str, list[tuple[float, float, float]]] = defaultdict(list)
+    with opener(p, "rt", encoding="utf-8") as f:  # type: ignore[operator]
+        for line in f:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            utc = datetime.strptime(r["utc"], "%Y-%m-%dT%H:%M:%SZ")
+            ts = (utc + timedelta(hours=utc_offset_hours)).timestamp()
+            e, n = enu_from_latlon(float(r["lat"]), float(r["lon"]), lat0, lon0)
+            per[str(r["logger"])].append((ts, e, n))
+    out = {}
+    for logger, pts in per.items():
+        a = np.array(sorted(pts))
+        out[logger] = (a[:, 0], a[:, 1:3])
+    return out
+
+
+def _at(track: tuple[np.ndarray, np.ndarray], ts: np.ndarray, max_gap_s: float) -> np.ndarray:
+    """A logger's position at each time, linearly interpolated; NaN where its nearest point is more
+    than ``max_gap_s`` away."""
+    t, xy = track
+    out = np.full((len(ts), 2), np.nan)
+    if len(t) == 0:
+        return out
+    idx = np.clip(np.searchsorted(t, ts), 1, max(1, len(t) - 1))
+    near = np.minimum(np.abs(t[np.clip(idx - 1, 0, len(t) - 1)] - ts), np.abs(t[np.clip(idx, 0, len(t) - 1)] - ts))
+    ok = near <= max_gap_s
+    if len(t) == 1:
+        out[ok] = xy[0]
+        return out
+    for k in (0, 1):
+        out[:, k] = np.interp(ts, t, xy[:, k])
+    out[~ok] = np.nan
+    return out
+
+
+def match_path(path: list[dict[str, float]], gps: dict[str, tuple[np.ndarray, np.ndarray]], shift_s: float = 0.0,
+               match_radius_m: float = 10.0, min_coverage: float = 0.5, max_gap_s: float = 12.0) -> Optional[dict[str, Any]]:
+    """The logger nearest to a ground path, or None when none stays within ``match_radius_m``. The MEVA
+    loggers record a point every 10 seconds, so a logger's position is interpolated across one such
+    interval (``max_gap_s``) and no further."""
+    ts = np.array([p["ts"] for p in path]) + shift_s
+    xy = np.array([[p["east"], p["north"]] for p in path])
+    best = None
+    for logger, track in gps.items():
+        if track[0][0] > ts[-1] + max_gap_s or track[0][-1] < ts[0] - max_gap_s:
+            continue
+        d = np.hypot(*(_at(track, ts, max_gap_s) - xy).T)
+        cover = float(np.mean(~np.isnan(d)))
+        if cover < min_coverage:
+            continue
+        med = float(np.nanmedian(d))
+        if best is None or med < best["median_m"]:
+            best = {"logger": logger, "median_m": med, "p90_m": float(np.nanpercentile(d, 90)), "coverage": cover}
+    if best is None or best["median_m"] > match_radius_m:
+        return None
+    return best
+
+
+def _summary(values: list[float]) -> dict[str, Any]:
+    if not values:
+        return {"n": 0, "median": None, "p90": None, "mean": None}
+    a = np.array(values)
+    return {"n": len(a), "median": round(float(np.median(a)), 2), "p90": round(float(np.percentile(a, 90)), 2), "mean": round(float(a.mean()), 2)}
+
+
+def evaluate(ctx: Context, split_ts: Optional[float] = None, match_radius_m: float = 10.0, control_shift_s: float = 300.0,
+             min_points: int = 3, key: str = "global_id") -> dict[str, Any]:
+    """Path error against GPS and transition time error on held out moves."""
+    sp = ctx.settings.spatial
+    site = SpatialSite.from_settings(ctx.settings)
+    docs = ctx.store.query("tracklet", limit=10_000_000, newest_first=False)
+    paths: dict[str, list[dict[str, float]]] = {}
+    for d in docs:
+        if d["camera_id"] in site.models:
+            p = segment_path(ctx, d, site)
+            if p and len(p) >= min_points:
+                paths[d["tracklet_id"]] = p
+    result: dict[str, Any] = {
+        "site_id": ctx.settings.site, "tracklets": len(docs), "on_modelled_cameras": sum(1 for d in docs if d["camera_id"] in site.models),
+        "with_ground_path": len(paths), "modelled_cameras": sorted(site.models),
+    }
+    matched: dict[str, dict[str, Any]] = {}
+    camera_of = {d["tracklet_id"]: d["camera_id"] for d in docs}
+    if sp.truth_gps and site.has_origin:
+        gps = load_gps(sp.truth_gps, sp.origin_lat, sp.origin_lon, sp.truth_utc_offset_hours)  # type: ignore[arg-type]
+        control = 0
+        per_cam: dict[str, list[float]] = defaultdict(list)
+        for tid, p in paths.items():
+            m = match_path(p, gps, 0.0, match_radius_m)
+            if m:
+                matched[tid] = m
+                per_cam[camera_of[tid]].append(m["median_m"])
+            if match_path(p, gps, control_shift_s, match_radius_m):
+                control += 1
+        n = max(1, len(paths))
+        result["path_error"] = {
+            "method": "each ground path against the GPS logger nearest to it over the path; error in the ground plane",
+            "match_radius_m": match_radius_m, "loggers": len(gps),
+            "matched": len(matched), "matched_share": round(len(matched) / n, 4),
+            "control_shift_s": control_shift_s, "control_matched": control, "control_matched_share": round(control / n, 4),
+            "error_m": _summary([m["median_m"] for m in matched.values()]),
+            "error_m_by_camera": {c: _summary(v) for c, v in sorted(per_cam.items())},
+            "note": "matching to the nearest logger flatters the error; the control share shows how often a path lies near some logger by chance",
+        }
+    else:
+        result["path_error"] = None
+        result["path_error_note"] = "this site has no GPS truth or no model origin"
+    if split_ts is None and docs:
+        days = sorted({datetime.fromtimestamp(d["start_ts"]).date() for d in docs})
+        split_ts = datetime.combine(days[1], datetime.min.time()).timestamp() if len(days) > 1 else None
+    if split_ts is not None:
+        learned = tr.learn([d for d in docs if d["start_ts"] < split_ts], key=key)
+        medians = {(r["from_camera"], r["to_camera"]): r["median_s"] for r in learned["pairs"]}
+        held = tr.moves([d for d in docs if d["start_ts"] >= split_ts], key=key)
+        errs, confirmed, rows = [], 0, defaultdict(list)
+        for mv in held:
+            med = medians.get((mv["from_camera"], mv["to_camera"]))
+            if med is not None:
+                errs.append(abs(mv["transit_s"] - med))
+                rows[(mv["from_camera"], mv["to_camera"])].append(mv["transit_s"] - med)
+            a, b = matched.get(mv["from_tracklet"] or ""), matched.get(mv["to_tracklet"] or "")
+            if a and b and a["logger"] == b["logger"]:
+                confirmed += 1
+        result["transition_error"] = {
+            "split_ts": split_ts, "learned_moves": learned["moves"], "learned_pairs": len(learned["pairs"]),
+            "held_out_moves": len(held), "predicted_moves": len(errs), "abs_error_s": _summary(errs),
+            "by_pair": [{"from_camera": a, "to_camera": b, **_summary([abs(x) for x in v]), "bias_s": round(float(np.mean(v)), 2)}
+                        for (a, b), v in sorted(rows.items())],
+            "gps_confirmed_moves": confirmed,
+            "note": "a move counts as confirmed by GPS when both of its sightings matched the same logger",
+        }
+    else:
+        result["transition_error"] = None
+        result["transition_error_note"] = "the tracks cover one day, so there is nothing held out"
+    result["source"] = "the site's stored tracklets and boxes, its KRTD camera models and the public MEVA GPS truth"
+    return result

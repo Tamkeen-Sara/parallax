@@ -146,6 +146,8 @@ class Gallery:
         self.group_of = {cam: i for i, group in enumerate(cfg.overlap_groups) for cam in group}
         self.zone_of = {cam: zone for zone, cams in cfg.zones.items() for cam in cams}
         self.companions = CompanionGraph(cfg)
+        # Learned camera to camera transit floors (P3); None until a site has learned them.
+        self.transit = None
 
     def too_far(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """The identity was in another zone too recently (or too soon after) to have walked here."""
@@ -159,9 +161,23 @@ class Gallery:
                 return True
         return False
 
+    def too_fast(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
+        """The identity would have had to cross between two cameras faster than anyone was seen to."""
+        if self.transit is None:
+            return False
+        for s, e, cam in ident.intervals:
+            if cam == camera_id:
+                continue
+            if start >= e and self.transit.impossible(cam, camera_id, start - e):
+                return True
+            if s >= end and self.transit.impossible(camera_id, cam, s - end):
+                return True
+        return False
+
     def feasible(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """Whether this identity could be the person seen on ``camera_id`` between ``start`` and ``end``."""
-        return not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist) and not self.too_far(ident, camera_id, start, end)
+        return (not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist) and not self.too_far(ident, camera_id, start, end)
+                and not self.too_fast(ident, camera_id, start, end))
 
     def coexist(self, cam_a: str, cam_b: str) -> bool:
         """Two different cameras with overlapping views, where one person can appear on both at once."""

@@ -193,3 +193,11 @@ camera with a public camera model is now projected onto the ground: the bottom o
 becomes a point in metres on the site, and with the model origin a latitude and longitude. One
 identity's path is served as its sightings in time order, each with its clip and ground path, plus
 the moves between cameras with their transit times. Six of site A's twelve cameras have models.
+
+## 2026-12-08 22:20 - P3: camera transition times and the check against GPS
+
+Module 2 now learns how long people take to walk between each pair of cameras and refuses a match
+that would need a crossing much faster than anyone was seen to make. The ground paths were checked
+against the public GPS tracks of the MEVA actors: as published, the camera models' frame is turned
+half a circle from true north, and once corrected the paths meet the GPS tracks; matching each path
+to its nearest logger is only about twice as likely as chance, so both numbers are reported together.

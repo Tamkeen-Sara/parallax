@@ -206,6 +206,13 @@ class SpatialConfig(BaseModel):
     origin_lat: Optional[float] = Field(default=None, description="Latitude of the origin of the models' east, north, up frame")
     origin_lon: Optional[float] = Field(default=None, description="Longitude of that origin")
     ground_z_m: float = Field(default=0.0, description="Height of the ground plane in the models' frame, in metres")
+    frame_rotation_deg: float = Field(
+        default=0.0,
+        description=(
+            "Counterclockwise rotation, about the origin, that turns the models' frame into true east and north. MEVA "
+            "site A needs 180: with it, ground paths meet the public GPS tracks; without it, almost none do"
+        ),
+    )
     max_range_m: float = Field(
         default=250.0, description="A foot point that lands farther than this from its camera is dropped as a projection near the horizon"
     )

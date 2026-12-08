@@ -34,6 +34,14 @@ class SpatialSite:
     def from_settings(cls, settings: Settings) -> "SpatialSite":
         return _site(settings.spatial.model_dump_json())
 
+    def to_enu(self, en: np.ndarray) -> np.ndarray:
+        """Turn points of the models' frame (N by 2) into true east and north."""
+        th = np.radians(self.cfg.frame_rotation_deg)
+        if th == 0.0:
+            return en
+        rot = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+        return en @ rot.T
+
     @property
     def has_origin(self) -> bool:
         return self.cfg.origin_lat is not None and self.cfg.origin_lon is not None
@@ -46,6 +54,7 @@ class SpatialSite:
             return None
         ground = model.ground_points(foot_points(boxes), self.cfg.ground_z_m, self.cfg.max_range_m)
         t, en = resample(ts, ground, self.cfg.path_step_s)
+        en = self.to_enu(en) if len(en) else en
         out = []
         for ti, (e, n) in zip(t, en):
             pt = {"ts": round(ti, 3), "east": round(float(e), 2), "north": round(float(n), 2)}
@@ -60,10 +69,12 @@ class SpatialSite:
         rows = []
         for cam, m in sorted(self.models.items()):
             c = m.centre
-            row = {"camera_id": cam, "east": round(float(c[0]), 2), "north": round(float(c[1]), 2), "height_m": round(float(c[2] - self.cfg.ground_z_m), 2)}
+            ce, cn = self.to_enu(c[None, :2])[0]
+            row = {"camera_id": cam, "east": round(float(ce), 2), "north": round(float(cn), 2), "height_m": round(float(c[2] - self.cfg.ground_z_m), 2)}
             # The direction the camera looks, flattened onto the ground, as a compass bearing.
-            look = m.R.T @ np.array([0.0, 0.0, 1.0])
+            look = self.to_enu((m.R.T @ np.array([0.0, 0.0, 1.0]))[None, :2])[0]
             row["bearing_deg"] = round(float(np.degrees(np.arctan2(look[0], look[1])) % 360), 1)
+            c = np.array([ce, cn])
             if self.has_origin:
                 lat, lon = latlon_from_enu(float(c[0]), float(c[1]), self.cfg.origin_lat, self.cfg.origin_lon)  # type: ignore[arg-type]
                 row.update(lat=round(lat, 7), lon=round(lon, 7))
