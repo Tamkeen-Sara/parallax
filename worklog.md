@@ -109,7 +109,7 @@ CPU, which would take a day for all of site A. The notebook now loads the GPU li
 models and stops if they still miss the GPU, and site A is split into one run per day that are
 joined on the laptop.
 
-## 2026-12-08 13:15 - Kaggle runner: stuck queued kernels
+## 2026-12-08 00:18 - Kaggle runner: stuck queued kernels
 
 The two site A cache runs sat in Kaggle's queue for hours even with both GPU slots free. The cause
 was that each kernel had been pushed while its fresh code upload was still being processed, because
@@ -117,7 +117,7 @@ Kaggle briefly keeps reporting the previous upload as ready. The runner now paus
 that status and reports a kernel that stays queued for an hour as stuck with the recovery steps;
 both day runs were pushed again from their saved folders and started at once.
 
-## 2026-12-09 00:50 - Module 2: live labels no longer rerun the gait model every second
+## 2026-12-08 12:12 - Module 2: live labels no longer rerun the gait model every second
 
 Replaying site A on the laptop covered only about three minutes of footage in half an hour, and a
 profile showed almost all the time going into the gait model. The provisional id shown on a person
@@ -128,7 +128,7 @@ Even so the gait model needs about four seconds per sequence on the laptop, so a
 replays the site once, writes the calibration and records every gait vector in a memo that the
 laptop reads back; calibration also covers the whole first day again instead of its first session.
 
-## 2026-12-09 00:55 - P2: public analytics
+## 2026-12-08 12:11 - P2: public analytics
 
 Site analytics now come from what the pipeline already stores: occupancy per camera with peak hours,
 flows between cameras, dwell time per zone, activity counts, the unknown person rate and camera
@@ -137,7 +137,7 @@ is checked against. On MEVA site A the Kitware activity labels give true activit
 bound on how many people each clip holds, so the occupancy numbers are checked clip by clip; flows
 and dwell wait for the GPS comparison in P3 and say so.
 
-## 2026-12-09 01:40 - S1: the remaining stand-ins are checked, sites A and B move to PostgreSQL
+## 2026-12-08 12:42 - S1: the remaining stand-ins are checked, sites A and B move to PostgreSQL
 
 Strict mode already refused stand-in detectors, appearance, gait and the scripted planner, but it
 said nothing when the fall rule, colour based search or the SQLite development database ran in
@@ -146,14 +146,14 @@ to start unless its site file allows it on purpose. Sites A and B now use Postgr
 in Docker, so site A runs without any database stand-in; the older development sites allow SQLite
 explicitly.
 
-## 2026-12-09 01:45 - Kaggle runner: every attached dataset is ready before a push
+## 2026-12-08 12:42 - Kaggle runner: every attached dataset is ready before a push
 
 The site A replay sat queued for half an hour because it was pushed minutes after its new bundles
 dataset was uploaded, the same trap as the code dataset earlier. The runner now waits until every
 attached dataset of ours shows ready before it pushes, and skips public datasets of other owners
 whose status cannot be read.
 
-## 2026-12-09 04:35 - P2: campus analytics on synthetic records
+## 2026-12-08 15:46 - P2: campus analytics on synthetic records
 
 The campus analytics are built now so that Phase B only has to connect campus data: attendance and
 late arrivals or early exits against the timetable, phones out and heads down per two minutes of a
@@ -162,3 +162,10 @@ laptop and bag share, corridor flows, unusual events per camera and week, and re
 sliced by attire. They read four record kinds that accept only the label values of the annotator
 guide, and every analytic is tested on a synthetic class with known answers; none infers emotion or
 attention, and attire is only an evaluation slice.
+
+## 2026-12-08 21:00 - Kaggle runner: unfinished kernel sources are refused
+
+The full site A replay sat in the Kaggle queue for hours because one of its inputs was an earlier run
+that had ended in an error, which Kaggle cannot attach and drops at push time with only a warning.
+The runner now checks that every earlier run it attaches finished successfully before it uploads or
+pushes anything, and it treats that warning as a failure instead of letting the kernel wait.

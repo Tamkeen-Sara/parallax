@@ -45,6 +45,7 @@ from parallax.pipelines.training.kaggle import (
     check_slug,
     download,
     publish_code,
+    status,
     wait,
     wait_dataset_ready,
 )
@@ -194,6 +195,13 @@ def run_notebook(
         (out_dir / "run.json").write_text(json.dumps(record, indent=2))
 
     try:
+        # Kaggle attaches only the output of a run that finished; an errored or unfinished source is
+        # dropped at push time with a warning, and the kernel may then sit in the queue for hours.
+        for k in record["kernel_sources"]:
+            st = status(k, cli)
+            if st != "complete":
+                raise KaggleError(f"kernel source {k} is '{st}', not complete, so Kaggle cannot attach its output; "
+                                  "rerun it or leave it out of the kernel sources")
         builder = code_builder or (None if include_uncommitted else commit_wheel_builder())
         code = publish_code(code_dataset, cli, repo_root=repo_root, builder=builder, sleep=sleep, source="working_tree" if include_uncommitted else "commit")
         # Every other attached dataset must be processed too, or the kernel can stay queued for hours.
@@ -212,6 +220,8 @@ def run_notebook(
         meta.update({"code_file": code_file.name, "kernel_type": kernel_type})
         (push_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
         pushed = cli.run("kernels", "push", "-p", str(push_dir))
+        if "not valid kernel sources" in pushed.lower():
+            raise KaggleError(f"Kaggle refused a kernel source: {pushed.strip()[:800]}")
         if "error" in pushed.lower() and "successfully" not in pushed.lower():
             raise KaggleError(f"kaggle kernels push reported a problem: {pushed.strip()[:800]}\n{_hint(pushed)}")
         record.update(status="running", pushed_at=clock(), kernel_version=_kernel_version(pushed))

@@ -23,6 +23,8 @@ class FakeKaggle:
         self.push_out = push_out
         self.output_files = output_files if output_files is not None else {"smoke.json": '{"gpu": "Tesla T4"}'}
         self.pushed_folder: Path | None = None
+        # Earlier runs attached as kernel sources, with the status each one finished with.
+        self.source_status = {"owner/meva-site-a": "KernelWorkerStatus.COMPLETE"}
 
     def __call__(self, args, timeout):
         a = list(args)[1:]  # drop the kaggle executable
@@ -37,6 +39,8 @@ class FakeKaggle:
         if a[:2] == ["kernels", "push"]:
             self.pushed_folder = Path(a[a.index("-p") + 1])
             return ok(self.push_out)
+        if a[:2] == ["kernels", "status"] and a[2] in self.source_status:
+            return ok(f'{a[2]} has status "{self.source_status[a[2]]}"')
         if a[:2] == ["kernels", "status"]:
             s = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
             return ok(f'{a[2]} has status "{s}"')
@@ -261,3 +265,21 @@ def test_every_attached_dataset_is_ready_before_the_kernel_is_pushed(tmp_path, m
     assert [c for c in calls[:push] if c == ("datasets", "status", "owner/bundles")] == [("datasets", "status", "owner/bundles")] * 3
     # Another owner's dataset whose status cannot be read does not stop the run.
     assert ("datasets", "status", "other/public-data") in calls[:push]
+
+
+def test_an_unfinished_kernel_source_is_refused_before_anything_is_uploaded(tmp_path, monkeypatch):
+    # Kaggle silently dropped an errored source at push time and the kernel then sat queued for hours.
+    monkeypatch.chdir(tmp_path)
+    fake = FakeKaggle()
+    fake.source_status["owner/broken-run"] = "KernelWorkerStatus.ERROR"
+    with pytest.raises(kg.KaggleError, match="owner/broken-run.*error"):
+        _run(tmp_path, fake, slug="owner/replay", code_dataset="owner/parallax-code", kernel_sources=["owner/meva-site-a", "owner/broken-run"])
+    assert not any(c[:1] == ["datasets"] or c[:2] == ["kernels", "push"] for c in fake.calls)
+
+
+def test_a_push_that_drops_a_kernel_source_fails(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = FakeKaggle(push_out="The following are not valid kernel sources and could not be added to the kernel: ['owner/meva-site-a']\n"
+                               "Kernel version 1 successfully pushed.")
+    with pytest.raises(kg.KaggleError, match="refused a kernel source"):
+        _run(tmp_path, fake, slug="owner/replay", code_dataset="owner/parallax-code", kernel_sources=["owner/meva-site-a"])
