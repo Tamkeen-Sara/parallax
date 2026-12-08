@@ -15,6 +15,8 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
+from parallax.core.onnx import onnx_providers
+
 
 def l2n(x: np.ndarray, axis: int = -1) -> np.ndarray:
     return x / (np.linalg.norm(x, axis=axis, keepdims=True) + 1e-8)
@@ -93,8 +95,7 @@ class OnnxAppearanceEmbedder(Embedder):
         cal_p = bundle_dir / "calibration.json"
         self.calibration = json.loads(cal_p.read_text()) if cal_p.exists() else {}
         model_file = next(k for k in self.manifest["files"] if k.endswith(".onnx"))
-        avail = ort.get_available_providers()
-        providers = providers or [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail]
+        providers = providers or onnx_providers()
         self.sess = ort.InferenceSession(str(bundle_dir / model_file), providers=providers)
         io = self.manifest.get("io", {})
         self.input_name = io.get("input") or self.sess.get_inputs()[0].name

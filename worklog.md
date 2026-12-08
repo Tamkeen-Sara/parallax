@@ -178,3 +178,10 @@ started in 30 seconds); an earlier run with an error was attached as an input; a
 the weekly GPU quota. Every GPU push now asks for a T4, the runner refuses a failed input or a
 nearly spent quota before it uploads anything, and a run still queued after ten minutes is pushed
 again on the other GPU type, up to three times, without ever deleting a kernel that has older versions.
+
+## 2026-12-08 21:33 - ONNX models use the GPU on Kaggle's new image
+
+The full site A replay ran on Kaggle but its gait model had silently fallen back to the CPU. Kaggle's
+new image advertises TensorRT without the libraries it needs, and our models asked for every
+advertised provider, so onnxruntime gave up on the GPU altogether. All ONNX models now ask for CUDA
+and then the CPU through one shared helper, never TensorRT, and a test reproduces the Kaggle case.

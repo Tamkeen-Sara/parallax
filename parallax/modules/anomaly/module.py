@@ -32,6 +32,7 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from parallax.core.ids import stable_id
+from parallax.core.onnx import onnx_providers
 from parallax.core.schemas import Event, EventStatus, Severity
 from parallax.modules.base import FrameContext, Module, ToolSpec
 
@@ -163,7 +164,7 @@ class FallSpecialist:
             import onnxruntime as ort
 
             f = next(k for k in m["files"] if k.endswith(".onnx"))
-            self.model = ("onnx", ort.InferenceSession(str(bundle_dir / f), providers=ort.get_available_providers()))
+            self.model = ("onnx", ort.InferenceSession(str(bundle_dir / f), providers=onnx_providers()))
         self.name = f"bundle:{m['name']}@{m['version']}"
 
     def probability(self, kps: list[Optional[np.ndarray]], boxes: list[list[float]], fps: float, frame_h: Optional[int] = None) -> tuple[float, dict[str, Any]]:

@@ -24,6 +24,7 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
+from parallax.core.onnx import onnx_providers
 from parallax.modules.base import Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import HistogramEmbedder
 from parallax.modules.search.image_query import ImageSearcher, ImageSearchError
@@ -400,7 +401,7 @@ class OnnxTextImage:
 
         m = json.loads((bundle_dir / "manifest.json").read_text())
         io = m.get("io", {})
-        prov = ort.get_available_providers()
+        prov = onnx_providers()
         self.img = ort.InferenceSession(str(bundle_dir / io.get("image_model", "image.onnx")), providers=prov)
         self.txt = ort.InferenceSession(str(bundle_dir / io.get("text_model", "text.onnx")), providers=prov)
         if io.get("tokenizer_type", "hf_tokenizers") != "hf_tokenizers":

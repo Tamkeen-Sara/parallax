@@ -19,6 +19,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from parallax.core.onnx import onnx_providers
+
 # COCO-17 indices.
 NOSE, LSH, RSH, LWR, RWR, LHIP, RHIP, LKNE, RKNE, LANK, RANK = 0, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16
 
@@ -182,7 +184,7 @@ class OnnxGait(GaitEncoder):
         bundle_dir = Path(bundle_dir)
         m = json.loads((bundle_dir / "manifest.json").read_text())
         f = next(k for k in m["files"] if k.endswith(".onnx"))
-        self.sess = ort.InferenceSession(str(bundle_dir / f), providers=ort.get_available_providers())
+        self.sess = ort.InferenceSession(str(bundle_dir / f), providers=onnx_providers())
         io = m.get("io", {})
         self.seq_len = int(io.get("sequence_length", 30))
         self.input_name = io.get("input") or self.sess.get_inputs()[0].name
