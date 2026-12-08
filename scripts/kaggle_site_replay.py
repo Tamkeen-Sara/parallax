@@ -137,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-dir", default="")
     ap.add_argument("--no-wait", action="store_true")
     args = ap.parse_args(argv)
+    # The Kaggle CLI prints progress bars that a Windows console code page cannot encode.
+    sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]
 
     site_yaml = Path(args.site).read_text(encoding="utf-8")
     site = yaml.safe_load(site_yaml)
