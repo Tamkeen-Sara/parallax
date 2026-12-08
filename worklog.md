@@ -116,3 +116,12 @@ was that each kernel had been pushed while its fresh code upload was still being
 Kaggle briefly keeps reporting the previous upload as ready. The runner now pauses before trusting
 that status and reports a kernel that stays queued for an hour as stuck with the recovery steps;
 both day runs were pushed again from their saved folders and started at once.
+
+## 2026-12-09 00:55 - P2: public analytics
+
+Site analytics now come from what the pipeline already stores: occupancy per camera with peak hours,
+flows between cameras, dwell time per zone, activity counts, the unknown person rate and camera
+health, each served by its own route with the records it was computed from and the ground truth it
+is checked against. On MEVA site A the Kitware activity labels give true activity counts and a lower
+bound on how many people each clip holds, so the occupancy numbers are checked clip by clip; flows
+and dwell wait for the GPS comparison in P3 and say so.

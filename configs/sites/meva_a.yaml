@@ -900,6 +900,9 @@ reid:
 # aerial base layer (site map) are in the Kaggle run output under site_model/.
 activity:
   window_seconds: 60
+analytics:
+  # The analytics (P2) check activity counts and occupancy against the Kitware activity labels.
+  truth_dir: configs/meva/site_a
 agent:
   # The local reasoning model is the default (C10, M4). Point base_url at the OpenAI-compatible
   # server on the lab workstation.

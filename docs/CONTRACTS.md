@@ -191,6 +191,28 @@ Delivery: web through the bus; push through Firebase Cloud Messaging HTTP v1 (`a
 severity and location. On a campus site the notification is a fixed text with the alert id only (team decision of 7 December
 2026; `alerts.push_on_campus: false` turns push off there). Never an image.
 
+### Analytics (Phase A P2, `parallax/analytics`)
+
+`GET /api/analytics` lists the analytics with `source` and `ground_truth` for each, the stored data
+range and whether the site has truth (`analytics.truth_dir`). `GET /api/analytics/{name}` takes
+`ts_from`, `ts_to` (site seconds; both empty means all stored data), `camera_id` and, for occupancy,
+`bin_s`. Operator role and up.
+
+Every result carries `analytic`, `title`, `unit`, `site_id`, `ts_from`, `ts_to`, `source`,
+`ground_truth` and `rows`. A person is counted by pseudonymous id, or by tracklet when Module 2 gave
+no id.
+
+| Name | Rows | Extra fields |
+|---|---|---|
+| `occupancy` | `camera_id, bin_start, bin_end, people` | `peak_per_camera`, `peak_hours`, `hours`, `truth_check` (per MEVA clip: labelled actors as a lower bound beside measured people) |
+| `flows` | `from_camera, to_camera, moves, people, median_transit_s, min_transit_s` | `identities` |
+| `dwell` | `zone, cameras, visits, mean_s, median_s, p90_s, max_s` | `visit_gap_seconds`, `zones_from` |
+| `activity_counts` | `camera_id, kind, count` (Module 1 events) | `labelled` (MEVA activities per camera), `matched_kinds`, `matched_note` |
+| `unknown_rate` | `camera_id, known, unknown, ambiguous, undecided, unknown_rate, unknown_rate_note` | `site` (the same for the whole site) |
+| `camera_health` | `camera_id, recordings, observed_s, windows, feeds_dropped, health_alerts` | `window_seconds` |
+
+A value that cannot be computed is null together with a `*_note` sentence that says why.
+
 ## Time
 
 Every timestamp a module sees (`Frame.ts`, observations, tracklets, events, activity entries)

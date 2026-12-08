@@ -188,6 +188,21 @@ class ActivityConfig(BaseModel):
     window_seconds: float = 300.0
 
 
+class AnalyticsConfig(BaseModel):
+    truth_dir: Optional[str] = Field(
+        default=None,
+        description=(
+            "Folder of public ground truth the analytics are checked against, such as configs/meva/site_a with its "
+            "activities.jsonl. Empty on a site without public truth; the analytics then say so"
+        ),
+    )
+    truth_fps: float = Field(default=30.0, description="Frame rate of the original recordings the truth frame numbers count in")
+    bin_seconds: float = Field(default=300.0, description="Default time bin of the occupancy series")
+    visit_gap_seconds: float = Field(
+        default=60.0, description="Two sightings of one person in one zone closer than this are one visit when measuring dwell time"
+    )
+
+
 class AnalysisConfig(BaseModel):
     interval_minutes: float = Field(default=30.0, description="Site time between two attire analysis reports (Task 2.12); 0 turns the job off")
     min_stratum_size: int = Field(default=5, description="Fewest tracklets in a stratum before rates are reported without a small sample warning")
@@ -347,6 +362,7 @@ class Settings(BaseModel):
     alerts: AlertsConfig = Field(default_factory=AlertsConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
+    analytics: AnalyticsConfig = Field(default_factory=AnalyticsConfig)
     timetable: TimetableConfig = Field(default_factory=TimetableConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,

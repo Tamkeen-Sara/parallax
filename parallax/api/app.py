@@ -69,6 +69,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     if ctx is not None:
         engine = getattr(rt, "alerts", None) or AlertEngine(ctx)
         app.include_router(alert_router(ctx, engine, caller, lambda: getattr(rt, "sim_time", None)))
+        from parallax.api.analytics_routes import analytics_router
+
+        app.include_router(analytics_router(ctx))
     timetable, _timetable_error = load_for(ctx)
 
     @app.middleware("http")
