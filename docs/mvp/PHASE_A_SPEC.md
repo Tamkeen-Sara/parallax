@@ -216,6 +216,26 @@ baseline pipeline, measured on site A unless stated.
   virtualised long lists, 3D loaded only on the pages that use it, no layout shift.
 - Accessibility: keyboard navigation, contrast checks (`scripts/check_contrast.py`).
 
+### U2a. Motion and 3D reference
+- The working prototype `docs/mvp/reference/hero3d.html` (three.js r128, open it in a browser) is the
+  reference for motion and 3D. Rebuild its behaviour in react-three-fiber with drei and postprocessing,
+  in all three themes, loaded only on the routes that use it.
+- Landing hero (`/`): the opening fly-in over the site, the slow orbit, people walking their tracks with
+  ids, camera view cones sweeping, the pulsing alert, the floating glass screens in an arc showing live
+  feeds, bloom and soft fog in Midnight and Ink and a calm version in Sage, the headline words rising in
+  turn and the counters counting up. "Open the live view" glides the camera down and slides the panels in.
+- Monitor, Site in 3D (`/monitor/site`) and the trajectory replay use the same scene, built from the MEVA
+  site model and the KRTD camera models (P3) instead of boxes: real buildings, real camera positions and
+  view cones, people placed from their ground plane tracks. Clicking a camera flies to it and opens its
+  feed; the timeline scrubs every track; an identity's replay draws its path across cameras.
+- Motion on the other screens (design decisions in `docs/mvp/IA.md`): page and panel transitions, numbers
+  that count, charts that draw in, cards that enter and settle, skeleton loading. 150 to 300 ms, never
+  blocking input.
+- prefers-reduced-motion stops every animation and the auto orbit; the scene stays usable. Without WebGL
+  the pages fall back to a still image of the scene and the same panels.
+- Performance: the 3D bundle loads after first paint; 50 frames per second on the lab workstation and a
+  mid range laptop, measured and written to `results/frontend_perf.json`.
+
 ### U3. Self explaining pages
 - Every page states in one line what it is for and what the user can do there; empty states explain
   what will appear. Admin pages replace the current tab maze with the Admin area structure.
