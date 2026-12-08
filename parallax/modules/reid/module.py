@@ -88,6 +88,12 @@ class ReIDModule(Module):
             app_bundle = ctx.bundle_dir("reid", "appearance") if cfg.embedder != "histogram" else None
             self.embedder = build_embedder(cfg.embedder, app_bundle)
         self.gait = build_gait(gait_bundle)
+        if cfg.gait_memo and hasattr(self.gait, "memo"):
+            from parallax.modules.reid.gait import GaitMemo
+
+            self.gait.memo = GaitMemo(cfg.gait_memo, self.gait.name, record=cfg.gait_memo_record)
+            if self.gait.memo.ignored_reason:
+                ctx.log.append("gait_memo_ignored", "reid", {"path": cfg.gait_memo, "reason": self.gait.memo.ignored_reason})
         calibration = dict(self.embedder.calibration)
         self.calibration_source = ("bundle" if self.embedder.name.startswith("onnx:") else "embedder default") if calibration else "config"
         if cfg.site_calibration and Path(cfg.site_calibration).exists():
@@ -493,7 +499,7 @@ class ReIDModule(Module):
         person who matches nobody gets a reserved new id. Otherwise the previous label stays, so
         the id on screen does not flicker on borderline evidence.
         """
-        t = self.builder.finalize(seg) if seg.clean_n >= 3 else None
+        t = self.builder.finalize(seg, live=True) if seg.clean_n >= 3 else None
         if t is None:
             return previous or {"global_id": reserved, "label": reserved or "...", "verdict": "unknown" if reserved else None, "tentative": not reserved}
         app = self.gallery.normalise(t.appearance, camera_id, update=False) if t.appearance is not None else None

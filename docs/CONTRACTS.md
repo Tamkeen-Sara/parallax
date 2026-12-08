@@ -240,7 +240,13 @@ the served entry in `cache.current_frame` for channel consumers.
 
 Playback sessions (`group_sessions`): recordings of one day with no gap longer than
 `live.session_gap_s` play together; the clock jumps between sessions. The runtime and the cache builder
-use the same grouping.
+use the same grouping. Site calibration uses every session of the first recording days.
+
+Gait memo (`reid.gait_memo`, `GaitMemo` in `parallax/modules/reid/gait.py`): an `.npz` of `keys`
+(the first 24 hex digits of a SHA-1 over the resampled float32 keypoint sequence and the frame rate),
+`vecs` (the gait vectors, float32) and `model` (the gait encoder name). A memo of another model is
+ignored and logged as `gait_memo_ignored`. `scripts/kaggle_site_replay.py` writes it on a GPU together
+with the site calibration; `live_stop` reports the memo's entries, hits and misses.
 
 ## Replay and determinism
 

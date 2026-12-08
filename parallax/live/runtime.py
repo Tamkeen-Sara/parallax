@@ -155,7 +155,11 @@ class Runtime:
         finally:
             self.running = False
             self.finished = True
-            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes})
+            memo = getattr(getattr(getattr(self, "reid", None), "gait", None), "memo", None)
+            memo_stats = memo.stats() if memo is not None else None
+            if memo is not None and memo.record and memo.path is not None:
+                memo.save()
+            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes, "gait_memo": memo_stats})
 
     def _play_once(self, live_cfg, passes: int) -> None:
         """One pass over the footage. On a looped replay each later pass is shifted in time, so the modules

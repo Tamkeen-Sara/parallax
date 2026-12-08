@@ -1,0 +1,173 @@
+"""Replay a public site on a Kaggle GPU to calibrate Module 2 and fill the gait memo.
+
+The laptop has no GPU, and SkeletonGait takes about four seconds per sequence on its CPU, so a
+replay of MEVA site A there would take days. This run does the Module 2 work on a Kaggle GPU from
+the same perception cache and display proxies the laptop uses (the outputs of the per day cache
+runs, attached as inputs): it merges the day caches, calibrates Module 2 on the first recording day
+and then replays every recording, recording each gait vector in a memo (``GaitMemo``). The laptop
+then replays the site with ``reid.gait_memo`` pointing at the downloaded memo and
+``reid.site_calibration`` at the downloaded calibration, and the gait model runs only for a
+sequence the memo does not hold.
+
+The gait bundle travels in a private Kaggle dataset (``--bundles``), uploaded from the local
+registry. Public data only: a campus site is refused.
+
+    python scripts/kaggle_site_replay.py --site configs/sites/meva_a.yaml \
+        --kernels tamkeensara/perception-cache-meva-a-2018-03-07 tamkeensara/perception-cache-meva-a-2018-03-11
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.kaggle_perception_cache import INSTALL  # noqa: E402
+
+RUN = r'''import glob, json, os, time
+from pathlib import Path
+import yaml
+from parallax.core.bundle import Registry
+from parallax.core.config import load_settings
+from parallax.core.context import Context
+from parallax.demo.run import calibrate_site
+from parallax.live.runtime import Runtime
+from parallax.perception.cache import merge_caches
+
+work, tmp = Path("/kaggle/working"), Path("/kaggle/tmp")
+tmp.mkdir(parents=True, exist_ok=True)
+os.chdir(tmp)  # calibrate_site writes its scratch store under runs/ in the working folder
+caches = sorted(glob.glob(f"/kaggle/input/**/{SITE_NAME}_*_cache.pkl", recursive=True))
+assert caches, "no day caches among the attached run outputs"
+merged = caches[0]
+if len(caches) > 1:
+    merged = str(tmp / f"{SITE_NAME}_cache.pkl")
+    merge_caches(caches, merged)
+print("caches", caches, "->", merged, flush=True)
+proxies = {Path(p).name: p for p in glob.glob("/kaggle/input/**/proxy/*.mp4", recursive=True)}
+site = yaml.safe_load(SITE_YAML)
+missing = [c["source"] for c in site["cameras"] if Path(c["source"]).name not in proxies]
+assert not missing, f"{len(missing)} proxies are not among the attached outputs, for example {missing[:2]}"
+for cam in site["cameras"]:
+    cam["source"] = proxies[Path(cam["source"]).name]
+reg = Registry(tmp / "artifacts")
+manifests = [p for p in glob.glob("/kaggle/input/**/manifest.json", recursive=True) if json.loads(Path(p).read_text()).get("component") == "gait"]
+assert manifests, "no reid/gait bundle in the attached bundles dataset"
+imp = reg.import_bundle(Path(manifests[0]).parent)
+reg.promote("reid", "gait", imp["version"])
+site["perception"]["cache"] = merged
+site["store"] = {"url": f"sqlite:///{tmp}/p.db", "evidence_dir": str(tmp / "evidence"), "eventlog_path": str(tmp / "log.jsonl"),
+                 "artifacts_dir": str(tmp / "artifacts")}
+site["strict_models"] = False
+# The reasoning agent is not part of this run; the local model server does not exist on Kaggle.
+site.setdefault("agent", {})["provider"] = "scripted"
+site.setdefault("reid", {}).update({"gait_memo": str(work / "gait_memo.npz"), "gait_memo_record": True,
+                                    "site_calibration": str(work / CALIBRATION_NAME)})
+site_file = tmp / "site.yaml"
+site_file.write_text(yaml.safe_dump(site, sort_keys=False))
+
+t0 = time.time()
+cal = calibrate_site(str(site_file))
+print("calibration", {k: cal[k] for k in ("tau_accept", "tau_reject", "margin_ambiguous", "tracklets", "calibrated_on", "gait") if k in cal},
+      "in", round(time.time() - t0), "s", flush=True)
+
+settings = load_settings(str(site_file))
+settings.live.realtime = False
+ctx = Context.from_settings(settings)
+rt = Runtime(ctx)
+used = rt.reid.gait.sess.get_providers()
+print("gait session providers", used, flush=True)
+assert "CUDAExecutionProvider" in used, "onnxruntime cannot use the GPU; the gait model would take days on the CPU"
+t1 = time.time()
+rt.run()
+stop = [r for r in ctx.log.records(kind="live_stop")][-1]["payload"]
+summary = {"site": SITE_NAME, "caches": caches, "recordings": len(settings.cameras), "frames": stop["frames"], "gait_memo": stop["gait_memo"],
+           "tracklets": len(ctx.store.query("tracklet", limit=10_000_000)), "calibration": CALIBRATION_NAME,
+           "calibration_s": round(t1 - t0), "replay_s": round(time.time() - t1), "gait_bundle": imp["version"]}
+(work / "replay_summary.json").write_text(json.dumps(summary, indent=2))
+print(json.dumps(summary, indent=2))'''
+
+
+def notebook(site_yaml: str, site_name: str, calibration_name: str) -> dict:
+    def cell(src: str) -> dict:
+        return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": src.splitlines(keepends=True)}
+
+    params = f"SITE_YAML = r'''\n{site_yaml}\n'''\nSITE_NAME = {json.dumps(site_name)}\nCALIBRATION_NAME = {json.dumps(calibration_name)}"
+    return {
+        "cells": [cell(INSTALL.replace("__EXTRA_PIP__", "[]")), cell(params), cell(RUN)],
+        "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}},
+        "nbformat": 4,
+        "nbformat_minor": 5,
+    }
+
+
+def stage_bundles(dataset: str, registry_root: Path, stage: Path) -> Path:
+    """Write the production gait bundle as a zip into a dataset folder (Kaggle unpacks it)."""
+    from parallax.core.bundle import Registry
+
+    gait = Registry(registry_root).resolve("reid", "gait")
+    if gait is None:
+        raise SystemExit("no reid/gait bundle is in production in the local registry")
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    shutil.make_archive(str(stage / f"reid_gait_{gait.name}"), "zip", gait)
+    (stage / "dataset-metadata.json").write_text(json.dumps({"title": dataset.split("/")[1], "id": dataset, "licenses": [{"name": "other"}]}, indent=2))
+    return stage
+
+
+def main(argv: list[str] | None = None) -> int:
+    from parallax.pipelines.training import kaggle as kg
+    from parallax.pipelines.training import kaggle_runner as kr
+
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--site", default="configs/sites/meva_a.yaml")
+    ap.add_argument("--kernels", nargs="+", required=True, help="the per day perception cache runs, owner/kernel")
+    ap.add_argument("--bundles", default="tamkeensara/parallax-bundles-public", help="private dataset that carries the gait bundle")
+    ap.add_argument("--no-upload", action="store_true", help="the bundles dataset is already current")
+    ap.add_argument("--slug", default="")
+    ap.add_argument("--code", default="")
+    ap.add_argument("--out-dir", default="")
+    ap.add_argument("--no-wait", action="store_true")
+    args = ap.parse_args(argv)
+
+    site_yaml = Path(args.site).read_text(encoding="utf-8")
+    site = yaml.safe_load(site_yaml)
+    if site.get("data_class", "campus") != "public":
+        raise SystemExit("refusing: this run goes to Kaggle, so the site must be data_class: public")
+    name = site.get("site_id") or site.get("site")
+    if "site_id" in site:
+        site["site"] = site.pop("site_id")
+    calibration_name = Path(site.get("reid", {}).get("site_calibration") or f"reid_{name}.json").name
+    run_name = kr.kernel_name(f"site-replay-{name}")
+    work = Path(args.out_dir or Path("runs/kaggle") / run_name)
+    work.mkdir(parents=True, exist_ok=True)
+    nb_path = work / f"{run_name}.ipynb"
+    nb_path.write_text(json.dumps(notebook(yaml.safe_dump(site, sort_keys=False), name, calibration_name), indent=1))
+    if not args.no_upload:
+        stage = stage_bundles(args.bundles, ROOT / "artifacts", Path("runs/kaggle") / args.bundles.replace("/", "__") / "data")
+        cli = kg.KaggleCLI()
+        try:
+            cli.run("datasets", "status", args.bundles)
+            print(cli.run("datasets", "version", "-p", str(stage), "-m", "gait bundle", "--dir-mode", "zip").strip())
+        except kg.KaggleError:
+            print(cli.run("datasets", "create", "-p", str(stage), "--dir-mode", "zip").strip())
+    print(f"notebook {nb_path}; bundles {args.bundles}; kernels {args.kernels}")
+    if args.no_wait:
+        return 0
+    rec = kr.run_notebook(nb_path, datasets=[args.bundles], gpu=True, kernel_sources=args.kernels,
+                          file_pattern=r"gait_memo\.npz$|\.json$", internet=True, out=work, slug=args.slug or None,
+                          code_dataset=args.code or None, on_status=lambda st, t: print(f"[{t / 60:6.1f} min] {st}", flush=True))
+    print(f"{rec['kernel']} {rec['status']}; {len(rec['files'])} files in {work / 'output'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

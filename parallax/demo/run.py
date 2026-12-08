@@ -37,6 +37,15 @@ def ensure_footage(settings: Settings) -> list[str]:
     return []
 
 
+def _first_days(sessions: list[list[Any]], days: int) -> list[list[Any]]:
+    """The sessions recorded on the first ``days`` dates. A day can hold several sessions, since
+    sessions are split at gaps in the recordings; without start times, the first ``days`` sessions."""
+    if any(c.start_time is None for s in sessions for c in s):
+        return sessions[:days]
+    dates = sorted({min(c.start_time for c in s).date() for s in sessions})[:days]
+    return [s for s in sessions if min(c.start_time for c in s).date() in dates]
+
+
 def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = None) -> dict[str, Any]:
     """Run Module 2 headless over the first ``calibration_days`` recording days, which must carry
     ground truth, and write the site calibration file. Later days are left for testing."""
@@ -60,7 +69,7 @@ def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = No
     settings.reid.site_calibration = None
     ctx = Context.from_settings(settings)
     rt = Runtime(ctx)
-    sessions = rt.sessions()[:calibration_days]
+    sessions = _first_days(rt.sessions(), calibration_days)
     settings.cameras = [c for s in sessions for c in s]
     collected = []
     rt.reid.listeners.append(collected.append)

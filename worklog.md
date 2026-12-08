@@ -117,6 +117,17 @@ Kaggle briefly keeps reporting the previous upload as ready. The runner now paus
 that status and reports a kernel that stays queued for an hour as stuck with the recovery steps;
 both day runs were pushed again from their saved folders and started at once.
 
+## 2026-12-09 00:50 - Module 2: live labels no longer rerun the gait model every second
+
+Replaying site A on the laptop covered only about three minutes of footage in half an hour, and a
+profile showed almost all the time going into the gait model. The provisional id shown on a person
+still in view is refreshed every second, and each refresh ran the gait model over that person's
+whole, growing keypoint sequence. The live label now reuses its last gait result until the sequence
+has grown by half, while the final decision when a person leaves still uses the full sequence.
+Even so the gait model needs about four seconds per sequence on the laptop, so a Kaggle GPU run now
+replays the site once, writes the calibration and records every gait vector in a memo that the
+laptop reads back; calibration also covers the whole first day again instead of its first session.
+
 ## 2026-12-09 00:55 - P2: public analytics
 
 Site analytics now come from what the pipeline already stores: occupancy per camera with peak hours,

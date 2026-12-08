@@ -68,6 +68,14 @@ class ReIDConfig(BaseModel):
     gait_min_walking_frames: int = 12
     gait_min_keypoint_conf: float = 0.35
     gait_weight_max: float = 0.7
+    gait_memo: Optional[str] = Field(
+        default=None,
+        description=(
+            "File of gait vectors computed earlier on a GPU (GaitMemo), read so a CPU replay of the same site skips the "
+            "gait model for every sequence it holds. Ignored when it was made with another gait model"
+        ),
+    )
+    gait_memo_record: bool = Field(default=False, description="Add every gait vector this run computes to the gait_memo file")
     assignment_window_seconds: float = 4.0
     max_tracklet_seconds: float = Field(
         default=0.0,

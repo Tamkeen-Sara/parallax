@@ -49,3 +49,53 @@ def test_chunking_off_keeps_one_tracklet():
     closed, b = _run(max_seconds=0.0)
     assert closed == []
     assert b.active[("cam01", 7)].n == 50
+
+
+class _CountingGait:
+    name = "counting"
+
+    def __init__(self):
+        self.calls = 0
+
+    def encode(self, kps, fps):
+        self.calls += 1
+        return np.full(4, float(len(kps)), np.float32)
+
+
+def _walking_segment(b: TrackletBuilder, frames: int):
+    from parallax.modules.reid.tracklets import _Segment
+
+    seg = _Segment("cam01", 7, 1, 0, 1000.0, 1000.0)
+    for i in range(frames):
+        seg.n += 1
+        seg.ts.append(1000.0 + i / 5)
+        seg.boxes.append([10, 10, 60, 170])
+        seg.scores.append(0.9)
+        seg.occl.append(0.0)
+        seg.kps.append(np.concatenate([np.random.default_rng(i).random((17, 2)) * 50, np.ones((17, 1))], 1).astype(np.float32))
+    seg.kept_emb.append(np.ones(8, np.float32) / np.sqrt(8))
+    seg.kept_q.append(1.0)
+    seg.clean_n = frames
+    return seg
+
+
+def test_live_labels_reuse_gait_until_the_sequence_grows_by_half(monkeypatch):
+    import parallax.modules.reid.tracklets as T
+
+    monkeypatch.setattr(T, "walking_mask", lambda seq: np.ones(len(seq), bool))
+    gait = _CountingGait()
+    b = TrackletBuilder(ReIDConfig(), gait, 5)
+    seg = _walking_segment(b, 20)
+    first = b.finalize(seg, live=True)
+    assert gait.calls == 1 and first.gait[0] == 20.0
+    # Grown from 20 to 29 frames, under half again: the live label reuses the vector.
+    for n in range(21, 30):
+        more = _walking_segment(b, n)
+        seg.kps, seg.n = more.kps, n
+        assert b.finalize(seg, live=True).gait[0] == 20.0
+    assert gait.calls == 1
+    seg.kps = _walking_segment(b, 30).kps
+    assert b.finalize(seg, live=True).gait[0] == 30.0 and gait.calls == 2
+    # The final decision always encodes the whole sequence.
+    seg.kps = _walking_segment(b, 31).kps
+    assert b.finalize(seg).gait[0] == 31.0 and gait.calls == 3

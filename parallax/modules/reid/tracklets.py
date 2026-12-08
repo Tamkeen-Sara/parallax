@@ -69,6 +69,9 @@ class _Segment:
     tentative: Optional[dict] = None
     last_label_ts: float = 0.0
     prev_tracklet: Optional[str] = None  # the chunk this one continues, when a long stay was cut
+    # The last gait vector a live label computed and how many keypoint frames it used (see finalize).
+    live_gait: Optional[np.ndarray] = None
+    live_gait_n: int = 0
 
     @property
     def tracklet_id(self) -> str:
@@ -197,8 +200,15 @@ class TrackletBuilder:
         self.active.clear()
         return out
 
-    def finalize(self, seg: _Segment) -> Optional[TrackletData]:
-        """Turn a segment into a tracklet with aggregated appearance and gait. None if too short."""
+    def finalize(self, seg: _Segment, live: bool = False) -> Optional[TrackletData]:
+        """Turn a segment into a tracklet with aggregated appearance and gait. None if too short.
+
+        ``live`` is the provisional label of a person still in view, refreshed every second. The
+        gait model then runs again only once the keypoint sequence has grown by half since its last
+        run, and the vector from that run is reused in between. Without this the gait model ran
+        over the whole growing sequence every second for every open track, which made a CPU replay
+        of site A take days. The final decision (``live`` false) always encodes the full sequence.
+        """
         if seg.clean_n < self.min_clean or not seg.kept_emb:
             return None
         q = np.array(seg.kept_q, np.float32) + 1e-3
@@ -214,7 +224,12 @@ class TrackletBuilder:
             walking = int(walking_mask(seq).sum())
             conf = float(np.mean(seq[:, :, 2]))
             if walking >= self.cfg.gait_min_walking_frames and conf >= self.cfg.gait_min_keypoint_conf:
-                gait_vec = self.gait.encode(valid, self.fps)
+                if live and seg.live_gait is not None and len(valid) < 1.5 * seg.live_gait_n:
+                    gait_vec = seg.live_gait
+                else:
+                    gait_vec = self.gait.encode(valid, self.fps)
+                    if live:
+                        seg.live_gait, seg.live_gait_n = gait_vec, len(valid)
                 if gait_vec is not None:
                     gait_rel = float(min(1.0, walking / (2.0 * self.cfg.gait_min_walking_frames)) * min(1.0, conf / 0.7))
         quality = crop_quality(seg.boxes)

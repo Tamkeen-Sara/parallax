@@ -12,9 +12,10 @@ keeps the two-channel design testable end to end.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 
@@ -103,6 +104,64 @@ class HeuristicGait(GaitEncoder):
         return float(np.exp(-0.5 * np.mean(z * z)))
 
 
+class GaitMemo:
+    """Gait vectors computed earlier, keyed by the exact model input.
+
+    SkeletonGait takes about four seconds per sequence on a laptop CPU and a few milliseconds on a
+    GPU. A replay on a Kaggle GPU records every vector it computes here, and a later replay of the
+    same site on the laptop reads them back. The key is a hash of the resampled keypoint sequence
+    and the frame rate, so a hit returns exactly what the model gave for that input, and an input
+    the memo has not seen is computed as usual. A memo made with another gait model is ignored.
+    """
+
+    def __init__(self, path: Optional[str | Path] = None, model: str = "", record: bool = False):
+        self.path = Path(path) if path else None
+        self.model = model
+        self.record = record
+        self.vecs: dict[str, np.ndarray] = {}
+        self.hits = 0
+        self.misses = 0
+        self.ignored_reason: Optional[str] = None
+        if self.path is not None and self.path.is_file():
+            data = np.load(self.path, allow_pickle=False)
+            stored = str(data["model"]) if "model" in data else ""
+            if stored != model:
+                self.ignored_reason = f"the memo was made with {stored or 'an unnamed model'}, not {model}"
+            else:
+                self.vecs = dict(zip((str(k) for k in data["keys"]), data["vecs"].astype(np.float32)))
+
+    @staticmethod
+    def key(seq: np.ndarray, fps: float) -> str:
+        h = hashlib.sha1(np.ascontiguousarray(seq, np.float32).tobytes())
+        h.update(f"{float(fps):.4f}".encode())
+        return h.hexdigest()[:24]
+
+    def get(self, key: str) -> Optional[np.ndarray]:
+        v = self.vecs.get(key)
+        if v is None:
+            self.misses += 1
+        else:
+            self.hits += 1
+        return v
+
+    def put(self, key: str, vec: np.ndarray) -> None:
+        if self.record:
+            self.vecs[key] = np.asarray(vec, np.float32)
+
+    def save(self, path: Optional[str | Path] = None) -> Path:
+        out = Path(path or self.path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        keys = sorted(self.vecs)
+        vecs = np.stack([self.vecs[k] for k in keys]) if keys else np.zeros((0, 0), np.float32)
+        tmp = out.with_name(out.stem + ".part.npz")
+        np.savez_compressed(tmp, keys=np.array(keys), vecs=vecs.astype(np.float32), model=np.array(self.model))
+        tmp.replace(out)
+        return out
+
+    def stats(self) -> dict[str, Any]:
+        return {"entries": len(self.vecs), "hits": self.hits, "misses": self.misses, "ignored": self.ignored_reason}
+
+
 class OnnxGait(GaitEncoder):
     """A ``reid/gait`` bundle, for example SkeletonGait exported to ONNX.
 
@@ -134,6 +193,7 @@ class OnnxGait(GaitEncoder):
         ref = bundle_dir / io.get("keypoint_stats", "keypoint_stats.json")
         if ref.exists():
             self.reference_stats = json.loads(ref.read_text())
+        self.memo: Optional[GaitMemo] = None
         self.prepare = None
         prep = bundle_dir / io.get("preprocess", "preprocess.py")
         if prep.exists():
@@ -159,6 +219,12 @@ class OnnxGait(GaitEncoder):
         s = np.stack(seq).astype(np.float32)
         idx = np.linspace(0, len(s) - 1, self.seq_len).round().astype(int)
         s = s[idx]
+        key = None
+        if self.memo is not None:
+            key = GaitMemo.key(s, fps)
+            hit = self.memo.get(key)
+            if hit is not None:
+                return hit
         if self.prepare is not None:
             x = np.ascontiguousarray(self.prepare(s, fps), np.float32)
         else:
@@ -167,7 +233,10 @@ class OnnxGait(GaitEncoder):
             s[:, :, :2] = (s[:, :, :2] - centre[:, None, :]) / height
             x = s[None]
         out = self.sess.run(None, {self.input_name: x})[0][0]
-        return (out / (np.linalg.norm(out) + 1e-8)).astype(np.float32)
+        vec = (out / (np.linalg.norm(out) + 1e-8)).astype(np.float32)
+        if key is not None:
+            self.memo.put(key, vec)
+        return vec
 
     def raw_similarity(self, a: np.ndarray, b: np.ndarray) -> float:
         # Identity signatures are running means of unit vectors, so they are not unit length.

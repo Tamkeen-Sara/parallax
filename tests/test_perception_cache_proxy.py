@@ -147,3 +147,18 @@ def test_caches_of_separate_days_merge_into_one(tmp_path):
         merge_caches([day1, day1], tmp_path / "x.pkl")
     with pytest.raises(ValueError, match="appearance"):
         merge_caches([day1, cache("c.pkl", "rec-c", 3000.0, appearance="v2")], tmp_path / "y.pkl")
+
+
+def test_calibration_takes_every_session_of_the_first_day():
+    from datetime import datetime
+
+    from parallax.core.schemas import Camera
+    from parallax.demo.run import _first_days
+
+    def cam(day: int, hour: int) -> Camera:
+        return Camera(camera_id="c", name="c", source="x.mp4", start_time=datetime(2018, 3, day, hour))
+
+    sessions = [[cam(7, 9)], [cam(7, 13)], [cam(11, 9)]]
+    assert _first_days(sessions, 1) == sessions[:2]
+    assert _first_days(sessions, 2) == sessions
+    assert _first_days([[Camera(camera_id="c", name="c", source="x.mp4")]] * 2, 1) == [[Camera(camera_id="c", name="c", source="x.mp4")]]
