@@ -232,6 +232,24 @@ analytic returns no rows and a `rows_note`. Thresholds: `analytics.class_bin_sec
 `late_after_seconds` (600), `early_exit_seconds` (600). Attire appears only as an evaluation slice in
 `recognition_by_attire`. No analytic infers emotion, attention or intent.
 
+### Trajectories (Phase A P3, `parallax/spatial`)
+
+A site's `spatial` block maps camera ids to KRTD camera models in one east, north, up frame in
+metres, with the frame's origin (`origin_lat`, `origin_lon`) and the ground height (`ground_z_m`). A
+ground path is computed from the `track_boxes` Module 2 stores for every tracklet: the bottom centre
+of each box is undistorted, cast as a ray and met with the ground plane; points behind the camera or
+beyond `max_range_m` are dropped, and the path keeps the median point of every `path_step_s`.
+Nothing is projected in the live pipeline, so any replayed store can be read.
+
+`GET /api/identities/{global_id}/path?ts_from=&ts_to=` returns `segments` (tracklet id, camera, start
+and end, verdict, thumbnail, `clip` as an `/api/clip?tracklet_id=` link, and `ground_path` as a list of
+`ts`, `east`, `north`, `lat`, `lon`, or null on a camera without a model), `moves` between cameras
+(`from_camera`, `to_camera`, `left_ts`, `arrived_ts`, `transit_s` and both tracklet ids), the
+`cameras` seen, `ground_segments`, a `ground_note` when some sightings have no ground path, and its
+`source`. It is 404 for an unknown identity and 409 when a camera model cannot be read.
+`GET /api/spatial/cameras` returns each modelled camera's ground position, height above the ground,
+compass bearing of its view, latitude and longitude, and the configured cameras `without_model`.
+
 ## Time
 
 Every timestamp a module sees (`Frame.ts`, observations, tracklets, events, activity entries)

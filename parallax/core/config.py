@@ -196,6 +196,34 @@ class ActivityConfig(BaseModel):
     window_seconds: float = 300.0
 
 
+class SpatialConfig(BaseModel):
+    """Where each camera looks on the ground (Phase A P3). Empty on a site without camera models."""
+
+    camera_models: dict[str, str] = Field(
+        default_factory=dict,
+        description="Camera id to its KRTD camera model file (intrinsics K, rotation R, translation T, distortion D)",
+    )
+    origin_lat: Optional[float] = Field(default=None, description="Latitude of the origin of the models' east, north, up frame")
+    origin_lon: Optional[float] = Field(default=None, description="Longitude of that origin")
+    ground_z_m: float = Field(default=0.0, description="Height of the ground plane in the models' frame, in metres")
+    max_range_m: float = Field(
+        default=250.0, description="A foot point that lands farther than this from its camera is dropped as a projection near the horizon"
+    )
+    path_step_s: float = Field(default=0.5, description="Seconds between the points of a ground path")
+    truth_gps: Optional[str] = Field(
+        default=None, description="Public GPS truth of the actors, one JSON object per line (gzip allowed), with utc, lat, lon and logger"
+    )
+    truth_utc_offset_hours: float = Field(
+        default=-4.0, description="Offset of the local time the recordings are named in from UTC (MEVA names its files in UTC-4)"
+    )
+    transitions_file: Optional[str] = Field(
+        default=None, description="Learned camera to camera transition times, written by parallax spatial transitions"
+    )
+    transition_slack_s: float = Field(
+        default=2.0, description="A move faster than the fastest learned transit by more than this is treated as impossible"
+    )
+
+
 class AnalyticsConfig(BaseModel):
     truth_dir: Optional[str] = Field(
         default=None,
@@ -374,6 +402,7 @@ class Settings(BaseModel):
     search: SearchConfig = Field(default_factory=SearchConfig)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     analytics: AnalyticsConfig = Field(default_factory=AnalyticsConfig)
+    spatial: SpatialConfig = Field(default_factory=SpatialConfig)
     timetable: TimetableConfig = Field(default_factory=TimetableConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,

@@ -185,3 +185,11 @@ The full site A replay ran on Kaggle but its gait model had silently fallen back
 new image advertises TensorRT without the libraries it needs, and our models asked for every
 advertised provider, so onnxruntime gave up on the GPU altogether. All ONNX models now ask for CUDA
 and then the CPU through one shared helper, never TensorRT, and a test reproduces the Kaggle case.
+
+## 2026-12-08 21:41 - P3: ground paths and the trajectory API
+
+To show where a person actually walked, and not only which cameras saw them, each sighting on a
+camera with a public camera model is now projected onto the ground: the bottom of the person's box
+becomes a point in metres on the site, and with the model origin a latitude and longitude. One
+identity's path is served as its sightings in time order, each with its clip and ground path, plus
+the moves between cameras with their transit times. Six of site A's twelve cameras have models.
