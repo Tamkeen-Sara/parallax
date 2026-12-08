@@ -65,6 +65,15 @@ Open, to decide before M1: how to get per clip identity truth. Options:
 3. Measure M1 on CHIRLA (site B) for MTMC IDF1, and on MEVID's own query and gallery protocol for
    clothing change, and use site A only for the platform demonstration.
 
+### Site A cannot be calibrated yet
+
+Module 2 calibration tunes its thresholds on pairs of tracklets whose true identity is known. The
+site A cache has none: RF-DETR detections carry no identity, and MEVID gives no clip or time per
+track (above). The first Kaggle replay (8 December 2026) stopped at calibration with zero labelled
+pairs. Site A therefore runs on the calibration shipped with the CLIP-ReID appearance bundle until
+one of the options above gives per clip identities; then `reid.site_calibration` returns to the site
+file and `scripts/kaggle_site_replay.py` calibrates again.
+
 ### Large site files stay out of git
 
 The coarse 3D site model (`mutc_coarse.ply`, about 83 MB) and the aerial base layer used as the

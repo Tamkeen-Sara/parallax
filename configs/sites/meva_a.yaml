@@ -1039,9 +1039,10 @@ reid:
   embedder: auto
   # Cameras of one MEVA camera set see the same place at once.
   overlap_groups: [["G326", "G329"], ["G419", "G420"], ["G340", "G424"], ["G505", "G506"]]
-  site_calibration: runs/calibration/reid_meva_a.json
-  # Gait vectors computed on a Kaggle GPU by scripts/kaggle_site_replay.py, which also writes the
-  # calibration above; the laptop CPU would need days to run SkeletonGait over the site.
+  # No site calibration yet: calibration needs identity truth per clip, which MEVID does not give
+  # (docs/mvp/BLOCKERS.md). Module 2 uses the calibration shipped with the appearance bundle.
+  # Gait vectors computed on a Kaggle GPU by scripts/kaggle_site_replay.py; the laptop CPU would
+  # need days to run SkeletonGait over the site.
   gait_memo: data/meva_a/cache/gait_memo.npz
 # Truth for the Phase A suites, written by scripts/meva/convert.py: camera models, activity labels,
 # GPS points and MEVID identities per camera in configs/meva/site_a. The coarse 3D model and the

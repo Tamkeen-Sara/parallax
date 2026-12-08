@@ -58,25 +58,38 @@ assert not missing, f"{len(missing)} proxies are not among the attached outputs,
 for cam in site["cameras"]:
     cam["source"] = proxies[Path(cam["source"]).name]
 reg = Registry(tmp / "artifacts")
-manifests = [p for p in glob.glob("/kaggle/input/**/manifest.json", recursive=True) if json.loads(Path(p).read_text()).get("component") == "gait"]
-assert manifests, "no reid/gait bundle in the attached bundles dataset"
-imp = reg.import_bundle(Path(manifests[0]).parent)
-reg.promote("reid", "gait", imp["version"])
+imports = {}
+for component in ("gait", "appearance"):
+    found = [p for p in glob.glob("/kaggle/input/**/manifest.json", recursive=True)
+             if json.loads(Path(p).read_text()).get("module") == "reid" and json.loads(Path(p).read_text()).get("component") == component]
+    assert found, f"no reid/{component} bundle in the attached bundles dataset"
+    imports[component] = reg.import_bundle(Path(found[0]).parent)
+    reg.promote("reid", component, imports[component]["version"])
+imp = imports["gait"]
 site["perception"]["cache"] = merged
 site["store"] = {"url": f"sqlite:///{tmp}/p.db", "evidence_dir": str(tmp / "evidence"), "eventlog_path": str(tmp / "log.jsonl"),
                  "artifacts_dir": str(tmp / "artifacts")}
 site["strict_models"] = False
 # The reasoning agent is not part of this run; the local model server does not exist on Kaggle.
 site.setdefault("agent", {})["provider"] = "scripted"
+# A memo from an earlier run of this site, attached as input, is the starting point.
+seed = sorted(glob.glob("/kaggle/input/**/gait_memo.npz", recursive=True))
+if seed:
+    import shutil
+    shutil.copy(seed[0], work / "gait_memo.npz")
+    print("gait memo seeded from", seed[0], flush=True)
 site.setdefault("reid", {}).update({"gait_memo": str(work / "gait_memo.npz"), "gait_memo_record": True,
-                                    "site_calibration": str(work / CALIBRATION_NAME)})
+                                    "site_calibration": str(work / CALIBRATION_NAME) if CALIBRATION_NAME else None})
 site_file = tmp / "site.yaml"
 site_file.write_text(yaml.safe_dump(site, sort_keys=False))
 
 t0 = time.time()
-cal = calibrate_site(str(site_file))
-print("calibration", {k: cal[k] for k in ("tau_accept", "tau_reject", "margin_ambiguous", "tracklets", "calibrated_on", "gait") if k in cal},
-      "in", round(time.time() - t0), "s", flush=True)
+if CALIBRATION_NAME:
+    cal = calibrate_site(str(site_file))
+    print("calibration", {k: cal[k] for k in ("tau_accept", "tau_reject", "margin_ambiguous", "tracklets", "calibrated_on", "gait") if k in cal},
+          "in", round(time.time() - t0), "s", flush=True)
+else:
+    print("no site calibration: the site has no identity truth to calibrate on; the appearance bundle's calibration is used", flush=True)
 
 settings = load_settings(str(site_file))
 settings.live.realtime = False
@@ -89,7 +102,7 @@ t1 = time.time()
 rt.run()
 stop = [r for r in ctx.log.records(kind="live_stop")][-1]["payload"]
 summary = {"site": SITE_NAME, "caches": caches, "recordings": len(settings.cameras), "frames": stop["frames"], "gait_memo": stop["gait_memo"],
-           "tracklets": len(ctx.store.query("tracklet", limit=10_000_000)), "calibration": CALIBRATION_NAME,
+           "tracklets": len(ctx.store.query("tracklet", limit=10_000_000)), "calibration": CALIBRATION_NAME or None, "appearance_bundle": imports["appearance"]["version"],
            "calibration_s": round(t1 - t0), "replay_s": round(time.time() - t1), "gait_bundle": imp["version"]}
 (work / "replay_summary.json").write_text(json.dumps(summary, indent=2))
 print(json.dumps(summary, indent=2))'''
@@ -112,13 +125,16 @@ def stage_bundles(dataset: str, registry_root: Path, stage: Path) -> Path:
     """Write the production gait bundle as a zip into a dataset folder (Kaggle unpacks it)."""
     from parallax.core.bundle import Registry
 
-    gait = Registry(registry_root).resolve("reid", "gait")
-    if gait is None:
-        raise SystemExit("no reid/gait bundle is in production in the local registry")
+    reg = Registry(registry_root)
     if stage.exists():
         shutil.rmtree(stage)
     stage.mkdir(parents=True)
-    shutil.make_archive(str(stage / f"reid_gait_{gait.name}"), "zip", gait)
+    # The appearance bundle travels too: its calibration sets the thresholds of a site without its own.
+    for module, component in (("reid", "gait"), ("reid", "appearance")):
+        bundle = reg.resolve(module, component)
+        if bundle is None:
+            raise SystemExit(f"no {module}/{component} bundle is in production in the local registry")
+        shutil.make_archive(str(stage / f"{module}_{component}_{bundle.name}"), "zip", bundle)
     (stage / "dataset-metadata.json").write_text(json.dumps({"title": dataset.split("/")[1], "id": dataset, "licenses": [{"name": "other"}]}, indent=2))
     return stage
 
@@ -129,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--site", default="configs/sites/meva_a.yaml")
-    ap.add_argument("--kernels", nargs="+", required=True, help="the per day perception cache runs, owner/kernel")
+    ap.add_argument("--kernels", nargs="+", required=True, help="the per day perception cache runs, owner/kernel, and optionally an earlier replay whose gait memo seeds this one")
     ap.add_argument("--bundles", default="tamkeensara/parallax-bundles-public", help="private dataset that carries the gait bundle")
     ap.add_argument("--no-upload", action="store_true", help="the bundles dataset is already current")
     ap.add_argument("--slug", default="")
@@ -147,8 +163,11 @@ def main(argv: list[str] | None = None) -> int:
     name = site.get("site_id") or site.get("site")
     if "site_id" in site:
         site["site"] = site.pop("site_id")
-    calibration_name = Path(site.get("reid", {}).get("site_calibration") or f"reid_{name}.json").name
-    run_name = kr.kernel_name(f"site-replay-{name}")
+    # A site without identity truth (MEVA site A) names no calibration file and is replayed without one.
+    cal = site.get("reid", {}).get("site_calibration")
+    calibration_name = Path(cal).name if cal else ""
+    ap_name = args.slug.split("/")[-1] if args.slug else f"site-replay-{name}"
+    run_name = kr.kernel_name(ap_name)
     work = Path(args.out_dir or Path("runs/kaggle") / run_name)
     work.mkdir(parents=True, exist_ok=True)
     nb_path = work / f"{run_name}.ipynb"
