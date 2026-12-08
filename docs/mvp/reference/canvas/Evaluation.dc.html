@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin evaluation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#47524a}
+a{color:#6e1f2e}a:hover{color:#4a1520}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.rise{animation:rise .3s ease-out both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1000px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #2a2622; background: #47524a">
+<nav aria-label="Areas" style="flex: 1 1 220px; max-width: 232px; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; color: #e9eee8; box-sizing: border-box">
+<div style="font-family: 'Source Serif 4', serif; font-size: 20px; font-weight: 600; padding: 4px 8px 18px">Parallax</div>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Monitor</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Investigate</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Insights</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Label</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; background: #6e1f2e; color: #fbf7ee; text-decoration: none; font-weight: 600; font-size: 15px">Admin</a>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 8px 14px; font-size: 14px">
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Sites</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Users and roles</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Alert rules</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Models</a>
+<a href="#" style="color: #fbf7ee; text-decoration: none; padding: 6px 10px; border-left: 2px solid #f2d29b">Evaluation</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Results</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Training</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Data and jobs</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">System</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Audit log</a>
+<span style="color: #9aa69b; font-size: 12px; padding: 10px 10px 2px">Technical</span>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Pipeline tools</a>
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; background: #f4eee2; border-radius: 18px 0 0 18px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: end">
+<div><h1 style="margin: 0 0 6px; font-family: 'Source Serif 4', serif; font-size: 34px; line-height: 1.1">Evaluation</h1><p style="margin: 0; color: #6b665d; font-size: 15px">Each run scores the production models on site A and says what passed, what failed and what changed.</p></div>
+<button style="font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #6e1f2e; color: #fbf7ee">Run all suites</button>
+</div>
+
+<section class="rise" aria-label="Latest run" style="background: #fbf7ee; border-radius: 14px; padding: 20px 22px; display: flex; flex-wrap: wrap; gap: 24px; align-items: center">
+<div style="flex: 1 1 320px"><div style="font-size: 13px; color: #6b665d">Latest run, 8 Dec 09:20, commit 3318757</div><div style="font-family: 'Source Serif 4', serif; font-size: 26px; font-weight: 600; margin-top: 4px">9 of 11 gated checks pass</div><p style="margin: 6px 0 0; font-size: 14px; color: #6b665d">Two checks fail: text search Rank-1 is 2.6 points under its target, and anomaly recall on falls is below its mark. Nothing got worse than the pinned versions.</p></div>
+<div style="display: flex; gap: 12px">
+<div style="background: #e1e8e2; color: #2e6a45; border-radius: 12px; padding: 12px 18px; text-align: center"><div style="font-family: 'Source Serif 4', serif; font-size: 28px; font-weight: 600">9</div><div style="font-size: 13px">Pass</div></div>
+<div style="background: #f6dede; color: #9c2a1f; border-radius: 12px; padding: 12px 18px; text-align: center"><div style="font-family: 'Source Serif 4', serif; font-size: 28px; font-weight: 600">2</div><div style="font-size: 13px">Fail</div></div>
+<div style="background: #eee7da; color: #6b665d; border-radius: 12px; padding: 12px 18px; text-align: center"><div style="font-family: 'Source Serif 4', serif; font-size: 28px; font-weight: 600">6</div><div style="font-size: 13px">Monitors</div></div>
+</div>
+</section>
+<p style="margin: -10px 0 0; font-size: 12px; color: #6b665d">Sample values for the mockup.</p>
+
+<section class="rise" aria-label="Gated checks" style="background: #fbf7ee; border-radius: 14px; padding: 18px 20px; animation-delay: .06s">
+<h2 style="margin: 0 0 4px; font-family: 'Source Serif 4', serif; font-size: 22px">Gated checks</h2>
+<p style="margin: 0 0 12px; font-size: 14px; color: #6b665d">A model is promoted only when every gated check passes. Each mark comes from the paper or from our requirement.</p>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px">
+<thead><tr style="text-align: left; color: #6b665d; font-size: 13px"><th style="padding: 8px 10px; border-bottom: 1px solid #d5ccbb">Check</th><th style="padding: 8px 10px; border-bottom: 1px solid #d5ccbb; text-align: right">Ours</th><th style="padding: 8px 10px; border-bottom: 1px solid #d5ccbb; text-align: right">Mark</th><th style="padding: 8px 10px; border-bottom: 1px solid #d5ccbb">Why this mark</th><th style="padding: 8px 10px; border-bottom: 1px solid #d5ccbb; text-align: right">vs pinned</th><th style="padding: 8px 10px; border-bottom: 1px solid #d5ccbb">Result</th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<tr><td style="padding: 10px; border-bottom: 1px solid #eee7da">{{r.name}}</td><td style="padding: 10px; border-bottom: 1px solid #eee7da; text-align: right; font-family: 'IBM Plex Mono', monospace">{{r.ours}}</td><td style="padding: 10px; border-bottom: 1px solid #eee7da; text-align: right; font-family: 'IBM Plex Mono', monospace">{{r.mark}}</td><td style="padding: 10px; border-bottom: 1px solid #eee7da; color: #6b665d">{{r.why}}</td><td style="padding: 10px; border-bottom: 1px solid #eee7da; text-align: right; font-family: 'IBM Plex Mono', monospace">{{r.delta}}</td><td style="padding: 10px; border-bottom: 1px solid #eee7da"><span style="font-size: 12px; font-weight: 600; border-radius: 99px; padding: 3px 10px; background: {{r.bg}}; color: {{r.fg}}">{{r.res}}</span></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="rise" aria-label="Monitors" style="background: #fbf7ee; border-radius: 14px; padding: 18px 20px; animation-delay: .12s">
+<h2 style="margin: 0 0 4px; font-family: 'Source Serif 4', serif; font-size: 22px">Monitors</h2>
+<p style="margin: 0 0 12px; font-size: 14px; color: #6b665d">These run on live footage without labels, so they have no pass mark. A sharp change is worth a look.</p>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: 14px">
+<div style="background: #f4eee2; border-radius: 10px; padding: 12px 14px"><div style="color: #6b665d; font-size: 13px">Escalation rate</div><div style="font-family: 'IBM Plex Mono', monospace; font-size: 18px">0.08 <span style="font-size: 13px; color: #6b665d">steady</span></div></div>
+<div style="background: #f4eee2; border-radius: 10px; padding: 12px 14px"><div style="color: #6b665d; font-size: 13px">Dropped feeds, 24 h</div><div style="font-family: 'IBM Plex Mono', monospace; font-size: 18px">2 <span style="font-size: 13px; color: #8a5200">up from 0</span></div></div>
+<div style="background: #f4eee2; border-radius: 10px; padding: 12px 14px"><div style="color: #6b665d; font-size: 13px">Corrections per case</div><div style="font-family: 'IBM Plex Mono', monospace; font-size: 18px">0.11 <span style="font-size: 13px; color: #6b665d">steady</span></div></div>
+</div>
+</section>
+<a href="#" style="font-size: 14px">Open the full metric tables of this run</a>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const ok = { res: 'Pass', bg: '#e1e8e2', fg: '#2e6a45' };
+const bad = { res: 'Fail', bg: '#f6dede', fg: '#9c2a1f' };
+return {
+rows: [
+{ name: 'Re-ID, Market-1501 Rank-1', ours: '95.6', mark: '95.4', why: 'CLIP-ReID paper, ViT-B/16', delta: '+1.6', ...ok },
+{ name: 'Multi-camera IDF1, site A', ours: '0.71', mark: '0.65', why: 'Our requirement for the live desk', delta: '+0.04', ...ok },
+{ name: 'Text search, RSTPReid Rank-1', ours: '57.6', mark: '60.2', why: 'IRRA paper, same backbone', delta: '0.0', ...bad },
+{ name: 'Fall recall, held out rooms', ours: '0.65', mark: '0.80', why: 'Our requirement: few missed falls', delta: '0.00', ...bad },
+{ name: 'Agent evidential soundness', ours: '0.97', mark: '0.95', why: 'Our requirement for cited explanations', delta: '+0.02', ...ok }
+]
+};
+}
+}
+</script>
+</body>
+</html>

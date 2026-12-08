@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Investigate case</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#47524a}
+a{color:#6e1f2e}a:hover{color:#4a1520}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.rise{animation:rise .3s ease-out both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1100px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #2a2622; background: #47524a">
+<nav aria-label="Areas" style="flex: 1 1 220px; max-width: 232px; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; color: #e9eee8; box-sizing: border-box">
+<div style="font-family: 'Source Serif 4', serif; font-size: 20px; font-weight: 600; padding: 4px 8px 18px">Parallax</div>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Monitor</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; background: #6e1f2e; color: #fbf7ee; text-decoration: none; font-weight: 600; font-size: 15px">Investigate</a>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 8px 14px; font-size: 14px">
+<a href="#" style="color: #fbf7ee; text-decoration: none; padding: 6px 10px; border-left: 2px solid #f2d29b">Cases</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Events</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">People</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Search</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Photo search</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Ask</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Watchlist</a>
+</div>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Insights</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Label</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Admin</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; background: #f4eee2; border-radius: 18px 0 0 18px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="font-size: 13px; color: #6b665d"><a href="#">Cases</a> / C-118</div>
+<div class="rise" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; align-items: start">
+<div style="flex: 1 1 520px"><h1 style="margin: 0 0 6px; font-family: 'Source Serif 4', serif; font-size: 34px; line-height: 1.1">Person down in the main corridor</h1><p style="margin: 0; color: #6b665d; font-size: 15px">Camera F10, 7 March 11:41:38. Raised by the fall model, confirmed by the second look, explained by the agent.</p></div>
+<div style="display: flex; gap: 10px; align-items: center"><span style="font-size: 14px; font-weight: 600; color: #fbf7ee; background: #6e1f2e; border-radius: 99px; padding: 6px 14px">Confirmed, 0.91</span><button style="font: inherit; font-size: 14px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #b9ad97; background: transparent">Replay from the log</button></div>
+</div>
+<p style="margin: -6px 0 0; font-size: 12px; color: #6b665d">Sample case for the mockup.</p>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: start">
+<div style="flex: 3 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section class="rise" aria-label="Explanation" style="background: #fbf7ee; border-radius: 14px; padding: 20px 22px; animation-delay: .05s">
+<h2 style="margin: 0 0 12px; font-family: 'Source Serif 4', serif; font-size: 22px">What the agent concluded</h2>
+<div style="display: flex; flex-direction: column; gap: 12px; font-size: 16px; line-height: 1.55">
+<p style="margin: 0">P17 went from standing to lying on the floor within 1.2 seconds <a href="#" style="font-size: 12px; font-family: 'IBM Plex Mono', monospace; background: #eee7da; color: #2a2622; text-decoration: none; border-radius: 6px; padding: 2px 7px">pose E1</a> and did not get up for 40 seconds <a href="#" style="font-size: 12px; font-family: 'IBM Plex Mono', monospace; background: #eee7da; color: #2a2622; text-decoration: none; border-radius: 6px; padding: 2px 7px">track E2</a>.</p>
+<p style="margin: 0">Two people stopped beside P17 within 15 seconds, which matches people responding to a fall <a href="#" style="font-size: 12px; font-family: 'IBM Plex Mono', monospace; background: #eee7da; color: #2a2622; text-decoration: none; border-radius: 6px; padding: 2px 7px">tracks E3</a>.</p>
+<p style="margin: 0">No earlier event links P17 to a fight or a push in this hallway today <a href="#" style="font-size: 12px; font-family: 'IBM Plex Mono', monospace; background: #eee7da; color: #2a2622; text-decoration: none; border-radius: 6px; padding: 2px 7px">log search E4</a>.</p>
+</div>
+<p style="margin: 14px 0 0; font-size: 13px; color: #6b665d">Every sentence cites verified evidence. Sentences without a citation are not allowed by the guardrails.</p>
+</section>
+
+<section class="rise" aria-label="Evidence" style="background: #fbf7ee; border-radius: 14px; padding: 20px 22px; animation-delay: .1s">
+<h2 style="margin: 0 0 12px; font-family: 'Source Serif 4', serif; font-size: 22px">Evidence board</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{ev}}" as="e" hint-placeholder-count="4">
+<figure style="margin: 0; border: 1px solid #d5ccbb; border-radius: 12px; overflow: hidden; background: #f4eee2">
+<div style="height: 96px; background: #2a2622; position: relative; overflow: hidden"><img src="/_blob/55f1b73b753170e5af1a51d514aaa42d" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><span style="position: absolute; top: 6px; left: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #fbf7ee; background: rgba(42,38,34,.6); padding: 2px 6px; border-radius: 4px">{{e.id}}</span><span style="position: absolute; bottom: 6px; right: 6px; font-size: 11px; color: #fbf7ee; background: rgba(42,38,34,.6); padding: 2px 6px; border-radius: 4px">{{e.t}}</span></div>
+<figcaption style="padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">{{e.what}}</span><span style="display: flex; align-items: center; gap: 6px; color: #6b665d">Confidence <span style="flex: 1; height: 6px; border-radius: 3px; background: #e3dccd; overflow: hidden"><span style="display: block; height: 6px; width: {{e.c}}; background: #6e1f2e"></span></span></span></figcaption>
+</figure>
+</sc-for>
+</div>
+</section>
+</div>
+
+<aside class="rise" aria-label="Case history" style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 18px; animation-delay: .15s">
+<section style="background: #fbf7ee; border-radius: 14px; padding: 18px 20px">
+<h2 style="margin: 0 0 12px; font-family: 'Source Serif 4', serif; font-size: 20px">How it got here</h2>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+<li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #6b665d">11:41:38</span><span><b>Tier 1 flag.</b> Fall model score 0.88.</span></li>
+<li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #6b665d">11:41:41</span><span><b>Tier 2 confirmed.</b> Specialist second look, 0.93. Alert sent.</span></li>
+<li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #6b665d">11:42:05</span><span><b>Agent verdict.</b> Confirmed with four pieces of evidence.</span></li>
+<li style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #6b665d">11:42:30</span><span><b>Acknowledged</b> by operator sana from a phone.</span></li>
+</ol>
+</section>
+<section style="background: #fbf7ee; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-family: 'Source Serif 4', serif; font-size: 20px">Disagree with the verdict?</h2>
+<p style="margin: 0; font-size: 14px; color: #6b665d">Your correction is stored as feedback and goes into the next evaluation.</p>
+<label style="font-size: 13px; color: #6b665d; display: flex; flex-direction: column; gap: 6px">Correct verdict<select style="font: inherit; font-size: 15px; padding: 10px; border: 1px solid #d5ccbb; border-radius: 8px; background: #f4eee2; color: #2a2622"><option>Not a fall</option><option>Fall, but not urgent</option></select></label>
+<label style="font-size: 13px; color: #6b665d; display: flex; flex-direction: column; gap: 6px">Note<textarea rows="2" style="font: inherit; font-size: 15px; padding: 10px; border: 1px solid #d5ccbb; border-radius: 8px; background: #f4eee2; color: #2a2622; resize: vertical">Student sat down to tie a shoe.</textarea></label>
+<button style="font: inherit; font-size: 15px; min-height: 44px; border-radius: 10px; border: 1px solid #6e1f2e; background: transparent; color: #6e1f2e; font-weight: 600">Save correction</button>
+</section>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+ev: [
+{ id: 'E1', t: '11:41:38', what: 'Pose: standing to lying', c: '93%' },
+{ id: 'E2', t: '11:41:39 to 11:42:19', what: 'Track: no movement 40 s', c: '88%' },
+{ id: 'E3', t: '11:41:52', what: 'Two people stop beside', c: '76%' },
+{ id: 'E4', t: 'today', what: 'Log: no fight or push', c: '81%' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

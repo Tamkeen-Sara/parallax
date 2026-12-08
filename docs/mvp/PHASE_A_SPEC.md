@@ -217,9 +217,22 @@ baseline pipeline, measured on site A unless stated.
 - Accessibility: keyboard navigation, contrast checks (`scripts/check_contrast.py`).
 
 ### U2a. Motion and 3D reference
-- The working prototype `docs/mvp/reference/hero3d.html` (three.js r128, open it in a browser) is the
-  reference for motion and 3D. Rebuild its behaviour in react-three-fiber with drei and postprocessing,
-  in all three themes, loaded only on the routes that use it.
+- The working prototypes in `docs/mvp/reference/` (three.js r128, open them in a browser) are the
+  reference for motion and 3D. Rebuild their behaviour in react-three-fiber with drei and postprocessing,
+  in all three themes, loaded only on the routes that use it. Sage is the default theme everywhere
+  (deep sage ground, cream buildings, burgundy accents); Midnight and Ink stay one click away.
+  - `hero3d.html`: the landing hero (generic site, illustrated feeds).
+  - `seecs3d.html`: the SEECS ground floor from the team's floor plan (CR1 to CR6, the corridors,
+    Entrances 1 and 2, cameras F08, F10, F09, F01, F03, F05). This is the campus site view for Phase B.
+  - `hero3d_real.html` and `seecs3d_real.html`: the same scenes with real SEECS CCTV loops on the
+    floating screens and in the camera panel, and each camera's empty room plate in its view. Their media
+    is campus footage and is never committed: run `python scripts/viz/clip_media.py` to make it in
+    `runs/viz/media`. In the platform the feeds come from the live stream endpoints, not these files.
+  - The design canvas "Parallax redesign: five areas" (link in `docs/mvp/IA.md`) is the layout
+    reference for every area; its real footage copy shows the camera tiles, evidence and crops with
+    real frames.
+- When the phone scans of SEECS arrive (`runs/viz/scans/`, Gaussian splats or textured meshes), the
+  campus site view loads them in place of the floor plan boxes, placed on the floor plan.
 - Landing hero (`/`): the opening fly-in over the site, the slow orbit, people walking their tracks with
   ids, camera view cones sweeping, the pulsing alert, the floating glass screens in an arc showing live
   feeds, bloom and soft fog in Midnight and Ink and a calm version in Sage, the headline words rising in

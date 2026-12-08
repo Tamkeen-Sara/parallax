@@ -12,10 +12,12 @@ stand-ins, and what to build next.
    of the tree (relative path, size, mtime) before and after a run, and reports any difference.
 2. Retention, cleanup and cache jobs operate on the work area only. They reject any path under
    the footage root, and a test proves it.
-3. No footage, frame, crop or text derived from campus footage goes to any external service,
-   cloud model or general API. Campus data trains only on the lab workstation. Kaggle and Hugging
-   Face are for public data only. A site file declares `data_class: campus` or `public`; the
-   default is `campus`, and on a campus site the agent refuses every model host outside the lab
+3. Campus footage, frames and crops, people included, may be used in visual and design work:
+   3D site views, prototypes, the frontend, artifacts and shareable pages (team decision,
+   8 December 2026). Apart from that, no footage, frame, crop or text derived from campus
+   footage goes to an external model, training service or general API.
+   Campus data trains only on the lab workstation. Kaggle and Hugging Face are for public data only.
+   A site file declares `data_class: campus` or `public`; the default is `campus`, and on a campus site the agent refuses every model host outside the lab
    network (`parallax.orchestrator.llm.check_egress`). Alert push through Firebase is allowed on a
    campus site only as a content-free notification: a fixed message and the alert id (team decision,
    7 December 2026).
@@ -80,7 +82,7 @@ Fixed decisions (do not change without the team):
   names are not trusted for time; the footage index (`parallax data index`) records each video's
   start time, where it came from, and a per-camera clock offset.
 - Guardrails run in code: budgets, a confirmed harm is never downgraded, every sentence cites
-  verified evidence, frames never leave the lab network.
+  verified evidence, the agent never sends frames to a model host outside the lab network.
 - Replay comes from the hash-chained log, not from model determinism.
 - The activity log replaced the old attendance module: a summary per camera per window plus one
   entry per person, each linked to its frame.
