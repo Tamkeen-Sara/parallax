@@ -145,7 +145,7 @@ def test_api_lists_and_computes_every_analytic(tmp_path):
     _people(ctx)
     client = TestClient(create_app(ctx, start_live=False))
     cat = client.get("/api/analytics").json()
-    assert [a["name"] for a in cat["analytics"]] == list(CATALOGUE) and cat["has_truth"] is True
+    assert [a["name"] for a in cat["analytics"] if a["set"] == "public"] == list(CATALOGUE) and cat["has_truth"] is True
     for name in CATALOGUE:
         body = client.get(f"/api/analytics/{name}").json()
         assert body["analytic"] == name and body["source"] and body["ground_truth"] and body["site_id"] == "meva_a"

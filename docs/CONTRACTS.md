@@ -213,6 +213,25 @@ no id.
 
 A value that cannot be computed is null together with a `*_note` sentence that says why.
 
+The campus set (`parallax/analytics/campus.py`, `set: campus` in the catalogue) reads four record
+kinds, written only through `record_behaviour`, `record_scene`, `record_passage` and
+`record_notable`, which accept the label values of `parallax/pipelines/gt/labels.py` and nothing else:
+
+| Kind | Fields |
+|---|---|
+| `behaviour` | `camera_id, ts, person` (pseudonym), `role` (student, teacher), `posture`, `activity`, `teacher_activity`, `objects` (bag, backpack, laptop), `producer` (human, model, rule), `ref` |
+| `scene_state` | `camera_id, ts, room_state, lighting, quality, producer, ref` |
+| `passage` | `camera_id, ts, person, direction` (in, out), `producer, ref` |
+| `notable` | `camera_id, ts, ts_end, family, producer, ref` |
+
+Analytics: `attendance`, `punctuality`, `phones_and_heads_down`, `teacher_activity` and `object_share`
+take `section` or `room` and report one row per timetabled class (slot occurrence in the cameras of
+its room); `activity_mix`, `room_state`, `unusual_events` and `recognition_by_attire` take `camera_id`;
+`corridor_flows` uses the corridor and entrance cameras of the room map. Without a timetable a class
+analytic returns no rows and a `rows_note`. Thresholds: `analytics.class_bin_seconds` (120),
+`late_after_seconds` (600), `early_exit_seconds` (600). Attire appears only as an evaluation slice in
+`recognition_by_attire`. No analytic infers emotion, attention or intent.
+
 ## Time
 
 Every timestamp a module sees (`Frame.ts`, observations, tracklets, events, activity entries)

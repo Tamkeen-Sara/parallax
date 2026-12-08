@@ -152,3 +152,13 @@ The site A replay sat queued for half an hour because it was pushed minutes afte
 dataset was uploaded, the same trap as the code dataset earlier. The runner now waits until every
 attached dataset of ours shows ready before it pushes, and skips public datasets of other owners
 whose status cannot be read.
+
+## 2026-12-09 04:35 - P2: campus analytics on synthetic records
+
+The campus analytics are built now so that Phase B only has to connect campus data: attendance and
+late arrivals or early exits against the timetable, phones out and heads down per two minutes of a
+class, each person's activity mix, teacher activity, room state over the day against the schedule,
+laptop and bag share, corridor flows, unusual events per camera and week, and recognition quality
+sliced by attire. They read four record kinds that accept only the label values of the annotator
+guide, and every analytic is tested on a synthetic class with known answers; none infers emotion or
+attention, and attire is only an evaluation slice.
