@@ -9,7 +9,8 @@ from parallax.core.strict import StrictModelsError, check_models, find_standins,
 
 
 def settings(**kw) -> Settings:
-    base = {"site": "campus_real", "perception": {"detector": "rfdetr", "pose": "none"}, "agent": {"provider": "openai_compatible"}}
+    base = {"site": "campus_real", "perception": {"detector": "rfdetr", "pose": "none"}, "agent": {"provider": "openai_compatible"},
+            "store": {"url": "postgresql://u:p@localhost:5432/parallax"}}
     base.update(kw)
     return Settings(**base)
 
@@ -24,7 +25,7 @@ class FakeCtx:
         return "dir" if (module, component) in self.bundles else None
 
 
-REAL = FakeCtx({("reid", "appearance"), ("reid", "gait")})
+REAL = FakeCtx({("reid", "appearance"), ("reid", "gait"), ("anomaly", "fall"), ("search", "text_image")})
 
 
 def test_the_synthetic_demo_is_not_strict_and_a_real_site_is():
@@ -45,8 +46,32 @@ def test_a_missing_stand_in_stops_the_run_and_says_how_to_fix_it():
 
 
 def test_an_unregistered_gait_bundle_is_reported():
-    keys = [s.key for s in find_standins(settings(), FakeCtx({("reid", "appearance")}))]
+    keys = [s.key for s in find_standins(settings(), FakeCtx({("reid", "appearance"), ("anomaly", "fall"), ("search", "text_image")}))]
     assert keys == ["gait:heuristic"]
+
+
+def test_the_fall_rule_and_colour_search_are_stand_ins_without_their_bundles():
+    keys = [s.key for s in find_standins(settings(), FakeCtx({("reid", "appearance"), ("reid", "gait")}))]
+    assert keys == ["fall:rule", "search:colour"]
+    with pytest.raises(StrictModelsError, match="anomaly/fall"):
+        check_models(settings(), FakeCtx({("reid", "appearance"), ("reid", "gait"), ("search", "text_image")}))
+
+
+def test_sqlite_is_a_stand_in_on_a_real_site_and_postgres_is_not():
+    with pytest.raises(StrictModelsError, match="store:sqlite"):
+        check_models(settings(store={"url": "sqlite:///runs/x.db"}), REAL)
+    assert [x.key for x in check_models(settings(store={"url": "sqlite:///runs/x.db"}, allow_standins=["store:sqlite"]), REAL)] == ["store:sqlite"]
+    # The synthetic demo keeps SQLite without a refusal; the stand-in is still reported.
+    demo = Settings(site="demo-synthetic", perception={"detector": "rfdetr", "pose": "none"})
+    assert "store:sqlite" in [x.key for x in check_models(demo, REAL)]
+
+
+def test_sites_a_and_b_name_no_database_stand_in():
+    from parallax.core.config import load_settings
+
+    for f in ("configs/sites/meva_a.yaml", "configs/sites/chirla.yaml"):
+        s = load_settings(f)
+        assert s.store.url.startswith("postgresql://") and "store:sqlite" not in s.allow_standins
 
 
 def test_the_scripted_planner_is_a_stand_in_on_a_real_site():

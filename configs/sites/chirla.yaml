@@ -76,8 +76,10 @@ agent:
   output_cost_per_mtok: 0.0
   fallback_provider: groq
   fallback_model: qwen/qwen3.8-27b
+# PostgreSQL with pgvector (docker compose --profile postgres up -d). SQLite is a stand-in on this
+# site (S1); sites share the database and are kept apart by site id.
 store:
-  url: sqlite:///runs/chirla/parallax.db
+  url: postgresql://parallax:parallax@localhost:5432/parallax
   evidence_dir: runs/chirla/evidence
   eventlog_path: runs/chirla/eventlog.jsonl
   artifacts_dir: artifacts

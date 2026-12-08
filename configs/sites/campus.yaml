@@ -6,7 +6,7 @@
 site: campus
 # CHIRLA ships ground truth boxes and keypoints, the standard ground truth protocol. The site names this on purpose;
 # the health endpoint and the web app report it.
-allow_standins: [detector:sidecar, pose:sidecar]
+allow_standins: [detector:sidecar, pose:sidecar, store:sqlite]
 # Public datasets only. A hosted model API is allowed here as an experiment; a campus site
 # must say data_class: campus, which refuses every host outside the lab network.
 data_class: public

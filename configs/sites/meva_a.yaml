@@ -1057,8 +1057,10 @@ agent:
   provider: openai_compatible
   model: qwen3:8b
   base_url: http://localhost:11434/v1
+# PostgreSQL with pgvector (docker compose --profile postgres up -d). SQLite is a stand-in on this
+# site (S1); sites share the database and are kept apart by site id.
 store:
-  url: sqlite:///runs/meva_a/parallax.db
+  url: postgresql://parallax:parallax@localhost:5432/parallax
   evidence_dir: runs/meva_a/evidence
   eventlog_path: runs/meva_a/eventlog.jsonl
   artifacts_dir: artifacts

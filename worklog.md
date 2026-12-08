@@ -136,3 +136,12 @@ health, each served by its own route with the records it was computed from and t
 is checked against. On MEVA site A the Kitware activity labels give true activity counts and a lower
 bound on how many people each clip holds, so the occupancy numbers are checked clip by clip; flows
 and dwell wait for the GPS comparison in P3 and say so.
+
+## 2026-12-09 01:40 - S1: the remaining stand-ins are checked, sites A and B move to PostgreSQL
+
+Strict mode already refused stand-in detectors, appearance, gait and the scripted planner, but it
+said nothing when the fall rule, colour based search or the SQLite development database ran in
+place of the real components. It now names all three, and a real site that would use one refuses
+to start unless its site file allows it on purpose. Sites A and B now use PostgreSQL with pgvector
+in Docker, so site A runs without any database stand-in; the older development sites allow SQLite
+explicitly.

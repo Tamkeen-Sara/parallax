@@ -15,7 +15,7 @@ def test_site_a_skeleton_loads_as_public_meva_data():
     assert s.site == "meva_a" and s.data_class == "public"
     assert s.perception.detector == "rfdetr" and s.perception.pose == "rtmpose"
     assert s.agent.provider == "openai_compatible", "the local reasoning model is the default on site A"
-    assert s.store.url.endswith("runs/meva_a/parallax.db")
+    assert s.store.url.startswith("postgresql://"), "site A runs on PostgreSQL with pgvector (S1)"
 
 
 def test_site_b_is_chirla():
