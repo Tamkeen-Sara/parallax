@@ -30,6 +30,9 @@ def run(
     include_uncommitted: bool = typer.Option(False, "--include-uncommitted", help="Ship the working tree, edits included, instead of the current commit"),
     poll_seconds: float = typer.Option(30.0, "--poll-seconds"),
     timeout_hours: float = typer.Option(12.0, "--timeout-hours"),
+    accelerator: str = typer.Option("NvidiaTeslaT4", "--accelerator", help="GPU type to ask for first: NvidiaTeslaT4 or NvidiaTeslaP100"),
+    queue_failover_min: float = typer.Option(10.0, "--queue-failover-min", help="Minutes in the queue before the run is pushed again on the other GPU; 0 turns it off"),
+    max_pushes: int = typer.Option(3, "--max-pushes", help="Pushes in all, the first one included"),
 ) -> None:
     """Publish the code at the current commit, push the notebook, wait, download its output and write run.json."""
     from parallax.pipelines.training.kaggle import KaggleError
@@ -42,7 +45,8 @@ def run(
         rec = run_notebook(notebook, [d.strip() for d in datasets.split(",") if d.strip()], gpu=gpu, internet=internet, out=out,
                            kernel_sources=[k.strip() for k in kernels.split(",") if k.strip()], file_pattern=download,
                            slug=slug, code_dataset=code_dataset, include_uncommitted=include_uncommitted,
-                           poll_seconds=poll_seconds, timeout=timeout_hours * 3600, on_status=show)
+                           poll_seconds=poll_seconds, timeout=timeout_hours * 3600, on_status=show,
+                           accelerator=accelerator, queue_failover_s=queue_failover_min * 60, max_pushes=max_pushes)
     except KaggleError as e:
         _fail(e)
         return

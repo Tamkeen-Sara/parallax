@@ -281,3 +281,17 @@ def test_wait_reports_a_kernel_stuck_in_the_queue():
     t = iter(range(0, 100_000, 600))
     fake = FakeKaggle(statuses=["queued"] * 9 + ["complete"])
     assert kg.wait(SLUG, poll_seconds=1, cli=_cli(fake), sleep=lambda s: None, clock=lambda: next(t), queued_limit=None) == "complete"
+
+
+def test_every_gpu_push_names_a_gpu_type_unless_it_already_does(tmp_path):
+    # Kernels pushed with only enable_gpu waited in Kaggle's default queue for hours.
+    from parallax.pipelines.training.kaggle import with_accelerator
+
+    gpu, cpu = tmp_path / "gpu", tmp_path / "cpu"
+    for folder, on in ((gpu, True), (cpu, False)):
+        folder.mkdir()
+        (folder / "kernel-metadata.json").write_text(json.dumps({"id": "o/k", "enable_gpu": on}))
+    assert with_accelerator(["kernels", "push", "-p", str(gpu)])[-2:] == ["--accelerator", "NvidiaTeslaT4"]
+    assert with_accelerator(["kernels", "push", "-p", str(gpu), "--accelerator", "NvidiaTeslaP100"]).count("--accelerator") == 1
+    assert "--accelerator" not in with_accelerator(["kernels", "push", "-p", str(cpu)])
+    assert with_accelerator(["kernels", "status", "o/k"]) == ["kernels", "status", "o/k"]

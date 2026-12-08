@@ -245,7 +245,19 @@ for hours with no error, even with both slots free. The runner therefore waits 9
 code upload before it trusts the dataset's "ready" status, and `parallax kaggle wait` reports a
 kernel still queued after an hour as stuck. To recover a stuck run, delete the kernel and push its
 existing folder again, which reuses the code already uploaded:
-`kaggle kernels push -p runs/kaggle/<run>/push`, then `parallax kaggle wait --out runs/kaggle/<run> --slug <owner>/<run>`.
+`kaggle kernels push -p runs/kaggle/<run>/push --accelerator NvidiaTeslaT4`, then `parallax kaggle wait --out runs/kaggle/<run> --slug <owner>/<run>`.
+
+Three more causes were found on 8 December 2026, and the runner now guards against each of them.
+First, a kernel that only sets `enable_gpu` waits in the queue of Kaggle's default GPU; the same
+kernel pushed with `--accelerator NvidiaTeslaT4` started within 30 seconds. Every GPU push in the code
+base now names its GPU type (`kaggle.with_accelerator`, applied inside `KaggleCLI.run`). Second, an
+earlier run attached as a kernel source that ended in an error cannot be attached, and Kaggle drops
+it at push time with only a warning; the runner refuses such a source before it uploads anything and
+treats the warning as a failure. Third, a GPU run is refused when less than an hour of the weekly
+GPU quota is left (`kaggle quota`). If a run is still queued after ten minutes in spite of this, the
+runner deletes the kernel and pushes it again on the other GPU type, up to three pushes
+(`--queue-failover-min`, `--max-pushes`). It deletes only a kernel the run created itself, because
+deleting a kernel with earlier versions would lose their output.
 
 ## Checking the pipeline without a GPU
 

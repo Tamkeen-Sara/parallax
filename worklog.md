@@ -169,3 +169,12 @@ The full site A replay sat in the Kaggle queue for hours because one of its inpu
 that had ended in an error, which Kaggle cannot attach and drops at push time with only a warning.
 The runner now checks that every earlier run it attaches finished successfully before it uploads or
 pushes anything, and it treats that warning as a failure instead of letting the kernel wait.
+
+## 2026-12-08 21:27 - Kaggle runner: no more hours in the queue
+
+Our GPU runs kept waiting in Kaggle's queue for hours. Three causes were found: the kernels never
+named a GPU type, so they waited in the queue of Kaggle's default GPU (the same kernel on a T4
+started in 30 seconds); an earlier run with an error was attached as an input; and nothing checked
+the weekly GPU quota. Every GPU push now asks for a T4, the runner refuses a failed input or a
+nearly spent quota before it uploads anything, and a run still queued after ten minutes is pushed
+again on the other GPU type, up to three times, without ever deleting a kernel that has older versions.

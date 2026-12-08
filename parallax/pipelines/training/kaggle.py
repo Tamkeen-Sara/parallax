@@ -44,6 +44,43 @@ class KaggleError(RuntimeError):
     pass
 
 
+class KaggleQueued(KaggleError):
+    """A kernel stayed queued past its limit; the runner may push it again on another GPU."""
+
+
+# The GPU types a kernel can ask for, in the order the runner tries them. Without an explicit type
+# Kaggle assigned its default, and those kernels sat queued for hours while a T4 started at once.
+ACCELERATORS = ("NvidiaTeslaT4", "NvidiaTeslaP100")
+
+
+def with_accelerator(args: Sequence[str]) -> list[str]:
+    """Add ``--accelerator`` with the first GPU type to a ``kernels push`` whose metadata enables a
+    GPU and that names no type itself, so every push in the code base (the runner, the training
+    backend, the annotation batches and the module scripts) avoids Kaggle's default GPU queue."""
+    a = list(args)
+    if a[:2] != ["kernels", "push"] or "--accelerator" in a:
+        return a
+    folder = Path(a[a.index("-p") + 1]) if "-p" in a and a.index("-p") + 1 < len(a) else Path(".")
+    try:
+        meta = json.loads((folder / "kernel-metadata.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return a
+    if meta.get("enable_gpu") and not meta.get("enable_tpu") and not meta.get("machine_shape"):
+        a += ["--accelerator", ACCELERATORS[0]]
+    return a
+
+
+def gpu_quota_left(cli: "KaggleCLI") -> Optional[tuple[float, str]]:
+    """Hours of weekly GPU quota left and when it refreshes, from ``kaggle quota``; ``None`` when
+    the output cannot be read, so an unreadable answer never blocks a run."""
+    try:
+        out = cli.run("quota")
+    except KaggleError:
+        return None
+    m = re.search(r"^\s*GPU\s+([\d.]+)h\s+([\d.]+)h\s+([\d.]+)h\s+(\S+)", out, re.MULTILINE)
+    return (float(m.group(2)), m.group(4)) if m else None
+
+
 def _default_runner(args: Sequence[str], timeout: float) -> subprocess.CompletedProcess:
     # UTF-8 mode for the kaggle CLI: on Windows Python otherwise writes files in the legacy code
     # page, and saving a kernel log that contains any non-ASCII character fails, losing the log.
@@ -110,7 +147,7 @@ class KaggleCLI:
 
     def run(self, *args: str, timeout: Optional[float] = None) -> str:
         self.ensure_available()
-        cmd = [*self._prefix, *args]
+        cmd = [*self._prefix, *with_accelerator(args)]
         try:
             proc = self.runner(cmd, timeout or self.timeout)
         except FileNotFoundError as e:
@@ -410,7 +447,7 @@ def wait(
         if st in DONE:
             return st
         if st == "queued" and queued_limit is not None and elapsed >= queued_limit:
-            raise KaggleError(
+            raise KaggleQueued(
                 f"kernel {slug} is still queued after {elapsed / 60:.0f} minutes. Check Your Work on kaggle.com for other "
                 "queued or running GPU versions (the account holds at most two GPU sessions, queued ones included). "
                 f"If none, delete the kernel (kaggle kernels delete -y {slug}) and push its push folder again with "

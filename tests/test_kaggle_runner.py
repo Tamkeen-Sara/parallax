@@ -283,3 +283,79 @@ def test_a_push_that_drops_a_kernel_source_fails(tmp_path, monkeypatch):
                                "Kernel version 1 successfully pushed.")
     with pytest.raises(kg.KaggleError, match="refused a kernel source"):
         _run(tmp_path, fake, slug="owner/replay", code_dataset="owner/parallax-code", kernel_sources=["owner/meva-site-a"])
+
+
+class Clocked(FakeKaggle):
+    """A fake whose kernel stays queued until a push asks for a given GPU, with a clock that advances per poll."""
+
+    def __init__(self, starts_on=None, push_out="Kernel version 1 successfully pushed.", quota="GPU       9.45h  20.55h     30.00h  2026-12-12T00:00:00"):
+        super().__init__(statuses=("queued",), push_out=push_out)
+        self.starts_on, self.quota, self.now, self.accelerator = starts_on, quota, 0.0, None
+
+    def __call__(self, args, timeout):
+        a = list(args)[1:]
+        if a[:1] == ["quota"]:
+            self.calls.append(a)
+            return subprocess.CompletedProcess(a, 0, f"resource  used   remaining  total   refreshAt\n{self.quota}\n", "")
+        if a[:2] == ["kernels", "delete"]:
+            self.calls.append(a)
+            return subprocess.CompletedProcess(a, 0, "deleted successfully", "")
+        if a[:2] == ["kernels", "push"]:
+            self.accelerator = a[a.index("--accelerator") + 1] if "--accelerator" in a else None
+        if a[:2] == ["kernels", "status"] and a[2] not in self.source_status:
+            self.calls.append(a)
+            self.now += 120
+            st = "complete" if self.accelerator == self.starts_on else "queued"
+            return subprocess.CompletedProcess(a, 0, f'{a[2]} has status "{st}"', "")
+        return super().__call__(args, timeout)
+
+
+def _gpu_run(tmp_path, fake, **kw):
+    return kr.run_notebook(_notebook(tmp_path), cli=kg.KaggleCLI(runner=fake, check_credentials=False), code_builder=_fake_wheel,
+                           repo_root=ROOT, sleep=lambda s: None, clock=lambda: fake.now, out=tmp_path / "out", index=None,
+                           poll_seconds=0, gpu=True, slug="owner/replay", code_dataset="owner/parallax-code", **kw)
+
+
+def test_a_gpu_run_names_its_gpu_type(tmp_path, monkeypatch):
+    # Kernels pushed without a GPU type sat queued for hours; the same kernel on a T4 started in 30 seconds.
+    monkeypatch.chdir(tmp_path)
+    fake = Clocked(starts_on="NvidiaTeslaT4")
+    rec = _gpu_run(tmp_path, fake)
+    push = next(c for c in fake.calls if c[:2] == ["kernels", "push"])
+    assert push[-2:] == ["--accelerator", "NvidiaTeslaT4"]
+    assert rec["status"] == "complete" and rec["gpu_quota_left_h"] == 20.55 and len(rec["pushes"]) == 1
+
+
+def test_a_gpu_run_is_refused_when_the_weekly_quota_is_nearly_spent(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = Clocked(quota="GPU       29.60h  0.40h     30.00h  2026-12-12T00:00:00")
+    with pytest.raises(kg.KaggleError, match="0.40 h of weekly GPU quota"):
+        _gpu_run(tmp_path, fake)
+    assert not any(c[:2] == ["kernels", "push"] for c in fake.calls)
+
+
+def test_a_kernel_stuck_in_the_queue_is_pushed_again_on_the_other_gpu(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = Clocked(starts_on="NvidiaTeslaP100")
+    seen = []
+    rec = _gpu_run(tmp_path, fake, queue_failover_s=600, on_status=lambda st, t: seen.append(st))
+    assert [p["accelerator"] for p in rec["pushes"]] == ["NvidiaTeslaT4", "NvidiaTeslaP100"]
+    assert ["kernels", "delete", "owner/replay", "-y"] in fake.calls and rec["status"] == "complete"
+    assert any("pushing again on NvidiaTeslaP100" in s for s in seen)
+
+
+def test_the_failover_stops_after_its_pushes_and_reports_the_queue(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fake = Clocked(starts_on="nothing")
+    with pytest.raises(kg.KaggleError, match="still queued"):
+        _gpu_run(tmp_path, fake, queue_failover_s=600, max_pushes=3)
+    assert sum(c[:2] == ["kernels", "push"] for c in fake.calls) == 3
+
+
+def test_a_kernel_with_earlier_versions_is_never_deleted(tmp_path, monkeypatch):
+    # Deleting it would lose the output of its earlier versions, which other runs may attach.
+    monkeypatch.chdir(tmp_path)
+    fake = Clocked(starts_on="nothing", push_out="Kernel version 4 successfully pushed.")
+    with pytest.raises(kg.KaggleError, match="still queued"):
+        _gpu_run(tmp_path, fake, queue_failover_s=600)
+    assert not any(c[:2] == ["kernels", "delete"] for c in fake.calls)

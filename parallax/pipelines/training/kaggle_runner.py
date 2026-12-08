@@ -37,13 +37,16 @@ from typing import Any, Callable, Iterable, Optional
 
 from parallax.core.footage import FootageGuard
 from parallax.pipelines.training.kaggle import (
+    ACCELERATORS,
     DATASET_SLUG_RE,
     KaggleCLI,
     KaggleError,
+    KaggleQueued,
     _hint,
     build_metadata,
     check_slug,
     download,
+    gpu_quota_left,
     publish_code,
     status,
     wait,
@@ -163,12 +166,23 @@ def run_notebook(
     clock: Callable[[], float] = time.time,
     on_status: Optional[Callable[[str, float], None]] = None,
     index: Optional[Path] = INDEX,
+    accelerator: str = ACCELERATORS[0],
+    queue_failover_s: float = 600.0,
+    max_pushes: int = 3,
+    min_gpu_hours: float = 1.0,
 ) -> dict[str, Any]:
     """Run ``notebook`` on Kaggle and return the run record, which is also written to ``<out>/run.json``.
     ``kernel_sources`` attaches the output of earlier runs (owner/kernel) as inputs. ``file_pattern``
     downloads only the output files whose names match it (a regular expression), for runs whose
     output is too large for this machine; the log always comes back. A failed run still writes its
-    record (status ``failed`` with the error and the downloaded log) and then raises ``KaggleError``."""
+    record (status ``failed`` with the error and the downloaded log) and then raises ``KaggleError``.
+
+    Three safeguards keep a run out of a long queue. A GPU run asks for an explicit GPU type
+    (``accelerator``, the T4 by default) and is refused when less than ``min_gpu_hours`` of weekly
+    quota is left. Every earlier run attached as a source must have finished. A kernel that is
+    still queued after ``queue_failover_s`` seconds is deleted and pushed again on the next GPU
+    type, up to ``max_pushes`` pushes in all; only a kernel this run created (version 1) is
+    deleted, so a kernel with earlier versions never loses their output."""
     source = Path(notebook)
     if not source.is_file():
         raise KaggleError(f"no notebook at {source}")
@@ -187,7 +201,8 @@ def run_notebook(
         "name": name, "notebook": source.as_posix(), "kernel": slug, "code_dataset": code_dataset, "datasets": sources,
         "kernel_sources": list(kernel_sources), "gpu": bool(gpu), "internet": bool(internet),
         "downloaded": file_pattern or "everything", "out_dir": out_dir.as_posix(), "status": "starting",
-        "started_at": clock(),
+        "started_at": clock(), "accelerator": accelerator if gpu else None, "pushes": [],
+        "queue_failover_s": queue_failover_s if gpu else None, "max_pushes": max_pushes,
     }
 
     def save() -> None:
@@ -195,6 +210,14 @@ def run_notebook(
         (out_dir / "run.json").write_text(json.dumps(record, indent=2))
 
     try:
+        if gpu:
+            if accelerator not in ACCELERATORS:
+                raise KaggleError(f"unknown accelerator '{accelerator}'; one of {', '.join(ACCELERATORS)}")
+            quota = gpu_quota_left(cli)
+            if quota is not None and quota[0] < min_gpu_hours:
+                raise KaggleError(f"only {quota[0]:.2f} h of weekly GPU quota is left (it refreshes {quota[1]}); "
+                                  "a GPU run would queue or stop part way")
+            record["gpu_quota_left_h"] = quota[0] if quota else None
         # Kaggle attaches only the output of a run that finished; an errored or unfinished source is
         # dropped at push time with a warning, and the kernel may then sit in the queue for hours.
         for k in record["kernel_sources"]:
@@ -219,16 +242,50 @@ def run_notebook(
                               kernel_sources=list(kernel_sources))
         meta.update({"code_file": code_file.name, "kernel_type": kernel_type})
         (push_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
-        pushed = cli.run("kernels", "push", "-p", str(push_dir))
-        if "not valid kernel sources" in pushed.lower():
-            raise KaggleError(f"Kaggle refused a kernel source: {pushed.strip()[:800]}")
-        if "error" in pushed.lower() and "successfully" not in pushed.lower():
-            raise KaggleError(f"kaggle kernels push reported a problem: {pushed.strip()[:800]}\n{_hint(pushed)}")
-        record.update(status="running", pushed_at=clock(), kernel_version=_kernel_version(pushed))
+        _push(record, push_dir, accelerator if gpu else None, cli, clock)
         save()
     except KaggleError as e:
         record.update(status="failed", error=str(e))
     return _finish(record, out_dir, cli, poll_seconds, timeout, sleep, clock, on_status, index)
+
+
+def _push(record: dict[str, Any], push_dir: Path, accelerator: Optional[str], cli: KaggleCLI, clock: Callable[[], float]) -> None:
+    """Push the folder once, on ``accelerator`` when the run uses a GPU, and record the push."""
+    args = ["kernels", "push", "-p", str(push_dir)] + (["--accelerator", accelerator] if accelerator else [])
+    pushed = cli.run(*args)
+    if "not valid kernel sources" in pushed.lower():
+        raise KaggleError(f"Kaggle refused a kernel source: {pushed.strip()[:800]}")
+    if "error" in pushed.lower() and "successfully" not in pushed.lower():
+        raise KaggleError(f"kaggle kernels push reported a problem: {pushed.strip()[:800]}\n{_hint(pushed)}")
+    version = _kernel_version(pushed)
+    record.update(status="running", pushed_at=clock(), kernel_version=version, push_dir=push_dir.as_posix())
+    record.setdefault("pushes", []).append({"at": record["pushed_at"], "accelerator": accelerator, "version": version})
+
+
+def _wait_with_failover(record: dict[str, Any], cli: KaggleCLI, poll_seconds: float, timeout: float,
+                        sleep: Callable[[float], None], on_status: Optional[Callable[[str, float], None]],
+                        clock: Callable[[], float]) -> str:
+    """Wait for the kernel; while it stays queued, delete it and push it again on the next GPU type."""
+    slug = record["kernel"]
+    limit = record.get("queue_failover_s")
+    while True:
+        pushes = record.get("pushes") or []
+        # Only a kernel this run created is deleted: its first push made version 1.
+        ours = bool(pushes) and pushes[0].get("version") == 1
+        retry = bool(limit) and bool(record.get("push_dir")) and ours and len(pushes) < record.get("max_pushes", 1)
+        try:
+            return wait(slug, poll_seconds, timeout, cli, sleep=sleep, clock=clock, on_status=on_status,
+                        queued_limit=limit if retry else 3600.0)
+        except KaggleQueued:
+            if not retry:
+                raise
+            used = pushes[-1].get("accelerator")
+            nxt = ACCELERATORS[(ACCELERATORS.index(used) + 1) % len(ACCELERATORS)] if used in ACCELERATORS else ACCELERATORS[0]
+            if on_status:
+                on_status(f"still queued after {limit / 60:.0f} min; pushing again on {nxt}", 0.0)
+            cli.run("kernels", "delete", slug, "-y")
+            sleep(20)  # Kaggle needs a moment before the deleted slug can be pushed again
+            _push(record, Path(record["push_dir"]), nxt, cli, clock)
 
 
 def _finish(record: dict[str, Any], out_dir: Path, cli: KaggleCLI, poll_seconds: float, timeout: float,
@@ -239,7 +296,7 @@ def _finish(record: dict[str, Any], out_dir: Path, cli: KaggleCLI, poll_seconds:
     file_pattern = None if record.get("downloaded") in (None, "everything") else record["downloaded"]
     if record["status"] == "running":
         try:
-            record["status"] = wait(slug, poll_seconds, timeout, cli, sleep=sleep, on_status=on_status)
+            record["status"] = _wait_with_failover(record, cli, poll_seconds, timeout, sleep, on_status, clock)
         except KaggleError as e:
             record.update(status="failed", error=str(e))
     if "pushed_at" in record:
