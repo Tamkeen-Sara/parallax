@@ -9,7 +9,6 @@ they have no clips.
 
 from __future__ import annotations
 
-import datetime as _dt
 import hashlib
 from pathlib import Path
 from typing import Any, Optional
@@ -18,6 +17,7 @@ import cv2
 import numpy as np
 
 from parallax.core.context import Context
+from parallax.core.sitetime import local
 from parallax.perception.video import Feed
 
 MAX_CLIP_SECONDS = 60.0
@@ -236,7 +236,7 @@ def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float, eve
 
 
 def _stamp(img, camera_id: str, ts: float, event: Optional[dict[str, Any]] = None) -> None:
-    text = f"{camera_id}  {_dt.datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S')}"
+    text = f"{camera_id}  {local(ts).strftime('%Y-%m-%d %H:%M:%S')}"
     cv2.rectangle(img, (0, 0), (img.shape[1], 22), EVENT_RED if event else (20, 20, 20), -1)
     if event:
         text += f"   {_event_label(event)}"

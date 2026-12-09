@@ -15,7 +15,6 @@ Two backends:
 
 from __future__ import annotations
 
-import datetime as _dt
 import json
 import re
 from pathlib import Path
@@ -25,6 +24,7 @@ import cv2
 import numpy as np
 
 from parallax.core.onnx import onnx_providers
+from parallax.core.sitetime import local
 from parallax.modules.base import Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import HistogramEmbedder
 from parallax.modules.search.image_query import ImageSearcher, ImageSearchError
@@ -172,14 +172,14 @@ class SearchModule(Module):
         camera_id = camera_id or parsed["camera_id"]
         docs = self.ctx.store.query("tracklet", camera_id=camera_id, ts_from=ts_from, ts_to=ts_to, limit=5000)
         if parsed["day"] is not None and docs:
-            days = sorted({_dt.datetime.fromtimestamp(d["start_ts"]).date() for d in self.ctx.store.query("tracklet", limit=5000)})
+            days = sorted({local(d["start_ts"]).date() for d in self.ctx.store.query("tracklet", limit=5000)})
             if 1 <= parsed["day"] <= len(days):
                 want = days[parsed["day"] - 1]
-                docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).date() == want]
+                docs = [d for d in docs if local(d["start_ts"]).date() == want]
         if parsed["after_hour"] is not None:
-            docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).hour >= parsed["after_hour"]]
+            docs = [d for d in docs if local(d["start_ts"]).hour >= parsed["after_hour"]]
         if parsed["before_hour"] is not None:
-            docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).hour < parsed["before_hour"]]
+            docs = [d for d in docs if local(d["start_ts"]).hour < parsed["before_hour"]]
         results = []
         if self.text_image is not None:
             q = self.text_image.embed_text(query)
@@ -228,7 +228,7 @@ class SearchModule(Module):
             return {"status": "failed", "reason": "search.vlm_rerank is on but agent.vlm_base_url is not set"}
         import cv2
 
-        from parallax.modules.search.rerank import RerankError, VlmReranker
+        from parallax.modules.search.rerank import VlmReranker
 
         def load_crop(row: dict[str, Any]):
             ref = row.get("thumb_ref")
@@ -306,7 +306,7 @@ class SearchModule(Module):
             })
         for r in rows[:3]:
             claims.append({
-                "text": f"Tracklet {r['tracklet_id']} on {r['camera_id']} at {_dt.datetime.fromtimestamp(r['ts']).strftime('%d %b %H:%M:%S')} looks similar to tracklet {tracklet_id} in clothing and build (similarity {r['score']:.2f}); this is not a confirmed match.",
+                "text": f"Tracklet {r['tracklet_id']} on {r['camera_id']} at {local(r['ts']).strftime('%d %b %H:%M:%S')} looks similar to tracklet {tracklet_id} in clothing and build (similarity {r['score']:.2f}); this is not a confirmed match.",
                 "topic": f"image_search:{tracklet_id}={r['tracklet_id']}",
                 "confidence": max(0.0, min(1.0, float(r["score"]))),
                 "direct_data": False,
@@ -334,7 +334,7 @@ class SearchModule(Module):
                 continue
             who = r["global_id"] or "an unidentified person"
             claims.append({
-                "text": f"{who} on {r['camera_id']} at {_dt.datetime.fromtimestamp(r['ts']).strftime('%d %b %H:%M:%S')} matches the description (score {r['score']:.2f}; {', '.join(r['matched']) or 'no attribute matched'}).",
+                "text": f"{who} on {r['camera_id']} at {local(r['ts']).strftime('%d %b %H:%M:%S')} matches the description (score {r['score']:.2f}; {', '.join(r['matched']) or 'no attribute matched'}).",
                 "topic": f"search:{description}={who}",
                 "confidence": float(r["score"]),
                 "direct_data": False,

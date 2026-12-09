@@ -87,3 +87,12 @@ output under `site_model/`. U2 needs a reduced version of the 3D model for the b
   logger.
 - KRTD camera models exist for 6 of the 12 selected cameras (G339, G340, G341, G424, G505, G506).
   P3's ground plane projection works on those six.
+
+### Site time zones that are not known
+
+Every site file now declares the time zone its recording times are written in (default
+`Asia/Karachi`). MEVA site A is recorded at UTC minus four hours (Kitware's KRTD and GPS notes). The
+CHIRLA site file is left on the default because its zone is not stated in the dataset release; until
+it is confirmed, CHIRLA wall clock readings (days, hours) may be off by a fixed amount, which does not
+affect Re-ID or MTMC scores but does affect any time of day statistic. The site A store in PostgreSQL
+was built before this rule with times read on a Pakistan laptop clock and must be reset and replayed.

@@ -16,7 +16,6 @@ An alert never carries pixels: only ids, kinds, times, scores and the rule's own
 
 from __future__ import annotations
 
-import datetime as dt
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -26,6 +25,7 @@ import numpy as np
 
 from parallax.alerts.rules import SEVERITY_ORDER, AlertRule, RuleBook
 from parallax.core.ids import stable_id
+from parallax.core.sitetime import local
 
 STATES = ("raised", "acknowledged", "resolved", "false_alarm")
 NEXT_STATES = {"raised": ("acknowledged", "resolved", "false_alarm"), "acknowledged": ("resolved", "false_alarm")}
@@ -164,7 +164,7 @@ def _inside(pt: tuple[float, float], zone: list[list[float]]) -> bool:
 
 
 def _in_hours(ts: float, hours: list[float]) -> bool:
-    t = dt.datetime.fromtimestamp(ts)
+    t = local(ts)
     h = t.hour + t.minute / 60.0
     start, end = float(hours[0]), float(hours[1])
     return start <= h < end if start <= end else (h >= start or h < end)

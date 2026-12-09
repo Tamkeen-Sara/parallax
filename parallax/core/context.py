@@ -25,6 +25,9 @@ class Context:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "Context":
+        from parallax.core.sitetime import set_site_timezone
+
+        set_site_timezone(settings.timezone)
         s = settings.store
         ctx = cls(
             settings=settings,

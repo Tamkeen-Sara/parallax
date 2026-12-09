@@ -140,7 +140,7 @@ def test_the_site_a_models_put_the_ground_in_front_of_each_camera():
 def test_a_track_walked_by_a_gps_logger_is_matched_and_the_shifted_clock_is_not(tmp_path):
     import gzip
     import json as _json
-    from datetime import timedelta, timezone
+    from datetime import timezone
 
     from parallax.spatial.evaluate import evaluate, load_gps, match_path
     from parallax.spatial.ground import latlon_from_enu
@@ -149,17 +149,18 @@ def test_a_track_walked_by_a_gps_logger_is_matched_and_the_shifted_clock_is_not(
     _walk(ctx, tmp_path)
     lat0, lon0 = 39.04977294, -85.52924953
     # The logger walks the same line at the same wall time: 0 to 4 m north over four seconds, then on
-    # north at the same pace, with a point every second, recorded in UTC (local time plus four hours).
+    # north at the same pace, with a point every second, recorded in UTC. Platform timestamps are true
+    # Unix times, so the UTC reading of the same instant needs no shift.
     rows = []
     for k in range(-20, 40):
         lat, lon = latlon_from_enu(0.0, k * 1.0, lat0, lon0)
-        utc = datetime.fromtimestamp(T0 + k) + timedelta(hours=4)
+        utc = datetime.fromtimestamp(T0 + k, timezone.utc)
         rows.append({"logger": "G1", "utc": utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "lat": lat, "lon": lon})
     gz = tmp_path / "gps.jsonl.gz"
     with gzip.open(gz, "wt", encoding="utf-8") as f:
         f.write("\n".join(_json.dumps(r) for r in rows))
     ctx.settings.spatial.truth_gps = str(gz)
-    gps = load_gps(str(gz), lat0, lon0, -4.0)
+    gps = load_gps(str(gz), lat0, lon0)
     assert gps["G1"][0][20] == pytest.approx(T0)
     path = identity_path(ctx, "P1")["segments"][0]["ground_path"]
     m = match_path(path, gps, 0.0, 3.0)

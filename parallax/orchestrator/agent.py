@@ -30,7 +30,8 @@ from typing import Any, Callable, Optional
 import cv2
 import httpx
 
-from parallax.core.schemas import Case, ClaimStatus, Severity, Verdict
+from parallax.core.schemas import Case, Severity, Verdict
+from parallax.core.sitetime import local
 from parallax.modules.base import ToolSpec
 from parallax.orchestrator.board import EvidenceBoard
 from parallax.orchestrator.llm import (
@@ -242,7 +243,7 @@ class Orchestrator:
                     log("tool_call", "orchestrator", {"name": call.name, "arguments": call.arguments, "output": out}, case_id=case.case_id)
                 history.append({"name": call.name, "arguments": call.arguments, "summary": _summary(out)})
                 for cl in out.get("claims", []):
-                    c = board.add(cl["text"], out.get("_source") or call.name, cl.get("topic", ""), cl.get("confidence", 0.5), cl.get("direct_data", False), cl.get("evidence_refs"))
+                    board.add(cl["text"], out.get("_source") or call.name, cl.get("topic", ""), cl.get("confidence", 0.5), cl.get("direct_data", False), cl.get("evidence_refs"))
                     if cl.get("topic", "").startswith(("identity:", "search_rank:")):
                         gid = cl["topic"].split("=")[-1]
                         if gid and gid != "None" and gid not in identities:
@@ -316,6 +317,5 @@ def _summary(out: dict[str, Any]) -> str:
 
 
 def _fmt(ts: float) -> str:
-    import datetime as _dt
 
-    return _dt.datetime.fromtimestamp(ts).strftime("%d %b %Y %H:%M:%S")
+    return local(ts).strftime("%d %b %Y %H:%M:%S")

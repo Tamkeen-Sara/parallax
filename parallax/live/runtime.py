@@ -9,7 +9,6 @@ the clock jumps across the gap between sessions.
 
 from __future__ import annotations
 
-import datetime as _dt
 import hashlib
 import queue
 import random
@@ -22,10 +21,11 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
+from parallax.alerts.engine import AlertEngine, HealthMonitor, MovementMonitor, Signal
 from parallax.core.context import Context
 from parallax.core.ids import stable_id
 from parallax.core.schemas import Camera, Event, EventStatus, Verdict
-from parallax.alerts.engine import AlertEngine, HealthMonitor, MovementMonitor, Signal
+from parallax.core.sitetime import local
 from parallax.live.activity import ActivityLog
 from parallax.modules.anomaly.module import AnomalyModule
 from parallax.modules.base import FrameContext, ToolSpec
@@ -498,7 +498,7 @@ class Runtime:
             b = [int(v) for v in ob.bbox.as_list()]
             cv2.rectangle(img, (b[0], b[1]), (b[2], b[3]), (0, 165, 255), 1)
         cam = self.cameras.get(fr.camera_id)
-        stamp = _dt.datetime.fromtimestamp(fr.ts).strftime("%Y-%m-%d %H:%M:%S")
+        stamp = local(fr.ts).strftime("%Y-%m-%d %H:%M:%S")
         cv2.rectangle(img, (0, 0), (img.shape[1], 22), (20, 20, 20), -1)
         cv2.putText(img, f"{fr.camera_id}  {cam.name if cam else ''}", (6, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1, cv2.LINE_AA)
         cv2.putText(img, stamp, (img.shape[1] - 150, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1, cv2.LINE_AA)

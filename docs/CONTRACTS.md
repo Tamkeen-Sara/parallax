@@ -267,7 +267,7 @@ interpolated across at most 12 seconds, since MEVA loggers record every 10 secon
 matched share, the median distance, and a control: the same matching with the GPS clock shifted by five
 minutes. It learns transits before the second day and reports the error of the held out moves against
 the learned pair medians, and how many held out moves had both ends matched to the same logger. GPS
-times are UTC; `spatial.truth_utc_offset_hours` turns them into the recordings' local time.
+times are UTC and platform timestamps are true Unix times, so the two are compared without a shift.
 
 ## Time
 
@@ -278,6 +278,15 @@ is corrected time: the recording's start time, plus the frame offset, plus the c
 applies an offset itself. `Frame.recorded_ts` is the time on the camera's own clock and is used
 only to key the perception cache, so changing an offset never invalidates a cache. The footage
 index records each video's offset and corrected start time.
+
+Every timestamp is a true Unix time. A site file declares `timezone`, an IANA name (default
+`Asia/Karachi`; MEVA site A uses `Etc/GMT+4`, which is UTC minus four hours because the IANA sign is
+inverted). Naive recording start times in the site file and times parsed from file names are read in
+that zone, never in the zone of the machine that runs, so a Kaggle machine in UTC and a laptop in
+Pakistan produce the same timestamps. `Context.from_settings` sets the process zone, and every wall
+clock reading (days, hours, clip labels, after hours rules, activity windows) goes through
+`parallax.core.sitetime.local`. A store written before this rule holds timestamps read in the building
+machine's zone and must be rebuilt from a fresh replay when that zone differed from the site's.
 
 ## Perception cache
 
@@ -293,6 +302,10 @@ holds only the sampled frames at the sampling rate, so frame k of the proxy is c
 recording; the site file sets `frame_size` on the recording so decoded frames are in the cache's
 coordinates. `CachedPerception` serves observations with the live frame's `ts` and `frame_idx` and keeps
 the served entry in `cache.current_frame` for channel consumers.
+
+Frame keys use the recorder's wall time on the site clock. `meta.timezone` records the zone the cache
+was built in; a cache from before that field carries `meta.utc_offset_s` (the building machine's UTC
+offset in seconds), and its keys are read with that offset so it still matches.
 
 Playback sessions (`group_sessions`): recordings of one day with no gap longer than
 `live.session_gap_s` play together; the clock jumps between sessions. The runtime and the cache builder

@@ -67,6 +67,8 @@ def test_cache_built_in_another_time_zone_still_matches(tmp_path):
             f["ts"] += shift
             for p in f["persons"]:
                 p["ts"] += shift
+    # Caches from before the site time zone stored the building machine's UTC offset and no zone.
+    data["meta"].pop("timezone", None)
     data["meta"]["utc_offset_s"] = time.localtime().tm_gmtoff - shift
     other = tmp_path / "tz_shifted.pkl"
     pickle.dump(data, open(other, "wb"))

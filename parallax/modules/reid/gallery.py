@@ -31,8 +31,13 @@ from scipy.optimize import linear_sum_assignment
 
 from parallax.core.config import ReIDConfig
 from parallax.core.schemas import ChannelScores, IdentityVerdict, IdentityVerdictKind
+from parallax.core.sitetime import local
 from parallax.modules.base import TrackletData
-from parallax.modules.reid.companion import CompanionGraph, make_trace, shared_walking_seconds
+from parallax.modules.reid.companion import (
+    CompanionGraph,
+    make_trace,
+    shared_walking_seconds,
+)
 from parallax.modules.reid.embedders import l2n
 from parallax.modules.reid.gait import GaitEncoder
 
@@ -361,7 +366,7 @@ class Gallery:
             b1 = feas[0][0] if feas else None
             b2 = feas[1][0] if len(feas) > 1 else None
             cands = [(gid, round(float(s), 4)) for s, gid in feas[:5]]
-            day = _day(r.start_ts)
+            _day(r.start_ts)
             if j < m and S[i, j] > INFEASIBLE / 4:
                 ident = ids[j]
                 sc = scored[(i, j)]
@@ -551,6 +556,5 @@ def _overlap(a0: float, a1: float, b0: float, b1: float, tol: float = 0.2) -> bo
 
 
 def _day(ts: float) -> str:
-    import datetime as _dt
 
-    return _dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+    return local(ts).strftime("%Y-%m-%d")

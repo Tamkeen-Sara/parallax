@@ -201,3 +201,7 @@ that would need a crossing much faster than anyone was seen to make. The ground 
 against the public GPS tracks of the MEVA actors: as published, the camera models' frame is turned
 half a circle from true north, and once corrected the paths meet the GPS tracks; matching each path
 to its nearest logger is only about twice as likely as chance, so both numbers are reported together.
+
+## 2026-12-09 09:40 (PKT): One time zone per site
+
+Recording start times carry no time zone, so the same recording became Unix times five hours apart on a Kaggle machine and a Pakistan laptop, which broke cache matching and would have broken GPS comparison. Each site now declares its time zone, naive times are read in it when the site file loads, and every wall clock reading (days, hours, clip labels, after hours rules) uses the site clock; old caches still match through the offset they stored. The site A database needs a fresh replay because it was written under the old rule.

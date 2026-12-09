@@ -19,9 +19,10 @@ from __future__ import annotations
 import json
 import statistics
 from collections import Counter, defaultdict
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+from parallax.core.sitetime import local
 
 LIMIT = 2_000_000
 # A tracklet is stored at its start time; one that began this long before the range can still
@@ -157,7 +158,7 @@ def occupancy(ctx: Any, ts_from: Optional[float] = None, ts_to: Optional[float] 
         for b in range(int(lo // bin_s), int(hi // bin_s) + 1):
             present[(t["camera_id"], b)].add(person_key(t))
         for h in range(int(lo // 3600), int(hi // 3600) + 1):
-            hourly[datetime.fromtimestamp(h * 3600).hour].add(person_key(t))
+            hourly[local(h * 3600).hour].add(person_key(t))
     series = [{"camera_id": cam, "bin_start": b * bin_s, "bin_end": (b + 1) * bin_s, "people": len(p)} for (cam, b), p in sorted(present.items())]
     peaks = {}
     for r in series:

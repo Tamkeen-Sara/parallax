@@ -1,0 +1,35 @@
+"""The site clock: naive times are read in the site's zone, never in the machine's."""
+
+from datetime import datetime, timezone
+
+import pytest
+
+from parallax.core import sitetime
+from parallax.core.config import Camera, Settings
+
+
+@pytest.fixture(autouse=True)
+def _restore_zone():
+    before = sitetime.site_timezone_name()
+    yield
+    sitetime.set_site_timezone(before)
+
+
+def test_a_naive_start_time_is_read_in_the_site_zone():
+    s = Settings(site="t", timezone="Etc/GMT+4", cameras=[Camera(camera_id="c", name="c", source="x.mp4", start_time=datetime(2018, 3, 7, 10, 0))])
+    # Etc/GMT+4 is four hours behind UTC, so 10:00 on the site clock is 14:00 UTC.
+    assert s.cameras[0].start_time.timestamp() == datetime(2018, 3, 7, 14, 0, tzinfo=timezone.utc).timestamp()
+
+
+def test_local_and_to_ts_round_trip_on_the_site_clock():
+    sitetime.set_site_timezone("Asia/Karachi")
+    ts = sitetime.to_ts(datetime(2026, 9, 1, 9, 0))
+    assert ts == datetime(2026, 9, 1, 4, 0, tzinfo=timezone.utc).timestamp()
+    assert sitetime.local(ts).hour == 9
+    sitetime.set_site_timezone("Etc/GMT+4")
+    assert sitetime.local(ts).hour == 0
+
+
+def test_an_unknown_zone_is_refused():
+    with pytest.raises(ValueError):
+        Settings(site="t", timezone="Mars/Olympus")

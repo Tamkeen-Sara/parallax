@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from parallax.core.schemas import Camera
 
@@ -220,9 +220,6 @@ class SpatialConfig(BaseModel):
     truth_gps: Optional[str] = Field(
         default=None, description="Public GPS truth of the actors, one JSON object per line (gzip allowed), with utc, lat, lon and logger"
     )
-    truth_utc_offset_hours: float = Field(
-        default=-4.0, description="Offset of the local time the recordings are named in from UTC (MEVA names its files in UTC-4)"
-    )
     transitions_file: Optional[str] = Field(
         default=None, description="Learned camera to camera transition times, written by parallax spatial transitions"
     )
@@ -372,6 +369,13 @@ class AlertsConfig(BaseModel):
 
 class Settings(BaseModel):
     site: str = "demo"
+    timezone: str = Field(
+        default="Asia/Karachi",
+        description=(
+            "IANA time zone the site's recordings are named and timed in, such as Asia/Karachi, or Etc/GMT+4 for a fixed "
+            "UTC-4. Naive start times are read in it, so a recording gets the same Unix time on every machine"
+        ),
+    )
     strict_models: Optional[bool] = Field(
         default=None,
         description="Stop at start up when a stand-in model would run. Unset means on for every site except the synthetic demo",
@@ -410,6 +414,25 @@ class Settings(BaseModel):
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     analytics: AnalyticsConfig = Field(default_factory=AnalyticsConfig)
     spatial: SpatialConfig = Field(default_factory=SpatialConfig)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, v: str) -> str:
+        from parallax.core.sitetime import zone_of
+
+        zone_of(v)
+        return v
+
+    @model_validator(mode="after")
+    def _start_times_on_the_site_clock(self) -> "Settings":
+        """A start time without a zone is a wall-clock reading on the site's clock."""
+        from parallax.core.sitetime import zone_of
+
+        z = zone_of(self.timezone)
+        for cam in self.cameras:
+            if cam.start_time is not None and cam.start_time.tzinfo is None:
+                cam.start_time = cam.start_time.replace(tzinfo=z)
+        return self
     timetable: TimetableConfig = Field(default_factory=TimetableConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,

@@ -69,5 +69,5 @@ def test_claude_md_names_the_plan_owners():
 
 def test_claude_md_states_the_campus_rules():
     text = (ROOT / "CLAUDE.md").read_text(encoding="utf-8").lower()
-    for phrase in ("footage folder is read only", "goes to any external service", "lab workstation", "qwen3"):
+    for phrase in ("footage folder is read only", "goes to an external model", "lab workstation", "qwen3"):
         assert phrase in text, phrase

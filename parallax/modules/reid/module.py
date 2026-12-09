@@ -21,14 +21,15 @@ import cv2
 import numpy as np
 
 from parallax.core.schemas import IdentityVerdict, IdentityVerdictKind
+from parallax.core.sitetime import local
 from parallax.modules.base import FrameContext, Module, ToolSpec, TrackletData
 from parallax.modules.reid.consolidate import Seen, assign_unassigned, find_merges
 from parallax.modules.reid.embedders import build_embedder
 from parallax.modules.reid.gait import build_gait
 from parallax.modules.reid.gallery import Gallery, _day
-from parallax.spatial.transitions import TransitPrior
 from parallax.modules.reid.replay_match import best_repeat
 from parallax.modules.reid.tracklets import TrackletBuilder
+from parallax.spatial.transitions import TransitPrior
 
 
 def safe_ref(tracklet_id: str) -> str:
@@ -686,6 +687,5 @@ class ReIDModule(Module):
 
 
 def _fmt(ts: float) -> str:
-    import datetime as _dt
 
-    return _dt.datetime.fromtimestamp(ts).strftime("%d %b %H:%M:%S")
+    return local(ts).strftime("%d %b %H:%M:%S")

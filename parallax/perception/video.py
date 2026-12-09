@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 from parallax.core.schemas import Camera
+from parallax.core.sitetime import local, to_ts
 
 
 @dataclass
@@ -62,7 +63,7 @@ class Feed:
         stem = Path(self.cam.source).stem
         for part in stem.split("_"):
             try:
-                return datetime.strptime(part, "%Y%m%dT%H%M%S").timestamp()
+                return to_ts(datetime.strptime(part, "%Y%m%dT%H%M%S"))
             except ValueError:
                 continue
         return time.time()
@@ -144,7 +145,7 @@ def group_sessions(cameras: list[Camera], sample_fps: float = 5.0, gap_s: float 
     sessions: list[list[Camera]] = []
     end, day = None, None
     for start, stop, c in sorted(spans, key=lambda s: s[0]):
-        d = datetime.fromtimestamp(start).strftime("%Y-%m-%d")
+        d = local(start).strftime("%Y-%m-%d")
         if end is None or d != day or start - end > gap_s:
             sessions.append([])
             end, day = stop, d

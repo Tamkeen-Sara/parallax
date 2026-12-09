@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as _dt
 import json
 import shutil
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import Any, Optional
 
 from parallax.core.config import Settings, load_settings
 from parallax.core.context import Context
+from parallax.core.sitetime import local
 
 
 def reset_store(settings: Settings) -> None:
@@ -49,10 +49,10 @@ def _first_days(sessions: list[list[Any]], days: int) -> list[list[Any]]:
 def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = None) -> dict[str, Any]:
     """Run Module 2 headless over the first ``calibration_days`` recording days, which must carry
     ground truth, and write the site calibration file. Later days are left for testing."""
-    from parallax.modules.reid.calibrate import calibrate, save
-    from parallax.live.runtime import Runtime
-
     import tempfile
+
+    from parallax.live.runtime import Runtime
+    from parallax.modules.reid.calibrate import calibrate, save
 
     settings = load_settings(site)
     ensure_footage(settings)
@@ -77,7 +77,7 @@ def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = No
     cal = calibrate(rt.reid.gallery, collected)
     cal["embedder"] = rt.reid.embedder.name
     cal["gait"] = rt.reid.gait.name
-    cal["calibrated_on"] = sorted({_dt.datetime.fromtimestamp(t.record.start_ts).strftime("%Y-%m-%d") for t in collected})
+    cal["calibrated_on"] = sorted({local(t.record.start_ts).strftime("%Y-%m-%d") for t in collected})
     cal["tracklets"] = len(collected)
     save(cal, target)
     rt.stop()

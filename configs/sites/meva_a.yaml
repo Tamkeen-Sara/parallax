@@ -9,6 +9,8 @@
 # original size so they match the cache's boxes. The small truth files are in configs/meva/site_a.
 site_id: meva_a
 data_class: public
+# MEVA names its recordings in local time, which Kitware gives as UTC-4 (the IANA name inverts the sign).
+timezone: Etc/GMT+4
 cameras:
 - camera_id: G326
   name: MEVA G326
@@ -1056,7 +1058,7 @@ spatial:
   # P3. The six outdoor cameras with a public KRTD model share MEVA's east, north, up frame in metres;
   # its origin is given by the MEVA camera model notes. The camera centres stand 5 to 15 m above that
   # origin, so the ground is taken as z = 0. The indoor cameras and the other outdoor ones have no
-  # model, so their sightings have no ground path. GPS truth is in UTC and the file names in UTC-4.
+  # model, so their sightings have no ground path. GPS truth is in UTC; the site's timezone places the recordings.
   camera_models:
     G339: configs/meva/site_a/camera_models/2018-03-05.14-20-00.14-25-00.school.G339.krtd
     G340: configs/meva/site_a/camera_models/2018-03-07.11-45-09.11-50-09.bus.G340.krtd
@@ -1073,7 +1075,6 @@ spatial:
   # candidates tried (none, swapped axes, either axis negated, both negated) only this one fits.
   frame_rotation_deg: 180
   truth_gps: configs/meva/site_a/gps.jsonl.gz
-  truth_utc_offset_hours: -4
   transitions_file: data/meva_a/transitions.json
 agent:
   # The local reasoning model is the default (C10, M4). Point base_url at the OpenAI-compatible

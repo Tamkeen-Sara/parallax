@@ -35,5 +35,7 @@ def test_site_config_loads_as_settings(tmp_path):
     p.write_text(yaml.safe_dump(chirla_site.site_config(rec, "sidecar", "sidecar")))
     s = load_settings(p)
     assert s.site == "chirla_b" and s.site_id == "chirla_b" and s.cameras[0].site == "chirla_b"
-    assert s.cameras[0].start_time == datetime(2023, 6, 2, 12, 9, 7)
+    # Naive start times in a site file are read on the site clock (Settings.timezone).
+    assert s.cameras[0].start_time.replace(tzinfo=None) == datetime(2023, 6, 2, 12, 9, 7)
+    assert s.cameras[0].start_time.tzinfo is not None
     assert s.perception.detector == "sidecar"

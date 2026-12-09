@@ -26,25 +26,26 @@ from typing import Any, Optional
 import numpy as np
 
 from parallax.core.schemas import ObjectObservation, Observation
+from parallax.core.sitetime import local, zone_of
 from parallax.perception.pipeline import PerceptionResult
 from parallax.perception.video import Frame
 
 
-def frame_key(camera_id: str, ts: float, utc_offset_s: Optional[float] = None) -> tuple[str, str]:
+def frame_key(camera_id: str, ts: float, utc_offset_s: Optional[float] = None, timezone: Optional[str] = None) -> tuple[str, str]:
     """Camera and the footage's wall-clock time, to the hundredth of a second.
 
-    Recording start times carry no time zone, so a Kaggle machine (UTC) and a laptop in Pakistan
-    (UTC+5) turn the same start time into Unix times five hours apart. The wall-clock reading of
-    each frame, in the time zone of the machine that computed ``ts``, is the same on both, so
-    frames are matched on that. ``utc_offset_s`` is that machine's offset; None means this one.
+    Frames are matched on the wall-clock reading of the recording, which every machine agrees on.
+    A timestamp of this platform is a true Unix time on the site's clock (``parallax.core.sitetime``),
+    so its wall-clock reading is taken in the site's zone, or in ``timezone`` when a cache names the
+    zone it was built in. Caches built before sites had a zone hold Unix times read in the zone of the
+    machine that built them; ``utc_offset_s`` is that machine's offset and gives the same reading.
     """
     ts = round(float(ts), 2)
-    t = dt.datetime.fromtimestamp(ts) if utc_offset_s is None else dt.datetime(1970, 1, 1) + dt.timedelta(seconds=ts + utc_offset_s)
+    if utc_offset_s is not None:
+        t = dt.datetime(1970, 1, 1) + dt.timedelta(seconds=ts + utc_offset_s)
+    else:
+        t = local(ts, zone_of(timezone) if timezone else None)
     return camera_id, t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{round(t.microsecond / 10000) % 100:02d}"
-
-
-def _local_utc_offset_s() -> float:
-    return float(time.localtime().tm_gmtoff)
 
 
 def sessions_of(settings) -> list[list]:
@@ -185,7 +186,7 @@ def build_cache(settings, out_path: str | Path, appearance_dir: Optional[Path] =
         "site": settings.site, "detector": settings.perception.detector, "fallback_detector": settings.perception.fallback_detector,
         "pose": settings.perception.pose, "sample_fps": settings.perception.sample_fps, "embedder": embedder.name,
         "appearance": appearance_version, "frames": n, "seconds": round(time.time() - t0, 1),
-        "utc_offset_s": _local_utc_offset_s(),
+        "timezone": settings.timezone,
         "channels": {ch.name: {"model": ch.model, "every_s": ch.every_s} for ch in channels},
         "proxies": proxies,
     }
@@ -205,9 +206,11 @@ class PerceptionCache:
         self.path = str(path)
         self.meta: dict[str, Any] = data["meta"]
         self.sessions: list[list[dict[str, Any]]] = data["sessions"]
-        # Caches written before the offset was recorded were all built on Kaggle, which runs in UTC.
-        offset = float(self.meta.get("utc_offset_s", 0.0))
-        self.index = {frame_key(f["camera_id"], f["ts"], offset): f for s in self.sessions for f in s}
+        # A cache names the site zone it was built in. Older caches recorded the builder's UTC offset
+        # instead, and the oldest recorded neither; those were all built on Kaggle, which runs in UTC.
+        tz = self.meta.get("timezone")
+        offset = None if tz else float(self.meta.get("utc_offset_s", 0.0))
+        self.index = {frame_key(f["camera_id"], f["ts"], offset, tz): f for s in self.sessions for f in s}
         self.current_embs: np.ndarray = np.zeros((0, 1), np.float32)
         # The cached frame being served, so consumers of the extra channels (face, SigLIP) read
         # the records of the same frame as perception.
@@ -285,7 +288,7 @@ def merge_caches(paths: list[str | Path], out_path: str | Path) -> dict[str, Any
         with open(p, "rb") as fh:
             loaded.append(pickle.load(fh))
     first = loaded[0]["meta"]
-    same = ("site", "detector", "pose", "sample_fps", "embedder", "appearance", "utc_offset_s", "channels")
+    same = ("site", "detector", "pose", "sample_fps", "embedder", "appearance", "utc_offset_s", "timezone", "channels")
     for d in loaded[1:]:
         diff = [k for k in same if d["meta"].get(k) != first.get(k)]
         if diff:

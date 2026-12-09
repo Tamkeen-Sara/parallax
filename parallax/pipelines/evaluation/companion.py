@@ -21,6 +21,7 @@ from typing import Any, Optional
 from parallax.core.config import Settings
 from parallax.core.context import Context
 from parallax.core.schemas import Camera
+from parallax.core.sitetime import local
 from parallax.pipelines.evaluation.runner import SkipSuite
 
 
@@ -59,7 +60,7 @@ def run_scenario(footage: Path, work: Path, prior: bool, overrides: Optional[dic
 
 
 def _day(ts: float) -> str:
-    return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+    return local(ts).strftime("%Y-%m-%d")
 
 
 def gid_to_person(rows: list[dict[str, Any]]) -> dict[str, str]:

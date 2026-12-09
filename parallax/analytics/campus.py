@@ -22,12 +22,21 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
-from datetime import datetime
 from typing import Any, Callable, Iterable, Optional
 
 from parallax.analytics import public
+from parallax.core.sitetime import local
 from parallax.core.timetable import Timetable, load_timetable
-from parallax.pipelines.gt.labels import ACTIVITY, LIGHTING, NOTABLE_FAMILY, OBJECT_CLASS, POSTURE, QUALITY, ROOM_STATE, TEACHER_ACTIVITY
+from parallax.pipelines.gt.labels import (
+    ACTIVITY,
+    LIGHTING,
+    NOTABLE_FAMILY,
+    OBJECT_CLASS,
+    POSTURE,
+    QUALITY,
+    ROOM_STATE,
+    TEACHER_ACTIVITY,
+)
 
 ROLES = ("student", "teacher")
 DIRECTIONS = ("in", "out")
@@ -356,7 +365,7 @@ def corridor_flows(ctx: Any, ts_from: float, ts_to: float, bin_s: Optional[float
 
 def unusual_events(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] = None) -> dict[str, Any]:
     def week(ts: float) -> str:
-        y, w, _ = datetime.fromtimestamp(ts).isocalendar()
+        y, w, _ = local(ts).isocalendar()
         return f"{y}-W{w:02d}"
 
     events: dict[tuple[str, str], Counter] = defaultdict(Counter)

@@ -18,22 +18,22 @@ from __future__ import annotations
 import gzip
 import json
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 import numpy as np
 
 from parallax.core.context import Context
+from parallax.core.sitetime import local, to_ts
 from parallax.spatial import transitions as tr
 from parallax.spatial.ground import enu_from_latlon
 from parallax.spatial.trajectory import SpatialSite, segment_path
 
 
-def load_gps(path: str | Path, lat0: float, lon0: float, utc_offset_hours: float) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Each logger's points as site timestamps and east, north metres. The site clock reads the
-    recordings' local wall time on this machine, so UTC is moved to that wall time first and then
-    read the same way, which keeps both on one clock whatever machine runs this."""
+def load_gps(path: str | Path, lat0: float, lon0: float) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Each logger's points as Unix times and east, north metres. GPS times are UTC and platform
+    timestamps are true Unix times on the site's clock, so no shift is needed."""
     p = Path(path)
     opener = gzip.open if p.suffix == ".gz" else open
     per: dict[str, list[tuple[float, float, float]]] = defaultdict(list)
@@ -42,8 +42,7 @@ def load_gps(path: str | Path, lat0: float, lon0: float, utc_offset_hours: float
             if not line.strip():
                 continue
             r = json.loads(line)
-            utc = datetime.strptime(r["utc"], "%Y-%m-%dT%H:%M:%SZ")
-            ts = (utc + timedelta(hours=utc_offset_hours)).timestamp()
+            ts = datetime.strptime(r["utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
             e, n = enu_from_latlon(float(r["lat"]), float(r["lon"]), lat0, lon0)
             per[str(r["logger"])].append((ts, e, n))
     out = {}
@@ -121,7 +120,7 @@ def evaluate(ctx: Context, split_ts: Optional[float] = None, match_radius_m: flo
     matched: dict[str, dict[str, Any]] = {}
     camera_of = {d["tracklet_id"]: d["camera_id"] for d in docs}
     if sp.truth_gps and site.has_origin:
-        gps = load_gps(sp.truth_gps, sp.origin_lat, sp.origin_lon, sp.truth_utc_offset_hours)  # type: ignore[arg-type]
+        gps = load_gps(sp.truth_gps, sp.origin_lat, sp.origin_lon)  # type: ignore[arg-type]
         control = 0
         per_cam: dict[str, list[float]] = defaultdict(list)
         for tid, p in paths.items():
@@ -145,8 +144,8 @@ def evaluate(ctx: Context, split_ts: Optional[float] = None, match_radius_m: flo
         result["path_error"] = None
         result["path_error_note"] = "this site has no GPS truth or no model origin"
     if split_ts is None and docs:
-        days = sorted({datetime.fromtimestamp(d["start_ts"]).date() for d in docs})
-        split_ts = datetime.combine(days[1], datetime.min.time()).timestamp() if len(days) > 1 else None
+        days = sorted({local(d["start_ts"]).date() for d in docs})
+        split_ts = to_ts(datetime.combine(days[1], datetime.min.time())) if len(days) > 1 else None
     if split_ts is not None:
         learned = tr.learn([d for d in docs if d["start_ts"] < split_ts], key=key)
         medians = {(r["from_camera"], r["to_camera"]): r["median_s"] for r in learned["pairs"]}
