@@ -34,8 +34,9 @@ services:
     profiles: [postgres]
   # The reasoning agent's local model server (OpenAI compatible at http://localhost:11434/v1). Start it with
   # docker compose --profile agent up -d ollama, then pull the model once:
-  # docker compose exec ollama ollama pull qwen3:8b. Models stay in the named volume, so a restart keeps them.
-  # Without an NVIDIA GPU it runs on the CPU, which is slow but keeps every prompt on this machine.
+  # docker compose exec ollama ollama pull qwen3:1.7b (a laptop CPU; qwen3:8b on the lab workstation).
+  # Models stay in the named volume, so a restart keeps them. Without an NVIDIA GPU it runs on the CPU,
+  # which is slow (about 6 tokens a second for qwen3:1.7b on the laptop) but keeps every prompt here.
   ollama:
     image: ollama/ollama:0.12.6
     ports: ["11434:11434"]

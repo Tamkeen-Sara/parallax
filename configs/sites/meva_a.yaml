@@ -1077,11 +1077,17 @@ spatial:
   truth_gps: configs/meva/site_a/gps.jsonl.gz
   transitions_file: data/meva_a/transitions.json
 agent:
-  # The local reasoning model is the default (C10, M4). Point base_url at the OpenAI-compatible
-  # server on the lab workstation.
+  # The local reasoning model is the default (C10, M4). On a laptop CPU, qwen3:1.7b in the Ollama
+  # container (docker compose --profile agent up -d ollama) is the size that fits; on the lab
+  # workstation, set model and fallback_model to qwen3:8b and base_url to its server.
+  # Measured on 10 December 2026 on the laptop CPU: one reasoning step with two tools took 71 s for
+  # about 400 tokens (5.7 tokens a second), so the time limits below allow several minutes per case.
   provider: openai_compatible
-  model: qwen3:8b
+  model: qwen3:1.7b
   base_url: http://localhost:11434/v1
+  fallback_model: qwen3:1.7b
+  llm_timeout_s: 240
+  max_seconds: 900
 # PostgreSQL with pgvector (docker compose --profile postgres up -d). SQLite is a stand-in on this
 # site (S1); sites share the database and are kept apart by site id.
 store:

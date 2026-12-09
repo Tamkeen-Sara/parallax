@@ -225,3 +225,7 @@ Operators had no view of the site as a whole, so Monitor gained a 3D view that d
 ## 2026-12-09 23:57 (PKT): Campus site view with the right camera ids
 
 The SEECS floor plan names its cameras by folder code (F01 and so on), while the local campus sites name the same camera cr01, so the 3D view could not connect the plan to the site's live feed. A site can now map its own ids onto the plan's ids, and the plan marks which of its cameras the site actually streams: those open a feed, the rest are drawn faded with a note. A mapping to a camera the plan does not have is refused instead of silently ignored.
+
+## 2026-12-10 00:19 (PKT): A local reasoning model that runs on the laptop
+
+The 8B Qwen3 model needed more memory than the laptop's Docker allowance, so the agent could not run here. Site A now uses qwen3:1.7b in the local Ollama container, which answered a realistic two-tool reasoning step correctly in 71 seconds on the CPU (about 6 tokens a second); the agent's per-answer and per-case time limits were raised to match, and the lab workstation keeps the 8B model.
