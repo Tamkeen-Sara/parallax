@@ -30,10 +30,10 @@ const Ctx = createContext<SessionState | null>(null);
 export function homeFor(session: Session | null): string {
   if (!session) return "/";
   const r = session.roles;
-  if (r.includes("admin") || r.includes("site_admin")) return "/admin/overview";
-  if (r.includes("operator") || r.includes("viewer")) return "/live";
-  if (r.includes("annotator")) return "/work";
-  if (r.includes("adjudicator")) return "/adjudicate";
+  if (r.includes("admin") || r.includes("site_admin")) return "/admin";
+  if (r.includes("operator") || r.includes("viewer")) return "/monitor";
+  if (r.includes("annotator")) return "/label";
+  if (r.includes("adjudicator")) return "/label";
   return "/";
 }
 

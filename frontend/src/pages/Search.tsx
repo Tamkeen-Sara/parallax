@@ -2,10 +2,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type SearchResponse } from "../api";
 import { useSite } from "../cameras";
-import { Empty, ErrorNote, GidChip, Loading, PageHeader, SearchTabs, Thumb } from "../components/ui";
+import { Empty, ErrorNote, GidChip, Loading, PageHeader, Thumb } from "../components/ui";
 import { fmtDateTime, fmtPct } from "../util";
 import PhotoSearch from "./PhotoSearch";
-import { useSession } from "../session";
 
 function toTs(v: string): number | undefined {
   if (!v) return undefined;
@@ -27,30 +26,22 @@ function parsedTerms(p: SearchResponse["parsed"]): string[] {
     .map(([k, v]) => `${k.replace(/_/g, " ")}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v)}`);
 }
 
+// Search by description. Search by photo is its own screen (/investigate/photo-search), since it is
+// logged and limited to accounts that may act.
 export default function SearchPage() {
-  const [mode, setMode] = useState<"text" | "photo">("text");
-  // Search by photo is logged and limited to operators; a viewer searches by description only.
-  const { canAct: canPhoto } = useSession();
-
   return (
     <div className="page">
-      <SearchTabs />
-      <PageHeader
-        title="Search"
-        sub={mode === "text" ? "Describe a person in plain words. Results are ranked tracklets, one crop per sighting." : "Find tracklets that look like a person in a photo. Faces are hidden and the search is logged."}
-      />
-      <div className="seg seg-wrap" role="group" aria-label="Search method">
-        <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
-          By description
-        </button>
-        {canPhoto ? (
-          <button type="button" aria-pressed={mode === "photo"} onClick={() => setMode("photo")}>
-            By photo
-          </button>
-        ) : null}
-      </div>
-      {mode === "photo" && canPhoto ? <PhotoSearch /> : null}
-      {mode === "text" ? <DescriptionSearch /> : null}
+      <PageHeader title="Search" sub="Describe a person in plain words. Results are ranked tracklets, one crop per sighting." />
+      <DescriptionSearch />
+    </div>
+  );
+}
+
+export function PhotoSearchPage() {
+  return (
+    <div className="page">
+      <PageHeader title="Photo search" sub="Find tracklets that look like a person in a photo. Faces are hidden and the search is logged." />
+      <PhotoSearch />
     </div>
   );
 }
@@ -135,7 +126,7 @@ function DescriptionSearch() {
                 <article
                   key={r.tracklet_id}
                   className={`result${r.global_id ? " clickable" : ""}`}
-                  onClick={() => r.global_id && navigate(`/people/${encodeURIComponent(r.global_id)}`)}
+                  onClick={() => r.global_id && navigate(`/investigate/people/${encodeURIComponent(r.global_id)}`)}
                 >
                   <Thumb refId={r.thumb_ref} alt={`Sighting on ${cameraName(r.camera_id)}`} className="thumb-result" />
                   <div className="result-body">

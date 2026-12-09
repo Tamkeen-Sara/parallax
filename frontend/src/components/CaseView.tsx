@@ -55,7 +55,7 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
             <p className="case-question">{data.question}</p>
           ) : data.event_id ? (
             <p className="case-question">
-              Raised by event <Link to={`/events/${encodeURIComponent(data.event_id)}`}>{data.event_id}</Link>
+              Raised by event <Link to={`/investigate/events/${encodeURIComponent(data.event_id)}`}>{data.event_id}</Link>
             </p>
           ) : null}
         </div>

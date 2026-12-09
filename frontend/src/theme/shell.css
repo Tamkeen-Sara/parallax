@@ -1,0 +1,248 @@
+/*
+ * The five area shell (docs/mvp/IA.md, board Main). Colours come only from the theme tokens in
+ * themes.css: the rail sits on --base, the open area is a pill in --base-hover with a count badge,
+ * and its current screen carries a --pop rule on the left.
+ */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rail .brand {
+  padding: 4px 8px 18px;
+}
+
+.rail-area {
+  display: flex;
+  flex-direction: column;
+}
+
+.rail-area-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--base-muted);
+  font-size: 15px;
+  text-decoration: none;
+  transition:
+    background-color 0.2s var(--ease-out),
+    color 0.2s var(--ease-out);
+}
+
+.rail-area-link:hover {
+  color: var(--base-text);
+  background: color-mix(in srgb, var(--base-hover) 45%, transparent);
+}
+
+.rail-area-link.active {
+  background: var(--base-hover);
+  color: var(--base-text);
+  font-weight: 600;
+}
+
+.rail-area-link .nav-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--base-text);
+  color: var(--base-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rail-screens {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 8px 14px;
+  animation: rail-open 0.22s var(--ease-out);
+}
+
+.rail-screen {
+  padding: 6px 10px;
+  border-left: 2px solid transparent;
+  color: var(--base-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.rail-screen:hover {
+  color: var(--base-text);
+}
+
+.rail-screen.active {
+  border-left-color: var(--pop);
+  color: var(--base-text);
+}
+
+.rail-group {
+  padding: 10px 10px 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--base-muted);
+}
+
+.rail-note {
+  margin: auto 0 0;
+  padding: 14px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--base-muted);
+}
+
+@keyframes rail-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Area landing pages: a serif title with one line beside it, a row of live numbers, the screens. */
+
+.area-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin-bottom: 20px;
+}
+
+.area-head h1 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.area-lede {
+  margin: 0;
+  max-width: 65ch;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.area-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.area-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 84px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  text-decoration: none;
+  transition: transform 0.2s var(--ease-out);
+}
+
+a.area-stat:hover {
+  transform: translateY(-2px);
+}
+
+.area-stat.accent {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.area-stat-value {
+  font-family: var(--font-title);
+  font-size: 30px;
+  font-weight: 600;
+}
+
+.area-stat-label {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.area-screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.area-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color 0.2s var(--ease-out),
+    transform 0.2s var(--ease-out);
+}
+
+.area-screen:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.area-screen span {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.area-landing .status-lights {
+  margin-bottom: 16px;
+}
+
+.my-work,
+.admin-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rise {
+  animation: area-rise 0.32s var(--ease-out) both;
+}
+
+@keyframes area-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .rail-screens {
+    animation: none;
+  }
+
+  .area-stat,
+  .area-screen,
+  .rail-area-link {
+    transition: none;
+  }
+}

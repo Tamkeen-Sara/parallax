@@ -13,7 +13,7 @@ export default function IdentityPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Identity" sub={<Link to="/people">All people</Link>} />
+      <PageHeader title="Identity" sub={<Link to="/investigate/people">All people</Link>} />
       <AsyncBlock state={state} empty={<Empty title={`No identity named ${gid} was found.`} />} isEmpty={(d) => !d || !d.identity}>
         {(d) => {
           const traj = [...(d.trajectory ?? [])].sort((a, b) => a.start_ts - b.start_ts);

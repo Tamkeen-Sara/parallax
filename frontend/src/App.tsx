@@ -1,24 +1,25 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { REDIRECTS } from "./areas";
 import { ToastProvider } from "./motion";
 import { SessionProvider } from "./session";
 import { AppShell, RequireRole } from "./shell";
 import PublicLayout from "./pages/public/PublicLayout";
 import HomePage from "./pages/public/Home";
 import { ForgotPasswordPage, ResetPasswordPage, SignInPage, SignUpPage } from "./pages/public/Auth";
-import LiveWall from "./pages/LiveWall";
+import LiveWall, { AlertsPage } from "./pages/LiveWall";
+import { InsightsLanding, InvestigateLanding, MonitorLanding } from "./pages/AreaLanding";
 import CasesPage from "./pages/Cases";
 import CasePage from "./pages/CasePage";
 import EventPage from "./pages/EventPage";
 import AskPage from "./pages/Ask";
-import SearchPage from "./pages/Search";
+import SearchPage, { PhotoSearchPage } from "./pages/Search";
 import PeoplePage from "./pages/People";
 import IdentityPage from "./pages/Identity";
 import ActivityPage from "./pages/Activity";
-import WorkPage from "./pages/Work";
+import LabelLanding from "./pages/Work";
 import ReviewPage from "./pages/Review";
 import AdjudicatePage from "./pages/Adjudicate";
 import ProfilePage from "./pages/Profile";
-import AdminLayout from "./pages/admin/AdminLayout";
 import OverviewPage from "./pages/admin/Overview";
 import UsersPage from "./pages/admin/Users";
 import RegistryPage from "./pages/admin/Registry";
@@ -39,9 +40,18 @@ function NotFound() {
   );
 }
 
+// An old address sends the browser to its new place, carrying its parameters and query string.
+function Redirect({ to }: { to: string }) {
+  const params = useParams();
+  const { search, hash } = useLocation();
+  const path = to.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
+  return <Navigate to={`${path}${search}${hash}`} replace />;
+}
+
 const operator = (el: JSX.Element) => <RequireRole roles={["operator"]}>{el}</RequireRole>;
 const annotator = (el: JSX.Element) => <RequireRole roles={["annotator"]}>{el}</RequireRole>;
 const adjudicator = (el: JSX.Element) => <RequireRole roles={["adjudicator"]}>{el}</RequireRole>;
+const labeller = (el: JSX.Element) => <RequireRole roles={["annotator", "adjudicator"]}>{el}</RequireRole>;
 const admin = (el: JSX.Element) => <RequireRole roles={["admin"]}>{el}</RequireRole>;
 const accounts = (el: JSX.Element) => <RequireRole roles={["admin"]} accounts>{el}</RequireRole>;
 const actor = (el: JSX.Element) => <RequireRole roles={["operator"]} act>{el}</RequireRole>;
@@ -59,32 +69,37 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
           </Route>
           <Route element={<AppShell />}>
-            <Route path="/live" element={operator(<LiveWall />)} />
-            <Route path="/cases" element={operator(<CasesPage />)} />
-            <Route path="/cases/:id" element={operator(<CasePage />)} />
-            <Route path="/events/:id" element={operator(<EventPage />)} />
-            <Route path="/search" element={operator(<SearchPage />)} />
-            <Route path="/ask" element={actor(<AskPage />)} />
-            <Route path="/people" element={operator(<PeoplePage />)} />
-            <Route path="/people/:gid" element={operator(<IdentityPage />)} />
-            <Route path="/activity" element={operator(<ActivityPage />)} />
-            <Route path="/work" element={annotator(<WorkPage />)} />
-            <Route path="/review" element={annotator(<ReviewPage />)} />
-            <Route path="/adjudicate" element={adjudicator(<AdjudicatePage />)} />
+            <Route path="/monitor" element={operator(<MonitorLanding />)} />
+            <Route path="/monitor/live" element={operator(<LiveWall />)} />
+            <Route path="/monitor/alerts" element={operator(<AlertsPage />)} />
+            <Route path="/investigate" element={operator(<InvestigateLanding />)} />
+            <Route path="/investigate/cases" element={operator(<CasesPage />)} />
+            <Route path="/investigate/cases/:id" element={operator(<CasePage />)} />
+            <Route path="/investigate/events/:id" element={operator(<EventPage />)} />
+            <Route path="/investigate/people" element={operator(<PeoplePage />)} />
+            <Route path="/investigate/people/:gid" element={operator(<IdentityPage />)} />
+            <Route path="/investigate/search" element={operator(<SearchPage />)} />
+            <Route path="/investigate/photo-search" element={actor(<PhotoSearchPage />)} />
+            <Route path="/investigate/ask" element={actor(<AskPage />)} />
+            <Route path="/insights" element={operator(<InsightsLanding />)} />
+            <Route path="/insights/activity" element={operator(<ActivityPage />)} />
+            <Route path="/insights/attire" element={admin(<ConcealingPage />)} />
+            <Route path="/label" element={labeller(<LabelLanding />)} />
+            <Route path="/label/review" element={annotator(<ReviewPage />)} />
+            <Route path="/label/adjudicate" element={adjudicator(<AdjudicatePage />)} />
+            <Route path="/label/studies" element={admin(<AnnotationAdminPage />)} />
+            <Route path="/admin" element={admin(<OverviewPage />)} />
+            <Route path="/admin/users" element={accounts(<UsersPage />)} />
+            <Route path="/admin/models" element={admin(<RegistryPage />)} />
+            <Route path="/admin/training" element={admin(<TrainingPage />)} />
+            <Route path="/admin/evaluation" element={admin(<EvalPage />)} />
+            <Route path="/admin/evaluation/:runId" element={admin(<EvalPage />)} />
+            <Route path="/admin/technical/pipeline" element={admin(<PipelinePage />)} />
+            <Route path="/admin/system" element={admin(<SystemPage />)} />
             <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/admin" element={admin(<AdminLayout />)}>
-              <Route index element={<Navigate to="overview" replace />} />
-              <Route path="overview" element={<OverviewPage />} />
-              <Route path="users" element={accounts(<UsersPage />)} />
-              <Route path="registry" element={<RegistryPage />} />
-              <Route path="training" element={<TrainingPage />} />
-              <Route path="eval" element={<EvalPage />} />
-              <Route path="eval/:runId" element={<EvalPage />} />
-              <Route path="annotation" element={<AnnotationAdminPage />} />
-              <Route path="pipeline" element={<PipelinePage />} />
-              <Route path="attire" element={<ConcealingPage />} />
-              <Route path="system" element={<SystemPage />} />
-            </Route>
+            {REDIRECTS.map(([from, to]) => (
+              <Route key={from} path={from} element={<Redirect to={to} />} />
+            ))}
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

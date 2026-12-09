@@ -4,7 +4,7 @@ import { api, snapshotUrl, type CameraInfo, type Case, type EventStatus, type Li
 import { useSite } from "../cameras";
 import { useSession } from "../session";
 import { CameraFilterNote } from "../components/CameraFilterNote";
-import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, SeverityBadge } from "../components/ui";
+import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, PageHeader, SeverityBadge } from "../components/ui";
 import { useLive, useLiveTopic, type AlertMessage, type TracksMessage } from "../useLive";
 import { fmtDateTime, humanize } from "../util";
 
@@ -524,7 +524,7 @@ function useAlertQueue(): AlertQueueState {
     }
   };
 
-  const open = (i: QueueItem) => navigate(i.case_id ? `/cases/${encodeURIComponent(i.case_id)}` : `/events/${encodeURIComponent(i.event_id)}`);
+  const open = (i: QueueItem) => navigate(i.case_id ? `/investigate/cases/${encodeURIComponent(i.case_id)}` : `/investigate/events/${encodeURIComponent(i.event_id)}`);
 
   return { items, error, ackErr, busy, load, ack, open };
 }
@@ -612,5 +612,17 @@ function AlertQueue({ queue }: { queue: AlertQueueState }) {
         </button>
       ) : null}
     </aside>
+  );
+}
+
+// The alert centre of the Monitor area: the same queue as beside the live wall, on its own screen,
+// so a guard on a phone opens it directly.
+export function AlertsPage() {
+  const queue = useAlertQueue();
+  return (
+    <div className="page alerts-page">
+      <PageHeader title="Alerts" sub="Alerts that need a decision come first. Acknowledge one, or open it to see its evidence and case." />
+      <AlertQueue queue={queue} />
+    </div>
   );
 }

@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import SearchPage from "./Search";
+import SearchPage, { PhotoSearchPage } from "./Search";
 import { SiteProvider } from "../cameras";
 import { SessionProvider } from "../session";
 
@@ -56,11 +56,16 @@ const show = () =>
   );
 
 const open = async () => {
-  show();
-  const byPhoto = await screen.findByRole("button", { name: "By photo" });
-  await act(async () => {
-    fireEvent.click(byPhoto);
-  });
+  render(
+    <MemoryRouter>
+      <SessionProvider>
+        <SiteProvider>
+          <PhotoSearchPage />
+        </SiteProvider>
+      </SessionProvider>
+    </MemoryRouter>,
+  );
+  await screen.findByRole("button", { name: "Search by photo" });
 };
 
 describe("search for a viewer", () => {

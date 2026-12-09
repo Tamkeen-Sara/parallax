@@ -180,7 +180,7 @@ function JobList({ jobs }: { jobs: EvalJob[] }) {
           {j.result?.run_id ? (
             <>
               {" "}
-              <Link to={`/admin/eval/${encodeURIComponent(j.result.run_id)}`}>{j.result.run_id}</Link>
+              <Link to={`/admin/evaluation/${encodeURIComponent(j.result.run_id)}`}>{j.result.run_id}</Link>
               {j.result.summary ? ` (${j.result.summary.pass} pass, ${j.result.summary.fail} fail, ${j.result.summary.skipped} skipped)` : ""}
             </>
           ) : null}
@@ -201,7 +201,7 @@ export default function EvalPage() {
   const { reload } = runs;
   const [onFinished] = useState(() => (id?: string) => {
     reload();
-    if (id) navigate(`/admin/eval/${encodeURIComponent(id)}`);
+    if (id) navigate(`/admin/evaluation/${encodeURIComponent(id)}`);
   });
 
   return (
@@ -213,7 +213,7 @@ export default function EvalPage() {
           <div className="eval">
             <nav className="eval-runs" aria-label="Evaluation runs">
               {sorted.map((r) => (
-                <Link key={r.run_id} to={`/admin/eval/${encodeURIComponent(r.run_id)}`} className={`eval-run${r.run_id === selected ? " active" : ""}`}>
+                <Link key={r.run_id} to={`/admin/evaluation/${encodeURIComponent(r.run_id)}`} className={`eval-run${r.run_id === selected ? " active" : ""}`}>
                   <span className="eval-run-top">
                     <span className="mono">{r.run_id}</span>
                     <PassBadge passed={runPassed(r)} />

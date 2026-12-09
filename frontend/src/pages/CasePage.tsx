@@ -18,7 +18,7 @@ export default function CasePage() {
     <div className="page">
       <PageHeader
         title={`Case ${id}`}
-        sub={<Link to="/cases">All cases</Link>}
+        sub={<Link to="/investigate/cases">All cases</Link>}
       />
       <AsyncBlock state={state} empty={<Empty title="This case was not found." />} isEmpty={(d) => !d || !d.case}>
         {(d) => <CaseView data={d.case} log={d.log ?? []} />}

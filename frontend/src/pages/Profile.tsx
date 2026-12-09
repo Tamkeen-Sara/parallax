@@ -1,8 +1,10 @@
 import { Link, useNavigate } from "react-router-dom";
+import { AREAS } from "../areas";
 import { useSession, type Role } from "../session";
+import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 // The signed in person's own page: who they are on the platform, their roles, and every screen
-// those roles open. It reads only the session, so it shows exactly what the server granted.
+// those roles open, and the theme. It reads only the session, so it shows exactly what the server granted.
 
 const ROLE_TEXT: Record<Role, string> = {
   viewer: "Sees the live desk, cases, people and activity of a site, but changes nothing and cannot search by photo.",
@@ -13,34 +15,18 @@ const ROLE_TEXT: Record<Role, string> = {
   admin: "Approves accounts and roles, follows the annotation study, promotes models and watches system health.",
 };
 
-const SCREENS: { to: string; label: string; text: string; roles: Role[] }[] = [
-  { to: "/live", label: "Live", text: "Camera wall and alert queue", roles: ["operator"] },
-  { to: "/cases", label: "Cases", text: "Agent cases with cited claims", roles: ["operator"] },
-  { to: "/search", label: "Search", text: "Find a person by description", roles: ["operator"] },
-  { to: "/ask", label: "Ask the agent", text: "Questions answered with evidence", roles: ["operator"] },
-  { to: "/people", label: "People", text: "Pseudonymous identities across cameras", roles: ["operator"] },
-  { to: "/activity", label: "Activity", text: "Summaries per camera and window", roles: ["operator"] },
-  { to: "/work", label: "My work", text: "Your annotation tasks and progress", roles: ["annotator"] },
-  { to: "/review", label: "Review", text: "The focused labelling screen", roles: ["annotator"] },
-  { to: "/adjudicate", label: "Adjudicate", text: "Settle items two annotators disagreed on", roles: ["adjudicator"] },
-  { to: "/admin/overview", label: "Overview", text: "Approvals and system at a glance", roles: ["admin"] },
-  { to: "/admin/users", label: "Users", text: "Accounts, roles and password resets", roles: ["admin"] },
-  { to: "/admin/registry", label: "Model registry", text: "Bundles and the promotion gate", roles: ["admin"] },
-  { to: "/admin/training", label: "Training results", text: "Runs and their metrics", roles: ["admin"] },
-  { to: "/admin/eval", label: "Evaluation", text: "Suites and reports", roles: ["admin"] },
-  { to: "/admin/annotation", label: "Annotation study", text: "Agreement and progress", roles: ["admin"] },
-  { to: "/admin/system", label: "System health", text: "Pipeline, cameras and log checks", roles: ["admin"] },
-];
 
 export default function ProfilePage() {
-  const { session, isRole, signOut } = useSession();
+  const { session, hasRole, isRole, canAct, signOut } = useSession();
   const navigate = useNavigate();
   if (!session) return null;
   const roles = session.roles as Role[];
-  // Only the account's own roles open screens here, so an admin sees admin screens and the desk, not another person's queue.
-  // A viewer opens the operator's reading screens; asking the agent is a change, so it is left out.
-  const reader = ["admin", "site_admin", "viewer"].some((r) => session.roles.includes(r));
-  const screens = SCREENS.filter((s) => isRole(...s.roles) || (reader && s.roles.includes("operator") && (s.to !== "/ask" || !isRole("viewer") || isRole("operator"))));
+  // The same list the rail reads: every area and screen the roles on this site allow.
+  const access = { hasRole, isRole, canAct };
+  const screens = AREAS.filter((a) => a.allow(access)).flatMap((a) => [
+    { to: a.path, label: a.label, text: a.text },
+    ...a.screens.filter((sc) => sc.allow(access)).map((sc) => ({ to: sc.path, label: `${a.label}, ${sc.label}`, text: sc.text })),
+  ]);
   return (
     <div className="page profile">
       <section className="profile-head panel">
@@ -73,6 +59,12 @@ export default function ProfilePage() {
             </article>
           ))}
         </div>
+      </section>
+
+      <section className="profile-section">
+        <h2>Theme</h2>
+        <p className="muted small">Sage is the default. The choice is kept in this browser and followed by every open tab.</p>
+        <ThemeSwitch />
       </section>
 
       <section className="profile-section">

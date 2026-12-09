@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Case } from "../api";
 import { CaseView } from "../components/CaseView";
-import { ErrorNote, Loading, PageHeader, SearchTabs } from "../components/ui";
+import { ErrorNote, Loading, PageHeader } from "../components/ui";
 import { fmtTime } from "../util";
 
 const EXAMPLES = [
@@ -45,7 +45,6 @@ export default function AskPage() {
 
   return (
     <div className="page">
-      <SearchTabs />
       <PageHeader title="Ask" sub="Ask the agent a question about the footage. It answers only with what it can cite from tracks, events and stored frames." />
       <form
         className="ask-form"
@@ -83,7 +82,7 @@ export default function AskPage() {
             <>
               <p className="muted small">
                 Answer to your question at {fmtTime(current.at)}. Saved as{" "}
-                <Link to={`/cases/${encodeURIComponent(current.result.case_id)}`}>case {current.result.case_id}</Link>.
+                <Link to={`/investigate/cases/${encodeURIComponent(current.result.case_id)}`}>case {current.result.case_id}</Link>.
               </p>
               <CaseView data={current.result} />
             </>
@@ -102,7 +101,7 @@ export default function AskPage() {
             {history.slice(1).map((h, i) => (
               <li key={i}>
                 <span className="num muted">{fmtTime(h.at)}</span>
-                {h.result ? <Link to={`/cases/${encodeURIComponent(h.result.case_id)}`}>{h.question}</Link> : <span>{h.question}</span>}
+                {h.result ? <Link to={`/investigate/cases/${encodeURIComponent(h.result.case_id)}`}>{h.question}</Link> : <span>{h.question}</span>}
                 {h.error ? <span className="form-error small">Failed</span> : null}
               </li>
             ))}

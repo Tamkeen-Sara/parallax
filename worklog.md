@@ -205,3 +205,7 @@ to its nearest logger is only about twice as likely as chance, so both numbers a
 ## 2026-12-09 09:40 (PKT): One time zone per site
 
 Recording start times carry no time zone, so the same recording became Unix times five hours apart on a Kaggle machine and a Pakistan laptop, which broke cache matching and would have broken GPS comparison. Each site now declares its time zone, naive times are read in it when the site file loads, and every wall clock reading (days, hours, clip labels, after hours rules) uses the site clock; old caches still match through the offset they stored. The site A database needs a fresh replay because it was written under the old rule.
+
+## 2026-12-09 09:49 (PKT): U2 step 1, the five area shell
+
+The console had two navigations and features hidden inside other pages, so it now follows the approved information architecture: a rail with Monitor, Investigate, Insights, Label and Admin, each opening on a landing page with one line on its purpose, its screens and a small live summary from the server. Every old address redirects to its new place with its parameters, Photo search, Ask and Alerts became their own screens, the admin tab bar is gone, and the theme choice moved to the profile with Sage as the default.

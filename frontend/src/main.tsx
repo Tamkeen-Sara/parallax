@@ -14,8 +14,13 @@ import "./styles.css";
 import "./site.css";
 import "./landing.css";
 import "./expressive.css";
+import "./theme/shell.css";
 import App from "./App";
+import { applyTheme, storedTheme } from "./theme/tokens";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+
+// The theme is chosen on the profile page; apply the stored choice before the first paint.
+applyTheme(storedTheme());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

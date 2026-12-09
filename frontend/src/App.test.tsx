@@ -1,8 +1,9 @@
 // Role based routing: what each kind of user sees first, and what they cannot open.
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { REDIRECTS } from "./areas";
 
 function serve(me: { pseudonym: string; roles: string[] } | null) {
   vi.stubGlobal(
@@ -19,12 +20,20 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
   vi.stubGlobal("WebSocket", class { close() {} addEventListener() {} });
 }
 
+function Where() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="where">{`${pathname}${search}`}</output>;
+}
+
 const at = (path: string) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <App />
+      <Where />
     </MemoryRouter>,
   );
+
+const where = () => screen.getByTestId("where").textContent;
 
 afterEach(() => {
   cleanup();
@@ -50,28 +59,51 @@ describe("roles", () => {
     expect(screen.queryByText("Request access")).toBeNull();
   });
 
-  it("gives an annotator My work and keeps them off the desk", async () => {
+  it("gives an annotator the Label area and keeps them off Monitor", async () => {
     serve({ pseudonym: "ann01", roles: ["annotator"] });
     at("/work");
     await waitFor(() => expect(screen.getByText("Hello, ann01")).toBeTruthy());
+    expect(where()).toBe("/label");
     await waitFor(() => expect(document.querySelector(".study-card")?.textContent).toContain("3 of 10 reviewed"));
-    const rail = document.querySelector(".sidebar")?.textContent ?? "";
-    expect(rail).toContain("My work");
-    expect(rail).not.toContain("Live");
+    const rail = document.querySelector(".rail")?.textContent ?? "";
+    expect(rail).toContain("Label");
+    expect(rail).toContain("Review");
+    expect(rail).not.toContain("Monitor");
     cleanup();
     serve({ pseudonym: "ann01", roles: ["annotator"] });
     at("/cases");
     await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
+    expect(where()).toBe("/investigate/cases");
   });
 
-  it("gives an operator the desk but not administration", async () => {
+  it("gives an operator Monitor, Investigate and Insights but not Admin or Label", async () => {
     serve({ pseudonym: "op01", roles: ["operator"] });
     at("/admin/users");
     await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
-    const rail = document.querySelector(".sidebar")?.textContent ?? "";
-    expect(rail).toContain("Live");
+    const rail = document.querySelector(".rail")?.textContent ?? "";
+    for (const area of ["Monitor", "Investigate", "Insights"]) expect(rail).toContain(area);
+    expect(rail).not.toContain("Admin");
+    expect(rail).not.toContain("Label");
+  });
+
+  it("expands the open area to its screens and lands on a page that lists them", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/investigate");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Investigate" })).toBeTruthy());
+    const rail = document.querySelector(".rail")?.textContent ?? "";
     expect(rail).toContain("Cases");
-    expect(rail).not.toContain("Users");
-    expect(rail).not.toContain("My work");
+    expect(rail).toContain("Photo search");
+    expect(rail).not.toContain("Live");
+    expect(document.querySelector(".area-screens")?.textContent).toContain("Ask the agent");
+  });
+
+  it("sends every old address to its new place, with parameters and query", async () => {
+    const sample = (path: string) => path.replace(":id", "C1").replace(":gid", "P17").replace(":runId", "R9");
+    for (const [from, to] of REDIRECTS) {
+      serve({ pseudonym: "adm01", roles: ["admin"] });
+      at(`${sample(from)}?q=1`);
+      await waitFor(() => expect(where()).toBe(`${sample(to)}?q=1`));
+      cleanup();
+    }
   });
 });

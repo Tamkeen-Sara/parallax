@@ -79,7 +79,7 @@ export default function CasesPage() {
                         <VerdictBadge verdict={c.verdict} severity={c.severity} />
                       </td>
                       <td>
-                        <Link to={`/cases/${encodeURIComponent(c.case_id)}`} className="row-title">
+                        <Link to={`/investigate/cases/${encodeURIComponent(c.case_id)}`} className="row-title">
                           {c.question ?? (c.explanation[0] ? String(c.explanation[0].text ?? "") : c.case_id)}
                         </Link>
                         <span className="row-sub">{c.case_id}</span>

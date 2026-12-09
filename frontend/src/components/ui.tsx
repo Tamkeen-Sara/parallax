@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { clipUrl, evidenceUrl, type ClipSubject, type ClaimStatus, type EventStatus, type IdentityVerdictKind, type Severity, type Verdict } from "../api";
 import { humanize } from "../util";
 
@@ -75,7 +75,7 @@ export function GidChip({
   );
   if (link && gid) {
     return (
-      <Link className={cls} to={`/people/${encodeURIComponent(gid)}`} title={tentative ? `${gid}, tentative` : gid}>
+      <Link className={cls} to={`/investigate/people/${encodeURIComponent(gid)}`} title={tentative ? `${gid}, tentative` : gid}>
         {body}
       </Link>
     );
@@ -274,19 +274,5 @@ export function Lightbox({ refId, caption, onClose }: { refId: string; caption?:
         </figcaption>
       </figure>
     </div>
-  );
-}
-
-// Search has two ways in: find a person by description, or ask the agent a question.
-export function SearchTabs() {
-  return (
-    <nav className="tabs" aria-label="Search modes">
-      <NavLink to="/search" className={({ isActive }) => `tab${isActive ? " active" : ""}`}>
-        Find a person
-      </NavLink>
-      <NavLink to="/ask" className={({ isActive }) => `tab${isActive ? " active" : ""}`}>
-        Ask the agent
-      </NavLink>
-    </nav>
   );
 }

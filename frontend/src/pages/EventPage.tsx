@@ -37,7 +37,7 @@ export default function EventPage() {
 
   return (
     <div className="page">
-      <PageHeader title={`Event ${id}`} sub={<Link to="/live">Back to the live wall</Link>} />
+      <PageHeader title={`Event ${id}`} sub={<Link to="/monitor/alerts">Back to the alerts</Link>} />
       <AsyncBlock state={state} empty={<Empty title="This event was not found." />} isEmpty={(e) => !e}>
         {(e) => {
           const caseId = typeof e.payload?.case_id === "string" ? e.payload.case_id : null;
@@ -63,7 +63,7 @@ export default function EventPage() {
                 />
                 <div className="event-actions">
                   {caseId ? (
-                    <Link className="btn btn-primary" to={`/cases/${encodeURIComponent(caseId)}`}>
+                    <Link className="btn btn-primary" to={`/investigate/cases/${encodeURIComponent(caseId)}`}>
                       Open case {caseId}
                     </Link>
                   ) : (
