@@ -140,7 +140,7 @@ def permitted(roles: list[str], required: tuple[str, ...], path: str, method: st
 
     ``site_admin`` may use every route of its site except account management. ``viewer`` may read
     wherever an operator may (GET, and the text search, which is a query sent as POST), but may not
-    search by photo or change anything.
+    search by photo, see the watchlist or change anything.
     """
     held = set(roles)
     if "admin" in held or held & set(required):
@@ -148,7 +148,11 @@ def permitted(roles: list[str], required: tuple[str, ...], path: str, method: st
     if "site_admin" in held and not path.startswith("/api/users"):
         return True
     reading = method in ("GET", "HEAD") or (method == "POST" and path.rstrip("/") == "/api/search")
-    return "viewer" in held and reading and "operator" in required and not path.startswith("/api/search/image")
+    return "viewer" in held and reading and "operator" in required and not path.startswith(VIEWER_HIDDEN)
+
+
+# Operator routes a viewer may not read: photo search, and who is watched and why.
+VIEWER_HIDDEN = ("/api/search/image", "/api/watchlist")
 
 
 def _check_roles(m: dict[str, list[str]]) -> dict[str, list[str]]:

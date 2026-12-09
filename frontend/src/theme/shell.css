@@ -542,3 +542,56 @@ a.area-stat:hover {
 .replay-flat-marker {
   fill: var(--accent);
 }
+
+/* Investigate, watchlist. */
+.watch-reason {
+  flex: 2 1 260px;
+}
+.watch-help {
+  flex-basis: 100%;
+  margin: 0;
+}
+.watch-warn,
+.watch-error {
+  border-left: 3px solid var(--severity-medium);
+  padding: 8px 12px;
+  background: var(--surface-sunk);
+}
+.watch-error {
+  flex-basis: 100%;
+  margin: 0;
+  border-left-color: var(--severity-high);
+}
+.watch-table tr.expired td {
+  opacity: 0.6;
+}
+.watch-expired {
+  color: var(--severity-high);
+  font-weight: 600;
+}
+.watch-actions {
+  white-space: nowrap;
+}
+.watch-actions .btn + .btn {
+  margin-left: 6px;
+}
+.watch-confirm {
+  border-color: var(--severity-high);
+  color: var(--severity-high);
+}
+.watch-edit {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.watch-edit input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.watch-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}

@@ -712,6 +712,35 @@ export interface StudySummary {
 
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
+/** One watched identity. Times are wall clock Unix seconds, not footage time. */
+export interface WatchEntry {
+  global_id: string;
+  reason: string;
+  expires_at: number;
+  via: "identity" | "photo";
+  added_by: string;
+  added_at: number;
+  updated_by: string;
+  updated_at: number;
+  active: boolean;
+}
+
+export interface Watchlist {
+  entries: WatchEntry[];
+  max_days: number;
+  /** Enabled identity rules that alert on the watchlist; none means listing someone alerts nobody. */
+  rules: { rule_id: string; name: string }[];
+  now: number;
+}
+
+export interface WatchChange {
+  seq: number;
+  ts: number;
+  kind: "watchlist_added" | "watchlist_changed" | "watchlist_removed";
+  actor: string;
+  payload: { global_id: string; reason?: string; expires_at?: number; via?: string; note?: string; changed?: Record<string, { from: unknown; to: unknown }> };
+}
+
 export interface AuthConfig {
   google_client_id: string | null;
   allow_signup: boolean;
@@ -866,6 +895,12 @@ export const api = {
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
   siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
   identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
+  watchlist: () => request<Watchlist>("/api/watchlist"),
+  watchlistHistory: () => request<WatchChange[]>("/api/watchlist/history"),
+  watch: (b: { global_id: string; reason: string; expires_at: number; via: "identity" | "photo" }) => request<WatchEntry>("/api/watchlist", json(b)),
+  rewatch: (gid: string, b: { reason?: string; expires_at?: number }) =>
+    request<WatchEntry>(`/api/watchlist/${enc(gid)}`, { method: "PUT", body: JSON.stringify(b) }),
+  unwatch: (gid: string, note = "") => request<{ removed: string }>(`/api/watchlist/${enc(gid)}${qs({ note: note || undefined })}`, { method: "DELETE" }),
 };
 
 export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;

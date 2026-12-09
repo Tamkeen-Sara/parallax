@@ -8,8 +8,19 @@ import { REDIRECTS } from "./areas";
 function serve(me: { pseudonym: string; roles: string[] } | null) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.startsWith("/api/watchlist/history"))
+        return ok([{ seq: 7, ts: 1765300000, kind: "watchlist_added", actor: "opa01", payload: { global_id: "P2", reason: "reported at the gate", via: "identity" } }]);
+      if (url.startsWith("/api/watchlist") && init?.method === "POST") {
+        const b = JSON.parse(String(init.body));
+        return ok({ ...b, added_by: "opa01", added_at: 1765300000, updated_by: "opa01", updated_at: 1765300000, active: true });
+      }
+      if (url.startsWith("/api/watchlist"))
+        return ok({
+          max_days: 90, rules: [], now: 1765300000,
+          entries: [{ global_id: "P2", reason: "reported at the gate", expires_at: 1765300000 + 5 * 86400, via: "identity", added_by: "opa01", added_at: 1765200000, updated_by: "opa01", updated_at: 1765200000, active: true }],
+        });
       if (url.startsWith("/api/auth/config")) return ok({ google_client_id: null, allow_signup: true, reset_delivery: "admin", required: true, allowed_email_domains: [], roles: [] });
       if (url.startsWith("/api/auth/me")) return me ? ok(me) : new Response(JSON.stringify({ detail: "Sign in first." }), { status: 401 });
       if (url.startsWith("/api/annotate/studies")) return ok([{ study_id: "s1", tasks: ["identity_pair"], items: 10, done: 3 }]);
@@ -185,6 +196,33 @@ describe("roles", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2018-03-20T00:00" } });
     expect(await screen.findByText("No event matches these filters")).toBeTruthy();
     expect(document.querySelector(".rail")?.textContent).toContain("Events");
+  });
+
+  it("adds an identity found by photo search to the watchlist and warns when no rule uses it", async () => {
+    serve({ pseudonym: "opa01", roles: ["operator"] });
+    at("/investigate/watchlist?add=P5&via=photo");
+    await waitFor(() => expect(screen.getByText("reported at the gate", { selector: "td" })).toBeTruthy());
+    expect(screen.getByText(/No enabled alert rule uses the watchlist/)).toBeTruthy();
+    expect(screen.getByText(/5 days left/)).toBeTruthy();
+    expect(screen.getByText(/opa01/, { selector: "strong" })).toBeTruthy();
+    expect((screen.getByLabelText("Identity") as HTMLInputElement).value).toBe("P5");
+    expect(screen.getByText(/P5 was found by photo search; only the identity is kept/)).toBeTruthy();
+    const add = screen.getByRole("button", { name: "Add to the watchlist" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "seen taking bags from the store" } });
+    fireEvent.click(add);
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls;
+      const post = calls.find(([u, i]) => u.startsWith("/api/watchlist") && i?.method === "POST");
+      expect(post && JSON.parse(String(post[1]?.body))).toMatchObject({ global_id: "P5", reason: "seen taking bags from the store", via: "photo" });
+    });
+  });
+
+  it("does not offer the watchlist to a viewer", async () => {
+    serve({ pseudonym: "view01", roles: ["viewer"] });
+    at("/investigate/watchlist");
+    await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
+    expect(screen.queryByLabelText("Identity")).toBeNull();
   });
 
   it("replays an identity's path from above without WebGL, and jumps to a sighting", async () => {

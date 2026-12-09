@@ -60,6 +60,7 @@ export const AREAS: Area[] = [
       { path: "/investigate/people", label: "People", text: "Pseudonymous identities across cameras, with their sightings.", allow: reader },
       { path: "/investigate/search", label: "Search", text: "Find a person from a description of what they wore or carried.", allow: reader },
       { path: "/investigate/photo-search", label: "Photo search", text: "Find a person from a photo, with a reason and a time window.", allow: actor },
+      { path: "/investigate/watchlist", label: "Watchlist", text: "People to be alerted about, each with a reason and an expiry; every change is logged.", allow: actor },
       { path: "/investigate/ask", label: "Ask the agent", text: "A question in plain words, answered with cited evidence.", allow: actor },
     ],
   },

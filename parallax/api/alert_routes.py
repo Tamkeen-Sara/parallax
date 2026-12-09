@@ -8,6 +8,11 @@ push notifications. Operators may act on alerts, viewers may read them.
 administrator, may read or change them; every change is logged. A rule that uses attire is
 refused with the reason.
 
+``/api/watchlist``: identities operators asked to be alerted about, each with a reason and an
+expiry. Operators read and change it; viewers do not see it. Every change is logged with who made
+it, and ``/api/watchlist/history`` lists those changes. Identity rules with ``watchlist: true``
+alert on sightings of anyone listed whose entry has not expired.
+
 ``/api/alerts/test-signal``: an administrator sends a scripted signal of any kind through the
 engine, so each kind can be shown to fire end to end on a site (the P1 acceptance). The signal and
 its result are logged as such; it is never mistaken for footage.
@@ -15,6 +20,7 @@ its result are logged as such; it is never mistaken for footage.
 
 from __future__ import annotations
 
+import time
 from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -22,6 +28,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from parallax.alerts.delivery import register_token
 from parallax.alerts.engine import STATES, AlertEngine, AlertError, Signal
 from parallax.alerts.rules import KINDS, RuleError
+from parallax.alerts.watchlist import WatchlistError
 from parallax.core.context import Context
 
 
@@ -111,5 +118,55 @@ def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], 
         if not engine.rules.delete(rule_id, caller(request)):
             raise HTTPException(404, "unknown rule")
         return {"deleted": rule_id}
+
+    @r.get("/api/watchlist")
+    def watchlist() -> dict[str, Any]:
+        now = time.time()
+        uses = [{"rule_id": x.rule_id, "name": x.name} for x in engine.rules.enabled("identity") if x.condition.get("watchlist") is True]
+        return {"entries": [{**e.model_dump(mode="json"), "active": e.active(now)} for e in engine.watchlist.all()],
+                "max_days": engine.watchlist.max_days, "rules": uses, "now": now}
+
+    @r.get("/api/watchlist/history")
+    def watchlist_history(global_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:
+        return engine.watchlist.history(global_id)[: max(1, min(limit, 2000))]
+
+    def _entry_call(fn: Callable[[], Any], global_id: str) -> dict[str, Any]:
+        try:
+            return {**fn().model_dump(mode="json"), "active": True}
+        except KeyError as e:
+            raise HTTPException(404, f"unknown identity {global_id}") from e
+        except WatchlistError as e:
+            raise HTTPException(400, str(e)) from e
+
+    def _when(v: Any) -> Optional[float]:
+        if v is None:
+            return None
+        try:
+            return float(v)
+        except (TypeError, ValueError) as e:
+            raise HTTPException(400, "expires_at is a Unix time in seconds") from e
+
+    @r.post("/api/watchlist")
+    def watch(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        gid = str(body.get("global_id", "")).strip()
+        via = body.get("via", "identity")
+        if via not in ("identity", "photo"):
+            raise HTTPException(400, "via is identity or photo")
+        when = _when(body.get("expires_at"))
+        if when is None:
+            raise HTTPException(400, "expires_at is required")
+        return _entry_call(lambda: engine.watchlist.add(gid, str(body.get("reason", "")), when, caller(request), via), gid)
+
+    @r.put("/api/watchlist/{global_id}")
+    def rewatch(global_id: str, request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        reason = body.get("reason")
+        return _entry_call(lambda: engine.watchlist.update(global_id, caller(request), None if reason is None else str(reason),
+                                                           _when(body.get("expires_at"))), global_id)
+
+    @r.delete("/api/watchlist/{global_id}")
+    def unwatch(global_id: str, request: Request, note: str = "") -> dict[str, Any]:
+        if not engine.watchlist.remove(global_id, caller(request), note[:500]):
+            raise HTTPException(404, f"{global_id} is not on the watchlist")
+        return {"removed": global_id}
 
     return r

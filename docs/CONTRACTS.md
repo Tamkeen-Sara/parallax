@@ -161,7 +161,7 @@ facts, refs}`; the engine evaluates the site's enabled rules of that kind and ra
 | Kind | Produced by | Facts a rule reads |
 | --- | --- | --- |
 | `anomaly` | Module 1 and the agent, on every event status and on the confident outcomes | `event_kind`, `outcome` (an event status, or `confirmed` and `abnormal`), `score` |
-| `identity` | Module 2, on every decision | `global_id`, `verdict` (only `known` matches), `score`, `route` |
+| `identity` | Module 2, on every decision | `global_id`, `verdict` (only `known` matches), `score`, `route`, and `on_watchlist`, set by the engine |
 | `movement` | `MovementMonitor`, per frame, from each movement rule's zone | `rule_id`, `type` (`zone_entry`, `loitering`, `wrong_way`, `after_hours`) |
 | `analytics` | the activity log, per camera window | `metric` (`occupancy`, `events`), `value` |
 | `health` | `HealthMonitor` and the feeds | `check` (`offline`, `frozen` with `seconds`, `dropped_frames` with `rate`) |
@@ -169,8 +169,9 @@ facts, refs}`; the engine evaluates the site's enabled rules of that kind and ra
 A rule (store kind `alert_rule`): `{rule_id, name, kind, condition, severity, cooldown_s, recipients:
 [{pseudonym | role, channels: [web, push], min_severity}], enabled, updated_by, updated_at}`. A
 condition or name that uses attire is refused (`check_no_attire`, built from the clothing attributes
-of the label schema). A new site is seeded from `alerts.rules` or the defaults (confirmed anomalies,
-camera offline, camera frozen). Cooldowns run on footage time; a cooldown of 0 alerts once per subject.
+of the label schema). An identity rule names `identities`, sets `watchlist: true` (anyone on the
+watchlist whose entry has not expired), or both. A new site is seeded from `alerts.rules` or the
+defaults (confirmed anomalies, watchlist sightings, camera offline, camera frozen). Cooldowns run on footage time; a cooldown of 0 alerts once per subject.
 
 An alert (store kind `alert`, status = state): `{alert_id, site_id, rule_id, rule_name, kind,
 severity, camera_id, location, ts, subject, source, refs, facts, state, history, delivery}`. Its id is
@@ -185,6 +186,17 @@ Routes: `GET /api/alerts?state=&kind=&camera_id=`, `GET /api/alerts/summary`, `G
 platform}` (viewer and up), `GET|POST /api/alert-rules`, `PUT|DELETE /api/alert-rules/{id}` and
 `POST /api/alerts/test-signal` (site_admin and admin; a scripted signal, logged as
 `alert_test_signal`).
+
+The watchlist (store kind `watchlist_entry`, one per identity): `{global_id, reason, expires_at, via:
+identity | photo, added_by, added_at, updated_by, updated_at}`. It holds no picture; enrolling from a
+photo means photo search found the identity first. The reason may not use attire. `expires_at` is
+wall clock time, at most `alerts.watchlist_max_days` (default 90) ahead; an expired entry stays
+listed but no longer matches. Each change is logged (`watchlist_added`, `watchlist_changed` with
+`changed: {field: {from, to}}`, `watchlist_removed` with an optional note). Routes, operator and up,
+hidden from viewers: `GET /api/watchlist` (`{entries[+active], max_days, rules, now}`, where `rules`
+are the enabled identity rules that use the watchlist), `GET /api/watchlist/history?global_id=`,
+`POST /api/watchlist` body `{global_id, reason, expires_at, via?}` (404 for an unknown identity),
+`PUT /api/watchlist/{global_id}` body `{reason?, expires_at?}`, `DELETE /api/watchlist/{global_id}?note=`.
 
 Delivery: web through the bus; push through Firebase Cloud Messaging HTTP v1 (`alerts.push`,
 `alerts.fcm_project_id`, `alerts.fcm_credentials_file`). A public site's notification names the rule,

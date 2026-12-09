@@ -266,6 +266,10 @@ The audit found no way to browse past events: they could only be reached one at 
 
 The web app showed every time in the viewer's zone, so site A, recorded at UTC minus four hours, appeared about nine hours off from what its cameras recorded when opened in Pakistan. The server now tells the app each site's zone, and the app shows footage times in it, reads typed times on the site's clock, groups by the site's calendar day and shows the zone as a UTC offset beside the footage clock; tests check the conversions for site A and Pakistan. The Kaggle job queue also now retries a job stopped by a dropped connection instead of giving up.
 
-## 2026-12-10 01:52  U2 step 5, Investigate: trajectory replay of one identity
+## 2026-12-10 01:52 (PKT): Trajectory replay of one identity on the site
 
 An operator could see the cameras where a person was seen, but not the path they walked across the site. A new replay screen, opened from the identity page, plays the path in the 3D site view (or a flat plan when the browser has no WebGL): a marker walks along the ground where the camera model can place it, the camera lights up where it cannot, and the gaps between cameras are shown as moves with their transit times. The operator can play at several speeds, scrub, jump to any sighting and open its clip.
+
+## 2026-12-10 02:00 (PKT): Watchlist of identities to be alerted about
+
+Until now the only watchlist was a fixed list of ids typed into an alert rule, with no reason, no end date and no record of who added whom. The watchlist is now its own list: an operator adds an identity from its page, from a photo search result or by its id, gives a reason (never attire) and a period of at most 90 days, and every addition, change and removal is logged with who made it; viewers cannot see it. A new default rule alerts on confident sightings of anyone listed whose entry has not run out, and the screen warns when no rule uses the list.

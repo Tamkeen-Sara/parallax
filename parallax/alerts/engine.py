@@ -24,6 +24,7 @@ import cv2
 import numpy as np
 
 from parallax.alerts.rules import SEVERITY_ORDER, AlertRule, RuleBook
+from parallax.alerts.watchlist import Watchlist
 from parallax.core.ids import stable_id
 from parallax.core.sitetime import local
 
@@ -62,7 +63,8 @@ def matches(rule: AlertRule, sig: Signal) -> bool:
         return (not kinds or f.get("event_kind") in kinds) and f.get("outcome") in statuses and float(f.get("score", 0)) >= float(c.get("min_score", 0))
     if rule.kind == "identity":
         routes = c.get("routes") or []
-        return (f.get("verdict") == "known" and f.get("global_id") in c["identities"] and (not routes or f.get("route") in routes)
+        listed = f.get("global_id") in (c.get("identities") or []) or (c.get("watchlist") is True and f.get("on_watchlist") is True)
+        return (f.get("verdict") == "known" and listed and (not routes or f.get("route") in routes)
                 and float(f.get("score", 0)) >= float(c.get("min_score", 0)))
     if rule.kind == "movement":
         return f.get("rule_id") == rule.rule_id
@@ -89,9 +91,13 @@ class AlertEngine:
         self.deliver = deliver or Delivery(ctx).deliver
         self.location_of = location_of or (lambda cam: cam or "")
         self.last_fired: dict[tuple[str, Optional[str], str], float] = {}
+        self.watchlist = Watchlist(ctx)
 
     def signal(self, sig: Signal) -> list[dict[str, Any]]:
         raised = []
+        if sig.kind == "identity":
+            # Whether the identity is watched is decided now, so the alert records it as it was.
+            sig.facts["on_watchlist"] = self.watchlist.watched(sig.facts.get("global_id"))
         for rule in self.rules.enabled(sig.kind):
             if not matches(rule, sig):
                 continue

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 from parallax.alerts.delivery import CAMPUS_BODY, CAMPUS_TITLE, Delivery, FcmSender, push_message, recipients, register_token
 from parallax.alerts.engine import AlertEngine, AlertError, HealthMonitor, MovementMonitor, Signal, matches
 from parallax.alerts.rules import AlertRule, RuleBook, RuleError, check_no_attire
+from parallax.alerts.watchlist import Watchlist, WatchlistError
 from parallax.api import auth as A
 from parallax.core.config import Settings
 from parallax.core.context import Context
@@ -70,8 +72,8 @@ def test_each_kind_checks_its_condition():
 def test_a_new_site_gets_the_default_rules_and_edits_are_logged(tmp_path):
     ctx = _ctx(tmp_path)
     book = RuleBook(ctx)
-    assert book.seed() == 3 and book.seed() == 0
-    assert {r.rule_id for r in book.all()} == {"default-anomaly", "default-offline", "default-frozen"}
+    assert book.seed() == 4 and book.seed() == 0
+    assert {r.rule_id for r in book.all()} == {"default-anomaly", "default-watchlist", "default-offline", "default-frozen"}
     rule = book.save({"name": "Gate loitering", "kind": "movement", "condition": {"camera_id": "G1", "type": "loitering", "dwell_s": 60}}, "sadm01")
     assert book.get(rule.rule_id).updated_by == "sadm01"
     assert book.delete(rule.rule_id, "sadm01") and not book.delete(rule.rule_id, "sadm01")
@@ -238,6 +240,50 @@ def test_campus_push_is_content_free_and_can_be_turned_off_and_dead_tokens_are_f
     assert sent[0]["message"]["data"]["alert_id"] == "al-1"
 
 
+# The watchlist.
+
+
+def test_watchlist_entries_need_a_reason_an_expiry_and_no_attire_and_every_change_is_logged(tmp_path):
+    ctx = _ctx(tmp_path, watchlist_max_days=30)
+    ctx.store.put("identity", "P5", {"global_id": "P5"})
+    wl, now = Watchlist(ctx), time.time()
+    with pytest.raises(KeyError):
+        wl.add("P404", "seen near the store", now + 3600, "opa01")
+    with pytest.raises(WatchlistError, match="future"):
+        wl.add("P5", "seen near the store", now - 1, "opa01")
+    with pytest.raises(WatchlistError, match="30 days"):
+        wl.add("P5", "seen near the store", now + 31 * 86400, "opa01")
+    with pytest.raises(WatchlistError, match="attire"):
+        wl.add("P5", "wears a black abaya", now + 3600, "opa01")
+    with pytest.raises(WatchlistError, match="at least 3"):
+        wl.add("P5", "x", now + 3600, "opa01")
+    e = wl.add("P5", "  reported   at the gate ", now + 3600, "opa01", via="photo")
+    assert e.reason == "reported at the gate" and e.via == "photo" and wl.watched("P5")
+    with pytest.raises(WatchlistError, match="already"):
+        wl.add("P5", "again", now + 3600, "opa01")
+    wl.update("P5", "opb02", expires_at=now + 7200)
+    assert wl.get("P5").updated_by == "opb02" and not wl.watched("P5", now=now + 7201), "an expired entry no longer matches"
+    assert wl.remove("P5", "opa01", note="resolved") and not wl.remove("P5", "opa01") and not wl.watched("P5")
+    hist = wl.history("P5")
+    assert [(h["kind"], h["actor"]) for h in hist] == [("watchlist_removed", "opa01"), ("watchlist_changed", "opb02"), ("watchlist_added", "opa01")]
+    assert set(hist[1]["payload"]["changed"]) == {"expires_at"}
+
+
+def test_a_watchlist_rule_alerts_on_listed_identities_only_while_their_entry_lasts(tmp_path):
+    ctx = _ctx(tmp_path)
+    for gid in ("P5", "P6"):
+        ctx.store.put("identity", gid, {"global_id": gid})
+    eng = _engine(ctx, [AlertRule(rule_id="wl", name="Watchlist", kind="identity", condition={"watchlist": True}, cooldown_s=0)])
+    sight = lambda gid, ts, verdict="known": Signal("identity", "G1", ts, f"{gid}:t{ts}", "reid", {"global_id": gid, "verdict": verdict, "score": 0.9})  # noqa: E731
+    assert eng.signal(sight("P5", 1)) == [], "nobody is listed yet"
+    eng.watchlist.add("P5", "reported at the gate", time.time() + 3600, "opa01")
+    raised = eng.signal(sight("P5", 2))
+    assert len(raised) == 1 and raised[0]["facts"]["on_watchlist"] is True
+    assert eng.signal(sight("P6", 3)) == [] and eng.signal(sight("P5", 4, "ambiguous")) == []
+    eng.watchlist.remove("P5", "opa01")
+    assert eng.signal(sight("P5", 5)) == [], "a removed entry stops alerting"
+
+
 # The API, end to end on a site.
 
 
@@ -320,3 +366,25 @@ def test_each_kind_fires_from_a_scripted_signal_and_the_lifecycle_is_logged(serv
     summary = _call(served, "opa01", "GET", "/api/alerts/summary").json()
     assert summary["by_state"]["resolved"] >= 1 and summary["by_state"]["false_alarm"] >= 1
     assert _call(served, "viewa1", "POST", "/api/alerts/push-tokens", json={"token": "device-1"}).status_code == 200
+
+
+def test_operators_keep_the_watchlist_viewers_cannot_see_it(served):
+    _, _, ctx = served
+    ctx.store.put("identity", "P41", {"global_id": "P41"})
+    later = time.time() + 7 * 86400
+    assert _call(served, "viewa1", "GET", "/api/watchlist").status_code == 403, "who is watched is hidden from viewers"
+    assert _call(served, "viewa1", "POST", "/api/watchlist", json={"global_id": "P41", "reason": "reported", "expires_at": later}).status_code == 403
+    r = _call(served, "opa01", "POST", "/api/watchlist", json={"global_id": "P41", "reason": "wears a red hijab", "expires_at": later})
+    assert r.status_code == 400 and "attire" in r.json()["detail"]
+    assert _call(served, "opa01", "POST", "/api/watchlist", json={"global_id": "P999", "reason": "reported", "expires_at": later}).status_code == 404
+    assert _call(served, "opa01", "POST", "/api/watchlist", json={"global_id": "P41", "reason": "reported"}).status_code == 400
+    added = _call(served, "opa01", "POST", "/api/watchlist", json={"global_id": "P41", "reason": "reported at the gate", "expires_at": later, "via": "photo"})
+    assert added.status_code == 200 and added.json()["added_by"] == "opa01"
+    listing = _call(served, "opa01", "GET", "/api/watchlist").json()
+    assert [(e["global_id"], e["active"]) for e in listing["entries"]] == [("P41", True)] and listing["max_days"] == 90
+    assert {"rule_id": "default-watchlist", "name": "Watchlist sightings"} in listing["rules"]
+    assert _call(served, "opa01", "PUT", "/api/watchlist/P41", json={"reason": "reported twice at the gate"}).json()["reason"] == "reported twice at the gate"
+    assert _call(served, "opa01", "DELETE", "/api/watchlist/P41", params={"note": "resolved"}).json() == {"removed": "P41"}
+    assert _call(served, "opa01", "DELETE", "/api/watchlist/P41").status_code == 404
+    hist = _call(served, "opa01", "GET", "/api/watchlist/history", params={"global_id": "P41"}).json()
+    assert [h["kind"] for h in hist] == ["watchlist_removed", "watchlist_changed", "watchlist_added"] and {h["actor"] for h in hist} == {"opa01"}

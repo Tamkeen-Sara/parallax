@@ -386,6 +386,7 @@ class AlertsConfig(BaseModel):
     fcm_credentials_file: Optional[str] = Field(default=None, description="Firebase service account JSON. Never committed")
     movement_track_ttl_s: float = 10.0
     health_check_every_s: float = 1.0
+    watchlist_max_days: int = Field(default=90, ge=1, le=365, description="Longest an operator may put an identity on the watchlist before it must be renewed")
 
 
 class Settings(BaseModel):

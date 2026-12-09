@@ -8,7 +8,8 @@ Kinds and their conditions:
 
 * ``anomaly``: an event of Module 1 or the agent. ``event_kinds`` (empty for any), ``statuses``
   (default ``confirmed`` and ``abnormal``, the cascade's confident outcomes), ``min_score``.
-* ``identity``: a watchlist match by Module 2. ``identities`` (pseudonymous ids such as P17),
+* ``identity``: a watchlist match by Module 2. ``watchlist: true`` (anyone on the site's watchlist
+  whose entry has not expired, ``parallax.alerts.watchlist``), ``identities`` (pseudonymous ids such as P17) or both,
   ``routes`` (the channels allowed to decide, such as ``face`` or ``appearance``; empty for any),
   ``min_score``. Only ``known`` verdicts match; an ambiguous or unknown verdict never alerts.
 * ``movement``: what tracked people do inside a zone of one camera. ``type`` is ``zone_entry``,
@@ -135,8 +136,8 @@ class AlertRule(BaseModel):
             if c["type"] == "after_hours" and len(c.get("hours") or []) != 2:
                 raise ValueError("an after_hours rule needs hours as [start, end]")
         elif self.kind == "identity":
-            if not c.get("identities"):
-                raise ValueError("an identity rule needs identities, the watchlist")
+            if not c.get("identities") and c.get("watchlist") is not True:
+                raise ValueError("an identity rule needs watchlist: true or identities to watch")
         elif self.kind == "analytics":
             if not c.get("metric") or c.get("op") not in OPS or "threshold" not in c:
                 raise ValueError(f"an analytics rule needs metric, op (one of {OPS}) and threshold")
@@ -148,10 +149,13 @@ class AlertRule(BaseModel):
 
 def default_rules() -> list[AlertRule]:
     """The rules a site starts with: the cascade's confident anomalies (what alerted before rules
-    existed) and the health of every camera. Administrators edit or add the rest."""
+    existed), sightings of anyone on the watchlist, and the health of every camera. Administrators
+    edit or add the rest."""
     return [
         AlertRule(rule_id="default-anomaly", name="Confirmed anomalies", kind="anomaly",
                   condition={"statuses": ["confirmed", "abnormal"]}, severity=Severity.high, cooldown_s=0),
+        AlertRule(rule_id="default-watchlist", name="Watchlist sightings", kind="identity", condition={"watchlist": True},
+                  severity=Severity.high, cooldown_s=600),
         AlertRule(rule_id="default-offline", name="Camera offline", kind="health", condition={"check": "offline"},
                   severity=Severity.high, cooldown_s=600, recipients=[Recipient(role="site_admin")]),
         AlertRule(rule_id="default-frozen", name="Camera picture frozen", kind="health", condition={"check": "frozen", "after_s": 30},
