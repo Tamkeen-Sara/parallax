@@ -16,6 +16,13 @@ export function fmtDateTime(ts: number | null | undefined): string {
   return d ? `${dateFmt.format(d)}, ${timeFmt.format(d)}` : "Not recorded";
 }
 
+/** Seconds since the epoch from a datetime-local input, read in the browser's zone like the formatters above. */
+export function toTs(v: string): number | undefined {
+  if (!v) return undefined;
+  const t = new Date(v).getTime();
+  return Number.isFinite(t) ? t / 1000 : undefined;
+}
+
 export function fmtTime(ts: number | null | undefined): string {
   const d = toDate(ts);
   return d ? timeFmt.format(d) : "";

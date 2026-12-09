@@ -257,3 +257,7 @@ The first Qwen3 agent run on Kaggle failed in under two minutes: Kaggle's Python
 ## 2026-12-10 00:56 (PKT): U2 step 5, Monitor, one camera
 
 There was no page for a single camera: an operator could see it only as one tile among many, with no history of what it had raised. The new camera page shows its live feed, its health from the running pipeline (frame rate, frames processed, newest footage time, processing time per frame) and every event it raised on a timeline and in a list that open the evidence. Live tiles and the 3D view link to it, and it links back to the 3D view with that camera in focus.
+
+## 2026-12-10 01:00 (PKT): U2 step 5, Investigate, the events list
+
+The audit found no way to browse past events: they could only be reached one at a time from an alert or a camera. Investigate now has an events list, newest first, filtered by kind, status, camera and footage time, with each row opening the event's evidence or its camera page and an empty state that says whether nothing exists yet or the filters are too narrow. The time input helper that two search pages had each copied now lives in one shared place.

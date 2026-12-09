@@ -10,6 +10,7 @@ import LiveWall, { AlertsPage } from "./pages/LiveWall";
 import { InsightsLanding, InvestigateLanding, MonitorLanding } from "./pages/AreaLanding";
 import SiteViewPage from "./pages/SiteView";
 import CameraPage from "./pages/CameraPage";
+import EventsPage from "./pages/EventsPage";
 import CasesPage from "./pages/Cases";
 import CasePage from "./pages/CasePage";
 import EventPage from "./pages/EventPage";
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="/investigate" element={operator(<InvestigateLanding />)} />
             <Route path="/investigate/cases" element={operator(<CasesPage />)} />
             <Route path="/investigate/cases/:id" element={operator(<CasePage />)} />
+            <Route path="/investigate/events" element={operator(<EventsPage />)} />
             <Route path="/investigate/events/:id" element={operator(<EventPage />)} />
             <Route path="/investigate/people" element={operator(<PeoplePage />)} />
             <Route path="/investigate/people/:gid" element={operator(<IdentityPage />)} />

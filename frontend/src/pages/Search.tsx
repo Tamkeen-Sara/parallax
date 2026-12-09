@@ -3,14 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { api, type SearchResponse } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, GidChip, Loading, PageHeader, Thumb } from "../components/ui";
-import { fmtDateTime, fmtPct } from "../util";
+import { fmtDateTime, fmtPct, toTs } from "../util";
 import PhotoSearch from "./PhotoSearch";
-
-function toTs(v: string): number | undefined {
-  if (!v) return undefined;
-  const t = new Date(v).getTime();
-  return Number.isFinite(t) ? t / 1000 : undefined;
-}
 
 function matchedTerms(m: unknown): string[] {
   if (Array.isArray(m)) return m.map(String);

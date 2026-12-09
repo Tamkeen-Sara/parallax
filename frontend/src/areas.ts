@@ -52,10 +52,11 @@ export const AREAS: Area[] = [
     key: "investigate",
     label: "Investigate",
     path: "/investigate",
-    text: "Looking into something that happened: cases, people, search and questions to the agent.",
+    text: "Looking into something that happened: cases, events, people, search and questions to the agent.",
     allow: reader,
     screens: [
       { path: "/investigate/cases", label: "Cases", text: "Agent cases, each verdict with the evidence it cites.", allow: reader },
+      { path: "/investigate/events", label: "Events", text: "Every event raised, filtered by kind, status, camera and time.", allow: reader },
       { path: "/investigate/people", label: "People", text: "Pseudonymous identities across cameras, with their sightings.", allow: reader },
       { path: "/investigate/search", label: "Search", text: "Find a person from a description of what they wore or carried.", allow: reader },
       { path: "/investigate/photo-search", label: "Photo search", text: "Find a person from a photo, with a reason and a time window.", allow: actor },

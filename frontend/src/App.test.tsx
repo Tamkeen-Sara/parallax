@@ -31,7 +31,12 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
         return ok([{ camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" }]);
       if (url.startsWith("/api/metrics/live")) return ok({ fps: {}, frames: {}, tier_counts: {}, escalation_rate: 0, latency_ms: { G340: 84.2 }, api_cost_usd: 0, queue: 0 });
       if (url.startsWith("/api/events"))
-        return ok([{ event_id: "E1", kind: "fall", camera_id: "G340", ts_start: 1520438400, ts_end: 1520438401, severity: "high", status: "confirmed", payload: {} }]);
+        return ok([
+          { event_id: "E1", kind: "fall", camera_id: "G340", ts_start: 1520438400, ts_end: 1520438401, severity: "high", status: "confirmed", tier: 2, payload: {} },
+          ...(url.includes("camera_id=G340") || url.includes("status=")
+            ? []
+            : [{ event_id: "E2", kind: "loitering", camera_id: "G339", ts_start: 1520352000, ts_end: 1520352060, severity: "low", status: "flagged", tier: 1, payload: {} }]),
+        ]);
       return ok([]);
     }),
   );
@@ -155,6 +160,22 @@ describe("roles", () => {
     await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/monitor/site?camera=G340"));
     // The 3D view opens with that camera in focus, its feed showing.
     expect((await screen.findByAltText("Live feed of camera G340")).getAttribute("src")).toBe("/api/stream/G340");
+  });
+
+  it("lists every event and filters by kind, camera and time", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/investigate/events");
+    await waitFor(() => expect(document.querySelectorAll(".events-table tbody tr").length).toBe(2));
+    // Newest first: the fall of 7 March before the loitering of 6 March.
+    expect(document.querySelector(".events-table tbody tr")?.textContent).toContain("Fall");
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "loitering" } });
+    await waitFor(() => expect(document.querySelectorAll(".events-table tbody tr").length).toBe(1));
+    expect(screen.getByRole("link", { name: "Loitering" }).getAttribute("href")).toBe("/investigate/events/E2");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
+    // A time window after both events leaves nothing, and the page says how to widen it.
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2018-03-20T00:00" } });
+    expect(await screen.findByText("No event matches these filters")).toBeTruthy();
+    expect(document.querySelector(".rail")?.textContent).toContain("Events");
   });
 
   it("says so when the site has no camera with the id", async () => {
