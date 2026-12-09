@@ -250,6 +250,16 @@ and end, verdict, thumbnail, `clip` as an `/api/clip?tracklet_id=` link, and `gr
 `GET /api/spatial/cameras` returns each modelled camera's ground position, height above the ground,
 compass bearing of its view, latitude and longitude, and the configured cameras `without_model`.
 
+`GET /api/spatial/layout` is the site as the 3D view (Monitor, Site in 3D) draws it: `kind` (`krtd` or
+`plan`), `cameras` with `camera_id`, `name`, `x`, `z`, `height_m` and `yaw_rad` in metres in the scene's
+frame (x east, z south; a camera looks along `(-sin yaw, 0, -cos yaw)`), `plan` (floors, walls with door
+gaps, rooms and labels, or null), `without_position` and `source`. Positions come from the KRTD models
+after the frame rotation, or from the floor plan named by `spatial.layout_file`
+(`configs/sites/layouts/seecs_plan.json` for SEECS until the scans arrive). It is 409 when a model or
+the plan cannot be read. On the live feed, each track of a `tracks` message on a modelled camera
+carries `ground: [east, north]` in metres when its foot point lands on the ground, so the 3D view
+places people without projecting anything in the browser.
+
 `spatial.frame_rotation_deg` turns the models' frame into true east and north before anything is
 returned. MEVA site A needs 180 degrees: projected as published, no ground path met a GPS logger.
 

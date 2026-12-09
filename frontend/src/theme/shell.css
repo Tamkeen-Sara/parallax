@@ -246,3 +246,184 @@ a.area-stat:hover {
     transition: none;
   }
 }
+
+/* Monitor, Site in 3D. The scene is the leading panel; alerts and cameras are quieter beside it. */
+
+.site3d-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.site3d-stage {
+  position: relative;
+  flex: 3 1 560px;
+  min-width: 0;
+  min-height: 520px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--deep-raised);
+}
+
+.site3d-canvas,
+.site3d-flat {
+  position: absolute !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.site3d-flat {
+  background: var(--deep-raised);
+}
+
+.site3d-flat-room {
+  fill: color-mix(in srgb, var(--deep-text) 10%, transparent);
+  stroke: var(--deep-line);
+  stroke-width: 0.2;
+}
+
+.site3d-flat-wall {
+  stroke: var(--deep-muted);
+  stroke-width: 0.4;
+}
+
+.site3d-flat-cam {
+  cursor: pointer;
+  fill: var(--deep-accent);
+  stroke: var(--deep-accent);
+  stroke-width: 0.5;
+}
+
+.site3d-flat-cam text {
+  stroke: none;
+  fill: var(--deep-text);
+  font-family: var(--font-mono);
+}
+
+.site3d-flat-cam.alert circle {
+  fill: var(--status-error);
+}
+
+.site3d-flat-cam.on circle {
+  stroke: var(--deep-text);
+  stroke-width: 0.8;
+}
+
+.site3d-overlay {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--deep-text);
+  pointer-events: none;
+}
+
+.site3d-feed {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: min(420px, calc(100% - 28px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 12px 32px var(--overlay);
+  animation: area-rise 0.3s var(--ease-out) both;
+}
+
+.site3d-feed-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.site3d-feed-img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--media-ground);
+}
+
+.site3d-side {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.site3d-side h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+.site3d-alerts,
+.site3d-cams {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.site3d-alerts li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  animation: area-rise 0.25s var(--ease-out) both;
+}
+
+.site3d-alert,
+.site3d-cams button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.site3d-alert-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.site3d-cams button {
+  padding: 6px 10px;
+  border-left: 2px solid transparent;
+  border-radius: 0 8px 8px 0;
+}
+
+.site3d-cams button[aria-pressed="true"] {
+  border-left-color: var(--accent);
+  background: var(--surface-sunk);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site3d-feed,
+  .site3d-alerts li {
+    animation: none;
+  }
+}

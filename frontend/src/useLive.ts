@@ -16,6 +16,8 @@ export interface LiveTrack {
   label: string;
   verdict: IdentityVerdictKind | null;
   tentative: boolean;
+  /** East and north in metres where the camera has a model and the feet land on the ground. */
+  ground?: [number, number];
 }
 
 export interface TracksMessage {

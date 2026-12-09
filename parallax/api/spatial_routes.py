@@ -3,6 +3,8 @@
 ``GET /api/identities/{global_id}/path`` returns one identity's path over time across cameras: each
 sighting with its clip and, on a modelled camera, its ground path, and the moves between cameras.
 ``GET /api/spatial/cameras`` says where each modelled camera stands and which way it looks.
+``GET /api/spatial/layout`` is the site as the 3D view draws it: cameras in metres and, on a site with
+a floor plan, its floors, walls, rooms and labels.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from fastapi import APIRouter, HTTPException
 
 from parallax.core.context import Context
 from parallax.spatial.ground import CameraModelError
+from parallax.spatial.layout import LayoutError, site_layout
 from parallax.spatial.trajectory import SpatialSite, identity_path
 
 
@@ -40,5 +43,12 @@ def spatial_router(ctx: Context) -> APIRouter:
         configured = sorted({c.camera_id for c in ctx.settings.cameras})
         return {"site_id": ctx.settings.site, "cameras": s.camera_summary(), "without_model": [c for c in configured if c not in s.models],
                 "origin": {"lat": s.cfg.origin_lat, "lon": s.cfg.origin_lon} if s.has_origin else None, "ground_z_m": s.cfg.ground_z_m}
+
+    @r.get("/api/spatial/layout")
+    def layout() -> dict[str, Any]:
+        try:
+            return site_layout(ctx.settings)
+        except (OSError, CameraModelError, LayoutError) as e:
+            raise HTTPException(409, f"the layout of this site could not be read: {e}") from e
 
     return r

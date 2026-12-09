@@ -14,6 +14,21 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
       if (url.startsWith("/api/auth/me")) return me ? ok(me) : new Response(JSON.stringify({ detail: "Sign in first." }), { status: 401 });
       if (url.startsWith("/api/annotate/studies")) return ok([{ study_id: "s1", tasks: ["identity_pair"], items: 10, done: 3 }]);
       if (url.startsWith("/api/users")) return ok([]);
+      if (url.startsWith("/api/spatial/layout"))
+        return ok({
+          site_id: "meva_a",
+          kind: "krtd",
+          units: "m",
+          cameras: [
+            { camera_id: "G339", name: "G339", x: 0, z: 0, height_m: 6, yaw_rad: 0 },
+            { camera_id: "G340", name: "G340", x: 40, z: -20, height_m: 8, yaw_rad: 1.2 },
+          ],
+          plan: null,
+          without_position: ["G299"],
+          source: "KRTD camera models of the site",
+        });
+      if (url.startsWith("/api/events"))
+        return ok([{ event_id: "E1", kind: "fall", camera_id: "G340", ts_start: 1520438400, ts_end: 1520438401, severity: "high", status: "confirmed", payload: {} }]);
       return ok([]);
     }),
   );
@@ -58,7 +73,7 @@ describe("roles", () => {
     const open = await screen.findByRole("button", { name: "Open the live view" });
     // jsdom has no WebGL, so there is no flight and the page goes straight on.
     fireEvent.click(open);
-    await waitFor(() => expect(where()).toBe("/signin?next=%2Fmonitor%2Flive"));
+    await waitFor(() => expect(where()).toBe("/signin?next=%2Fmonitor%2Fsite"));
     expect(document.querySelector(".hero3d-stats")).toBeNull();
   });
 
@@ -105,6 +120,21 @@ describe("roles", () => {
     expect(rail).toContain("Photo search");
     expect(rail).not.toContain("Live");
     expect(document.querySelector(".area-screens")?.textContent).toContain("Ask the agent");
+  });
+
+  it("shows the site from above without WebGL, and a camera's live feed on click", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/monitor/site");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Site in 3D" })).toBeTruthy());
+    // jsdom has no WebGL, so the page shows its flat plan with both cameras.
+    await waitFor(() => expect(document.querySelectorAll(".site3d-flat-cam").length).toBe(2));
+    expect(document.querySelector(".site3d-flat-cam.alert")?.textContent).toContain("G340");
+    expect(screen.getByText(/No position yet for G299/)).toBeTruthy();
+    expect(document.querySelector(".site3d-alerts")?.textContent).toContain("Fall");
+    fireEvent.click(screen.getByRole("button", { name: /G339/ }));
+    const feed = await screen.findByAltText("Live feed of camera G339");
+    expect(feed.getAttribute("src")).toBe("/api/stream/G339");
+    expect(document.querySelector(".rail")?.textContent).toContain("Site in 3D");
   });
 
   it("sends every old address to its new place, with parameters and query", async () => {

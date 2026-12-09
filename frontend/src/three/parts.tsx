@@ -88,7 +88,7 @@ export function StreamScreen({ cameraId, pal, width = 24 }: { cameraId: string; 
     <group>
       <mesh>
         <planeGeometry args={[width + 2, h + 2.5]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.07} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+        <meshBasicMaterial color={pal.glass} transparent opacity={0.07} side={THREE.DoubleSide} depthWrite={false} fog={false} />
       </mesh>
       <mesh position-z={0.1}>
         <planeGeometry args={[width, h]} />

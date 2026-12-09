@@ -226,6 +226,13 @@ class SpatialConfig(BaseModel):
     transition_slack_s: float = Field(
         default=2.0, description="A move faster than the fastest learned transit by more than this is treated as impossible"
     )
+    layout_file: Optional[str] = Field(
+        default=None,
+        description=(
+            "A floor plan of the site for the 3D view (JSON: floors, walls, rooms, labels and where each camera stands), used "
+            "where the cameras have no KRTD model, such as the campus until its scans arrive"
+        ),
+    )
 
 
 class AnalyticsConfig(BaseModel):

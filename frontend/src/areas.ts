@@ -45,6 +45,7 @@ export const AREAS: Area[] = [
     screens: [
       { path: "/monitor/live", label: "Live", text: "Every camera with the people in view, and the alerts beside them.", allow: reader },
       { path: "/monitor/alerts", label: "Alerts", text: "The alert queue: acknowledge, open the evidence, see what was handled.", allow: reader },
+      { path: "/monitor/site", label: "Site in 3D", text: "Every camera where it stands, the people it sees and open alerts; click one to watch it.", allow: reader },
     ],
   },
   {

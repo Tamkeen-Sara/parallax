@@ -240,3 +240,63 @@
   --swatch-midnight-base: #0f1829;
   --swatch-midnight-accent: #d4a65a;
 }
+
+/*
+ * 3D scene colours (U2: the landing hero and Monitor, Site in 3D), from the 3D references. Sage keeps a
+ * deep sage ground with cream buildings and burgundy accents; the dark themes glow. Read by
+ * src/three/palette.ts.
+ */
+:root,
+:root[data-theme="parchment"] {
+  --scene-bg: #e9e1cf;
+  --scene-ground: #1c2420;
+  --scene-grid: #34403a;
+  --scene-bld: #f7f2e7;
+  --scene-bld-top: #ffffff;
+  --scene-edge: #7a2235;
+  --scene-person: #24211d;
+  --scene-accent: #9b2a42;
+  --scene-alert: #c8372d;
+  --scene-fog: #e3dac6;
+  --scene-text: #1f1c19;
+  --scene-chip: rgba(251, 247, 238, 0.95);
+  --scene-sky: #ffffff;
+  --scene-under: #223344;
+  --scene-glass: #ffffff;
+}
+
+:root[data-theme="midnight"] {
+  --scene-bg: #081022;
+  --scene-ground: #0e192e;
+  --scene-grid: #24314c;
+  --scene-bld: #1d2d4d;
+  --scene-bld-top: #2a3d63;
+  --scene-edge: #d4a65a;
+  --scene-person: #8fa3c4;
+  --scene-accent: #d4a65a;
+  --scene-alert: #ef8a7c;
+  --scene-fog: #070d19;
+  --scene-text: #ede6d6;
+  --scene-chip: rgba(10, 18, 34, 0.9);
+  --scene-sky: #ffffff;
+  --scene-under: #223344;
+  --scene-glass: #ffffff;
+}
+
+:root[data-theme="ink"] {
+  --scene-bg: #0d0b09;
+  --scene-ground: #17130f;
+  --scene-grid: #302921;
+  --scene-bld: #2a241e;
+  --scene-bld-top: #3a322a;
+  --scene-edge: #e07a3f;
+  --scene-person: #9a9386;
+  --scene-accent: #e07a3f;
+  --scene-alert: #f08f82;
+  --scene-fog: #0d0b09;
+  --scene-text: #f3ebdc;
+  --scene-chip: rgba(16, 13, 10, 0.92);
+  --scene-sky: #ffffff;
+  --scene-under: #223344;
+  --scene-glass: #ffffff;
+}

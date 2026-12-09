@@ -1,0 +1,314 @@
+import { OrbitControls } from "@react-three/drei";
+import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
+import { useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import type { LayoutCamera, SiteLayout, SitePlan } from "../api";
+import type { TracksMessage } from "../useLive";
+import { useReducedMotion, useScenePalette, type ScenePalette } from "./palette";
+import { Flight, Label, type Shot } from "./parts";
+
+// The site in 3D (Monitor, /monitor/site). One component draws any site from its layout: the MEVA
+// site from its KRTD camera models, the campus from its floor plan. Everything that moves comes from
+// the server: people stand where their camera's model puts their feet, a camera without a model
+// shows how many people it sees now, and a camera with an open alert pulses.
+
+export interface SiteAlert {
+  event_id: string;
+  camera_id: string;
+}
+
+export interface SiteSceneProps {
+  layout: SiteLayout;
+  /** The newest tracks message of each camera, from the live feed. */
+  tracks: Record<string, TracksMessage>;
+  alerts: SiteAlert[];
+  focus: string | null;
+  onPick: (cameraId: string) => void;
+}
+
+interface Frame {
+  centre: THREE.Vector3;
+  /** Half the larger side of the site, in metres. */
+  radius: number;
+  /** Size of the camera and person markers, so a 300 m site and a 90 m floor both read well. */
+  unit: number;
+}
+
+function frameOf(layout: SiteLayout): Frame {
+  const xs: number[] = [];
+  const zs: number[] = [];
+  layout.cameras.forEach((c) => {
+    xs.push(c.x);
+    zs.push(c.z);
+  });
+  layout.plan?.floors.forEach((f) => {
+    xs.push(f.x0, f.x1);
+    zs.push(f.z0, f.z1);
+  });
+  if (!xs.length) return { centre: new THREE.Vector3(), radius: 40, unit: 1 };
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const radius = Math.max(20, (Math.max(x1 - x0, z1 - z0) / 2) * 1.15);
+  return { centre: new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), radius, unit: Math.max(1, radius / 45) };
+}
+
+const forward = (yaw: number) => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+
+function overviewShot(f: Frame): Shot {
+  const r = f.radius;
+  return { position: f.centre.clone().add(new THREE.Vector3(r * 0.55, r * 0.75, r * 1.0)), target: f.centre.clone(), duration: 2.4 };
+}
+
+function cameraShot(c: LayoutCamera, f: Frame): Shot {
+  const dir = forward(c.yaw_rad);
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const head = new THREE.Vector3(c.x, c.height_m, c.z);
+  const back = 7 * f.unit;
+  return {
+    position: head.clone().addScaledVector(dir, -back).addScaledVector(side, back * 0.6).add(new THREE.Vector3(0, back * 1.1, 0)),
+    target: head.clone().addScaledVector(dir, back).setY(0),
+    duration: 2.0,
+  };
+}
+
+function Plan({ plan, pal }: { plan: SitePlan; pal: ScenePalette }) {
+  const WH = 2.6;
+  const WT = 0.3;
+  const walls = useMemo(() => {
+    const out: { x: number; z: number; w: number; d: number }[] = [];
+    for (const w of plan.walls) {
+      const horiz = w.z1 === w.z2;
+      const a0 = horiz ? Math.min(w.x1, w.x2) : Math.min(w.z1, w.z2);
+      const len = horiz ? Math.abs(w.x2 - w.x1) : Math.abs(w.z2 - w.z1);
+      const cuts = (w.gaps ?? []).map(([c, g]) => [c - g / 2, c + g / 2]).sort((a, b) => a[0] - b[0]);
+      let cur = a0;
+      const segs: [number, number][] = [];
+      for (const [g0, g1] of cuts) {
+        if (g0 > cur) segs.push([cur, g0]);
+        cur = g1;
+      }
+      if (cur < a0 + len) segs.push([cur, a0 + len]);
+      for (const [s0, s1] of segs) {
+        const c = (s0 + s1) / 2;
+        out.push(horiz ? { x: c, z: w.z1, w: s1 - s0, d: WT } : { x: w.x1, z: c, w: WT, d: s1 - s0 });
+      }
+    }
+    return out;
+  }, [plan]);
+  const desks = useMemo(() => {
+    const out: [number, number][] = [];
+    for (const r of plan.rooms) {
+      const w = r.x1 - r.x0;
+      const d = r.z1 - r.z0;
+      const fz = r.front === "n" ? r.z0 + 0.4 : r.z1 - 0.4;
+      const dir = r.front === "n" ? 1 : -1;
+      for (let i = 0; i < r.rows; i++)
+        for (let j = 0; j < r.cols; j++) out.push([r.x0 + 1.6 + j * ((w - 3.2) / Math.max(1, r.cols - 1)), fz + dir * (3.4 + i * ((d - 4.8) / r.rows))]);
+    }
+    return out;
+  }, [plan]);
+  const floorColour = (kind: string) => (kind === "grass" ? pal.ground : pal.bldTop);
+  return (
+    <group>
+      {plan.floors.map((f, i) => (
+        <mesh key={`f${i}`} rotation-x={-Math.PI / 2} position={[(f.x0 + f.x1) / 2, f.kind === "grass" ? 0.01 : 0.03, (f.z0 + f.z1) / 2]}>
+          <planeGeometry args={[f.x1 - f.x0, f.z1 - f.z0]} />
+          <meshStandardMaterial color={floorColour(f.kind)} roughness={0.8} />
+        </mesh>
+      ))}
+      {plan.rooms.map((r) => (
+        <group key={r.name}>
+          <mesh rotation-x={-Math.PI / 2} position={[(r.x0 + r.x1) / 2, 0.03, (r.z0 + r.z1) / 2]}>
+            <planeGeometry args={[r.x1 - r.x0, r.z1 - r.z0]} />
+            <meshStandardMaterial color={pal.bld} roughness={0.7} />
+          </mesh>
+          <Label text={r.name} position={[(r.x0 + r.x1) / 2, 4.4, (r.z0 + r.z1) / 2]} pal={pal} scale={0.75} />
+        </group>
+      ))}
+      {desks.map(([x, z], i) => (
+        <mesh key={`d${i}`} position={[x, 0.38, z]}>
+          <boxGeometry args={[1.4, 0.76, 0.5]} />
+          <meshStandardMaterial color={pal.edge} roughness={0.7} transparent opacity={0.55} />
+        </mesh>
+      ))}
+      {walls.map((w, i) => (
+        <group key={`w${i}`} position={[w.x, WH / 2, w.z]}>
+          <mesh>
+            <boxGeometry args={[w.w, WH, w.d]} />
+            <meshStandardMaterial color={pal.bld} roughness={0.9} />
+          </mesh>
+          <lineSegments>
+            <edgesGeometry args={[new THREE.BoxGeometry(w.w, WH, w.d)]} />
+            <lineBasicMaterial color={pal.edge} transparent opacity={0.7} />
+          </lineSegments>
+        </group>
+      ))}
+      {plan.labels.map((l) => (
+        <Label key={l.text} text={l.text} position={[l.x, 3.6, l.z]} pal={pal} scale={0.75} />
+      ))}
+    </group>
+  );
+}
+
+function CameraMark({ c, f, pal, focused, alerting, inView, reduce, onPick }: { c: LayoutCamera; f: Frame; pal: ScenePalette; focused: boolean; alerting: boolean; inView: number | null; reduce: boolean; onPick: (id: string) => void }) {
+  const cone = useRef<THREE.Mesh>(null);
+  const ring = useRef<THREE.Mesh>(null);
+  const [hover, setHover] = useState(false);
+  const u = f.unit;
+  const geo = useMemo(() => {
+    const g = new THREE.ConeGeometry(4.5 * u, 12 * u, 4, 1, true);
+    g.translate(0, -6 * u, 0);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, [u]);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    if (cone.current) cone.current.rotation.y = c.yaw_rad + (reduce || focused ? 0 : Math.sin(t * 0.5 + c.x) * 0.2);
+    if (ring.current) {
+      const k = reduce ? 0.5 : (t * 1.2) % 1;
+      ring.current.scale.setScalar(1 + k * 2.4);
+      (ring.current.material as THREE.MeshBasicMaterial).opacity = 1 - k;
+    }
+  });
+  const pick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    onPick(c.camera_id);
+  };
+  const tip = forward(c.yaw_rad).multiplyScalar(6 * u);
+  return (
+    <group>
+      <mesh position={[c.x, c.height_m / 2, c.z]}>
+        <cylinderGeometry args={[0.12 * u, 0.12 * u, c.height_m]} />
+        <meshStandardMaterial color={pal.edge} />
+      </mesh>
+      <mesh
+        position={[c.x, c.height_m, c.z]}
+        scale={hover || focused ? 1.35 : 1}
+        onClick={pick}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHover(true);
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          setHover(false);
+          document.body.style.cursor = "";
+        }}
+      >
+        <boxGeometry args={[0.9 * u, 0.6 * u, 1.2 * u]} />
+        <meshStandardMaterial color={pal.edge} emissive={pal.edge} emissiveIntensity={focused ? 1.4 : 0.9} />
+      </mesh>
+      <mesh ref={cone} geometry={geo} position={[c.x, c.height_m, c.z]} rotation={[0.22, c.yaw_rad, 0, "YXZ"]}>
+        <meshBasicMaterial color={pal.edge} transparent opacity={focused ? 0.2 : 0.12} side={THREE.DoubleSide} depthWrite={false} blending={pal.additive ? THREE.AdditiveBlending : THREE.NormalBlending} />
+      </mesh>
+      <Label text={inView === null ? c.camera_id : `${c.camera_id}  ${inView} in view`} position={[c.x, c.height_m + 1.8 * u, c.z]} pal={pal} accent={alerting} scale={0.8 * u} />
+      {alerting ? (
+        <group position={[c.x + tip.x, 0.1, c.z + tip.z]}>
+          <mesh ref={ring} rotation-x={-Math.PI / 2}>
+            <ringGeometry args={[0.6 * u, 0.85 * u, 48]} />
+            <meshBasicMaterial color={pal.alert} transparent side={THREE.DoubleSide} />
+          </mesh>
+          <pointLight color={pal.alert} intensity={30 * u} distance={12 * u} position-y={2} />
+        </group>
+      ) : null}
+    </group>
+  );
+}
+
+/** People with a ground position, where their camera's model puts their feet. */
+function People({ tracks, f, pal }: { tracks: Record<string, TracksMessage>; f: Frame; pal: ScenePalette }) {
+  const placed = useMemo(() => {
+    const out: { key: string; x: number; z: number; label: string; known: boolean }[] = [];
+    for (const m of Object.values(tracks))
+      for (const t of m.tracks)
+        if (t.ground) out.push({ key: `${m.camera_id}:${t.local_track_id}`, x: t.ground[0], z: -t.ground[1], label: t.global_id ?? t.label, known: !!t.global_id && !t.tentative });
+    return out;
+  }, [tracks]);
+  const u = f.unit;
+  return (
+    <group>
+      {placed.map((p) => (
+        <group key={p.key} position={[p.x, 0, p.z]}>
+          <mesh position-y={0.8 * u}>
+            <cylinderGeometry args={[0.3 * u, 0.3 * u, 1.6 * u, 12]} />
+            <meshStandardMaterial color={p.known ? pal.accent : pal.person} emissive={p.known ? pal.accent : pal.person} emissiveIntensity={p.known ? 0.8 : 0.06} />
+          </mesh>
+          {p.label ? <Label text={p.label} position={[0, 2.6 * u, 0]} pal={pal} accent={p.known} scale={0.6 * u} /> : null}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export default function SiteScene({ layout, tracks, alerts, focus, onPick }: SiteSceneProps) {
+  const pal = useScenePalette();
+  const reduce = useReducedMotion();
+  const f = useMemo(() => frameOf(layout), [layout]);
+  const controls = useRef<{ target: THREE.Vector3; update: () => void } | null>(null);
+  const overview = useMemo(() => overviewShot(f), [f]);
+  const focused = layout.cameras.find((c) => c.camera_id === focus) ?? null;
+  const shot = useMemo(() => (focused ? cameraShot(focused, f) : overview), [focused, f, overview]);
+  const start = useMemo(() => f.centre.clone().add(new THREE.Vector3(f.radius * 1.4, f.radius * 1.8, f.radius * 2.2)), [f]);
+  const alerting = useMemo(() => new Set(alerts.map((a) => a.camera_id)), [alerts]);
+  const grid = useMemo(() => {
+    const size = Math.ceil((f.radius * 3) / 10) * 10;
+    const g = new THREE.GridHelper(size, Math.round(size / 5), pal.grid, pal.grid);
+    g.position.set(f.centre.x, 0.02, f.centre.z);
+    return g;
+  }, [pal, f]);
+  return (
+    <Canvas
+      className="site3d-canvas"
+      dpr={[1, 2]}
+      camera={{ fov: 38, near: 0.1, far: Math.max(500, f.radius * 12), position: start.toArray() }}
+      gl={{ antialias: true, toneMappingExposure: pal.additive ? 1 : 1.15 }}
+      onPointerMissed={() => (document.body.style.cursor = "")}
+    >
+      <color attach="background" args={[pal.bg]} />
+      <fogExp2 attach="fog" args={[pal.fog, (pal.additive ? 0.38 : 0.1) / f.radius]} />
+      <hemisphereLight args={[pal.sky, pal.under, pal.hemi]} />
+      <directionalLight position={[f.centre.x + 40, 80, f.centre.z + 30]} intensity={pal.sun * 2} />
+      <mesh rotation-x={-Math.PI / 2} position={[f.centre.x, 0, f.centre.z]}>
+        <planeGeometry args={[f.radius * 6, f.radius * 6]} />
+        <meshStandardMaterial color={pal.ground} roughness={0.95} />
+      </mesh>
+      <primitive object={grid} />
+      {layout.plan ? <Plan plan={layout.plan} pal={pal} /> : null}
+      {layout.cameras.map((c) => {
+        const m = tracks[c.camera_id];
+        // A count is shown where people cannot be placed; placed people speak for themselves.
+        const placedHere = m?.tracks.some((t) => t.ground);
+        return (
+          <CameraMark
+            key={c.camera_id}
+            c={c}
+            f={f}
+            pal={pal}
+            focused={focus === c.camera_id}
+            alerting={alerting.has(c.camera_id)}
+            inView={m && !placedHere ? m.tracks.length : null}
+            reduce={reduce}
+            onPick={onPick}
+          />
+        );
+      })}
+      <People tracks={tracks} f={f} pal={pal} />
+      <OrbitControls
+        ref={controls as never}
+        makeDefault
+        enableDamping
+        enablePan={false}
+        maxPolarAngle={1.35}
+        minDistance={4}
+        maxDistance={f.radius * 5}
+        autoRotate={!reduce && !focus}
+        autoRotateSpeed={0.25}
+        target={f.centre.toArray()}
+      />
+      <Flight shot={shot} from={start} reduce={reduce} controls={controls} />
+      <EffectComposer>
+        <Bloom intensity={pal.bloom} luminanceThreshold={pal.additive ? 0.6 : 0.985} mipmapBlur />
+      </EffectComposer>
+    </Canvas>
+  );
+}

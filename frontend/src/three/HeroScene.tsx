@@ -268,7 +268,7 @@ export default function HeroScene({ cameraIds, live, onLiveArrived, onReady }: H
     >
       <color attach="background" args={[pal.bg]} />
       <fogExp2 attach="fog" args={[pal.fog, pal.additive ? 0.0042 : 0.0011]} />
-      <hemisphereLight args={["#ffffff", "#223344", pal.hemi]} />
+      <hemisphereLight args={[pal.sky, pal.under, pal.hemi]} />
       <directionalLight position={[40, 80, 30]} intensity={pal.sun * 2} />
       <mesh rotation-x={-Math.PI / 2}>
         <planeGeometry args={[260, 260]} />

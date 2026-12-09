@@ -113,6 +113,7 @@ class Runtime:
         self.movement = MovementMonitor(self.alerts.rules, s.alerts.movement_track_ttl_s)
         self.health = HealthMonitor(s.alerts.health_check_every_s)
         self.reid.decision_listeners.append(self._identity_signal)
+        self.spatial = self._spatial_site()
         self.latest_jpeg: dict[str, bytes] = {}
         # Footage time and frame number of the newest processed frame per camera: the web app shows
         # these, so the operator always sees the server's own clock.
@@ -274,9 +275,43 @@ class Runtime:
                     "camera_id": fr.camera_id,
                     "ts": fr.ts,
                     "frame_idx": fr.frame_idx,
-                    "tracks": [{"local_track_id": o.local_track_id, "bbox": [round(v, 1) for v in o.bbox.as_list()], **fc.track_labels.get(o.local_track_id, {})} for o in res.persons],
+                    "tracks": [
+                        {"local_track_id": o.local_track_id, "bbox": [round(v, 1) for v in o.bbox.as_list()], **fc.track_labels.get(o.local_track_id, {}), **g}
+                        for o, g in zip(res.persons, self._ground(fr.camera_id, res.persons))
+                    ],
                 },
             )
+
+    def _spatial_site(self):
+        """The site's camera models, for placing live tracks on the ground; None without any."""
+        if not self.ctx.settings.spatial.camera_models:
+            return None
+        from parallax.spatial.trajectory import SpatialSite
+
+        try:
+            return SpatialSite.from_settings(self.ctx.settings)
+        except Exception as e:  # noqa: BLE001 - a broken model file must not stop the live pipeline.
+            self.ctx.log.append("spatial_models_unreadable", "live", {"error": str(e)})
+            return None
+
+    def _ground(self, camera_id: str, persons) -> list[dict[str, Any]]:
+        """For each person, ``{"ground": [east, north]}`` in metres where the camera has a model and the
+        foot point lands on the ground, else ``{}``; the 3D view places live tracks with it."""
+        site = self.spatial
+        if site is None or camera_id not in site.models or not persons:
+            return [{} for _ in persons]
+        from parallax.spatial.ground import foot_points
+
+        cfg = site.cfg
+        en = site.models[camera_id].ground_points(foot_points([o.bbox.as_list() for o in persons]), cfg.ground_z_m, cfg.max_range_m)
+        out: list[dict[str, Any]] = []
+        for row in en:
+            if np.isnan(row).any():
+                out.append({})
+            else:
+                e, n = site.to_enu(row[None, :])[0]
+                out.append({"ground": [round(float(e), 2), round(float(n), 2)]})
+        return out
 
     def _new_event(self, ev: Event, image: np.ndarray, res) -> None:
         ref = f"events/{ev.event_id}.jpg"

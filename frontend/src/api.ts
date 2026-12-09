@@ -380,6 +380,34 @@ export interface LiveMetrics {
   queue: number | Record<string, number>;
 }
 
+// The site as the 3D view draws it (GET /api/spatial/layout). Metres; x east, z south; a camera
+// looks along (-sin yaw, 0, -cos yaw).
+export interface LayoutCamera {
+  camera_id: string;
+  name: string;
+  x: number;
+  z: number;
+  height_m: number;
+  yaw_rad: number;
+}
+
+export interface SitePlan {
+  floors: { kind: "grass" | "hall" | string; x0: number; z0: number; x1: number; z1: number }[];
+  walls: { x1: number; z1: number; x2: number; z2: number; gaps?: [number, number][] }[];
+  rooms: { name: string; x0: number; z0: number; x1: number; z1: number; front: "n" | "s"; rows: number; cols: number }[];
+  labels: { text: string; x: number; z: number }[];
+}
+
+export interface SiteLayout {
+  site_id: string;
+  kind: "krtd" | "plan";
+  units: "m";
+  cameras: LayoutCamera[];
+  plan: SitePlan | null;
+  without_position: string[];
+  source: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -775,6 +803,7 @@ export const api = {
   attireAnalysis: (limit = 96) => request<AttireAnalysis>(`/api/analysis/attire${qs({ limit })}`),
   logVerify: () => request<LogVerify>("/api/log/verify"),
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
+  siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
 };
 
 export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;

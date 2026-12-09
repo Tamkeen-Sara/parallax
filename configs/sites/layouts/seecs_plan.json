@@ -1,0 +1,52 @@
+{
+  "about": "SEECS ground floor as the 3D view draws it, transcribed from docs/mvp/reference/seecs3d.html until the phone scans arrive. Metres; x east, z south; a camera looks along (-sin yaw, 0, -cos yaw). Camera ids are the folder codes of configs/sites/campus_cameras.yaml. A site uses it with spatial.layout_file.",
+  "floors": [
+    { "kind": "grass", "x0": -47, "z0": -39, "x1": 43, "z1": 31 },
+    { "kind": "hall", "x0": -3, "z0": -32, "x1": 3, "z1": 13 },
+    { "kind": "hall", "x0": -31, "z0": -14, "x1": 17, "z1": -8 },
+    { "kind": "hall", "x0": -31, "z0": 8, "x1": 26, "z1": 13 }
+  ],
+  "rooms": [
+    { "name": "CR3", "x0": -31, "z0": -28, "x1": -17, "z1": -14, "front": "n", "rows": 4, "cols": 4 },
+    { "name": "CR2", "x0": -17, "z0": -28, "x1": -3, "z1": -14, "front": "n", "rows": 4, "cols": 4 },
+    { "name": "CR1", "x0": 3, "z0": -28, "x1": 17, "z1": -14, "front": "n", "rows": 4, "cols": 4 },
+    { "name": "CR4", "x0": -31, "z0": -8, "x1": -17, "z1": 8, "front": "s", "rows": 4, "cols": 4 },
+    { "name": "CR5", "x0": -17, "z0": -8, "x1": -3, "z1": 8, "front": "s", "rows": 4, "cols": 4 },
+    { "name": "CR6", "x0": 3, "z0": -8, "x1": 17, "z1": 8, "front": "s", "rows": 4, "cols": 4 }
+  ],
+  "walls": [
+    { "x1": -31, "z1": -28, "x2": 17, "z2": -28 },
+    { "x1": -31, "z1": -28, "x2": -31, "z2": 13 },
+    { "x1": 17, "z1": -28, "x2": 17, "z2": -14 },
+    { "x1": 17, "z1": -8, "x2": 17, "z2": 8 },
+    { "x1": -17, "z1": -28, "x2": -17, "z2": -14 },
+    { "x1": -17, "z1": -8, "x2": -17, "z2": 8 },
+    { "x1": -3, "z1": -28, "x2": -3, "z2": -14, "gaps": [[-20, 1.4]] },
+    { "x1": 3, "z1": -28, "x2": 3, "z2": -14, "gaps": [[-22, 1.4]] },
+    { "x1": -31, "z1": -14, "x2": -3, "z2": -14, "gaps": [[-24, 1.4]] },
+    { "x1": 3, "z1": -14, "x2": 17, "z2": -14, "gaps": [[12, 1.4]] },
+    { "x1": -31, "z1": -8, "x2": -3, "z2": -8, "gaps": [[-24, 1.4]] },
+    { "x1": 3, "z1": -8, "x2": 17, "z2": -8 },
+    { "x1": -3, "z1": -8, "x2": -3, "z2": 8, "gaps": [[2, 1.4]] },
+    { "x1": 3, "z1": -8, "x2": 3, "z2": 8, "gaps": [[4, 1.4]] },
+    { "x1": -31, "z1": 8, "x2": -3, "z2": 8 },
+    { "x1": 3, "z1": 8, "x2": 17, "z2": 8 },
+    { "x1": -31, "z1": 13, "x2": -1, "z2": 13 },
+    { "x1": 1, "z1": 13, "x2": 26, "z2": 13 }
+  ],
+  "labels": [
+    { "text": "Entrance 1", "x": 0, "z": -35 },
+    { "text": "Entrance 2", "x": 28, "z": 10.5 },
+    { "text": "Stairs", "x": -27, "z": 17 },
+    { "text": "Labs", "x": 2, "z": 19 },
+    { "text": "Main corridor", "x": 0, "z": -3 }
+  ],
+  "cameras": [
+    { "camera_id": "F08", "name": "Entrance 1", "x": 0, "z": -36, "yaw_rad": 0, "height_m": 2.9 },
+    { "camera_id": "F10", "name": "Main corridor", "x": 1.5, "z": 12, "yaw_rad": 3.1416, "height_m": 2.9 },
+    { "camera_id": "F09", "name": "Entrance 2", "x": 30, "z": 11, "yaw_rad": -1.5708, "height_m": 2.9 },
+    { "camera_id": "F01", "name": "Classroom 1", "x": 15.5, "z": -15.5, "yaw_rad": 2.5133, "height_m": 2.9 },
+    { "camera_id": "F03", "name": "Classroom 3", "x": -29.5, "z": -15.5, "yaw_rad": -2.5133, "height_m": 2.9 },
+    { "camera_id": "F05", "name": "Classroom 5", "x": -15.5, "z": -6.5, "yaw_rad": 0.6283, "height_m": 2.9 }
+  ]
+}
