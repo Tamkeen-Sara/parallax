@@ -241,3 +241,7 @@ Our appearance model only had CLIP-ReID's second stage, which reached Rank-1 93.
 ## 2026-12-10 00:30 (PKT): C10, the local reasoning model served on Kaggle
 
 The site A replay on Kaggle always used the scripted planner because the kernel had no model server, so the real agent had never decided a site A case. The replay script can now start Qwen3 with vLLM on the kernel's two GPUs, in a separate environment so it cannot disturb the perception libraries, send every uncertain case to it, and score evidential soundness and exact replay on those cases at the end. The run is pushed; its numbers go in the components table when it finishes.
+
+## 2026-12-10 00:32 (PKT): C6, text person search with IRRA's losses
+
+The text search model reached person Rank-1 57.6 on RSTPReid, below the 60.2 that IRRA reports for the same CLIP backbone, because it was trained with plain contrastive learning. A third version of the notebook adds two of IRRA's training signals: matching the whole distribution of caption and image similarities in a batch to the true matches, and an identity classifier on both the image and the caption features; a dry run on a tiny model checked that both losses train. IRRA's masked word reasoning and its 384 by 128 input are left out and will be named as the remaining differences when the result is recorded.
