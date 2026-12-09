@@ -4,12 +4,36 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { REDIRECTS } from "./areas";
+import { humanize } from "./util";
 
 function serve(me: { pseudonym: string; roles: string[] } | null) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.startsWith("/api/analytics/")) {
+        const name = url.slice("/api/analytics/".length).split("?")[0];
+        const frame = { analytic: name, title: humanize(name), unit: "", site_id: "meva_a", ts_from: 1520438400, ts_to: 1520524800, source: `source of ${name}`, ground_truth: `truth of ${name}` };
+        const rows: Record<string, unknown> = {
+          occupancy: {
+            ...frame, bin_seconds: 900, peak_hours: [{ hour: 10, people: 4 }], hours: [{ hour: 9, people: 2 }, { hour: 10, people: 4 }],
+            rows: [{ camera_id: "G340", bin_start: 1520438400, bin_end: 1520439300, people: 4 }, { camera_id: "G339", bin_start: 1520438400, bin_end: 1520439300, people: 1 }],
+            peak_per_camera: [{ camera_id: "G340", bin_start: 1520438400, bin_end: 1520439300, people: 4 }],
+            truth_check: { clips: [], clips_checked: 8, clips_below_lower_bound: 2, note: "A clip below its lower bound shows fewer people than the labels name" },
+          },
+          flows: { ...frame, identities: 3, rows: [{ from_camera: "G339", to_camera: "G340", moves: 5, people: 3, median_transit_s: 42, min_transit_s: 20 }] },
+          dwell: { ...frame, visit_gap_seconds: 60, zones_from: "one zone per camera", rows: [{ zone: "G340", cameras: ["G340"], visits: 7, mean_s: 30, median_s: 25, p90_s: 80, max_s: 120 }] },
+          activity_counts: { ...frame, rows: [{ camera_id: "G340", kind: "fall", count: 1 }], labelled: [{ camera_id: "G340", activity: "person_opens_door", count: 6 }], matched_note: "No detected kind has a MEVA activity counterpart yet" },
+          unknown_rate: {
+            ...frame, rows: [{ camera_id: "G340", known: 6, unknown: 2, ambiguous: 0, undecided: 1, unknown_rate: 0.25, unknown_rate_note: null }],
+            site: { known: 6, unknown: 2, ambiguous: 0, undecided: 1, unknown_rate: 0.25, unknown_rate_note: null },
+          },
+          camera_health: { ...frame, window_seconds: 60, rows: [{ camera_id: "G340", recordings: 2, observed_s: 600, windows: 10, feeds_dropped: 1, health_alerts: {} }] },
+        };
+        return ok(rows[name]);
+      }
+      if (url.startsWith("/api/analytics"))
+        return ok({ site_id: "meva_a", data_from: 1520438400, data_to: 1520611200, has_truth: true, has_timetable: false, analytics: [] });
       if (url.startsWith("/api/watchlist/history"))
         return ok([{ seq: 7, ts: 1765300000, kind: "watchlist_added", actor: "opa01", payload: { global_id: "P2", reason: "reported at the gate", via: "identity" } }]);
       if (url.startsWith("/api/watchlist") && init?.method === "POST") {
@@ -196,6 +220,26 @@ describe("roles", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2018-03-20T00:00" } });
     expect(await screen.findByText("No event matches these filters")).toBeTruthy();
     expect(document.querySelector(".rail")?.textContent).toContain("Events");
+  });
+
+  it("shows the site analytics with their sources, and asks for one day", async () => {
+    serve({ pseudonym: "view01", roles: ["viewer"] });
+    at("/insights/analytics");
+    await waitFor(() => expect(screen.getByText("4 people")).toBeTruthy());
+    expect(document.querySelector(".an-tile-sub")?.textContent).toMatch(/^Bus stop, /);
+    expect(screen.getAllByText("25.0%").length).toBe(2);
+    expect(screen.getByText(/Checked on 8 labelled clips: 2 show fewer people/)).toBeTruthy();
+    expect(screen.getByText("source of flows")).toBeTruthy();
+    expect(screen.getByText("truth of camera_health")).toBeTruthy();
+    expect(document.querySelectorAll(".an-rows .an-row").length).toBe(2);
+    expect(screen.getByText("Person opens door")).toBeTruthy();
+    const days = screen.getByLabelText("Day") as HTMLSelectElement;
+    expect(days.options.length).toBeGreaterThan(1);
+    fireEvent.change(days, { target: { value: days.options[1].value } });
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => u);
+      expect(calls.some((u) => u.startsWith("/api/analytics/occupancy?") && u.includes("ts_from=") && u.includes("bin_s=900"))).toBe(true);
+    });
   });
 
   it("adds an identity found by photo search to the watchlist and warns when no rule uses it", async () => {

@@ -712,6 +712,91 @@ export interface StudySummary {
 
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
+/** The analytics a site offers (GET /api/analytics). Times are footage seconds. */
+export interface AnalyticsCatalogue {
+  site_id: string;
+  data_from: number | null;
+  data_to: number | null;
+  has_truth: boolean;
+  has_timetable: boolean;
+  analytics: { name: string; set: "public" | "campus"; title: string; unit: string; source: string; ground_truth: string; needs_timetable?: boolean }[];
+}
+
+/** The frame every analytic result shares: what it is, over which range, and where it comes from. */
+export interface AnalyticFrame<R> {
+  analytic: string;
+  title: string;
+  unit: string;
+  site_id: string;
+  ts_from: number | null;
+  ts_to: number | null;
+  source: string;
+  ground_truth: string;
+  rows: R[];
+}
+
+export interface OccupancyBin {
+  camera_id: string;
+  bin_start: number;
+  bin_end: number;
+  people: number;
+}
+
+export interface Occupancy extends AnalyticFrame<OccupancyBin> {
+  bin_seconds: number;
+  peak_per_camera: OccupancyBin[];
+  peak_hours: { hour: number; people: number }[];
+  hours: { hour: number; people: number }[];
+  truth_check: {
+    clips: { clip: string; camera_id: string; labelled_actors: number; measured_people: number; below_lower_bound: boolean }[];
+    clips_checked: number;
+    clips_below_lower_bound: number;
+    note: string;
+  } | null;
+}
+
+export type Flows = AnalyticFrame<{ from_camera: string; to_camera: string; moves: number; people: number; median_transit_s: number; min_transit_s: number }> & {
+  identities: number;
+};
+
+export type Dwell = AnalyticFrame<{ zone: string; cameras: string[]; visits: number; mean_s: number; median_s: number; p90_s: number; max_s: number }> & {
+  visit_gap_seconds: number;
+  zones_from: string;
+};
+
+export type ActivityCounts = AnalyticFrame<{ camera_id: string; kind: string; count: number }> & {
+  labelled: { camera_id: string; activity: string; count: number }[] | null;
+  matched_note: string | null;
+};
+
+export interface RateRow {
+  camera_id?: string;
+  known: number;
+  unknown: number;
+  ambiguous: number;
+  undecided: number;
+  unknown_rate: number | null;
+  unknown_rate_note: string | null;
+}
+
+export type UnknownRate = AnalyticFrame<RateRow> & { site: RateRow };
+
+export type CameraHealth = AnalyticFrame<{
+  camera_id: string;
+  recordings: number;
+  observed_s: number;
+  windows: number;
+  feeds_dropped: number;
+  health_alerts: Record<string, number>;
+}> & { window_seconds: number };
+
+export interface AnalyticsQuery {
+  ts_from?: number;
+  ts_to?: number;
+  camera_id?: string;
+  bin_s?: number;
+}
+
 /** One watched identity. Times are wall clock Unix seconds, not footage time. */
 export interface WatchEntry {
   global_id: string;
@@ -895,6 +980,8 @@ export const api = {
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
   siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
   identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
+  analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
+  analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),
   watchlist: () => request<Watchlist>("/api/watchlist"),
   watchlistHistory: () => request<WatchChange[]>("/api/watchlist/history"),
   watch: (b: { global_id: string; reason: string; expires_at: number; via: "identity" | "photo" }) => request<WatchEntry>("/api/watchlist", json(b)),

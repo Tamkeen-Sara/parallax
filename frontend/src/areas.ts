@@ -68,9 +68,10 @@ export const AREAS: Area[] = [
     key: "insights",
     label: "Insights",
     path: "/insights",
-    text: "Patterns over time: the activity log per camera and window, and the attire analysis.",
+    text: "Patterns over time: analytics, the activity log per camera and window, and the attire analysis.",
     allow: reader,
     screens: [
+      { path: "/insights/analytics", label: "Analytics", text: "Occupancy, flows, dwell, activity counts, unknown person rate and camera health, each with its source.", allow: reader },
       { path: "/insights/activity", label: "Activity log", text: "A summary per camera and window, with one entry per person.", allow: reader },
       { path: "/insights/attire", label: "Attire analysis", text: "How attire affects each evidence channel; an evaluation slice, never an alert rule.", allow: siteAdmin },
     ],

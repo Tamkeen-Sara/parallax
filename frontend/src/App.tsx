@@ -12,6 +12,7 @@ import SiteViewPage from "./pages/SiteView";
 import CameraPage from "./pages/CameraPage";
 import EventsPage from "./pages/EventsPage";
 import WatchlistPage from "./pages/WatchlistPage";
+import AnalyticsPage from "./pages/AnalyticsPage";
 import ReplayPage from "./pages/ReplayPage";
 import CasesPage from "./pages/Cases";
 import CasePage from "./pages/CasePage";
@@ -92,6 +93,7 @@ export default function App() {
             <Route path="/investigate/watchlist" element={actor(<WatchlistPage />)} />
             <Route path="/investigate/ask" element={actor(<AskPage />)} />
             <Route path="/insights" element={operator(<InsightsLanding />)} />
+            <Route path="/insights/analytics" element={operator(<AnalyticsPage />)} />
             <Route path="/insights/activity" element={operator(<ActivityPage />)} />
             <Route path="/insights/attire" element={admin(<ConcealingPage />)} />
             <Route path="/label" element={labeller(<LabelLanding />)} />

@@ -289,3 +289,7 @@ The Kaggle agent run stopped at start because the pinned vLLM version does not k
 ## 2026-12-10 02:22 (PKT): C10 agent run, transformers pinned for vLLM 0.8.5
 
 The second attempt got past the parser but vLLM stopped while loading the Qwen3 tokenizer, because the install pulled the newest transformers, which no longer has an attribute that this vLLM version reads. The run now installs the transformers release from vLLM 0.8.5's own time beside it and is queued again.
+
+## 2026-12-10 02:33 (PKT): Insights analytics screen
+
+The site analytics (occupancy, flows between cameras, dwell, activity counts, unknown person rate and camera health) were computed by the server but had no screen. Insights now has one: a choice of footage day on the site's own clock, camera and bin size, four headline figures, a small chart per camera of people in view over time with the peak hours of the day, and a table for each other analytic, each block naming the records that produced it and the ground truth it is checked against. The charts use a single colour because every mark counts one thing, and each has its numbers in a table as well.
