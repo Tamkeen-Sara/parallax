@@ -1,5 +1,5 @@
 // Role based routing: what each kind of user sees first, and what they cannot open.
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -44,12 +44,22 @@ describe("roles", () => {
   it("shows the public home page when signed out, and sends console pages to sign in", async () => {
     serve(null);
     at("/");
-    await waitFor(() => expect(document.querySelector(".lp-title")?.textContent).toContain("says what it rests on."));
+    await waitFor(() => expect(document.querySelector(".lp-title")?.textContent).toContain("one picture of what is happening"));
     expect(screen.getAllByText("Request access").length).toBeGreaterThan(0);
     cleanup();
     serve(null);
     at("/live");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy());
+  });
+
+  it("opens the live view from the hero, through sign in for a visitor", async () => {
+    serve(null);
+    at("/");
+    const open = await screen.findByRole("button", { name: "Open the live view" });
+    // jsdom has no WebGL, so there is no flight and the page goes straight on.
+    fireEvent.click(open);
+    await waitFor(() => expect(where()).toBe("/signin?next=%2Fmonitor%2Flive"));
+    expect(document.querySelector(".hero3d-stats")).toBeNull();
   });
 
   it("keeps the home page open when signed in, with a way back into the console", async () => {

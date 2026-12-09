@@ -1,7 +1,15 @@
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api } from "../../api";
 import { Reveal } from "../../motion";
 import { useSession } from "../../session";
-import { AutoTabs, ConsoleMock, CountUp, Marquee, RotatingWord, ScrollSteps, ScrollWords, magnet, trackPointer, type Step, type Tab } from "./widgets";
+import { deferred3D } from "../../three/Deferred3D";
+import { AutoTabs, CountUp, Marquee, ScrollSteps, ScrollWords, magnet, type Step, type Tab } from "./widgets";
+
+const HeroScene = deferred3D(() => import("../../three/HeroScene"));
+
+// Where "Open the live view" leads once the camera has flown down.
+const LIVE_VIEW = "/monitor/live";
 
 // The public home page, open to everyone. Signed in, its calls to action lead back into the
 // console instead of to sign in. Every number on it is real and names its dataset.
@@ -186,36 +194,123 @@ const ROLES = [
   },
 ];
 
+interface HeroNumbers {
+  cameras: number;
+  openAlerts: number;
+  identities: number;
+}
+
+/** The active site's cameras and three live numbers, read only for a signed in account that may see them. */
+function useSiteNumbers(enabled: boolean): { ids: string[]; numbers: HeroNumbers | null } {
+  const [ids, setIds] = useState<string[]>([]);
+  const [numbers, setNumbers] = useState<HeroNumbers | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    Promise.all([api.cameras(), api.events({ status: "open", limit: 200 }), api.identities(1000)])
+      .then(([cams, open, people]) => {
+        if (!live) return;
+        setIds(cams.map((c) => c.camera_id));
+        setNumbers({ cameras: cams.length, openAlerts: open.length, identities: people.length });
+      })
+      .catch(() => live && setNumbers(null));
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return { ids, numbers };
+}
+
+const HEADLINE = "Every camera, one picture of what is happening";
+
+// The 3D hero (docs/mvp/reference/hero3d.html). The scene loads after the page has painted, so the
+// words below are readable at once and stay readable without WebGL. Its screens carry this site's
+// live streams for a signed in account that may watch them; a visitor sees the model alone.
+function Hero() {
+  const { session, hasRole } = useSession();
+  const navigate = useNavigate();
+  const watcher = !!session && hasRole("operator");
+  const { ids, numbers } = useSiteNumbers(watcher);
+  const [live, setLive] = useState(false);
+  const ready = useRef(false);
+  const target = watcher ? LIVE_VIEW : `/signin?next=${encodeURIComponent(LIVE_VIEW)}`;
+  const enter = () => {
+    // Without the scene there is nothing to fly through, so the page opens the live view at once.
+    if (!ready.current) navigate(target);
+    else setLive(true);
+  };
+  return (
+    <section className={`hero3d${live ? " live" : ""}`} aria-label="Parallax">
+      <HeroScene
+        cameraIds={ids}
+        live={live}
+        onReady={() => (ready.current = true)}
+        onLiveArrived={() => navigate(target)}
+        fallback={<div className="hero3d-flat" aria-hidden="true" />}
+      />
+      <div className="hero3d-scrim" aria-hidden="true" />
+      <div className="hero3d-copy">
+        <p className="lp-eyebrow">Agentic campus surveillance, built at NUST SEECS</p>
+        <h1 className="lp-title hero3d-title">
+          {HEADLINE.split(" ").map((w, i) => (
+            <span key={i} className="hero3d-word" style={{ animationDelay: `${0.25 + i * 0.06}s` }}>
+              {w}{" "}
+            </span>
+          ))}
+        </h1>
+        <p className="lp-lead">
+          Parallax follows people across cameras and days, flags what needs a decision, and answers questions with evidence you can check. All of it
+          runs inside the lab.
+        </p>
+        <div className="hero3d-cta lp-magnet" {...magnet}>
+          <button type="button" className="btn btn-primary btn-lg" onClick={enter}>
+            Open the live view
+          </button>
+          {session ? null : (
+            <Link to="/signup" className="btn btn-lg">
+              Request access
+            </Link>
+          )}
+          <a href="#how" className="btn btn-lg btn-quiet">
+            How it works
+          </a>
+        </div>
+        {numbers ? (
+          <dl className="hero3d-stats" aria-label={`Live numbers for this site`}>
+            <div>
+              <dt>cameras</dt>
+              <dd>
+                <CountUp to={numbers.cameras} />
+              </dd>
+            </div>
+            <div>
+              <dt>alerts open</dt>
+              <dd>
+                <CountUp to={numbers.openAlerts} suffix={numbers.openAlerts >= 200 ? "+" : ""} />
+              </dd>
+            </div>
+            <div>
+              <dt>identities</dt>
+              <dd>
+                <CountUp to={numbers.identities} suffix={numbers.identities >= 1000 ? "+" : ""} />
+              </dd>
+            </div>
+          </dl>
+        ) : null}
+        <p className="lp-note hero3d-note">
+          {watcher
+            ? "The buildings and walkers are an illustration; the screens show this site's live camera streams."
+            : "The buildings and walkers are an illustration. Signed in, the screens show your site's live camera streams."}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export default function HomePage() {
   return (
     <div className="lp">
-      <section className="lp-hero" onMouseMove={trackPointer}>
-        <div className="lp-hero-fx" aria-hidden="true">
-          <span className="lp-spot" />
-          <span className="lp-ring lp-ring-a" />
-          <span className="lp-ring lp-ring-b" />
-          <span className="lp-cursor" />
-        </div>
-        <div className="lp-hero-copy">
-          <p className="lp-eyebrow fade-in">Agentic campus surveillance, built at NUST SEECS</p>
-          <h1 className="lp-title fade-in delay-1">
-            <RotatingWord words={["Every alert", "Every identity", "Every answer", "Every verdict"]} />
-            <br />
-            says what it rests on.
-          </h1>
-          <p className="lp-lead fade-in delay-2">
-            Parallax watches many cameras, flags what needs attention, follows people across cameras and days without faces, and answers questions
-            with evidence you can check. All of it runs inside the lab.
-          </p>
-          <div className="fade-in delay-3 lp-magnet" {...magnet}>
-            <Actions />
-          </div>
-          <p className="lp-note fade-in delay-3">Accounts are approved by an administrator. No face recognition, no names.</p>
-        </div>
-        <div className="lp-hero-visual fade-in delay-2">
-          <ConsoleMock />
-        </div>
-      </section>
+      <Hero />
 
       <section className="lp-strip" aria-label="What Parallax runs on">
         <p className="lp-strip-label">Runs on open models, on the lab's own workstation</p>
@@ -279,7 +374,7 @@ export default function HomePage() {
           </Reveal>
           <div className="lp-privacy">
             {[
-              ["No faces", "No face recognition and no names. People are pseudonymous ids such as P17, and faces are blurred in every view."],
+              ["No names", "People are pseudonymous ids such as P17 everywhere in the platform. Face matching is one channel of re-identification, and any link to a real name stays on the lab machine."],
               ["Inside the lab", "Footage and anything derived from it never leave the lab network. The reasoning and vision models run locally."],
               ["Read only footage", "The original footage is never modified. Every tool refuses to write near it and proves nothing changed."],
               ["Abstains when unsure", "The agent says insufficient evidence instead of guessing, and a confirmed harm is never downgraded."],

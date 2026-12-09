@@ -213,3 +213,7 @@ The console had two navigations and features hidden inside other pages, so it no
 ## 2026-12-09 22:48 (PKT): U2 step 2, 3D libraries loaded only where used
 
 The 3D views need three.js and the React Three libraries, which are large, and the audit asked that working screens never wait on 3D. They are now a separate download that a 3D page starts only after it has painted once, and never on a browser without WebGL, where the page keeps its flat layout; a test checks both cases.
+
+## 2026-12-09 22:52 (PKT): U2 step 3, the 3D landing hero
+
+The home page opened on a flat mock of the console and still said the platform uses no face recognition, which is no longer true. It now opens on a 3D miniature of a site rebuilt from the approved reference: the camera flies in and orbits, cameras sweep their view cones, people walk with ids, an alert pulses, and floating screens show the active site's live camera streams for a signed in account, with live counts of cameras, open alerts and identities from the server. The model and walkers are labelled as an illustration, "Open the live view" flies down and opens the live wall (through sign in for a visitor), and the words stay readable before the scene loads and without WebGL.
