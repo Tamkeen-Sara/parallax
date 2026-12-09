@@ -78,11 +78,13 @@ site["strict_models"] = False
 server = None
 if AGENT_MODEL:
     # vLLM in its own virtual environment, so its torch never replaces the one the perception uses.
-    # T4 GPUs predate vLLM's V1 engine, so the V0 engine runs in fp16 across both GPUs.
+    # Kaggle's Python 3.13 has no venv module and vLLM has no 3.13 build, so uv makes a Python 3.12
+    # environment. T4 GPUs predate vLLM's V1 engine, so the V0 engine runs in fp16 across both GPUs.
     import subprocess, sys, urllib.request
     venv = "/kaggle/tmp/vllm"
-    subprocess.run([sys.executable, "-m", "venv", venv], check=True)
-    subprocess.run([f"{venv}/bin/pip", "install", "-q", VLLM_PIN], check=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "uv"], check=True)
+    subprocess.run([sys.executable, "-m", "uv", "venv", "--python", "3.12", venv], check=True)
+    subprocess.run([sys.executable, "-m", "uv", "pip", "install", "--python", f"{venv}/bin/python", VLLM_PIN], check=True)
     vlog = open(work / "vllm.log", "w")
     server = subprocess.Popen(
         [f"{venv}/bin/python", "-m", "vllm.entrypoints.openai.api_server", "--model", AGENT_MODEL, "--dtype", "half",
@@ -240,7 +242,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     rec = kr.run_notebook(nb_path, datasets=[args.bundles], gpu=True, kernel_sources=args.kernels,
                           file_pattern=r"gait_memo\.npz$|\.json$|\.jsonl$|\.log$", internet=True, out=work, slug=args.slug or None,
-                          code_dataset=args.code or None, on_status=lambda st, t: print(f"[{t / 60:6.1f} min] {st}", flush=True))
+                          code_dataset=args.code or None, on_status=lambda st, t: print(f"[{t / 60:6.1f} min] {st}", flush=True),
+                          # vLLM needs the two T4s: a P100 is too old for it and has one GPU, so an agent run never fails over.
+                          **({"queue_failover_s": 0.0} if args.agent_model else {}))
     print(f"{rec['kernel']} {rec['status']}; {len(rec['files'])} files in {work / 'output'}")
     return 0
 

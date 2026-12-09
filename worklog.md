@@ -249,3 +249,7 @@ The text search model reached person Rank-1 57.6 on RSTPReid, below the 60.2 tha
 ## 2026-12-10 00:34 (PKT): Kaggle queue retries refused pushes
 
 The helper that waits for a free Kaggle GPU slot gave up after the first try, because the Kaggle command line reports success even when it refuses a push for having no free GPU session, and a quoted program path could not be started on Windows. It now decides from the refusal message instead of the exit code and removes the quotes, and a test checks that a refused push is retried until it is accepted.
+
+## 2026-12-10 00:46 (PKT): C10 run fixes for Kaggle
+
+The first Qwen3 agent run on Kaggle failed in under two minutes: Kaggle's Python cannot create a plain virtual environment and vLLM has no build for that Python, and the runner had moved the job to a single older GPU that vLLM cannot use. The model server now gets a Python 3.12 environment made with uv, and an agent run waits for the two T4 GPUs instead of failing over to another card.
