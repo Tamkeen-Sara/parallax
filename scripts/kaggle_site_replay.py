@@ -84,7 +84,9 @@ if AGENT_MODEL:
     venv = "/kaggle/tmp/vllm"
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "uv"], check=True)
     subprocess.run([sys.executable, "-m", "uv", "venv", "--python", "3.12", venv], check=True)
-    subprocess.run([sys.executable, "-m", "uv", "pip", "install", "--python", f"{venv}/bin/python", VLLM_PIN], check=True)
+    subprocess.run([sys.executable, "-m", "uv", "pip", "install", "--python", f"{venv}/bin/python", VLLM_PIN,
+                    # vLLM 0.8.5 reads tokenizer attributes that transformers 5 removed, so its own era is pinned.
+                    "transformers==4.51.3"], check=True)
     vlog = open(work / "vllm.log", "w")
     server = subprocess.Popen(
         [f"{venv}/bin/python", "-m", "vllm.entrypoints.openai.api_server", "--model", AGENT_MODEL, "--dtype", "half",

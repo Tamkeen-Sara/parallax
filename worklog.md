@@ -285,3 +285,7 @@ The appearance model had been trained with only the second stage of CLIP-ReID an
 ## 2026-12-10 02:16 (PKT): C10 agent run, reasoning parser for vLLM 0.8.5
 
 The Kaggle agent run stopped at start because the pinned vLLM version does not know the Qwen3 reasoning parser by name. It now uses the DeepSeek R1 parser, which reads the same thinking tags, with reasoning turned on, and the run is queued again.
+
+## 2026-12-10 02:22 (PKT): C10 agent run, transformers pinned for vLLM 0.8.5
+
+The second attempt got past the parser but vLLM stopped while loading the Qwen3 tokenizer, because the install pulled the newest transformers, which no longer has an attribute that this vLLM version reads. The run now installs the transformers release from vLLM 0.8.5's own time beside it and is queued again.
