@@ -253,3 +253,7 @@ The helper that waits for a free Kaggle GPU slot gave up after the first try, be
 ## 2026-12-10 00:46 (PKT): C10 run fixes for Kaggle
 
 The first Qwen3 agent run on Kaggle failed in under two minutes: Kaggle's Python cannot create a plain virtual environment and vLLM has no build for that Python, and the runner had moved the job to a single older GPU that vLLM cannot use. The model server now gets a Python 3.12 environment made with uv, and an agent run waits for the two T4 GPUs instead of failing over to another card.
+
+## 2026-12-10 00:56 (PKT): U2 step 5, Monitor, one camera
+
+There was no page for a single camera: an operator could see it only as one tile among many, with no history of what it had raised. The new camera page shows its live feed, its health from the running pipeline (frame rate, frames processed, newest footage time, processing time per frame) and every event it raised on a timeline and in a list that open the evidence. Live tiles and the 3D view link to it, and it links back to the 3D view with that camera in focus.

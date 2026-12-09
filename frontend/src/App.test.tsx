@@ -27,6 +27,9 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
           without_position: ["G299"],
           source: "KRTD camera models of the site",
         });
+      if (url.startsWith("/api/cameras"))
+        return ok([{ camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" }]);
+      if (url.startsWith("/api/metrics/live")) return ok({ fps: {}, frames: {}, tier_counts: {}, escalation_rate: 0, latency_ms: { G340: 84.2 }, api_cost_usd: 0, queue: 0 });
       if (url.startsWith("/api/events"))
         return ok([{ event_id: "E1", kind: "fall", camera_id: "G340", ts_start: 1520438400, ts_end: 1520438401, severity: "high", status: "confirmed", payload: {} }]);
       return ok([]);
@@ -135,6 +138,29 @@ describe("roles", () => {
     const feed = await screen.findByAltText("Live feed of camera G339");
     expect(feed.getAttribute("src")).toBe("/api/stream/G339");
     expect(document.querySelector(".rail")?.textContent).toContain("Site in 3D");
+  });
+
+  it("opens one camera with its feed, health and events, and links it to the 3D view", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/monitor/cameras/G340");
+    const feed = await screen.findByAltText("Live feed of camera G340");
+    expect(feed.getAttribute("src")).toBe("/api/stream/G340");
+    await waitFor(() => expect(screen.getByText("84 ms a frame")).toBeTruthy());
+    expect(screen.getByText("4.5 frames a second")).toBeTruthy();
+    expect(screen.getByText("Replay of recorded footage")).toBeTruthy();
+    await waitFor(() => expect(document.querySelectorAll(".cam-timeline-dot").length).toBe(1));
+    expect(document.querySelector(".cam-timeline-dot.sev-high")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Fall" }).getAttribute("href")).toBe("/investigate/events/E1");
+    fireEvent.click(screen.getByRole("link", { name: "Show on the site in 3D" }));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/monitor/site?camera=G340"));
+    // The 3D view opens with that camera in focus, its feed showing.
+    expect((await screen.findByAltText("Live feed of camera G340")).getAttribute("src")).toBe("/api/stream/G340");
+  });
+
+  it("says so when the site has no camera with the id", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/monitor/cameras/NOPE");
+    expect(await screen.findByText("This site has no camera with that id")).toBeTruthy();
   });
 
   it("sends every old address to its new place, with parameters and query", async () => {

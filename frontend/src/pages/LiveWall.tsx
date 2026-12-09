@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, snapshotUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
 import { useSite } from "../cameras";
 import { useSession } from "../session";
@@ -350,7 +350,9 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
         </span>
       </div>
       <figcaption>
-        <span className="tile-name">{cam.name}</span>
+        <Link className="tile-name" to={`/monitor/cameras/${encodeURIComponent(cam.camera_id)}`} title="Open this camera's page">
+          {cam.name}
+        </Link>
         <span className="tile-loc">{cam.room ? `${cam.room}${cam.room_kind === "classroom" ? "" : ` (${cam.room_kind})`}` : cam.location || cam.camera_id}</span>
         <span className="tile-time num" title="Footage time of the frame shown, from the server">
           {frameTs ? `Frame ${fmtDateTime(frameTs)}` : "No frame yet"}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, streamUrl, type ParallaxEvent, type SiteLayout } from "../api";
 import { useSite } from "../cameras";
 import { ErrorNote, Loading, PageHeader, SeverityBadge } from "../components/ui";
@@ -93,7 +93,9 @@ export default function SiteViewPage() {
   const { cameraName } = useSite();
   const [layout, setLayout] = useState<SiteLayout | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
-  const [focus, setFocus] = useState<string | null>(null);
+  // A link such as /monitor/site?camera=G339 (from a camera page) opens with that camera in view.
+  const [params] = useSearchParams();
+  const [focus, setFocus] = useState<string | null>(params.get("camera"));
   const [meshError, setMeshError] = useState<string | null>(null);
   const onMeshError = useCallback((m: string) => setMeshError(m), []);
   const { alerts, error: alertError, reload } = useOpenAlerts();
@@ -158,8 +160,8 @@ export default function SiteViewPage() {
                 ) : (
                   <img key={focused.camera_id} src={streamUrl(focused.camera_id)} alt={`Live feed of camera ${focused.camera_id}`} className="site3d-feed-img" />
                 )}
-                <Link to="/monitor/live" className="small">
-                  Open the live wall
+                <Link to={`/monitor/cameras/${encodeURIComponent(focused.camera_id)}`} className="small">
+                  Open the camera page
                 </Link>
               </section>
             ) : null}
