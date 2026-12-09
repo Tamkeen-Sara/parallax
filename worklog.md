@@ -273,3 +273,7 @@ An operator could see the cameras where a person was seen, but not the path they
 ## 2026-12-10 02:00 (PKT): Watchlist of identities to be alerted about
 
 Until now the only watchlist was a fixed list of ids typed into an alert rule, with no reason, no end date and no record of who added whom. The watchlist is now its own list: an operator adds an identity from its page, from a photo search result or by its id, gives a reason (never attire) and a period of at most 90 days, and every addition, change and removal is logged with who made it; viewers cannot see it. A new default rule alerts on confident sightings of anyone listed whose entry has not run out, and the screen warns when no rule uses the list.
+
+## 2026-12-10 02:11 (PKT): Licence register entry for the small local agent model
+
+When site A switched its agent to the smaller Qwen3 1.7B model so it runs on a laptop, the licence register was not updated, and the check that every model named in a config has a licence tag failed. The register now lists it under the Qwen3 family, which is Apache 2.0 and tagged for the product build.
