@@ -8,11 +8,14 @@ One run goes through these stages, each printed with timings so a Kaggle log is 
 1. Resolve and read the datasets. Training identities are pooled across training datasets and
    a share of them is held out as the calibration split, so thresholds are fitted on people the
    network never saw, as in deployment.
-2. Train with P x K batches, label-smoothed identity loss on the BNNeck plus batch-hard triplet
-   loss, linear warmup then cosine decay, and mixed precision on CUDA.
-3. Evaluate rank-1, rank-5 and mAP on the query and gallery splits of every evaluation dataset.
-4. Calibrate ``tau_accept``, ``tau_reject`` and ``margin_ambiguous`` on the held-out split.
-5. Export ONNX, check it against torch with onnxruntime, and write the bundle.
+2. With ``prompt_stage`` on, CLIP-ReID stage one: cache every training image's CLIP feature, then
+   learn a text description per identity with both CLIP towers frozen (``prompt.py``).
+3. Train with P x K batches, label-smoothed identity loss on the BNNeck plus batch-hard triplet
+   loss (and, after stage one, image to text cross entropy against the identities' text features),
+   linear warmup then cosine decay, and mixed precision on CUDA.
+4. Evaluate rank-1, rank-5 and mAP on the query and gallery splits of every evaluation dataset.
+5. Calibrate ``tau_accept``, ``tau_reject`` and ``margin_ambiguous`` on the held-out split.
+6. Export ONNX, check it against torch with onnxruntime, and write the bundle.
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ from parallax.pipelines.training.reid.calibrate import calibrate
 from parallax.pipelines.training.reid.datasets import ReidSplits, Sample, discover_root, listing_fingerprint, read_dataset
 from parallax.pipelines.training.reid.losses import BatchHardTripletLoss, id_loss
 from parallax.pipelines.training.reid.metrics import rank_metrics
-from parallax.pipelines.training.reid.model import build_model, preprocess_stats
+from parallax.pipelines.training.reid.model import build_model, load_clip, preprocess_stats
 from parallax.pipelines.training.reid.torchdata import ImageDataset, PKBatchSampler, build_transforms, extract_features
 from parallax.pipelines.training.reid.export import export_onnx, onnx_parity
 
@@ -150,7 +153,12 @@ def train_reid_appearance(cfg: TrainConfig) -> TrainResult:
     tf_train = build_transforms(cfg.input_size, mean, std, train=True)
     tf_eval = build_transforms(cfg.input_size, mean, std, train=False)
 
-    model = build_model(cfg.backbone, cfg.input_size, cfg.embedding_dim, num_classes, cfg.backbone_weights).to(device)
+    clip_model = load_clip(cfg.backbone, cfg.backbone_weights) if cfg.prompt_stage else None
+    model = build_model(cfg.backbone, cfg.input_size, cfg.embedding_dim, num_classes, cfg.backbone_weights, clip_model=clip_model).to(device)
+    text_feats, stage1 = None, None
+    if clip_model is not None:
+        text_feats, stage1 = _stage_one(cfg, clip_model, model, train_samples, train_labels, num_classes, tf_eval, device, workers, use_amp)
+        del clip_model
     head_ids = {id(p) for p in model.head_parameters()}
     backbone_params = [p for p in model.parameters() if p.requires_grad and id(p) not in head_ids]
     optim = torch.optim.Adam(
@@ -184,7 +192,7 @@ def train_reid_appearance(cfg: TrainConfig) -> TrainResult:
     for epoch in range(epochs):
         model.train()
         sampler.set_epoch(epoch)
-        sums = {"loss": 0.0, "id": 0.0, "tri": 0.0, "acc": 0.0}
+        sums = {"loss": 0.0, "id": 0.0, "tri": 0.0, "i2t": 0.0, "acc": 0.0}
         n = 0
         for x, y, _ in loader:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
@@ -193,6 +201,12 @@ def train_reid_appearance(cfg: TrainConfig) -> TrainResult:
             l_id = ce(logits.float(), y)
             l_tri = tri(feat, y)
             loss = cfg.id_loss_weight * l_id + cfg.triplet_loss_weight * l_tri
+            if text_feats is not None:
+                # Stage two's image to text loss: each image's projected feature scored against every
+                # identity's fixed text feature, as CLIP-ReID does (unnormalised, label-smoothed).
+                l_i2t = ce(feat.float() @ text_feats.T, y)
+                loss = loss + cfg.i2t_loss_weight * l_i2t
+                sums["i2t"] += float(l_i2t.detach())
             optim.zero_grad(set_to_none=True)
             if scaler is not None:
                 scaler.scale(loss).backward()
@@ -212,7 +226,8 @@ def train_reid_appearance(cfg: TrainConfig) -> TrainResult:
         avg["epoch"] = epoch + 1
         avg["lr"] = optim.param_groups[0]["lr"]
         history.append(avg)
-        _log(f"epoch {epoch + 1}/{epochs} steps {n} loss {avg['loss']:.4f} (id {avg['id']:.4f}, triplet {avg['tri']:.4f}) batch acc {avg['acc']:.3f} lr {avg['lr']:.2e}")
+        i2t = f", i2t {avg['i2t']:.4f}" if text_feats is not None else ""
+        _log(f"epoch {epoch + 1}/{epochs} steps {n} loss {avg['loss']:.4f} (id {avg['id']:.4f}, triplet {avg['tri']:.4f}{i2t}) batch acc {avg['acc']:.3f} lr {avg['lr']:.2e}")
         if cfg.eval_every and (epoch + 1) % cfg.eval_every == 0 and epoch + 1 < epochs:
             _evaluate(cfg, model, eval_splits, tf_eval, device, workers, use_amp)
     train_seconds = time.time() - t_train
@@ -274,6 +289,7 @@ def train_reid_appearance(cfg: TrainConfig) -> TrainResult:
         "final_loss": history[-1]["loss"] if history else None,
         "train_seconds": round(train_seconds, 2),
         "onnx_parity": parity,
+        "stage_one": stage1,
     }
     bundle_dir = out_dir / "bundle"
     bundle_zip = export_bundle(
@@ -327,6 +343,66 @@ def train_reid_appearance(cfg: TrainConfig) -> TrainResult:
         result.bundle_dir = ""
     result.write(out_dir / "summary.json")
     return result
+
+
+def _stage_one(cfg: TrainConfig, clip_model, model, samples, labels, num_classes: int, tf_eval, device, workers: int, use_amp: bool):
+    """CLIP-ReID stage one. Returns every identity's fixed text feature and a record of the stage."""
+    from parallax.pipelines.training.reid.prompt import PromptLearner, TextTower, class_text_features, supcon
+
+    t0 = time.time()
+    if model.backbone.out_dim != cfg.embedding_dim:
+        raise ValueError(
+            f"prompt_stage needs embedding_dim equal to the CLIP feature size ({model.backbone.out_dim}), not {cfg.embedding_dim}: "
+            "the image to text loss compares the image feature with the text feature directly"
+        )
+    # Both towers are frozen in stage one, so each image's feature is computed once.
+    loader = DataLoader(ImageDataset(samples, labels, tf_eval), batch_size=cfg.eval_batch_size, shuffle=False, num_workers=workers)
+    feats, ys = [], []
+    model.eval()
+    with torch.no_grad():
+        for x, y, _ in loader:
+            with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
+                feats.append(model.proj(model.backbone(x.to(device))).float())
+            ys.append(y.to(device))
+    img, lab = torch.cat(feats), torch.cat(ys)
+    _log(f"stage one: {len(img)} image features cached in {time.time() - t0:.1f} s")
+
+    text = TextTower(clip_model).to(device)
+    learner = PromptLearner(clip_model, num_classes, cfg.prompt_ctx_tokens).to(device)
+    optim = torch.optim.Adam(learner.parameters(), lr=cfg.stage1_lr, weight_decay=cfg.weight_decay)
+    bs = cfg.stage1_batch_size
+    steps = cfg.effective_steps_per_epoch(math.ceil(len(img) / bs))
+    epochs = cfg.effective_stage1_epochs()
+    total = epochs * steps
+    sched = torch.optim.lr_scheduler.LambdaLR(optim, _lr_lambda(total, min(cfg.stage1_warmup_epochs * steps, max(0, total - 1)), 0.01))
+    gen = torch.Generator(device="cpu").manual_seed(cfg.seed)
+    history = []
+    for epoch in range(epochs):
+        order = torch.randperm(len(img), generator=gen).to(device)
+        total_loss, n = 0.0, 0
+        for i in range(steps):
+            idx = order[i * bs : (i + 1) * bs]
+            if len(idx) == 0:
+                break
+            f, y = img[idx], lab[idx]
+            with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
+                t = text(*learner(y))
+            loss = supcon(f, t, y, y) + supcon(t, f, y, y)
+            optim.zero_grad(set_to_none=True)
+            loss.backward()
+            optim.step()
+            sched.step()
+            total_loss += float(loss.detach())
+            n += 1
+        history.append(round(total_loss / max(1, n), 4))
+        if epoch == 0 or (epoch + 1) % 10 == 0 or epoch + 1 == epochs:
+            _log(f"stage one epoch {epoch + 1}/{epochs} loss {history[-1]:.4f}")
+    learner.eval()
+    text_feats = class_text_features(learner, text, num_classes, device)
+    del text, learner, img
+    seconds = time.time() - t0
+    _log(f"stage one done in {seconds:.1f} s: {num_classes} identity text features")
+    return text_feats, {"epochs": epochs, "steps": total, "first_loss": history[0] if history else None, "final_loss": history[-1] if history else None, "seconds": round(seconds, 2), "ctx_tokens": cfg.prompt_ctx_tokens}
 
 
 def _open(path: str):

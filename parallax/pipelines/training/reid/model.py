@@ -3,8 +3,9 @@
 This module needs torch. It is only imported from inside training functions, so importing
 ``parallax.pipelines.training`` itself does not require torch.
 
-The design follows the strong baseline used by CLIP-ReID (stage two, without the prompt
-learning stage, which does not fit a free T4 budget comfortably):
+The design follows CLIP-ReID's stage two network. Its stage one (learned text prompts, see
+``prompt.py``) is optional through ``prompt_stage`` in the training config; when it runs, the text
+tower comes from the same CLIP model as the image tower, which ``load_clip`` loads once:
 
 * ``features = proj(backbone(x))`` is the embedding trained by the triplet loss.
 * ``bn = BatchNorm1d(features)`` with a frozen bias is the BNNeck. The identity classifier
@@ -72,28 +73,37 @@ def _resize_clip_positional_embedding(visual: nn.Module, input_size: list[int]) 
         visual.image_size = (h, w)
 
 
-class ClipVisualBackbone(nn.Module):
-    """The image tower of OpenAI CLIP ViT-B/16 through open_clip, including CLIP's own 768 to 512 projection."""
+def load_clip(backbone: str, weights: Optional[str] = None) -> nn.Module:
+    """A whole open_clip CLIP model: OpenAI ViT-B/16, or a tiny random one for CPU tests without downloads."""
+    try:
+        import open_clip
+    except ImportError as e:
+        raise ImportError(
+            f"backbone '{backbone}' needs open_clip. Install it with: pip install open_clip_torch. "
+            "For CPU tests without downloads use backbone: tiny-test."
+        ) from e
+    if backbone == "tiny-clip-test":
+        return open_clip.CLIP(
+            embed_dim=32,
+            vision_cfg=dict(layers=1, width=32, head_width=16, patch_size=16, image_size=32),
+            text_cfg=dict(context_length=77, vocab_size=49408, width=32, heads=2, layers=1),
+        )
+    try:
+        return open_clip.create_model("ViT-B-16", pretrained=weights or "openai")
+    except Exception as e:
+        raise RuntimeError(
+            "could not load CLIP ViT-B/16 weights. On Kaggle, turn on Internet in the notebook settings, "
+            "or attach a dataset with the checkpoint and set backbone_weights to its path. "
+            f"Original error: {e}"
+        ) from e
 
-    def __init__(self, input_size: list[int], weights: Optional[str] = None):
+
+class ClipVisualBackbone(nn.Module):
+    """The image tower of a CLIP model through open_clip, including CLIP's own projection (768 to 512 for ViT-B/16)."""
+
+    def __init__(self, input_size: list[int], clip_model: nn.Module):
         super().__init__()
-        try:
-            import open_clip
-        except ImportError as e:
-            raise ImportError(
-                "backbone 'clip-vit-b16' needs open_clip. Install it with: pip install open_clip_torch. "
-                "For CPU tests without downloads use backbone: tiny-test."
-            ) from e
-        try:
-            clip_model = open_clip.create_model("ViT-B-16", pretrained=weights or "openai")
-        except Exception as e:
-            raise RuntimeError(
-                "could not load CLIP ViT-B/16 weights. On Kaggle, turn on Internet in the notebook settings, "
-                "or attach a dataset with the checkpoint and set backbone_weights to its path. "
-                f"Original error: {e}"
-            ) from e
         self.visual = clip_model.visual
-        del clip_model
         _resize_clip_positional_embedding(self.visual, input_size)
         self.out_dim = int(getattr(self.visual, "output_dim", 512))
         with torch.no_grad():
@@ -126,13 +136,16 @@ class ReidNet(nn.Module):
         return bn
 
 
-def build_model(backbone: str, input_size: list[int], embedding_dim: int, num_classes: int, weights: Optional[str] = None) -> ReidNet:
+def build_model(
+    backbone: str, input_size: list[int], embedding_dim: int, num_classes: int, weights: Optional[str] = None, clip_model: Optional[nn.Module] = None
+) -> ReidNet:
+    """The Re-ID network. Pass ``clip_model`` (from ``load_clip``) to share it with the text tower of stage one."""
     if backbone == "tiny-test":
         bb: nn.Module = TinyBackbone()
-    elif backbone == "clip-vit-b16":
-        bb = ClipVisualBackbone(input_size, weights)
+    elif backbone in ("clip-vit-b16", "tiny-clip-test"):
+        bb = ClipVisualBackbone(input_size, clip_model if clip_model is not None else load_clip(backbone, weights))
     else:
-        raise ValueError(f"unknown backbone '{backbone}', expected clip-vit-b16 or tiny-test")
+        raise ValueError(f"unknown backbone '{backbone}', expected clip-vit-b16, tiny-clip-test or tiny-test")
     return ReidNet(bb, bb.out_dim, embedding_dim, num_classes)
 
 

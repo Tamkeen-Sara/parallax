@@ -233,3 +233,7 @@ The 8B Qwen3 model needed more memory than the laptop's Docker allowance, so the
 ## 2026-12-10 00:27 (PKT): Site A buildings in the 3D view
 
 The site A view showed cameras over an empty ground because MEVA's building model is 83 MB, too large for git or a browser. A Kaggle kernel now downloads the public model, confirms that every KRTD camera stands a few metres above the model's surface (so both share one frame), cuts it to the area around the cameras, turns it by the same 180 degrees as the ground paths and reduces it to a 1 MB file kept in the data folder. The server offers that file to the 3D view, which draws the buildings, stands each person on the ground under them, and says plainly when the file is missing or fails to load.
+
+## 2026-12-10 00:27 (PKT): C1, CLIP-ReID with both training stages
+
+Our appearance model only had CLIP-ReID's second stage, which reached Rank-1 93.9 on Market-1501, below the paper. The first stage is now in the training code: with both CLIP towers frozen it learns a short text description for every training identity, and the second stage then also pulls each image towards its identity's description. Tests check the prompt layout, that the stage learns descriptions that tell identities apart, and a full two-stage run on a tiny model; the real run is configured for a free Kaggle GPU and its number will go in the components table once it finishes.

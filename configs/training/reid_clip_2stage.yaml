@@ -1,0 +1,83 @@
+# Phase A C1: CLIP-ReID ViT-B/16 with both training stages on Market-1501, on a free Kaggle GPU.
+#
+# Stage one learns four word vectors per identity in "A photo of a X X X X person." with both CLIP
+# towers frozen (120 epochs over cached image features, Adam 3.5e-4, as in the CLIP-ReID release).
+# Stage two fine-tunes the image tower for 60 epochs (Adam 5e-6, 10 warmup epochs) with identity,
+# triplet and image to text losses. The paper's ViT-B/16 row without camera embeddings (SIE) and
+# overlapping patches is the comparable one, because the platform's ONNX model sees images only; the
+# Phase A table also lists the row with both (Rank-1 95.4, mAP 90.5). The stage two only run of
+# reid_clip.yaml reached Rank-1 93.9 and mAP 87.8 in 49 minutes, so this run should take about 1.5 hours.
+#
+module: reid
+component: appearance
+name: clip-reid-vitb16-2stage
+backbone: clip-vit-b16
+backbone_weights: openai        # or a path to a checkpoint inside an attached Kaggle dataset
+embedding_dim: 512
+input_size: [256, 128]
+
+datasets:
+  - name: market1501
+    format: market1501
+    root: /kaggle/input/market-1501/Market-1501-v15.09.15
+    use: both
+  # Celeb-reID adds clothing variation. Per the project's provenance rules it must come from the
+  # team's private Kaggle upload of the official release, not from a public re-upload. Add the
+  # slug to kaggle.dataset_sources as well when enabling it.
+  # - name: celebreid
+  #   format: celebreid
+  #   root: /kaggle/input/celeb-reid
+  #   use: both
+
+seed: 1
+epochs: 60
+warmup_epochs: 10
+prompt_stage: true
+stage1_epochs: 120
+stage1_lr: 3.5e-4
+stage1_warmup_epochs: 5
+stage1_batch_size: 64
+prompt_ctx_tokens: 4
+i2t_loss_weight: 1.0
+warmup_factor: 0.1
+P: 16
+K: 4
+lr: 5.0e-6
+head_lr_mult: 10.0
+weight_decay: 1.0e-4
+label_smoothing: 0.1
+triplet_margin: 0.3
+amp: true
+num_workers: 4
+eval_batch_size: 256
+
+calibration:
+  val_identity_fraction: 0.1    # 75 Market-1501 training identities are held out for thresholds
+  min_val_identities: 20
+  reject_rule: frr
+  target_rate: 0.01
+  margin_percentile: 25
+  camera_norm_lambda: 0.4
+
+onnx_opset: 17
+onnx_parity_tolerance: 1.0e-3
+smoke: false
+notebook: parallax-reid-2stage
+
+licence:
+  code: Apache-2.0
+  weights: Fine-tuned from OpenAI CLIP ViT-B/16 (MIT licence)
+  data: Market-1501, research use only
+
+kaggle:
+  slug: tamkeensara/parallax-reid-2stage
+  dataset_sources:
+    - pengcw1/market-1501
+  enable_gpu: true
+  enable_internet: true         # needed to pip install from GitHub and to fetch CLIP weights
+  repo_url: https://github.com/Tamkeen-Sara/parallax
+  repo_ref: main
+  # The GitHub repository is private, so each push first uploads a wheel of the local code to this
+  # private Kaggle dataset and attaches it; the notebook installs that wheel. The owner part of
+  # this and of slug above must be your Kaggle username.
+  code_dataset: tamkeensara/parallax-code
