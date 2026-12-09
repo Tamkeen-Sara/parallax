@@ -1076,6 +1076,9 @@ spatial:
   frame_rotation_deg: 180
   truth_gps: configs/meva/site_a/gps.jsonl.gz
   transitions_file: data/meva_a/transitions.json
+  # Buildings for the 3D view, reduced from the public MEVA site model by scripts/meva/site_mesh.py
+  # (Kaggle kernel site-mesh-meva-a, then --install). The file is in the data folder, never in git.
+  site_mesh: data/meva_a/site_a_mesh.glb
 agent:
   # The local reasoning model is the default (C10, M4). On a laptop CPU, qwen3:1.7b in the Ollama
   # container (docker compose --profile agent up -d ollama) is the size that fits; on the lab

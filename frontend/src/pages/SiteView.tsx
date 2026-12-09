@@ -94,6 +94,8 @@ export default function SiteViewPage() {
   const [layout, setLayout] = useState<SiteLayout | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [meshError, setMeshError] = useState<string | null>(null);
+  const onMeshError = useCallback((m: string) => setMeshError(m), []);
   const { alerts, error: alertError, reload } = useOpenAlerts();
   const tracks = useLiveTracks();
   const loadLayout = useCallback(() => {
@@ -134,6 +136,7 @@ export default function SiteViewPage() {
               alerts={alerts ?? []}
               focus={focus}
               onPick={setFocus}
+              onMeshError={onMeshError}
               fallback={<FlatPlan layout={layout} alerts={alerting} focus={focus} onPick={setFocus} />}
             />
             <div className="site3d-overlay">
@@ -209,6 +212,10 @@ export default function SiteViewPage() {
                   No position yet for {layout.without_position.join(", ")}; they appear on the live wall but not here.
                 </p>
               ) : null}
+              {layout.mesh_note || meshError ? (
+                <p className="muted small">No buildings drawn: {meshError ?? layout.mesh_note}.</p>
+              ) : null}
+              {layout.mesh?.credit && !meshError ? <p className="muted small">Buildings: {layout.mesh.credit}.</p> : null}
               <p className="muted small">Layout from the {layout.source}.</p>
             </section>
           </aside>

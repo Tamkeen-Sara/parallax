@@ -408,6 +408,10 @@ export interface SiteLayout {
   plan: SitePlan | null;
   without_position: string[];
   source: string;
+  /** The site's buildings as a GLB in the scene frame, with the height shift that puts its ground at zero. */
+  mesh?: { url: string; y_offset_m: number; credit: string | null } | null;
+  /** Why a configured buildings file is not offered, such as not downloaded yet. */
+  mesh_note?: string | null;
 }
 
 export class ApiError extends Error {
@@ -436,6 +440,19 @@ export function setSessionToken(token: string | null): void {
   } catch {
     // Storage blocked: the session lasts until the page reloads.
   }
+}
+
+/** A binary file from the API (a site's buildings GLB), with the session token and the active site. */
+export async function requestBuffer(path: string): Promise<ArrayBuffer> {
+  const token = sessionToken();
+  let res: Response;
+  try {
+    res = await fetch(withSite(path), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError(0, "The Parallax server is not reachable. Check that the backend is running on port 8000.");
+  }
+  if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`.trim());
+  return res.arrayBuffer();
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

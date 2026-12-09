@@ -233,6 +233,13 @@ class SpatialConfig(BaseModel):
             "where the cameras have no KRTD model, such as the campus until its scans arrive"
         ),
     )
+    site_mesh: Optional[str] = Field(
+        default=None,
+        description=(
+            "GLB of the site's buildings in the 3D view's frame (x east, y up, z south, metres), made from a public site "
+            "model by scripts/meva/site_mesh.py. It lives in the data folder, never in git"
+        ),
+    )
     layout_ids: dict[str, str] = Field(
         default_factory=dict,
         description=(

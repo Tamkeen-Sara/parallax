@@ -229,3 +229,7 @@ The SEECS floor plan names its cameras by folder code (F01 and so on), while the
 ## 2026-12-10 00:19 (PKT): A local reasoning model that runs on the laptop
 
 The 8B Qwen3 model needed more memory than the laptop's Docker allowance, so the agent could not run here. Site A now uses qwen3:1.7b in the local Ollama container, which answered a realistic two-tool reasoning step correctly in 71 seconds on the CPU (about 6 tokens a second); the agent's per-answer and per-case time limits were raised to match, and the lab workstation keeps the 8B model.
+
+## 2026-12-10 00:27 (PKT): Site A buildings in the 3D view
+
+The site A view showed cameras over an empty ground because MEVA's building model is 83 MB, too large for git or a browser. A Kaggle kernel now downloads the public model, confirms that every KRTD camera stands a few metres above the model's surface (so both share one frame), cuts it to the area around the cameras, turns it by the same 180 degrees as the ground paths and reduces it to a 1 MB file kept in the data folder. The server offers that file to the 3D view, which draws the buildings, stands each person on the ground under them, and says plainly when the file is missing or fails to load.

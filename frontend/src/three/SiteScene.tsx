@@ -1,9 +1,10 @@
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { LayoutCamera, SiteLayout, SitePlan } from "../api";
+import { GLTFLoader } from "three-stdlib";
+import { requestBuffer, type LayoutCamera, type SiteLayout, type SitePlan } from "../api";
 import type { TracksMessage } from "../useLive";
 import { useReducedMotion, useScenePalette, type ScenePalette } from "./palette";
 import { Flight, Label, type Shot } from "./parts";
@@ -25,6 +26,8 @@ export interface SiteSceneProps {
   alerts: SiteAlert[];
   focus: string | null;
   onPick: (cameraId: string) => void;
+  /** Called when the site's buildings file cannot be loaded, so the page can say so. */
+  onMeshError?: (message: string) => void;
 }
 
 interface Frame {
@@ -51,6 +54,8 @@ function frameOf(layout: SiteLayout): Frame {
   const radius = Math.max(20, (Math.max(x1 - x0, z1 - z0) / 2) * 1.15);
   return { centre: new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), radius, unit: Math.max(1, radius / 45) };
 }
+
+const noop = () => undefined;
 
 const forward = (yaw: number) => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
 
@@ -218,19 +223,38 @@ function CameraMark({ c, f, pal, focused, alerting, inView, reduce, onPick }: { 
 }
 
 /** People with a ground position, where their camera's model puts their feet. */
-function People({ tracks, f, pal }: { tracks: Record<string, TracksMessage>; f: Frame; pal: ScenePalette }) {
+/**
+ * Height of the open ground under a point, on a site with a buildings mesh. A ray cast straight down
+ * meets roofs and canopies before the ground, so the lowest surface it crosses is taken as the ground.
+ */
+function groundOf(site: THREE.Object3D | null): (x: number, z: number) => number {
+  if (!site) return () => 0;
+  const ray = new THREE.Raycaster();
+  const down = new THREE.Vector3(0, -1, 0);
+  const top = new THREE.Box3().setFromObject(site).max.y + 1;
+  return (x, z) => {
+    ray.set(new THREE.Vector3(x, top, z), down);
+    const hits = ray.intersectObject(site, true);
+    return hits.length ? hits[hits.length - 1].point.y : 0;
+  };
+}
+
+function People({ tracks, f, pal, groundAt }: { tracks: Record<string, TracksMessage>; f: Frame; pal: ScenePalette; groundAt: (x: number, z: number) => number }) {
   const placed = useMemo(() => {
-    const out: { key: string; x: number; z: number; label: string; known: boolean }[] = [];
+    const out: { key: string; x: number; y: number; z: number; label: string; known: boolean }[] = [];
     for (const m of Object.values(tracks))
       for (const t of m.tracks)
-        if (t.ground) out.push({ key: `${m.camera_id}:${t.local_track_id}`, x: t.ground[0], z: -t.ground[1], label: t.global_id ?? t.label, known: !!t.global_id && !t.tentative });
+        if (t.ground) {
+          const [x, z] = [t.ground[0], -t.ground[1]];
+          out.push({ key: `${m.camera_id}:${t.local_track_id}`, x, y: groundAt(x, z), z, label: t.global_id ?? t.label, known: !!t.global_id && !t.tentative });
+        }
     return out;
-  }, [tracks]);
+  }, [tracks, groundAt]);
   const u = f.unit;
   return (
     <group>
       {placed.map((p) => (
-        <group key={p.key} position={[p.x, 0, p.z]}>
+        <group key={p.key} position={[p.x, p.y, p.z]}>
           <mesh position-y={0.8 * u}>
             <cylinderGeometry args={[0.3 * u, 0.3 * u, 1.6 * u, 12]} />
             <meshStandardMaterial color={p.known ? pal.accent : pal.person} emissive={p.known ? pal.accent : pal.person} emissiveIntensity={p.known ? 0.8 : 0.06} />
@@ -242,7 +266,45 @@ function People({ tracks, f, pal }: { tracks: Record<string, TracksMessage>; f: 
   );
 }
 
-export default function SiteScene({ layout, tracks, alerts, focus, onPick }: SiteSceneProps) {
+/**
+ * The site's buildings, from the public site model reduced by scripts/meva/site_mesh.py. The file is
+ * already in the scene frame and shifted by the site's ground height, so camera heights match it.
+ * Until it loads, or if it fails, the scene is the flat ground, the cameras and the people, and the page
+ * says why in its notes.
+ */
+function SiteMesh({ url, yOffset, pal, onLoaded, onError }: { url: string; yOffset: number; pal: ScenePalette; onLoaded: (o: THREE.Object3D) => void; onError: (m: string) => void }) {
+  const [obj, setObj] = useState<THREE.Object3D | null>(null);
+  useEffect(() => {
+    let alive = true;
+    requestBuffer(url)
+      .then((buf) => new GLTFLoader().parseAsync(buf, ""))
+      .then((g) => {
+        if (!alive) return;
+        g.scene.position.y = yOffset;
+        g.scene.updateMatrixWorld(true);
+        setObj(g.scene);
+        onLoaded(g.scene);
+      })
+      .catch((e: unknown) => {
+        if (alive) onError(e instanceof Error ? e.message : "the buildings file could not be read");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [url, yOffset, onLoaded, onError]);
+  const material = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: pal.bld, roughness: 0.9, flatShading: true, side: THREE.DoubleSide }),
+    [pal],
+  );
+  useEffect(() => {
+    obj?.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.material = material;
+    });
+  }, [obj, material]);
+  return obj ? <primitive object={obj} /> : null;
+}
+
+export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMeshError }: SiteSceneProps) {
   const pal = useScenePalette();
   const reduce = useReducedMotion();
   const f = useMemo(() => frameOf(layout), [layout]);
@@ -252,12 +314,17 @@ export default function SiteScene({ layout, tracks, alerts, focus, onPick }: Sit
   const shot = useMemo(() => (focused ? cameraShot(focused, f) : overview), [focused, f, overview]);
   const start = useMemo(() => f.centre.clone().add(new THREE.Vector3(f.radius * 1.4, f.radius * 1.8, f.radius * 2.2)), [f]);
   const alerting = useMemo(() => new Set(alerts.map((a) => a.camera_id)), [alerts]);
+  const [site, setSite] = useState<THREE.Object3D | null>(null);
+  const groundAt = useMemo(() => groundOf(site), [site]);
+  // With a buildings mesh, the flat ground and grid sit just under its lowest point, so the mesh's own
+  // terrain is what shows; without one they are the ground at height zero.
+  const floor = useMemo(() => (site ? new THREE.Box3().setFromObject(site).min.y - 0.05 : 0), [site]);
   const grid = useMemo(() => {
     const size = Math.ceil((f.radius * 3) / 10) * 10;
     const g = new THREE.GridHelper(size, Math.round(size / 5), pal.grid, pal.grid);
-    g.position.set(f.centre.x, 0.02, f.centre.z);
+    g.position.set(f.centre.x, floor + 0.02, f.centre.z);
     return g;
-  }, [pal, f]);
+  }, [pal, f, floor]);
   return (
     <Canvas
       className="site3d-canvas"
@@ -270,12 +337,13 @@ export default function SiteScene({ layout, tracks, alerts, focus, onPick }: Sit
       <fogExp2 attach="fog" args={[pal.fog, (pal.additive ? 0.38 : 0.1) / f.radius]} />
       <hemisphereLight args={[pal.sky, pal.under, pal.hemi]} />
       <directionalLight position={[f.centre.x + 40, 80, f.centre.z + 30]} intensity={pal.sun * 2} />
-      <mesh rotation-x={-Math.PI / 2} position={[f.centre.x, 0, f.centre.z]}>
+      <mesh rotation-x={-Math.PI / 2} position={[f.centre.x, floor, f.centre.z]}>
         <planeGeometry args={[f.radius * 6, f.radius * 6]} />
         <meshStandardMaterial color={pal.ground} roughness={0.95} />
       </mesh>
       <primitive object={grid} />
       {layout.plan ? <Plan plan={layout.plan} pal={pal} /> : null}
+      {layout.mesh ? <SiteMesh url={layout.mesh.url} yOffset={layout.mesh.y_offset_m} pal={pal} onLoaded={setSite} onError={onMeshError ?? noop} /> : null}
       {layout.cameras.map((c) => {
         const m = tracks[c.camera_id];
         // A count is shown where people cannot be placed; placed people speak for themselves.
@@ -294,7 +362,7 @@ export default function SiteScene({ layout, tracks, alerts, focus, onPick }: Sit
           />
         );
       })}
-      <People tracks={tracks} f={f} pal={pal} />
+      <People tracks={tracks} f={f} pal={pal} groundAt={groundAt} />
       <OrbitControls
         ref={controls as never}
         makeDefault

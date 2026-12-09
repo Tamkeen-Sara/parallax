@@ -123,6 +123,13 @@ def test_the_api_serves_paths_and_cameras(tmp_path):
     cams = client.get("/api/spatial/cameras").json()
     assert cams["without_model"] == ["B"] and cams["cameras"][0]["camera_id"] == "A"
     assert cams["cameras"][0]["height_m"] == pytest.approx(6.0) and cams["cameras"][0]["bearing_deg"] == pytest.approx(0.0, abs=0.1)
+    # A site without a buildings file answers 404 rather than an empty model.
+    assert client.get("/api/spatial/mesh").status_code == 404
+    glb = tmp_path / "site.glb"
+    glb.write_bytes(b"glTF-test")
+    ctx.settings.spatial.site_mesh = str(glb)
+    r = client.get("/api/spatial/mesh")
+    assert r.status_code == 200 and r.content == b"glTF-test" and r.headers["content-type"] == "model/gltf-binary"
 
 
 def test_the_site_a_models_put_the_ground_in_front_of_each_camera():

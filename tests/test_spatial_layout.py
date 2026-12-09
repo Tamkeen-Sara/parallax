@@ -79,3 +79,17 @@ def test_live_tracks_on_a_modelled_camera_carry_their_ground_position(tmp_path):
     # Feet above the horizon land nowhere, so that track has no ground position.
     assert out[1] == {}
     assert Runtime._ground(fake, "B", persons) == [{}, {}]
+
+
+def test_a_configured_buildings_file_is_offered_only_once_it_is_on_disk(tmp_path):
+    trajectory._site.cache_clear()
+    glb = tmp_path / "site.glb"
+    s = Settings(site="s", cameras=_cams("A"), spatial={"camera_models": {"A": _krtd(tmp_path)}, "site_mesh": str(glb), "ground_z_m": 1.5})
+    out = site_layout(s)
+    assert out["mesh"] is None and "not in the data folder" in out["mesh_note"]
+    glb.write_bytes(b"glTF")
+    out = site_layout(s)
+    assert out["mesh"] == {"url": "/api/spatial/mesh", "y_offset_m": -1.5, "credit": None} and out["mesh_note"] is None
+    (tmp_path / "site.json").write_text('{"licence": "MEVA, CC BY 4.0"}')
+    assert site_layout(s)["mesh"]["credit"] == "MEVA, CC BY 4.0"
+    assert site_layout(Settings(site="s", cameras=_cams("A"), spatial={"camera_models": {"A": _krtd(tmp_path)}}))["mesh"] is None

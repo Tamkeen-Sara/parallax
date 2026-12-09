@@ -259,7 +259,11 @@ after the frame rotation, or from the floor plan named by `spatial.layout_file`
 `on_site`, false for a camera the plan places but the site does not stream (it has no feed). Where a
 site's camera ids differ from the plan's, `spatial.layout_ids` maps site id to plan id, and the layout
 reports the site id. It is 409 when a model or the plan cannot be read, or when `layout_ids` names a
-camera the plan does not place. On the live feed, each track of a `tracks` message on a modelled camera
+camera the plan does not place. Where `spatial.site_mesh` names a buildings GLB that is on disk, the
+layout carries `mesh: {url, y_offset_m, credit}` and `GET /api/spatial/mesh` serves the file
+(`model/gltf-binary`, 404 without one); a configured file that is missing gives `mesh: null` and a
+`mesh_note` saying so. The GLB is already in the scene frame; the view places each person on the lowest
+mesh surface under them. On the live feed, each track of a `tracks` message on a modelled camera
 carries `ground: [east, north]` in metres when its foot point lands on the ground, so the 3D view
 places people without projecting anything in the browser.
 

@@ -78,7 +78,12 @@ file and `scripts/kaggle_site_replay.py` calibrates again.
 
 The coarse 3D site model (`mutc_coarse.ply`, about 83 MB) and the aerial base layer used as the
 site map (`base_layer.tif`, about 61 MB) are too large for the repository. They are in the Kaggle
-output under `site_model/`. U2 needs a reduced version of the 3D model for the browser.
+output under `site_model/`. Resolved for the 3D view on 10 December 2026: `scripts/meva/site_mesh.py`
+runs as the Kaggle kernel `site-mesh-meva-a`, checks the model against the KRTD cameras (all six stand
+0.8 to 12.7 m above the mesh surface below them, so the frames agree), cuts it to 120 m around the
+cameras, applies the 180 degree frame rotation and reduces 3.2 million faces to 60,000 (a 1 MB GLB).
+`--install` puts it at `data/meva_a/site_a_mesh.glb` (not in git), named by `spatial.site_mesh`. The
+aerial base layer is not used yet.
 
 ### Other limits of the public data
 

@@ -89,6 +89,13 @@ def site_layout(settings: Settings, base: Path = Path(".")) -> dict[str, Any]:
         if kind == "plan":
             source += " and KRTD camera models"
     placed = {c["camera_id"] for c in cameras}
+    mesh, mesh_note = None, None
+    if cfg.site_mesh:
+        if mesh_path(settings, base) is not None:
+            # The mesh keeps the models' heights, so it is lowered by the ground height the cameras use.
+            mesh = {"url": "/api/spatial/mesh", "y_offset_m": 0.0 - cfg.ground_z_m, "credit": _mesh_credit(mesh_path(settings, base))}
+        else:
+            mesh_note = f"the buildings file {Path(cfg.site_mesh).name} is configured but not in the data folder yet"
     return {
         "site_id": settings.site,
         "kind": kind,
@@ -97,4 +104,26 @@ def site_layout(settings: Settings, base: Path = Path(".")) -> dict[str, Any]:
         "plan": plan,
         "without_position": sorted(cid for cid in names if cid not in placed),
         "source": source,
+        "mesh": mesh,
+        "mesh_note": mesh_note,
     }
+
+
+def mesh_path(settings: Settings, base: Path = Path(".")) -> Path | None:
+    """The site's buildings file, or None when none is configured or it is not on disk."""
+    name = settings.spatial.site_mesh
+    if not name:
+        return None
+    p = Path(name) if Path(name).is_absolute() else base / name
+    return p if p.is_file() else None
+
+
+
+def _mesh_credit(glb: Path | None) -> str | None:
+    """The licence line of the buildings file, from the report that scripts/meva/site_mesh.py writes beside it."""
+    if glb is None:
+        return None
+    try:
+        return json.loads(glb.with_suffix(".json").read_text(encoding="utf-8")).get("licence")
+    except (OSError, json.JSONDecodeError):
+        return None
