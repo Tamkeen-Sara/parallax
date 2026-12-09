@@ -1,0 +1,71 @@
+{
+  "title": "Component reproduction on public benchmarks (Phase A, C tasks)",
+  "description": "Each row is one component on the paper's own benchmark and protocol, with the paper's number beside ours. Numbers come from Kaggle runs named by run id; nothing here is simulated. Rank-1 and mAP are fractions.",
+  "columns": [
+    "Task",
+    "Component",
+    "Benchmark",
+    "Metric",
+    "Paper",
+    "Ours",
+    "Gap",
+    "Run id",
+    "Bundle version",
+    "Code commit",
+    "Note"
+  ],
+  "rows": [
+    [
+      "C1",
+      "CLIP-ReID ViT-B/16, stage 2 only (before C1)",
+      "Market-1501",
+      "Rank-1",
+      0.954,
+      0.9388,
+      -0.0152,
+      "train-20261006-051411-ca0c3c",
+      "2026.10.06-060501",
+      "",
+      "No prompt learning stage."
+    ],
+    [
+      "C1",
+      "CLIP-ReID ViT-B/16, stage 2 only (before C1)",
+      "Market-1501",
+      "mAP",
+      0.905,
+      0.8783,
+      -0.0267,
+      "train-20261006-051411-ca0c3c",
+      "2026.10.06-060501",
+      "",
+      "No prompt learning stage."
+    ],
+    [
+      "C1",
+      "CLIP-ReID ViT-B/16, both stages",
+      "Market-1501",
+      "Rank-1",
+      0.954,
+      0.9525,
+      -0.0015,
+      "train-20261209-192957-9f17d2",
+      "2026.12.09-205807",
+      "48e2ece",
+      "Stage 1: 120 epochs of prompt learning; stage 2: 60 epochs with the image to text loss. Staged, not promoted."
+    ],
+    [
+      "C1",
+      "CLIP-ReID ViT-B/16, both stages",
+      "Market-1501",
+      "mAP",
+      0.905,
+      0.8921,
+      -0.0129,
+      "train-20261209-192957-9f17d2",
+      "2026.12.09-205807",
+      "48e2ece",
+      "One run plus one fix used; the remaining mAP gap is recorded and the task closed (spec, section C)."
+    ]
+  ]
+}

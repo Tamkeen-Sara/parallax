@@ -277,3 +277,7 @@ Until now the only watchlist was a fixed list of ids typed into an alert rule, w
 ## 2026-12-10 02:11 (PKT): Licence register entry for the small local agent model
 
 When site A switched its agent to the smaller Qwen3 1.7B model so it runs on a laptop, the licence register was not updated, and the check that every model named in a config has a licence tag failed. The register now lists it under the Qwen3 family, which is Apache 2.0 and tagged for the product build.
+
+## 2026-12-10 02:16 (PKT): C1 result, CLIP-ReID with both training stages on Market-1501
+
+The appearance model had been trained with only the second stage of CLIP-ReID and sat 1.5 points of Rank-1 and 2.7 of mAP below the paper. With the prompt learning stage added, the Kaggle run reached Rank-1 95.2 and mAP 89.2 against the paper's 95.4 and 90.5; the time box (one run plus one fix) is used, so the remaining gap is recorded in a new components results table and the task is closed. The bundle is staged in site A's registry but not promoted yet.
