@@ -89,7 +89,9 @@ if AGENT_MODEL:
     server = subprocess.Popen(
         [f"{venv}/bin/python", "-m", "vllm.entrypoints.openai.api_server", "--model", AGENT_MODEL, "--dtype", "half",
          "--tensor-parallel-size", "2", "--max-model-len", "16384", "--gpu-memory-utilization", "0.80",
-         "--enable-auto-tool-choice", "--tool-call-parser", "hermes", "--reasoning-parser", "qwen3", "--port", "8001"],
+         "--enable-auto-tool-choice", "--tool-call-parser", "hermes",
+         # vLLM 0.8.5 has no qwen3 parser; deepseek_r1 reads the same <think> tags and needs --enable-reasoning.
+         "--enable-reasoning", "--reasoning-parser", "deepseek_r1", "--port", "8001"],
         stdout=vlog, stderr=subprocess.STDOUT, env=dict(os.environ, VLLM_USE_V1="0"))
     t_v = time.time()
     while True:

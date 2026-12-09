@@ -281,3 +281,7 @@ When site A switched its agent to the smaller Qwen3 1.7B model so it runs on a l
 ## 2026-12-10 02:16 (PKT): C1 result, CLIP-ReID with both training stages on Market-1501
 
 The appearance model had been trained with only the second stage of CLIP-ReID and sat 1.5 points of Rank-1 and 2.7 of mAP below the paper. With the prompt learning stage added, the Kaggle run reached Rank-1 95.2 and mAP 89.2 against the paper's 95.4 and 90.5; the time box (one run plus one fix) is used, so the remaining gap is recorded in a new components results table and the task is closed. The bundle is staged in site A's registry but not promoted yet.
+
+## 2026-12-10 02:16 (PKT): C10 agent run, reasoning parser for vLLM 0.8.5
+
+The Kaggle agent run stopped at start because the pinned vLLM version does not know the Qwen3 reasoning parser by name. It now uses the DeepSeek R1 parser, which reads the same thinking tags, with reasoning turned on, and the run is queued again.
