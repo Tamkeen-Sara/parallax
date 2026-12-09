@@ -6,7 +6,7 @@ import { useSession } from "../session";
 import { CameraFilterNote } from "../components/CameraFilterNote";
 import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, PageHeader, SeverityBadge } from "../components/ui";
 import { useLive, useLiveTopic, type AlertMessage, type TracksMessage } from "../useLive";
-import { fmtDateTime, humanize } from "../util";
+import { fmtDateTime, fmtShortTime, humanize } from "../util";
 
 interface QueueItem {
   event_id: string;
@@ -256,7 +256,7 @@ function AlertTimeline({ items }: { items: QueueItem[] | null }) {
   });
   const max = Math.max(1, ...buckets.map((b) => b.n));
   const total = buckets.reduce((n, b) => n + b.n, 0);
-  const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const clock = fmtShortTime;
   return (
     <section className="timeline" aria-label="Alerts in the last hour">
       <div className="timeline-head">

@@ -33,3 +33,15 @@ def test_local_and_to_ts_round_trip_on_the_site_clock():
 def test_an_unknown_zone_is_refused():
     with pytest.raises(ValueError):
         Settings(site="t", timezone="Mars/Olympus")
+
+
+def test_the_api_tells_the_web_app_the_site_zone(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from parallax.api.app import create_app
+    from parallax.core.context import Context
+
+    s = Settings(site="t", timezone="Etc/GMT+4", strict_models=False, store={"url": f"sqlite:///{tmp_path}/p.db", "evidence_dir": str(tmp_path / "ev"),
+                                                      "eventlog_path": str(tmp_path / "log.jsonl"), "artifacts_dir": str(tmp_path / "art")})
+    client = TestClient(create_app(Context.from_settings(s), start_live=False))
+    assert client.get("/api/health").json()["timezone"] == "Etc/GMT+4"

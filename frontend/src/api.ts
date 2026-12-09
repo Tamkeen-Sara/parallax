@@ -22,6 +22,8 @@ export interface Health {
   running: boolean;
   finished?: boolean;
   sim_time: number | null;
+  /** The site's IANA time zone; footage times are shown in it. */
+  timezone?: string;
   standins?: { key: string; what: string; fix: string }[];
   strict_models?: boolean;
 }
@@ -626,6 +628,7 @@ export interface SiteInfo {
   site_id: string;
   data_class: "campus" | "public";
   cameras: number;
+  timezone?: string;
   roles: string[];
   home: boolean;
 }

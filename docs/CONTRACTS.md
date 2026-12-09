@@ -305,6 +305,11 @@ clock reading (days, hours, clip labels, after hours rules, activity windows) go
 `parallax.core.sitetime.local`. A store written before this rule holds timestamps read in the building
 machine's zone and must be rebuilt from a fresh replay when that zone differed from the site's.
 
+The web app shows footage times in the same zone. `GET /api/health` and `GET /api/sites` carry the
+site's `timezone`; the app formats every footage time in it, reads the times typed into time filters
+on the site's clock, groups by the site's calendar day, and shows the zone as a UTC offset beside the
+footage clock. Times that are not footage times (when a bundle was imported) stay in the viewer's zone.
+
 ## Perception cache
 
 A perception cache (`parallax/perception/cache.py`, built on a GPU with `build_cache`) is a pickle

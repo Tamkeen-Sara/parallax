@@ -261,3 +261,7 @@ There was no page for a single camera: an operator could see it only as one tile
 ## 2026-12-10 01:00 (PKT): U2 step 5, Investigate, the events list
 
 The audit found no way to browse past events: they could only be reached one at a time from an alert or a camera. Investigate now has an events list, newest first, filtered by kind, status, camera and footage time, with each row opening the event's evidence or its camera page and an empty state that says whether nothing exists yet or the filters are too narrow. The time input helper that two search pages had each copied now lives in one shared place.
+
+## 2026-12-10 01:46 (PKT): Footage times in each site's own time zone
+
+The web app showed every time in the viewer's zone, so site A, recorded at UTC minus four hours, appeared about nine hours off from what its cameras recorded when opened in Pakistan. The server now tells the app each site's zone, and the app shows footage times in it, reads typed times on the site's clock, groups by the site's calendar day and shows the zone as a UTC offset beside the footage clock; tests check the conversions for site A and Pakistan. The Kaggle job queue also now retries a job stopped by a dropped connection instead of giving up.

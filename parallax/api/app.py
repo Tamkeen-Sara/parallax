@@ -109,6 +109,8 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             "site": ctx.settings.site,
             "site_id": ctx.settings.site,
             "data_class": ctx.settings.data_class,
+            # Footage times are shown in the site's own zone, not the viewer's (Settings.timezone).
+            "timezone": ctx.settings.timezone,
             "cameras": len(rt.cameras),
             "uptime_s": round(time.time() - state["started"], 1),
             "running": rt.running,

@@ -6,7 +6,7 @@ import { SiteProvider, useSite } from "./cameras";
 import { LiveProvider, useLive } from "./useLive";
 import { useSession, type Role } from "./session";
 import { AREAS, areaOf, type Area } from "./areas";
-import { fmtDateTime } from "./util";
+import { fmtDateTime, zoneLabel } from "./util";
 import { BrandMark } from "./pages/public/PublicLayout";
 
 // The signed in console: a rail with the five areas the account's roles allow on this site, each
@@ -215,6 +215,11 @@ function SiteFeedFields() {
         >
           <span className="topbar-label">{h.running ? "Footage" : h.finished ? "Footage ended" : "Paused at"}</span>
           <span className="num mono">{fmtDateTime(h.sim_time)}</span>
+          {zoneLabel(h.sim_time) ? (
+            <span className="topbar-zone" title={`Every footage time is shown in the site's own time zone (${h.timezone}), the time its cameras recorded.`}>
+              {zoneLabel(h.sim_time)}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </>

@@ -88,7 +88,7 @@ def create_multisite_app(contexts: list[Context], start_live: bool = True) -> St
             if required and not roles:
                 continue
             out.append({"site_id": sid, "data_class": ctx.settings.data_class, "cameras": len(ctx.settings.cameras),
-                        "roles": roles, "home": ctx is home})
+                        "timezone": ctx.settings.timezone, "roles": roles, "home": ctx is home})
         if not out and any(c.settings.auth.required for c in contexts) and session is None:
             return JSONResponse({"detail": "Sign in first. Your session may have expired."}, status_code=401)
         return JSONResponse(out)

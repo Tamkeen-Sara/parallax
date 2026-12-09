@@ -1,9 +1,65 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { day: "2-digit", month: "short" });
-const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-const shortTimeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
-const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "2-digit", month: "short" });
+// Footage times are shown in the active site's own time zone (Settings.timezone on the server, sent
+// with /api/health), not the browser's: site A was recorded at UTC minus four hours, and an operator
+// in Pakistan must see the time the camera saw. Until the site's zone is known the browser's is used.
+let siteZone: string | undefined;
+let dateFmt: Intl.DateTimeFormat;
+let timeFmt: Intl.DateTimeFormat;
+let shortTimeFmt: Intl.DateTimeFormat;
+let dayFmt: Intl.DateTimeFormat;
+let partsFmt: Intl.DateTimeFormat;
+
+function buildFormatters(timeZone: string | undefined): void {
+  const z = timeZone ? { timeZone } : {};
+  dateFmt = new Intl.DateTimeFormat(undefined, { ...z, day: "2-digit", month: "short" });
+  timeFmt = new Intl.DateTimeFormat(undefined, { ...z, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  shortTimeFmt = new Intl.DateTimeFormat(undefined, { ...z, hour: "2-digit", minute: "2-digit", hour12: false });
+  dayFmt = new Intl.DateTimeFormat(undefined, { ...z, weekday: "short", day: "2-digit", month: "short" });
+  partsFmt = new Intl.DateTimeFormat("en-GB", { ...z, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+}
+buildFormatters(undefined);
+
+/**
+ * Use the active site's IANA time zone for every footage time formatted or read from here on.
+ * Returns false and keeps the current zone when the browser does not know the name.
+ */
+export function setSiteTimeZone(timeZone: string | null | undefined): boolean {
+  const tz = timeZone || undefined;
+  if (tz === siteZone) return true;
+  try {
+    buildFormatters(tz);
+  } catch {
+    buildFormatters(siteZone);
+    return false;
+  }
+  siteZone = tz;
+  return true;
+}
+
+/** The zone footage times are shown in, or undefined for the browser's own. */
+export function siteTimeZone(): string | undefined {
+  return siteZone;
+}
+
+/**
+ * The site's zone as a UTC offset at a given moment ("UTC-4", "UTC+5"), which reads more plainly than
+ * a name such as Etc/GMT+4, whose sign is inverted by convention. Empty while the browser's zone is used.
+ */
+export function zoneLabel(ts?: number): string {
+  if (!siteZone) return "";
+  const at = new Date(ts !== undefined ? ts * 1000 : Date.now());
+  const part = new Intl.DateTimeFormat("en-GB", { timeZone: siteZone, timeZoneName: "shortOffset" }).formatToParts(at).find((p) => p.type === "timeZoneName");
+  const v = part?.value ?? "";
+  return v === "GMT" ? "UTC" : v.replace(/^GMT/, "UTC");
+}
+
+/** Wall-clock fields of an instant in the site's zone. */
+function wallClock(ms: number): { y: number; mo: number; d: number; h: number; mi: number; s: number } {
+  const p: Record<string, number> = {};
+  for (const part of partsFmt.formatToParts(new Date(ms))) if (part.type !== "literal") p[part.type] = Number(part.value);
+  return { y: p.year, mo: p.month, d: p.day, h: p.hour, mi: p.minute, s: p.second };
+}
 
 function toDate(ts: number | null | undefined): Date | null {
   if (ts === null || ts === undefined || !Number.isFinite(ts)) return null;
@@ -16,11 +72,34 @@ export function fmtDateTime(ts: number | null | undefined): string {
   return d ? `${dateFmt.format(d)}, ${timeFmt.format(d)}` : "Not recorded";
 }
 
-/** Seconds since the epoch from a datetime-local input, read in the browser's zone like the formatters above. */
+/**
+ * Seconds since the epoch from a datetime-local input ("2018-03-07T11:05"), read as a wall-clock time
+ * in the site's zone, so a time typed from the footage overlay finds that footage.
+ */
 export function toTs(v: string): number | undefined {
-  if (!v) return undefined;
-  const t = new Date(v).getTime();
-  return Number.isFinite(t) ? t / 1000 : undefined;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(v);
+  if (!m) return undefined;
+  const [y, mo, d, h, mi, s] = m.slice(1).map((x) => Number(x ?? 0));
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi, s);
+  if (!siteZone) {
+    const t = new Date(y, mo - 1, d, h, mi, s).getTime();
+    return Number.isFinite(t) ? t / 1000 : undefined;
+  }
+  // The zone's offset at that moment, found by formatting a first guess and correcting by the
+  // difference; a second pass settles a guess that crossed a daylight saving change.
+  let t = asUtc;
+  for (let i = 0; i < 2; i++) {
+    const w = wallClock(t);
+    t += asUtc - Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
+  }
+  return t / 1000;
+}
+
+/** The datetime-local value ("2018-03-07T11:05") of an instant in the site's zone. */
+export function toInput(ts: number): string {
+  const w = wallClock(ts * 1000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${w.y}-${two(w.mo)}-${two(w.d)}T${two(w.h)}:${two(w.mi)}`;
 }
 
 export function fmtTime(ts: number | null | undefined): string {
@@ -43,9 +122,10 @@ export function fmtDate(ts: number | null | undefined): string {
   return d ? dateFmt.format(d) : "";
 }
 
+/** The calendar day of an instant in the site's zone, as a key for grouping. */
 export function dayKey(ts: number): string {
-  const d = new Date(ts * 1000);
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const w = wallClock(ts * 1000);
+  return `${w.y}-${w.mo}-${w.d}`;
 }
 
 export function fmtDuration(seconds: number): string {

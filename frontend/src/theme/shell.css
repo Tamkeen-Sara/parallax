@@ -485,3 +485,11 @@ a.area-stat:hover {
   display: grid;
   gap: 6px;
 }
+
+/* The site's time zone beside the footage clock. */
+.topbar-zone {
+  margin-left: 6px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
