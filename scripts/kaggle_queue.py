@@ -16,6 +16,8 @@ import sys
 import time
 
 BUSY = "Maximum batch GPU session count"
+# A dropped connection on this side is worth another try too, not the end of the queue.
+NETWORK = ("getaddrinfo failed", "WinError 10060", "WinError 11001", "ConnectionError", "Max retries exceeded")
 
 
 def run_job(cmd: str, log: str, retry_seconds: float = 180.0, max_hours: float = 8.0) -> int:
@@ -34,7 +36,8 @@ def run_job(cmd: str, log: str, retry_seconds: float = 180.0, max_hours: float =
             tail = fh.read()[-4000:]
         # The Kaggle CLI exits with 0 even when it refuses a push for lack of a GPU session, so the
         # refusal message, not the exit code, decides whether to wait and retry.
-        if BUSY not in tail.split("=== attempt")[-1]:
+        last = tail.split("=== attempt")[-1]
+        if BUSY not in last and not (proc.returncode != 0 and any(n in last for n in NETWORK)):
             return proc.returncode
         if time.time() - start > max_hours * 3600:
             return proc.returncode
