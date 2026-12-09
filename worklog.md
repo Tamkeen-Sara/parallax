@@ -209,3 +209,7 @@ Recording start times carry no time zone, so the same recording became Unix time
 ## 2026-12-09 09:49 (PKT): U2 step 1, the five area shell
 
 The console had two navigations and features hidden inside other pages, so it now follows the approved information architecture: a rail with Monitor, Investigate, Insights, Label and Admin, each opening on a landing page with one line on its purpose, its screens and a small live summary from the server. Every old address redirects to its new place with its parameters, Photo search, Ask and Alerts became their own screens, the admin tab bar is gone, and the theme choice moved to the profile with Sage as the default.
+
+## 2026-12-09 22:48 (PKT): U2 step 2, 3D libraries loaded only where used
+
+The 3D views need three.js and the React Three libraries, which are large, and the audit asked that working screens never wait on 3D. They are now a separate download that a 3D page starts only after it has painted once, and never on a browser without WebGL, where the page keeps its flat layout; a test checks both cases.
