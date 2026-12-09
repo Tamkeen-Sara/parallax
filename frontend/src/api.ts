@@ -416,6 +416,45 @@ export interface SiteLayout {
   mesh_note?: string | null;
 }
 
+// One identity's path across cameras (GET /api/identities/{gid}/path). A sighting on a camera with a
+// KRTD model carries its ground path in metres east and north of the site origin; others carry null.
+export interface GroundPoint {
+  ts: number;
+  east: number;
+  north: number;
+  lat?: number;
+  lon?: number;
+}
+
+export interface PathSegment {
+  tracklet_id: string;
+  camera_id: string;
+  start_ts: number;
+  end_ts: number;
+  verdict?: string | null;
+  clip: string;
+  ground_path: GroundPoint[] | null;
+}
+
+export interface PathMove {
+  from_camera: string;
+  to_camera: string;
+  left_ts: number;
+  arrived_ts: number;
+  transit_s: number;
+}
+
+export interface IdentityPath {
+  global_id: string;
+  site_id: string;
+  segments: PathSegment[];
+  moves: PathMove[];
+  cameras: string[];
+  ground_segments: number;
+  ground_note: string | null;
+  source: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -826,6 +865,7 @@ export const api = {
   logVerify: () => request<LogVerify>("/api/log/verify"),
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
   siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
+  identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
 };
 
 export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;

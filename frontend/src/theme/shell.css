@@ -493,3 +493,52 @@ a.area-stat:hover {
   letter-spacing: 0.04em;
   color: var(--text-muted);
 }
+
+/* Investigate, trajectory replay (/investigate/people/:gid/replay). */
+.replay-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.replay-controls input[type="range"] {
+  width: 100%;
+}
+.replay-segs {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.replay-segs li.on {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+}
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.replay-flat-all,
+.replay-flat-walked {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.replay-flat-all {
+  stroke: var(--rule-strong);
+  stroke-width: 0.8;
+}
+.replay-flat-walked {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+.replay-flat-marker {
+  fill: var(--accent);
+}

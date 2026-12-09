@@ -28,6 +28,20 @@ export interface SiteSceneProps {
   onPick: (cameraId: string) => void;
   /** Called when the site's buildings file cannot be loaded, so the page can say so. */
   onMeshError?: (message: string) => void;
+  /** One identity's replayed path (Investigate, trajectory replay): drawn on the ground with a marker. */
+  trail?: Trail | null;
+  /** A camera to light up without flying to it, such as the one a replayed person is on. */
+  active?: string | null;
+}
+
+export interface Trail {
+  /** Ground points in the scene frame (x east, z south), in time order. */
+  points: [number, number][];
+  /** How many of the points the playhead has passed; those are drawn bright. */
+  passed: number;
+  /** Where the person is at the playhead, or null when they are off the modelled ground. */
+  marker: [number, number] | null;
+  label: string;
 }
 
 interface Frame {
@@ -304,7 +318,42 @@ function SiteMesh({ url, yOffset, pal, onLoaded, onError }: { url: string; yOffs
   return obj ? <primitive object={obj} /> : null;
 }
 
-export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMeshError }: SiteSceneProps) {
+/** A path on the ground: the whole of it faint, the part walked so far bright, and the person now. */
+function TrailMark({ trail, f, pal, groundAt }: { trail: Trail; f: Frame; pal: ScenePalette; groundAt: (x: number, z: number) => number }) {
+  const lift = 0.15;
+  const toVec = (p: [number, number]) => new THREE.Vector3(p[0], groundAt(p[0], p[1]) + lift, p[1]);
+  const all = useMemo(() => new THREE.BufferGeometry().setFromPoints(trail.points.map(toVec)), [trail.points, groundAt]);
+  const walked = useMemo(
+    () => new THREE.BufferGeometry().setFromPoints(trail.points.slice(0, Math.max(0, trail.passed)).map(toVec)),
+    [trail.points, trail.passed, groundAt],
+  );
+  const u = f.unit;
+  return (
+    <group>
+      <line>
+        <primitive object={all} attach="geometry" />
+        <lineBasicMaterial color={pal.edge} transparent opacity={0.35} />
+      </line>
+      {trail.passed > 1 ? (
+        <line>
+          <primitive object={walked} attach="geometry" />
+          <lineBasicMaterial color={pal.accent} />
+        </line>
+      ) : null}
+      {trail.marker ? (
+        <group position={[trail.marker[0], groundAt(trail.marker[0], trail.marker[1]), trail.marker[1]]}>
+          <mesh position-y={0.8 * u}>
+            <cylinderGeometry args={[0.35 * u, 0.35 * u, 1.6 * u, 12]} />
+            <meshStandardMaterial color={pal.accent} emissive={pal.accent} emissiveIntensity={0.9} />
+          </mesh>
+          <Label text={trail.label} position={[0, 2.6 * u, 0]} pal={pal} accent scale={0.6 * u} />
+        </group>
+      ) : null}
+    </group>
+  );
+}
+
+export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMeshError, trail, active }: SiteSceneProps) {
   const pal = useScenePalette();
   const reduce = useReducedMotion();
   const f = useMemo(() => frameOf(layout), [layout]);
@@ -354,7 +403,7 @@ export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMes
             c={c}
             f={f}
             pal={pal}
-            focused={focus === c.camera_id}
+            focused={focus === c.camera_id || active === c.camera_id}
             alerting={alerting.has(c.camera_id)}
             inView={m && !placedHere ? m.tracks.length : null}
             reduce={reduce}
@@ -363,6 +412,7 @@ export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMes
         );
       })}
       <People tracks={tracks} f={f} pal={pal} groundAt={groundAt} />
+      {trail && trail.points.length ? <TrailMark trail={trail} f={f} pal={pal} groundAt={groundAt} /> : null}
       <OrbitControls
         ref={controls as never}
         makeDefault

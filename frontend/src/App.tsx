@@ -11,6 +11,7 @@ import { InsightsLanding, InvestigateLanding, MonitorLanding } from "./pages/Are
 import SiteViewPage from "./pages/SiteView";
 import CameraPage from "./pages/CameraPage";
 import EventsPage from "./pages/EventsPage";
+import ReplayPage from "./pages/ReplayPage";
 import CasesPage from "./pages/Cases";
 import CasePage from "./pages/CasePage";
 import EventPage from "./pages/EventPage";
@@ -84,6 +85,7 @@ export default function App() {
             <Route path="/investigate/events/:id" element={operator(<EventPage />)} />
             <Route path="/investigate/people" element={operator(<PeoplePage />)} />
             <Route path="/investigate/people/:gid" element={operator(<IdentityPage />)} />
+            <Route path="/investigate/people/:gid/replay" element={operator(<ReplayPage />)} />
             <Route path="/investigate/search" element={operator(<SearchPage />)} />
             <Route path="/investigate/photo-search" element={actor(<PhotoSearchPage />)} />
             <Route path="/investigate/ask" element={actor(<AskPage />)} />

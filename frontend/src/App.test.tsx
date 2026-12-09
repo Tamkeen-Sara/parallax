@@ -27,6 +27,15 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
           without_position: ["G299"],
           source: "KRTD camera models of the site",
         });
+      if (url.startsWith("/api/identities/P1/path"))
+        return ok({
+          global_id: "P1", site_id: "meva_a", cameras: ["G339", "G340"], ground_segments: 1, ground_note: "1 of 2 sightings are on cameras without a camera model, so they have no ground path", source: "Module 2 tracklets",
+          segments: [
+            { tracklet_id: "t1", camera_id: "G339", start_ts: 1520438400, end_ts: 1520438410, clip: "/api/clip?tracklet_id=t1", ground_path: [{ ts: 1520438400, east: 0, north: 0 }, { ts: 1520438410, east: 0, north: 10 }] },
+            { tracklet_id: "t2", camera_id: "G340", start_ts: 1520438440, end_ts: 1520438450, clip: "/api/clip?tracklet_id=t2", ground_path: null },
+          ],
+          moves: [{ from_camera: "G339", to_camera: "G340", left_ts: 1520438410, arrived_ts: 1520438440, transit_s: 30 }],
+        });
       if (url.startsWith("/api/cameras"))
         return ok([{ camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" }]);
       if (url.startsWith("/api/metrics/live")) return ok({ fps: {}, frames: {}, tier_counts: {}, escalation_rate: 0, latency_ms: { G340: 84.2 }, api_cost_usd: 0, queue: 0 });
@@ -176,6 +185,20 @@ describe("roles", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2018-03-20T00:00" } });
     expect(await screen.findByText("No event matches these filters")).toBeTruthy();
     expect(document.querySelector(".rail")?.textContent).toContain("Events");
+  });
+
+  it("replays an identity's path from above without WebGL, and jumps to a sighting", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/investigate/people/P1/replay");
+    await waitFor(() => expect(document.querySelector(".replay-flat")).toBeTruthy());
+    expect(document.querySelector(".replay-flat-all")?.getAttribute("points")).toBe("0,0 0,-10");
+    expect(screen.getByText(/placed on the ground from its camera model/)).toBeTruthy();
+    expect(screen.getByText(/1 of 2 sightings are on cameras without a camera model/)).toBeTruthy();
+    // Jumping to the second sighting lights its camera, which has no model and so no position.
+    fireEvent.click(screen.getByRole("button", { name: "Bus stop" }));
+    await waitFor(() => expect(screen.getByText(/which has no camera model, so the camera is lit/)).toBeTruthy());
+    expect(document.querySelector(".site3d-flat-cam.on")?.textContent).toContain("G340");
+    expect(document.querySelector(".replay-flat-marker")).toBeNull();
   });
 
   it("says so when the site has no camera with the id", async () => {
