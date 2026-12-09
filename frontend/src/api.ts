@@ -389,6 +389,8 @@ export interface LayoutCamera {
   z: number;
   height_m: number;
   yaw_rad: number;
+  /** False for a camera the floor plan places but the site does not stream. */
+  on_site?: boolean;
 }
 
 export interface SitePlan {

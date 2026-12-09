@@ -255,8 +255,11 @@ compass bearing of its view, latitude and longitude, and the configured cameras 
 frame (x east, z south; a camera looks along `(-sin yaw, 0, -cos yaw)`), `plan` (floors, walls with door
 gaps, rooms and labels, or null), `without_position` and `source`. Positions come from the KRTD models
 after the frame rotation, or from the floor plan named by `spatial.layout_file`
-(`configs/sites/layouts/seecs_plan.json` for SEECS until the scans arrive). It is 409 when a model or
-the plan cannot be read. On the live feed, each track of a `tracks` message on a modelled camera
+(`configs/sites/layouts/seecs_plan.json` for SEECS until the scans arrive). Each camera also carries
+`on_site`, false for a camera the plan places but the site does not stream (it has no feed). Where a
+site's camera ids differ from the plan's, `spatial.layout_ids` maps site id to plan id, and the layout
+reports the site id. It is 409 when a model or the plan cannot be read, or when `layout_ids` names a
+camera the plan does not place. On the live feed, each track of a `tracks` message on a modelled camera
 carries `ground: [east, north]` in metres when its foot point lands on the ground, so the 3D view
 places people without projecting anything in the browser.
 

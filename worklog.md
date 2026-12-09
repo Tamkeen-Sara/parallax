@@ -221,3 +221,7 @@ The home page opened on a flat mock of the console and still said the platform u
 ## 2026-12-09 23:06 (PKT): U2 step 4, Monitor, Site in 3D
 
 Operators had no view of the site as a whole, so Monitor gained a 3D view that draws any site from one layout: site A from its KRTD camera models, the campus from a SEECS floor plan file until the phone scans arrive. People stand where their camera's model puts their feet (the live feed now carries that ground position), cameras without a model show how many people they see, cameras with an open alert pulse, and clicking a camera flies to it and opens its live stream; without WebGL the page shows the same site from above. The 3D scene colours moved into the theme file with every other colour.
+
+## 2026-12-09 23:57 (PKT): Campus site view with the right camera ids
+
+The SEECS floor plan names its cameras by folder code (F01 and so on), while the local campus sites name the same camera cr01, so the 3D view could not connect the plan to the site's live feed. A site can now map its own ids onto the plan's ids, and the plan marks which of its cameras the site actually streams: those open a feed, the rest are drawn faded with a note. A mapping to a camera the plan does not have is refused instead of silently ignored.

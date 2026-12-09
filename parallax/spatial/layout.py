@@ -10,7 +10,9 @@ looking along ``yaw_rad`` looks towards ``(-sin yaw, 0, -cos yaw)``. It comes fr
   door gaps, rooms, labels and the cameras, drawn from the site survey.
 
 Cameras of the site with no position in either are listed in ``without_position`` instead of being
-placed anywhere.
+placed anywhere. A plan may place cameras the site does not stream (the plan covers the whole floor, a
+site may hold one camera of it); those carry ``on_site: false`` and have no feed. Where the site's ids
+differ from the plan's, ``spatial.layout_ids`` maps one onto the other.
 """
 
 from __future__ import annotations
@@ -56,10 +58,19 @@ def site_layout(settings: Settings, base: Path = Path(".")) -> dict[str, Any]:
         p = Path(cfg.layout_file)
         doc = _plan(p if p.is_absolute() else base / p)
         plan = {k: doc.get(k, []) for k in PLAN_KEYS}
+        plan_ids = {str(c["camera_id"]) for c in doc["cameras"]}
+        unknown = sorted(pid for pid in cfg.layout_ids.values() if pid not in plan_ids)
+        if unknown:
+            raise LayoutError(f"spatial.layout_ids names cameras the floor plan does not place: {', '.join(unknown)}")
+        # A plan camera takes the site's id where the site maps one onto it, so the scene, the live tracks
+        # and the stream all speak of the same camera.
+        site_id = {pid: cid for cid, pid in cfg.layout_ids.items()}
         for c in doc["cameras"]:
+            cid = site_id.get(str(c["camera_id"]), str(c["camera_id"]))
             cameras.append({
-                "camera_id": c["camera_id"], "name": names.get(c["camera_id"]) or c.get("name") or c["camera_id"],
+                "camera_id": cid, "name": names.get(cid) or c.get("name") or cid,
                 "x": float(c["x"]), "z": float(c["z"]), "height_m": float(c.get("height_m", 2.9)), "yaw_rad": float(c["yaw_rad"]),
+                "on_site": cid in names,
             })
         kind, source = "plan", f"floor plan {Path(cfg.layout_file).name}"
     else:
@@ -73,6 +84,7 @@ def site_layout(settings: Settings, base: Path = Path(".")) -> dict[str, Any]:
             cameras.append({
                 "camera_id": row["camera_id"], "name": names.get(row["camera_id"]) or row["camera_id"],
                 "x": row["east"], "z": -row["north"], "height_m": row["height_m"], "yaw_rad": round(-math.radians(row["bearing_deg"]), 4),
+                "on_site": row["camera_id"] in names,
             })
         if kind == "plan":
             source += " and KRTD camera models"

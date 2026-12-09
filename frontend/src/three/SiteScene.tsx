@@ -175,6 +175,8 @@ function CameraMark({ c, f, pal, focused, alerting, inView, reduce, onPick }: { 
     onPick(c.camera_id);
   };
   const tip = forward(c.yaw_rad).multiplyScalar(6 * u);
+  // A plan camera the site does not stream is drawn faded: it is part of the building, not of the feed.
+  const off = c.on_site === false;
   return (
     <group>
       <mesh position={[c.x, c.height_m / 2, c.z]}>
@@ -196,10 +198,10 @@ function CameraMark({ c, f, pal, focused, alerting, inView, reduce, onPick }: { 
         }}
       >
         <boxGeometry args={[0.9 * u, 0.6 * u, 1.2 * u]} />
-        <meshStandardMaterial color={pal.edge} emissive={pal.edge} emissiveIntensity={focused ? 1.4 : 0.9} />
+        <meshStandardMaterial color={pal.edge} emissive={pal.edge} emissiveIntensity={off ? 0.15 : focused ? 1.4 : 0.9} transparent opacity={off ? 0.45 : 1} />
       </mesh>
       <mesh ref={cone} geometry={geo} position={[c.x, c.height_m, c.z]} rotation={[0.22, c.yaw_rad, 0, "YXZ"]}>
-        <meshBasicMaterial color={pal.edge} transparent opacity={focused ? 0.2 : 0.12} side={THREE.DoubleSide} depthWrite={false} blending={pal.additive ? THREE.AdditiveBlending : THREE.NormalBlending} />
+        <meshBasicMaterial color={pal.edge} transparent opacity={off ? 0.04 : focused ? 0.2 : 0.12} side={THREE.DoubleSide} depthWrite={false} blending={pal.additive ? THREE.AdditiveBlending : THREE.NormalBlending} />
       </mesh>
       <Label text={inView === null ? c.camera_id : `${c.camera_id}  ${inView} in view`} position={[c.x, c.height_m + 1.8 * u, c.z]} pal={pal} accent={alerting} scale={0.8 * u} />
       {alerting ? (

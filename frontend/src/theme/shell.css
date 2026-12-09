@@ -302,6 +302,10 @@ a.area-stat:hover {
   font-family: var(--font-mono);
 }
 
+.site3d-flat-cam.off {
+  opacity: 0.4;
+}
+
 .site3d-flat-cam.alert circle {
   fill: var(--status-error);
 }

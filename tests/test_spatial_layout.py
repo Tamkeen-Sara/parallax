@@ -43,7 +43,21 @@ def test_the_seecs_plan_places_its_cameras_and_draws_its_rooms():
     assert {c["camera_id"] for c in out["cameras"]} >= {"F08", "F10", "F09"}
     assert len(out["plan"]["rooms"]) == 6 and out["plan"]["walls"]
     f08 = next(c for c in out["cameras"] if c["camera_id"] == "F08")
-    assert f08["name"] == "Camera F08"
+    assert f08["name"] == "Camera F08" and f08["on_site"] is True
+    assert next(c for c in out["cameras"] if c["camera_id"] == "F10")["on_site"] is False
+
+
+def test_a_site_whose_ids_differ_from_the_plan_maps_them_with_layout_ids():
+    plan = ROOT / "configs" / "sites" / "layouts" / "seecs_plan.json"
+    s = Settings(site="campus_real", data_class="campus", cameras=_cams("cr01"),
+                 spatial={"layout_file": str(plan), "layout_ids": {"cr01": "F01"}})
+    out = site_layout(s)
+    ids = {c["camera_id"] for c in out["cameras"]}
+    assert "cr01" in ids and "F01" not in ids and out["without_position"] == []
+    assert next(c for c in out["cameras"] if c["camera_id"] == "cr01")["on_site"] is True
+    bad = Settings(site="s", cameras=_cams("cr01"), spatial={"layout_file": str(plan), "layout_ids": {"cr01": "F77"}})
+    with pytest.raises(LayoutError, match="F77"):
+        site_layout(bad)
 
 
 def test_a_plan_without_cameras_is_refused(tmp_path):

@@ -233,6 +233,13 @@ class SpatialConfig(BaseModel):
             "where the cameras have no KRTD model, such as the campus until its scans arrive"
         ),
     )
+    layout_ids: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Site camera id to the camera id the floor plan uses, for a site whose ids differ from the plan's (a local "
+            "campus site with id cr01 for the plan's F01). Ids that match the plan need no entry"
+        ),
+    )
 
 
 class AnalyticsConfig(BaseModel):

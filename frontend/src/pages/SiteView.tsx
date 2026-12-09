@@ -76,7 +76,7 @@ function FlatPlan({ layout, alerts, focus, onPick }: { layout: SiteLayout; alert
       {layout.cameras.map((c) => {
         const r = Math.max(1, (x1 - x0) / 90);
         return (
-          <g key={c.camera_id} className={`site3d-flat-cam${alerts.has(c.camera_id) ? " alert" : ""}${focus === c.camera_id ? " on" : ""}`} onClick={() => onPick(c.camera_id)}>
+          <g key={c.camera_id} className={`site3d-flat-cam${c.on_site === false ? " off" : ""}${alerts.has(c.camera_id) ? " alert" : ""}${focus === c.camera_id ? " on" : ""}`} onClick={() => onPick(c.camera_id)}>
             <line x1={c.x} y1={c.z} x2={c.x - Math.sin(c.yaw_rad) * 5 * r} y2={c.z - Math.cos(c.yaw_rad) * 5 * r} />
             <circle cx={c.x} cy={c.z} r={1.4 * r} />
             <text x={c.x + 2 * r} y={c.z - 2 * r} fontSize={3 * r}>
@@ -150,7 +150,11 @@ export default function SiteViewPage() {
                     Back to the site
                   </button>
                 </div>
-                <img key={focused.camera_id} src={streamUrl(focused.camera_id)} alt={`Live feed of camera ${focused.camera_id}`} className="site3d-feed-img" />
+                {focused.on_site === false ? (
+                  <p className="muted small">This camera is on the floor plan but this site does not stream it, so it has no feed here.</p>
+                ) : (
+                  <img key={focused.camera_id} src={streamUrl(focused.camera_id)} alt={`Live feed of camera ${focused.camera_id}`} className="site3d-feed-img" />
+                )}
                 <Link to="/monitor/live" className="small">
                   Open the live wall
                 </Link>
@@ -185,7 +189,7 @@ export default function SiteViewPage() {
             <section className="panel">
               <h2>Cameras</h2>
               <ul className="site3d-cams">
-                {layout.cameras.map((c) => (
+                {layout.cameras.filter((c) => c.on_site !== false).map((c) => (
                   <li key={c.camera_id}>
                     <button type="button" aria-pressed={focus === c.camera_id} onClick={() => setFocus(c.camera_id)}>
                       <span>{cameraName(c.camera_id) || c.name}</span>
@@ -197,6 +201,9 @@ export default function SiteViewPage() {
                   </li>
                 ))}
               </ul>
+              {layout.cameras.some((c) => c.on_site === false) ? (
+                <p className="muted small">The plan also shows cameras this site does not stream; they are drawn faded and have no feed.</p>
+              ) : null}
               {layout.without_position.length ? (
                 <p className="muted small">
                   No position yet for {layout.without_position.join(", ")}; they appear on the live wall but not here.
