@@ -245,3 +245,7 @@ The site A replay on Kaggle always used the scripted planner because the kernel 
 ## 2026-12-10 00:32 (PKT): C6, text person search with IRRA's losses
 
 The text search model reached person Rank-1 57.6 on RSTPReid, below the 60.2 that IRRA reports for the same CLIP backbone, because it was trained with plain contrastive learning. A third version of the notebook adds two of IRRA's training signals: matching the whole distribution of caption and image similarities in a batch to the true matches, and an identity classifier on both the image and the caption features; a dry run on a tiny model checked that both losses train. IRRA's masked word reasoning and its 384 by 128 input are left out and will be named as the remaining differences when the result is recorded.
+
+## 2026-12-10 00:34 (PKT): Kaggle queue retries refused pushes
+
+The helper that waits for a free Kaggle GPU slot gave up after the first try, because the Kaggle command line reports success even when it refuses a push for having no free GPU session, and a quoted program path could not be started on Windows. It now decides from the refusal message instead of the exit code and removes the quotes, and a test checks that a refused push is retried until it is accepted.

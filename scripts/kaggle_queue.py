@@ -27,10 +27,14 @@ def run_job(cmd: str, log: str, retry_seconds: float = 180.0, max_hours: float =
         with open(log, "a", encoding="utf-8") as fh:
             fh.write(f"\n=== attempt {attempt} at {time.strftime('%H:%M:%S')}: {cmd}\n")
             fh.flush()
-            proc = subprocess.run(shlex.split(cmd, posix=False), stdout=fh, stderr=subprocess.STDOUT, env=env)
+            # Windows-style splitting keeps quote characters inside a token, so they are removed here.
+            args = [t[1:-1] if len(t) > 1 and t[0] == t[-1] == '"' else t for t in shlex.split(cmd, posix=False)]
+            proc = subprocess.run(args, stdout=fh, stderr=subprocess.STDOUT, env=env)
         with open(log, encoding="utf-8", errors="replace") as fh:
             tail = fh.read()[-4000:]
-        if proc.returncode == 0 or BUSY not in tail.split("=== attempt")[-1]:
+        # The Kaggle CLI exits with 0 even when it refuses a push for lack of a GPU session, so the
+        # refusal message, not the exit code, decides whether to wait and retry.
+        if BUSY not in tail.split("=== attempt")[-1]:
             return proc.returncode
         if time.time() - start > max_hours * 3600:
             return proc.returncode
