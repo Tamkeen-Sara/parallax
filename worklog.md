@@ -237,3 +237,7 @@ The site A view showed cameras over an empty ground because MEVA's building mode
 ## 2026-12-10 00:27 (PKT): C1, CLIP-ReID with both training stages
 
 Our appearance model only had CLIP-ReID's second stage, which reached Rank-1 93.9 on Market-1501, below the paper. The first stage is now in the training code: with both CLIP towers frozen it learns a short text description for every training identity, and the second stage then also pulls each image towards its identity's description. Tests check the prompt layout, that the stage learns descriptions that tell identities apart, and a full two-stage run on a tiny model; the real run is configured for a free Kaggle GPU and its number will go in the components table once it finishes.
+
+## 2026-12-10 00:30 (PKT): C10, the local reasoning model served on Kaggle
+
+The site A replay on Kaggle always used the scripted planner because the kernel had no model server, so the real agent had never decided a site A case. The replay script can now start Qwen3 with vLLM on the kernel's two GPUs, in a separate environment so it cannot disturb the perception libraries, send every uncertain case to it, and score evidential soundness and exact replay on those cases at the end. The run is pushed; its numbers go in the components table when it finishes.

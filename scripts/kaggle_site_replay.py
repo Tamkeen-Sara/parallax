@@ -12,6 +12,11 @@ sequence the memo does not hold.
 The gait bundle travels in a private Kaggle dataset (``--bundles``), uploaded from the local
 registry. Public data only: a campus site is refused.
 
+With ``--agent-model`` (Phase A C10) the run also serves that Qwen3 model with vLLM on the kernel's
+two GPUs, in its own virtual environment so its torch does not replace the one Parallax uses, and the
+cascade's uncertain cases go to it as the site's local reasoning model. The run then scores
+``configs/suites/orchestrator_soundness.yaml`` on the cases and writes every case to ``cases.jsonl``.
+
     python scripts/kaggle_site_replay.py --site configs/sites/meva_a.yaml \
         --kernels tamkeensara/perception-cache-meva-a-2018-03-07 tamkeensara/perception-cache-meva-a-2018-03-11
 """
@@ -70,8 +75,35 @@ site["perception"]["cache"] = merged
 site["store"] = {"url": f"sqlite:///{tmp}/p.db", "evidence_dir": str(tmp / "evidence"), "eventlog_path": str(tmp / "log.jsonl"),
                  "artifacts_dir": str(tmp / "artifacts")}
 site["strict_models"] = False
-# The reasoning agent is not part of this run; the local model server does not exist on Kaggle.
-site.setdefault("agent", {})["provider"] = "scripted"
+server = None
+if AGENT_MODEL:
+    # vLLM in its own virtual environment, so its torch never replaces the one the perception uses.
+    # T4 GPUs predate vLLM's V1 engine, so the V0 engine runs in fp16 across both GPUs.
+    import subprocess, sys, urllib.request
+    venv = "/kaggle/tmp/vllm"
+    subprocess.run([sys.executable, "-m", "venv", venv], check=True)
+    subprocess.run([f"{venv}/bin/pip", "install", "-q", VLLM_PIN], check=True)
+    vlog = open(work / "vllm.log", "w")
+    server = subprocess.Popen(
+        [f"{venv}/bin/python", "-m", "vllm.entrypoints.openai.api_server", "--model", AGENT_MODEL, "--dtype", "half",
+         "--tensor-parallel-size", "2", "--max-model-len", "16384", "--gpu-memory-utilization", "0.80",
+         "--enable-auto-tool-choice", "--tool-call-parser", "hermes", "--reasoning-parser", "qwen3", "--port", "8001"],
+        stdout=vlog, stderr=subprocess.STDOUT, env=dict(os.environ, VLLM_USE_V1="0"))
+    t_v = time.time()
+    while True:
+        try:
+            urllib.request.urlopen("http://127.0.0.1:8001/v1/models", timeout=5)
+            break
+        except Exception:
+            assert server.poll() is None, "vLLM exited while starting; see vllm.log in the output"
+            assert time.time() - t_v < 2400, "vLLM did not start within 40 minutes; see vllm.log"
+            time.sleep(15)
+    print("vLLM serving", AGENT_MODEL, "after", round(time.time() - t_v), "s", flush=True)
+    site["agent"] = {**site.get("agent", {}), "provider": "openai_compatible", "model": AGENT_MODEL, "base_url": "http://127.0.0.1:8001/v1",
+                     "fallback_provider": None, "llm_timeout_s": 300, "max_seconds": 900}
+else:
+    # Without a model server the cascade's agent is the scripted planner, whose cases are labelled as such.
+    site.setdefault("agent", {})["provider"] = "scripted"
 # A memo from an earlier run of this site, attached as input, is the starting point.
 seed = sorted(glob.glob("/kaggle/input/**/gait_memo.npz", recursive=True))
 if seed:
@@ -104,15 +136,36 @@ stop = [r for r in ctx.log.records(kind="live_stop")][-1]["payload"]
 summary = {"site": SITE_NAME, "caches": caches, "recordings": len(settings.cameras), "frames": stop["frames"], "gait_memo": stop["gait_memo"],
            "tracklets": len(ctx.store.query("tracklet", limit=10_000_000)), "calibration": CALIBRATION_NAME or None, "appearance_bundle": imports["appearance"]["version"],
            "calibration_s": round(t1 - t0), "replay_s": round(time.time() - t1), "gait_bundle": imp["version"]}
-(work / "replay_summary.json").write_text(json.dumps(summary, indent=2))
-print(json.dumps(summary, indent=2))'''
+if AGENT_MODEL:
+    from parallax.pipelines.evaluation.evaluators import orchestrator_soundness
+    cases = ctx.store.query("case", limit=10_000_000)
+    with open(work / "cases.jsonl", "w") as fh:
+        for c in cases:
+            fh.write(json.dumps(c, default=str) + "\n")
+    try:
+        ev = orchestrator_soundness(ctx, yaml.safe_load(SUITE_YAML), None)
+    except Exception as e:  # a run with no closed case still keeps its log and summary
+        ev = {"error": f"{type(e).__name__}: {e}"}
+    (work / "orchestrator_soundness.json").write_text(json.dumps(ev, indent=2, default=str))
+    summary["agent"] = {"model": AGENT_MODEL, "cases": len(cases), "suite": ev}
+    import shutil
+    shutil.copy(tmp / "log.jsonl", work / "eventlog.jsonl")
+    server.terminate()
+(work / "replay_summary.json").write_text(json.dumps(summary, indent=2, default=str))
+print(json.dumps(summary, indent=2, default=str))'''
 
 
-def notebook(site_yaml: str, site_name: str, calibration_name: str) -> dict:
+VLLM_PIN = "vllm==0.8.5"
+
+
+def notebook(site_yaml: str, site_name: str, calibration_name: str, agent_model: str = "", suite_yaml: str = "") -> dict:
     def cell(src: str) -> dict:
         return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": src.splitlines(keepends=True)}
 
-    params = f"SITE_YAML = r'''\n{site_yaml}\n'''\nSITE_NAME = {json.dumps(site_name)}\nCALIBRATION_NAME = {json.dumps(calibration_name)}"
+    params = (
+        f"SITE_YAML = r'''\n{site_yaml}\n'''\nSITE_NAME = {json.dumps(site_name)}\nCALIBRATION_NAME = {json.dumps(calibration_name)}\n"
+        f"AGENT_MODEL = {json.dumps(agent_model)}\nVLLM_PIN = {json.dumps(VLLM_PIN)}\nSUITE_YAML = r'''\n{suite_yaml}\n'''"
+    )
     return {
         "cells": [cell(INSTALL.replace("__EXTRA_PIP__", "[]")), cell(params), cell(RUN)],
         "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}},
@@ -152,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--code", default="")
     ap.add_argument("--out-dir", default="")
     ap.add_argument("--no-wait", action="store_true")
+    ap.add_argument("--agent-model", default="", help="serve this Qwen3 model with vLLM in the run and send the cascade's cases to it (C10), for example Qwen/Qwen3-8B")
     args = ap.parse_args(argv)
     # The Kaggle CLI prints progress bars that a Windows console code page cannot encode.
     sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]
@@ -171,7 +225,8 @@ def main(argv: list[str] | None = None) -> int:
     work = Path(args.out_dir or Path("runs/kaggle") / run_name)
     work.mkdir(parents=True, exist_ok=True)
     nb_path = work / f"{run_name}.ipynb"
-    nb_path.write_text(json.dumps(notebook(yaml.safe_dump(site, sort_keys=False), name, calibration_name), indent=1))
+    suite_yaml = (ROOT / "configs" / "suites" / "orchestrator_soundness.yaml").read_text(encoding="utf-8") if args.agent_model else ""
+    nb_path.write_text(json.dumps(notebook(yaml.safe_dump(site, sort_keys=False), name, calibration_name, args.agent_model, suite_yaml), indent=1))
     if not args.no_upload:
         stage = stage_bundles(args.bundles, ROOT / "artifacts", Path("runs/kaggle") / args.bundles.replace("/", "__") / "data")
         cli = kg.KaggleCLI()
@@ -184,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_wait:
         return 0
     rec = kr.run_notebook(nb_path, datasets=[args.bundles], gpu=True, kernel_sources=args.kernels,
-                          file_pattern=r"gait_memo\.npz$|\.json$", internet=True, out=work, slug=args.slug or None,
+                          file_pattern=r"gait_memo\.npz$|\.json$|\.jsonl$|\.log$", internet=True, out=work, slug=args.slug or None,
                           code_dataset=args.code or None, on_status=lambda st, t: print(f"[{t / 60:6.1f} min] {st}", flush=True))
     print(f"{rec['kernel']} {rec['status']}; {len(rec['files'])} files in {work / 'output'}")
     return 0
