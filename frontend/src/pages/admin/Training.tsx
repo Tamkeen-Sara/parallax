@@ -96,7 +96,7 @@ function ModelCard({ m }: { m: TrainedModel }) {
         <div>
           <h4 className="results-table-title">Metrics reported by training</h4>
           {metrics.length === 0 ? (
-            <span className="muted small">None reported</span>
+            <span className="muted small">This training run reported no metrics; its evaluation appears under Evaluation once a suite has run on it.</span>
           ) : (
             <table className="table compact">
               <tbody>
@@ -113,7 +113,7 @@ function ModelCard({ m }: { m: TrainedModel }) {
         <div>
           <h4 className="results-table-title">Calibration</h4>
           {calib.length === 0 ? (
-            <span className="muted small">None</span>
+            <span className="muted small">This bundle carries no calibration file, so its thresholds come from the site calibration or the module defaults.</span>
           ) : (
             <table className="table compact">
               <tbody>

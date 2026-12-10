@@ -463,3 +463,11 @@ def test_a_campus_site_shows_no_recording_or_cache_names(tmp_path):
                                                 "eventlog_path": str(tmp_path / "l.jsonl"), "artifacts_dir": str(tmp_path / "a")}))
     text = json.dumps(site_details(ctx)) + json.dumps(data_details(ctx, tmp_path / "no_runs"))
     assert "secret_name" not in text and "secret_cache" not in text
+
+
+def test_an_annotator_may_open_their_own_notification_choice():
+    from parallax.api.auth import allowed_roles, permitted
+
+    roles = allowed_roles("/api/alerts/my-notifications", "GET")
+    assert permitted(["annotator"], roles, "/api/alerts/my-notifications", "GET")
+    assert permitted(["adjudicator"], roles, "/api/alerts/my-notifications", "PUT")

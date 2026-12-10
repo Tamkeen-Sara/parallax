@@ -468,9 +468,10 @@ ROUTE_ROLES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("/api/alert-rules", "*", ()),
     ("/api/alerts/test-signal", "*", ()),
     # Registering or removing a device for push, and choosing which alerts reach you, is open to every
-    # role that may read alerts, viewers included.
+    # role that may read alerts, viewers included. Every signed in role may open its own notification
+    # choice, so the page explains itself to an annotator instead of failing.
     ("/api/alerts/push-tokens", "*", ("viewer", "operator")),
-    ("/api/alerts/my-notifications", "*", ("viewer", "operator")),
+    ("/api/alerts/my-notifications", "*", ("viewer", "operator", "annotator", "adjudicator")),
     # Sites, data and jobs, and the audit log: site administrators and administrators, read only.
     ("/api/admin/", "*", ()),
     ("/api/log/verify", "*", ("operator",)),

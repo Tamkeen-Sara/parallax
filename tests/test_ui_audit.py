@@ -1,0 +1,23 @@
+"""The page audit's route list and placeholder check (the browser run itself needs a live server)."""
+
+from scripts.ui_audit import app_routes, fill, placeholders
+
+
+def test_every_declared_route_is_audited_except_sign_in_pages():
+    routes = app_routes()
+    assert "/admin/audit" in routes and "/investigate/people/:gid/replay" in routes and "/profile/notifications" in routes
+    assert not {"*", "/signin", "/signup"} & set(routes)
+
+
+def test_detail_routes_take_real_ids_or_are_skipped():
+    ids = {"gid": "P3", "case": "case-1", "event": None, "camera": "G340", "run": "r1"}
+    assert fill("/investigate/people/:gid/replay", ids) == "/investigate/people/P3/replay"
+    assert fill("/investigate/cases/:id", ids) == "/investigate/cases/case-1"
+    assert fill("/monitor/cameras/:id", ids) == "/monitor/cameras/G340"
+    assert fill("/investigate/events/:id", ids) is None
+
+
+def test_placeholder_words_are_found_but_not_inside_other_words():
+    assert len(placeholders("Score: None\nOwner: null")) == 2
+    assert placeholders("Nonetheless the annulled n/annotation") == []
+    assert placeholders("value NaN here")

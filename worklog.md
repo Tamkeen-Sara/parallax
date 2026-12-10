@@ -369,3 +369,7 @@ The wrong identity rate counted two different failures together: one person give
 ## 2026-12-11 00:04 (PKT): Demo script for site A, a test button per alert kind, and an index of the results
 
 The demo script still described the old campus site and screens from before the redesign. It now walks through the five areas on MEVA site A, restarts the server halfway to show that identities survive, and raises one alert of each kind from a new "Test the rules" panel on the Alert rules screen, which sends a scripted signal made to meet the first rule of each kind that is on. A new results/README.md lists every results table with the run that produced it.
+
+## 2026-12-11 00:18 (PKT): A page audit that opens every screen as every role
+
+A new script signs in as each role, opens every page of the web app with real ids filled in, and records placeholder text, stand-in banners, console errors, failed API calls and empty tables, with a screenshot of each page. Its first run on site A found four problems: an annotator was refused their own notification settings, the training page printed a bare "None" where a sentence belonged, and the 3D replay page timed out on a full-page screenshot. All four are fixed.
