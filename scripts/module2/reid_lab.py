@@ -127,7 +127,9 @@ def _module(settings, tmp: Path, embedder_name: str, embedder_cal: dict, gait_bu
         reg.promote("reid", "gait", imp["version"], gate={"note": "reid_lab"})
         ctx.registry = reg
     # The module loads a cheap histogram embedder, which is replaced by the cache before any frame.
+    # The site's own perception cache is not read either: the lab feeds the cache it was given.
     settings.reid.embedder = "histogram"
+    settings.perception.cache = None
     m = ReIDModule()
     m.load(ctx)
     m.embedder = CachedEmbedder(embedder_name, embedder_cal)
