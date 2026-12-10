@@ -66,6 +66,15 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
       }
       if (url.startsWith("/api/analytics"))
         return ok({ site_id: "meva_a", data_from: 1520438400, data_to: 1520611200, has_truth: true, has_timetable: false, analytics: [] });
+      if (url.startsWith("/api/training/results"))
+        return ok({
+          models: [],
+          reports: [
+            { file: "agent_meva_a.json", title: "Reasoning agent on MEVA site A", module: "orchestrator", tables: [{ columns: ["Measure", "Value"], rows: [["Cases replayed exactly", "10 of 10"]] }], notes: ["No hosted model run exists on site A."] },
+            { file: "annotation_engine.json", title: "Annotation engine on public data", tables: [], notes: [] },
+            { file: "components.json", title: "Component reproduction", tables: [{ columns: ["Task", "Paper", "Ours", "Gap"], rows: [["C1", 0.954, 0.9525, -0.0015], ["C9", 0.5, 0.52, 0.02]] }], notes: [] },
+          ],
+        });
       if (url.startsWith("/api/alert-rules") && (init?.method === "POST" || init?.method === "PUT")) {
         const b = JSON.parse(String(init.body));
         if (/scarf/.test(b.name)) return new Response(JSON.stringify({ detail: "Alert rules may not use attire (headscarf)." }), { status: 400 });
@@ -373,6 +382,25 @@ describe("roles", () => {
     cleanup();
     serve({ pseudonym: "op01", roles: ["operator"] });
     at("/admin/rules");
+    await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
+  });
+
+  it("lists every results table with the components first and their gap to the paper", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/admin/results");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Component reproduction" })).toBeTruthy());
+    const contents = within(screen.getByRole("navigation", { name: "Results tables" })).getAllByRole("link").map((l) => l.textContent);
+    expect(contents[0]).toBe("Component reproduction");
+    expect(screen.getByText("0.9525")).toBeTruthy();
+    expect(screen.getByText("-0.0015").className).toContain("res-gap-below");
+    expect(screen.getByText("+0.02").className).toContain("res-gap-above");
+    expect(within(screen.getByRole("list", { name: "Limits of these numbers" })).getByText(/No hosted model run/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Pipeline quality" }).getAttribute("href")).toBe("/label/quality");
+  });
+
+  it("keeps the results from an operator", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/admin/results");
     await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
   });
 

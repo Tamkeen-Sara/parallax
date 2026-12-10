@@ -215,6 +215,14 @@ adds `datasheet` (the release's `datasheet.json`, or null). `GET /api/label/qual
 retraining_loop), retraining_note}`; review columns from a simulated annotator carry
 `simulated_review` and are shown apart, never as results.
 
+### Results (`GET /api/training/results`, shown at `/admin/results`)
+
+Site administrators and administrators. Returns `{models, reports}`. `reports` holds one entry per
+file of `results/`, each `{file, title, module?, description?, source?, tables: [{title?, columns,
+rows}], notes: [sentence]}`. A file that keeps one table as top level `columns` and `rows`
+(`components.json`) arrives with that table as the only entry of `tables`. `notes` limit how the
+numbers may be read and are always shown with them.
+
 ### Analytics (Phase A P2, `parallax/analytics`)
 
 `GET /api/analytics` lists the analytics with `source` and `ground_truth` for each, the stored data

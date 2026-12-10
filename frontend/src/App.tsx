@@ -39,6 +39,7 @@ import ConcealingPage from "./pages/admin/Concealing";
 import AnnotationAdminPage from "./pages/admin/Annotation";
 import PipelinePage from "./pages/admin/Pipeline";
 import AlertRulesPage from "./pages/AlertRulesPage";
+import ResultsPage from "./pages/ResultsPage";
 
 
 function NotFound() {
@@ -116,6 +117,7 @@ export default function App() {
             <Route path="/admin/technical/pipeline" element={admin(<PipelinePage />)} />
             <Route path="/admin/system" element={admin(<SystemPage />)} />
             <Route path="/admin/rules" element={admin(<AlertRulesPage />)} />
+            <Route path="/admin/results" element={admin(<ResultsPage />)} />
             <Route path="/profile" element={<ProfilePage />} />
             {REDIRECTS.map(([from, to]) => (
               <Route key={from} path={from} element={<Redirect to={to} />} />

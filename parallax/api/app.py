@@ -22,6 +22,21 @@ from parallax.live.runtime import Runtime
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
+def result_report(name: str, doc: dict[str, Any]) -> dict[str, Any]:
+    """One file of ``results/`` in the shape the web app reads: ``tables`` is always a list.
+
+    Most reports already hold ``tables``; the component table (``components.json``) keeps one table
+    as top level ``columns`` and ``rows``, which becomes the only entry of ``tables``. ``notes`` is
+    always a list of sentences.
+    """
+    out = {k: v for k, v in doc.items() if k not in ("columns", "rows")}
+    tables = list(doc.get("tables") or [])
+    if not tables and isinstance(doc.get("columns"), list) and isinstance(doc.get("rows"), list):
+        tables = [{"columns": doc["columns"], "rows": doc["rows"]}]
+    notes = doc.get("notes") or []
+    return {**out, "file": name, "tables": tables, "notes": [notes] if isinstance(notes, str) else list(notes)}
+
+
 def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool = True) -> FastAPI:
     app = FastAPI(title="Parallax", version="0.1.0")
     rt = runtime or Runtime(ctx)
@@ -437,7 +452,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         for p in sorted(results_dir.glob("*.json")) if results_dir.is_dir() else []:
             doc = read(p)
             if isinstance(doc, dict):
-                reports.append({"file": p.name, **doc})
+                reports.append(result_report(p.name, doc))
         return {"models": models, "reports": reports}
 
     @app.get("/api/eval/runs")

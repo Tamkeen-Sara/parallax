@@ -333,3 +333,7 @@ The agent's cost budget priced every token at hosted API rates by default, so a 
 ## 2026-12-10 17:27 (PKT): Keypoint gap measurement for the gait model (C5)
 
 The gait model is OpenGait's published SkeletonGait checkpoint, trained on GREW keypoints from HRNet, while Parallax feeds it RTMPose keypoints, and GREW itself needs a licence agreement. The team chose to measure the gap on public CHIRLA instead: a new pose backend runs any exported heatmap model, and a Kaggle job exports HRNet, builds the CHIRLA cache once with each pose model on the same boxes, and compares joint positions, the keypoint shift report and gait-only cross-camera retrieval. The result will be our own measurement and is not compared with the paper's GREW number.
+
+## 2026-12-10 17:56 (PKT): Results screen
+
+The project's recorded results lived in JSON files that only the training page partly showed, and the component table, which compares each reproduction with the paper, was not shown at all because it was stored in a different shape. The API now gives every results file the same shape, and the Admin area has a results screen that lists every table, puts the component reproductions first with their gap to the paper marked, shows numbers exactly as recorded, and keeps each report's limiting notes beside its numbers.

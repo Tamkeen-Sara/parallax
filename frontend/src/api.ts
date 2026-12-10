@@ -573,6 +573,8 @@ export interface ResultReport {
   description?: string;
   source?: string;
   tables?: ResultTable[];
+  /** Sentences that limit how the numbers may be read, such as a check that could not be made. */
+  notes?: string[];
 }
 
 export interface TrainingResults {
