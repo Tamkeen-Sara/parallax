@@ -405,3 +405,7 @@ A Kaggle GPU ran RF-DETR, RTMPose, the clean appearance model, SigLIP 2 and the 
 ## 2026-12-11 01:43 (PKT): Wrong identities cut by a third with a stricter calibration
 
 A Kaggle sweep replayed Module 2 on the CHIRLA site with one setting changed at a time, to find what drives the wrong identities behind the person 3 problem. Making a wrong id cost four times a missing one when the site calibrates its thresholds halved the share of people shown under someone else's id (0.30 to 0.17), lowered the wrong identity rate from 0.53 to 0.37 and raised IDF1 from 0.42 to 0.52, while about five points more of live sightings wait for an id. That cost is now the default; stricter overlap rules, provisional merging and switching off consolidation did not help as much or made things worse.
+
+## 2026-12-11 01:47 (PKT): Site results never include synthetic footage
+
+The first run of the per-site evaluation command spent ninety minutes rendering synthetic video for the companion prior suite, whose numbers could never be reported as results anyway. A run that becomes a site's results now leaves out every suite tagged synthetic or demo before it starts, and the results file names what was left out and why.

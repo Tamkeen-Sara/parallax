@@ -50,6 +50,19 @@ def run(
     suites = load_suites(suites_dir)
     if not run_all and (suite or module or tag):
         suites = filter_suites(suites, names=suite, module=module, tags=tag)
+    site_id = ctx.settings.site
+    indexed = results_sites().get(site_id)
+    for_results = bool(write_results and indexed and site_file(site) and Path(site_file(site)).resolve() == Path(indexed).resolve())
+    left_out: list[str] = []
+    if for_results:
+        # A run that becomes a site's results never scores synthetic footage or the demo, whose
+        # numbers are not results (CLAUDE.md rule 6), and does not spend hours rendering them.
+        from parallax.pipelines.evaluation.results import NOT_RESULT_TAGS
+
+        left_out = [s["name"] for s in suites if NOT_RESULT_TAGS & set(s.get("tags") or [])]
+        suites = [s for s in suites if s["name"] not in left_out]
+        if left_out:
+            typer.echo(f"left out, synthetic or demo footage: {', '.join(left_out)}")
     if not suites:
         typer.secho("no suites matched", fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(code=2)
@@ -63,12 +76,10 @@ def run(
     s = result["summary"]
     typer.echo(f"run {result['run_id']}: {s['status']} ({s['pass']} pass, {s['fail']} fail, {s['skipped']} skipped, {s['error']} error, {s['regressions']} regressions)")
     typer.echo(f"report: {Path(result['report_dir']) / 'report.md'}")
-    site_id = ctx.settings.site
-    indexed = results_sites().get(site_id)
-    if write_results and indexed and site_file(site) and Path(site_file(site)).resolve() == Path(indexed).resolve():
+    if for_results:
         from parallax.pipelines.evaluation.results import write_site_results
 
-        out = write_site_results(site_id, result)
+        out = write_site_results(site_id, result, left_out=left_out)
         typer.echo(f"results: {out} and results/README.md")
     if strict and s["status"] == "fail":
         raise typer.Exit(code=1)

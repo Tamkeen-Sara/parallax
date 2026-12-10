@@ -328,6 +328,7 @@ def test_a_site_id_runs_its_suites_and_writes_the_results_table(env, monkeypatch
     (sdir / "a.yaml").write_text(yaml.safe_dump({"name": "flat", "module": "platform", "evaluator": "fake_evals.flat",
                                                  "pass_marks": {"score": "<=0.6"}}))
     (sdir / "b.yaml").write_text(yaml.safe_dump({"name": "nodata", "module": "platform", "evaluator": "fake_evals.missing_data"}))
+    (sdir / "c.yaml").write_text(yaml.safe_dump({"name": "rendered", "module": "platform", "evaluator": "fake_evals.crashes", "tags": ["synthetic"]}))
     site = tmp / "site_x.yaml"
     site.write_text(yaml.safe_dump({"site_id": "site_x", "store": {"url": f"sqlite:///{tmp}/x.sqlite", "eventlog_path": str(tmp / "x" / "log.jsonl"),
                                                                     "evidence_dir": str(tmp / "ev"), "artifacts_dir": str(tmp / "art")}}))
@@ -345,6 +346,8 @@ def test_a_site_id_runs_its_suites_and_writes_the_results_table(env, monkeypatch
     rows = doc["tables"][0]["rows"]
     assert next(r for r in rows if r[0] == "flat")[:5] == ["flat", "score", 0.5, "<=0.6", "pass"]
     assert any(r[0] == "nodata" and r[1] == "not scored" and "dataset not downloaded" in r[4] for r in rows)
+    # A synthetic suite is not even run for a site's results, and the file says it was left out.
+    assert not any(r[0] == "rendered" for r in rows) and any("rendered" in n for n in doc["notes"])
     readme = (tmp / "results" / "README.md").read_text()
     assert readme.count("| site_x |") == 1 and doc["run_id"] in readme and "kept" in readme
 

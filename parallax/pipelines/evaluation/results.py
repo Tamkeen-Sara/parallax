@@ -18,6 +18,9 @@ import subprocess
 from pathlib import Path
 from typing import Any, Optional
 
+# Suites with these tags run on synthetic footage or the demo, so a site's results never include them.
+NOT_RESULT_TAGS = {"synthetic", "demo"}
+
 SECTION = "## Evaluation runs per site"
 SECTION_INTRO = (
     "Written by `parallax eval run --site <id>` on each site of `configs/sites/index.yaml`. A suite\n"
@@ -41,7 +44,7 @@ def _value(v: Any) -> Any:
     return v
 
 
-def site_table(site_id: str, result: dict[str, Any], commit: str) -> dict[str, Any]:
+def site_table(site_id: str, result: dict[str, Any], commit: str, left_out: Optional[list[str]] = None) -> dict[str, Any]:
     """One results document for a run: a row per metric of each scored suite, a row per unscored suite."""
     rows: list[list[Any]] = []
     scored = 0
@@ -69,6 +72,7 @@ def site_table(site_id: str, result: dict[str, Any], commit: str) -> dict[str, A
         "notes": [
             "Cases closed by the scripted planner are left out of the orchestrator suite (CLAUDE.md rule 6).",
             "A suite marked not scored lacked its data or bundle on the machine that ran it; the reason is in the Result column.",
+            *([f"Left out because they run on synthetic footage or the demo, which are never results: {', '.join(left_out)}."] if left_out else []),
         ],
         "tables": [{
             "title": f"Run {result['run_id']}",
@@ -95,10 +99,11 @@ def update_readme(readme: Path, site_id: str, file_name: str, run_id: str, commi
     readme.write_text(text, encoding="utf-8")
 
 
-def write_site_results(site_id: str, result: dict[str, Any], results_dir: Path = Path("results"), commit: Optional[str] = None) -> Path:
+def write_site_results(site_id: str, result: dict[str, Any], results_dir: Path = Path("results"), commit: Optional[str] = None,
+                       left_out: Optional[list[str]] = None) -> Path:
     """Write ``results/eval_<site id>.json`` and the site's row of ``results/README.md``; returns the file."""
     commit = commit or code_commit()
-    doc = site_table(site_id, result, commit)
+    doc = site_table(site_id, result, commit, left_out)
     results_dir.mkdir(parents=True, exist_ok=True)
     out = results_dir / f"eval_{site_id}.json"
     out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
