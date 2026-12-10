@@ -106,8 +106,9 @@ assert chirla is not None, "the CHIRLA videos are not among the attached dataset
 
 
 def bundle_dir(component):
-    """The bundle of reid/<component> in the attached public bundles dataset (Kaggle unpacks the zip)."""
-    for m in glob.glob("/kaggle/input/**/manifest.json", recursive=True):
+    """The bundle of reid/<component> in the attached public bundles dataset (Kaggle unpacks the zip).
+    Only that dataset is searched: the footage dataset carries older bundles without licence tags."""
+    for m in glob.glob(f"/kaggle/input/**/{BUNDLES_NAME}/**/manifest.json", recursive=True):
         man = json.loads(Path(m).read_text())
         if man.get("module") == "reid" and man.get("component") == component:
             return str(Path(m).parent)
@@ -207,12 +208,13 @@ print(json.dumps({k: report[k] for k in ("matched_people", "confidence")}, inden
 print(json.dumps({p: g["strata"] for p, g in gait.items()}, indent=1))'''
 
 
-def notebook(site_yaml: str, scripts: dict[str, str]) -> dict:
+def notebook(site_yaml: str, scripts: dict[str, str], bundles: str = "tamkeensara/parallax-bundles-public") -> dict:
     def cell(src: str) -> dict:
         return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": src.splitlines(keepends=True)}
 
     params = (f"SITE_YAML = r'''\n{site_yaml}\n'''\nHRNET_REPO = {json.dumps(HRNET_REPO)}\nHRNET_WEIGHTS = {json.dumps(HRNET_WEIGHTS)}\n"
               "HRNET_ONNX = '/kaggle/working/hrnet_w32_coco_256x192.onnx'\n"
+              f"BUNDLES_NAME = {json.dumps(bundles.split('/')[-1])}\n"
               f"SCRIPTS = {json.dumps(scripts)}\n"
               "from pathlib import Path\n"
               "for rel, text in SCRIPTS.items():\n"
@@ -245,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     work = Path("runs/kaggle") / a.slug.split("/")[-1]
     work.mkdir(parents=True, exist_ok=True)
     nb_path = work / f"{a.slug.split('/')[-1]}.ipynb"
-    nb_path.write_text(json.dumps(notebook(yaml.safe_dump(site, sort_keys=False), scripts), indent=1), encoding="utf-8")
+    nb_path.write_text(json.dumps(notebook(yaml.safe_dump(site, sort_keys=False), scripts, a.bundles), indent=1), encoding="utf-8")
     print(f"notebook {nb_path}")
     if a.no_wait:
         return 0
