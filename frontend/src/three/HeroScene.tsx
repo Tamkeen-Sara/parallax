@@ -1,10 +1,9 @@
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useReducedMotion, useScenePalette, type ScenePalette } from "./palette";
-import { Flight, Label, StreamScreen, seeded, type Shot } from "./parts";
+import { Flight, Glow, Label, QualityGuard, StreamScreen, seeded, useSceneQuality, type Shot } from "./parts";
 
 // The landing page hero (rebuilt from docs/mvp/reference/hero3d.html): a miniature site that the
 // camera flies into and slowly orbits, cameras sweeping their view cones, people walking with ids,
@@ -253,13 +252,14 @@ function Screens({ pal, ids, reduce, hidden }: { pal: ScenePalette; ids: string[
 
 export default function HeroScene({ cameraIds, live, onLiveArrived, onReady }: HeroSceneProps) {
   const pal = useScenePalette();
+  const quality = useSceneQuality();
   const reduce = useReducedMotion();
   const controls = useRef<{ target: THREE.Vector3; update: () => void } | null>(null);
   const grid = useMemo(() => new THREE.GridHelper(260, 52, pal.grid, pal.grid), [pal]);
   return (
     <Canvas
       className="hero3d-canvas"
-      dpr={[1, 2]}
+      dpr={quality.dpr}
       camera={{ fov: 38, near: 0.1, far: 500, position: START.toArray() }}
       gl={{ antialias: true, toneMappingExposure: pal.additive ? 1 : 1.15 }}
       aria-label="A 3D model of a site with cameras watching people walk between buildings"
@@ -292,9 +292,8 @@ export default function HeroScene({ cameraIds, live, onLiveArrived, onReady }: H
         target={TARGET_OVER.toArray()}
       />
       <Flight shot={live ? LIVE : OVERVIEW} from={START} reduce={reduce} controls={controls} onArrive={live ? onLiveArrived : undefined} />
-      <EffectComposer>
-        <Bloom intensity={pal.bloom} luminanceThreshold={pal.additive ? 0.55 : 0.985} mipmapBlur />
-      </EffectComposer>
+      <QualityGuard onLow={quality.decline} />
+      <Glow pal={pal} threshold={0.55} low={quality.low} />
     </Canvas>
   );
 }

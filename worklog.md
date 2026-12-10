@@ -385,3 +385,7 @@ Site B still drew its people from the dataset's own ground truth boxes and keypo
 ## 2026-12-11 00:51 (PKT): A link that names a site now opens that site
 
 The server tells people to add ?site= to the address to choose a site, but the web app ignored it and kept whichever site the browser had chosen last, so the page audit of site B had mostly been looking at site A. The web app now takes the site from the address when one is named, for its API calls and for the cookie that images and clips follow.
+
+## 2026-12-11 01:15 (PKT): Pages paint before three.js arrives, and the 3D scenes guard their frame rate
+
+The 3D libraries were meant to load only on 3D pages after the first paint, but the build had put React and a small loader helper inside the 3D bundle, so every page downloaded about a megabyte of three.js before it could show anything. React and the helper now have their own bundle and a measurement script confirms the 3D bundle arrives after the first paint. The default Sage theme no longer runs a bloom pass it barely showed, and a scene whose frame rate keeps falling lowers its resolution and drops bloom.

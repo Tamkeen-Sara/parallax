@@ -1,11 +1,40 @@
+import { PerformanceMonitor } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { streamUrl } from "../api";
 import type { ScenePalette } from "./palette";
 
 // Pieces shared by the 3D scenes: text labels drawn on a canvas (so no font is fetched from
 // anywhere), screens that show a camera's live stream from this server, and smooth camera flights.
+
+// Frame rate guard for the 3D scenes (U2a asks for 50 frames per second on a mid range laptop). A
+// scene starts at up to twice the screen's pixel density; when the frame rate keeps falling, the
+// guard drops to one pixel per screen pixel and turns the bloom pass off, and does not go back.
+export function useSceneQuality(): { low: boolean; dpr: number | [number, number]; decline: () => void } {
+  const [low, setLow] = useState(false);
+  const decline = useCallback(() => setLow(true), []);
+  return { low, dpr: low ? 1 : [1, 2], decline };
+}
+
+/** Watches the frame rate inside a Canvas and calls ``onLow`` once it keeps falling short. */
+export function QualityGuard({ onLow }: { onLow: () => void }) {
+  return <PerformanceMonitor onDecline={onLow} onFallback={onLow} flipflops={2} />;
+}
+
+/**
+ * Bloom for the dark themes. Sage is the calm version (U2a) and draws no post-processing pass at
+ * all, which also saves the full-screen blur on the default theme; a scene in low quality drops it.
+ */
+export function Glow({ pal, threshold, low }: { pal: ScenePalette; threshold: number; low: boolean }) {
+  if (!pal.additive || low || pal.bloom <= 0) return null;
+  return (
+    <EffectComposer>
+      <Bloom intensity={pal.bloom} luminanceThreshold={threshold} mipmapBlur />
+    </EffectComposer>
+  );
+}
 
 /** A text chip that always faces the viewer. */
 export function Label({ text, position, pal, accent = false, scale = 1, visible = true }: { text: string; position: [number, number, number]; pal: ScenePalette; accent?: boolean; scale?: number; visible?: boolean }) {

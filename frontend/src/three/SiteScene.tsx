@@ -1,13 +1,12 @@
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
-import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three-stdlib";
 import { requestBuffer, type LayoutCamera, type SiteLayout, type SitePlan } from "../api";
 import type { TracksMessage } from "../useLive";
 import { useReducedMotion, useScenePalette, type ScenePalette } from "./palette";
-import { Flight, Label, type Shot } from "./parts";
+import { Flight, Glow, Label, QualityGuard, useSceneQuality, type Shot } from "./parts";
 
 // The site in 3D (Monitor, /monitor/site). One component draws any site from its layout: the MEVA
 // site from its KRTD camera models, the campus from its floor plan. Everything that moves comes from
@@ -355,6 +354,7 @@ function TrailMark({ trail, f, pal, groundAt }: { trail: Trail; f: Frame; pal: S
 
 export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMeshError, trail, active }: SiteSceneProps) {
   const pal = useScenePalette();
+  const quality = useSceneQuality();
   const reduce = useReducedMotion();
   const f = useMemo(() => frameOf(layout), [layout]);
   const controls = useRef<{ target: THREE.Vector3; update: () => void } | null>(null);
@@ -377,7 +377,7 @@ export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMes
   return (
     <Canvas
       className="site3d-canvas"
-      dpr={[1, 2]}
+      dpr={quality.dpr}
       camera={{ fov: 38, near: 0.1, far: Math.max(500, f.radius * 12), position: start.toArray() }}
       gl={{ antialias: true, toneMappingExposure: pal.additive ? 1 : 1.15 }}
       onPointerMissed={() => (document.body.style.cursor = "")}
@@ -426,9 +426,8 @@ export default function SiteScene({ layout, tracks, alerts, focus, onPick, onMes
         target={f.centre.toArray()}
       />
       <Flight shot={shot} from={start} reduce={reduce} controls={controls} />
-      <EffectComposer>
-        <Bloom intensity={pal.bloom} luminanceThreshold={pal.additive ? 0.6 : 0.985} mipmapBlur />
-      </EffectComposer>
+      <QualityGuard onLow={quality.decline} />
+      <Glow pal={pal} threshold={0.6} low={quality.low} />
     </Canvas>
   );
 }
