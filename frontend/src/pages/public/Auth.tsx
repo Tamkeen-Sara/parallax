@@ -34,7 +34,7 @@ function AuthArt() {
         <br />
         across cameras and <em>days</em>.
       </p>
-      <p className="auth-art-note">Accounts are approved by an administrator. No face recognition, no names.</p>
+      <p className="auth-art-note">Accounts are approved by an administrator.</p>
     </aside>
   );
 }

@@ -305,3 +305,7 @@ The server refused to start for a site whose footage was not on this machine eve
 ## 2026-12-10 14:32 (PKT): C10 agent run, thinking model and tool choice
 
 The third Kaggle run started vLLM correctly, but every request was rejected because the client demanded a tool call, which vLLM enforces as strict JSON, and Qwen3 opens every answer with its thinking; each case then fell back to the scripted planner, so that run's numbers are not agent results and are not recorded. The client now lets the model choose its tool calls, gives it room to think, reads tool calls written in the reply text when the server does not parse them, and keeps the thinking out of the logged reply.
+
+## 2026-12-10 14:36 (PKT): Sign in page no longer says there is no face recognition
+
+The sign in page still promised no face recognition and no names, which stopped being true when the team allowed face recognition as a pseudonymous identity channel on 6 December. The line now only says that an administrator approves accounts.
