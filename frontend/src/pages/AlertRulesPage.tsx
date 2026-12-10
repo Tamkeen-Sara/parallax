@@ -180,6 +180,75 @@ export function describe(rule: AlertRule, camera: (id: string) => string): strin
 
 const who = (r: Recipient) => `${r.role ? r.role.replace("_", " ") + "s" : r.pseudonym} by ${r.channels.join(" and ")}${r.min_severity !== "info" ? ` from ${r.min_severity}` : ""}`;
 
+/** Facts that meet the condition of ``r``, so a scripted signal shows the rule firing end to end. */
+export function factsFor(r: AlertRule): Record<string, unknown> {
+  const c = r.condition as Record<string, unknown>;
+  const num = (v: unknown, d: number) => (typeof v === "number" ? v : Number(v ?? d));
+  switch (r.kind) {
+    case "anomaly":
+      return { event_kind: (c.event_kinds as string[] | undefined)?.[0] ?? "fall", outcome: "confirmed", score: 1 };
+    case "identity":
+      return { global_id: (c.identities as string[] | undefined)?.[0] ?? "P1", verdict: "known", score: 1, on_watchlist: c.watchlist === true,
+               ...((c.routes as string[] | undefined)?.length ? { route: (c.routes as string[])[0] } : {}) };
+    case "movement":
+      return { rule_id: r.rule_id, type: c.type };
+    case "analytics": {
+      const t = num(c.threshold, 0);
+      return { metric: c.metric, value: c.op === "<" || c.op === "<=" ? t - 1 : t + 1 };
+    }
+    case "health":
+      return { check: c.check, seconds: num(c.after_s, 30) + 1, rate: num(c.max_drop_rate, 0.2) + 0.1 };
+  }
+}
+
+function TestRules({ rules, firstCamera }: { rules: AlertRule[]; firstCamera: string | null }) {
+  const [out, setOut] = useState<Partial<Record<RuleKind, string>>>({});
+  const [busy, setBusy] = useState<RuleKind | null>(null);
+  const send = async (kind: RuleKind) => {
+    const rule = rules.find((r) => r.kind === kind && r.enabled);
+    if (!rule) {
+      setOut((o) => ({ ...o, [kind]: "No rule of this kind is on, so nothing would alert." }));
+      return;
+    }
+    setBusy(kind);
+    try {
+      const camera = ((rule.condition as Record<string, unknown>).camera_id as string | undefined) || firstCamera;
+      const res = await api.testSignal({ kind, camera_id: camera, subject: `test:${kind}:${Date.now()}`, facts: factsFor(rule) });
+      setOut((o) => ({
+        ...o,
+        [kind]: res.raised.length
+          ? `Raised ${res.raised.map((a) => `${a.rule_name} (${a.severity})`).join(", ")}. It is in the alert centre and reached its recipients.`
+          : `Checked ${res.rules_checked.length} rules and none fired; the cooldown may still be running.`,
+      }));
+    } catch (e) {
+      setOut((o) => ({ ...o, [kind]: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="panel rule-test" aria-labelledby="rule-test-title">
+      <h2 className="panel-title" id="rule-test-title">
+        Test the rules
+      </h2>
+      <p className="small">
+        Sends one scripted signal of a kind through the alert engine, made to meet the first rule of that kind that is on. The alert it raises is real and goes to
+        the rule's recipients; the signal is logged as a test, never as footage.
+      </p>
+      <ul className="rule-test-list">
+        {KINDS.map((k) => (
+          <li key={k.kind}>
+            <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => void send(k.kind)}>
+              Test {k.label.toLowerCase()}
+            </button>
+            {out[k.kind] ? <span className="small" role="status">{out[k.kind]}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function AlertRulesPage() {
   const toast = useToast();
   const rules = useAsync(() => api.alertRules(), [], 30000);
@@ -484,6 +553,7 @@ export default function AlertRulesPage() {
           </table>
         </div>
       )}
+      {rules.data?.length ? <TestRules rules={rules.data} firstCamera={cams.data?.[0]?.camera_id ?? null} /> : null}
     </div>
   );
 }

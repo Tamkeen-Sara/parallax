@@ -108,6 +108,10 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
         const records = all.filter((r) => !g || r.group === g);
         return ok({ site: "meva_a", total: records.length, records, groups: ["sign_in", "accounts", "alerts", "corrections", "watchlist", "notifications"] });
       }
+      if (url.startsWith("/api/alerts/test-signal")) {
+        const b = JSON.parse(String(init?.body));
+        return ok(b.kind === "anomaly" ? { raised: [{ alert_id: "al-1", rule_id: "default-anomaly", rule_name: "Confirmed anomalies", severity: "high" }], rules_checked: ["default-anomaly"] } : { raised: [], rules_checked: [] });
+      }
       if (url.startsWith("/api/alerts/push-tokens/") && init?.method === "DELETE") return ok({ removed: "pt-1" });
       if (url.startsWith("/api/alerts/my-notifications") && init?.method === "PUT") return ok({ ...JSON.parse(String(init.body)), updated_at: 1765400000 });
       if (url.startsWith("/api/alerts/my-notifications"))
@@ -497,6 +501,19 @@ describe("roles", () => {
     expect(screen.getByText("Stop push to this device?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(calls.some(([u, i]) => u.startsWith("/api/alerts/push-tokens/pt-1") && i?.method === "DELETE")).toBe(true));
+  });
+
+  it("tests a rule kind end to end and says when no rule of a kind is on", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/admin/rules");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Test anomaly" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Test anomaly" }));
+    await waitFor(() => expect(screen.getByText(/Raised Confirmed anomalies \(high\)/)).toBeTruthy());
+    const calls = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls;
+    const sent = JSON.parse(String(calls.find(([u]) => u.startsWith("/api/alerts/test-signal"))?.[1]?.body));
+    expect(sent.facts).toEqual({ event_kind: "fall", outcome: "confirmed", score: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Test movement" }));
+    await waitFor(() => expect(screen.getByText("No rule of this kind is on, so nothing would alert.")).toBeTruthy());
   });
 
   it("keeps the results from an operator", async () => {

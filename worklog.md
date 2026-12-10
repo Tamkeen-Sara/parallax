@@ -365,3 +365,7 @@ Person 3 on site A had been matched to strangers from glimpses of one or two sec
 ## 2026-12-10 23:58 (PKT): Telling merged identities from split ones, and a Kaggle sweep of Module 2 settings
 
 The wrong identity rate counted two different failures together: one person given several ids, and two people given one id, which is what showed strangers as person 3. The identity metrics now report both shares apart, and site calibration can be told how much worse a wrong id is than a missing one. A Kaggle job replays Module 2 on the CHIRLA cache with several settings at once, running the gait model once on the GPU and reusing its output, so a comparison that took three hours per setting on the laptop runs in one job.
+
+## 2026-12-11 00:04 (PKT): Demo script for site A, a test button per alert kind, and an index of the results
+
+The demo script still described the old campus site and screens from before the redesign. It now walks through the five areas on MEVA site A, restarts the server halfway to show that identities survive, and raises one alert of each kind from a new "Test the rules" panel on the Alert rules screen, which sends a scripted signal made to meet the first rule of each kind that is on. A new results/README.md lists every results table with the run that produced it.

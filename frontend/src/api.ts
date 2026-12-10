@@ -1217,6 +1217,8 @@ export const api = {
   saveRule: (r: Partial<AlertRule>) =>
     r.rule_id ? request<AlertRule>(`/api/alert-rules/${enc(r.rule_id)}`, { method: "PUT", body: JSON.stringify(r) }) : request<AlertRule>("/api/alert-rules", json(r)),
   deleteRule: (id: string) => request<{ deleted: string }>(`/api/alert-rules/${enc(id)}`, { method: "DELETE" }),
+  testSignal: (b: { kind: RuleKind; camera_id?: string | null; subject: string; facts: Record<string, unknown> }) =>
+    request<{ raised: { alert_id: string; rule_id: string; rule_name: string; severity: Severity }[]; rules_checked: string[] }>("/api/alerts/test-signal", json(b)),
   adminSite: (site?: string) => request<AdminSite>(`/api/admin/site${qs({ site })}`),
   adminData: () => request<AdminData>("/api/admin/data"),
   audit: (q: { group?: AuditGroup; q?: string; limit?: number } = {}) => request<AuditPage>(`/api/admin/audit${qs({ ...q })}`),
