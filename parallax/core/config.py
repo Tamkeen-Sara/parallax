@@ -74,9 +74,10 @@ class ReIDConfig(BaseModel):
                      "the check off"),
     )
     margin_ambiguous: float = 0.04
-    calibration_wrong_cost: float = Field(default=2.0, ge=1.0, description=("How many correctly identified seconds one wrongly "
+    calibration_wrong_cost: float = Field(default=4.0, ge=1.0, description=("How many correctly identified seconds one wrongly "
         "identified second costs when site calibration chooses the accept threshold. A higher value makes the site leave more people "
-        "without an id rather than give someone a stranger's id"))
+        "without an id rather than give someone a stranger's id. 4 was best of 2, 4 and 8 on the CHIRLA site "
+        "(results/reid_wrong_id_sweep_chirla.json)"))
     max_outfits: int = 4
     outfit_merge_sim: float = 0.88
     routing_half_life_hours: float = 12.0

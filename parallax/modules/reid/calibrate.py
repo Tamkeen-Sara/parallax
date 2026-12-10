@@ -10,7 +10,7 @@ the earlier tracklet of each pair as a one-outfit identity. Then:
 - ``tau_accept`` and ``tau_reject`` are chosen by replaying the gallery's decisions over the
   calibration tracklets for a grid of thresholds (``simulate``) and keeping the pair with the most
   correctly identified seconds, where a wrong id costs ``reid.calibration_wrong_cost`` (default
-  2) times a missing one. Judging isolated pairs
+  4, the best of 2, 4 and 8 on the CHIRLA site) times a missing one. Judging isolated pairs
   at a 1 percent false accept rate set the accept threshold far too high for a growing gallery and
   left most returning people without an id. The per-camera normalisation strength is chosen the
   same way.
@@ -32,7 +32,7 @@ from parallax.modules.base import TrackletData
 from parallax.modules.reid.gallery import Gallery, Identity, Outfit
 
 
-WRONG_ID_COST = 2.0
+WRONG_ID_COST = 4.0
 
 
 def _as_identity(t: TrackletData, app: Optional[np.ndarray]) -> Identity:

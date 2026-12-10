@@ -1,0 +1,115 @@
+{
+  "title": "Module 2: settings against wrong identities on the CHIRLA site",
+  "module": "reid",
+  "description": "Module 2 replayed on the public CHIRLA site cache (cameras 1 to 3, three days, CUHK Avenue as distractor) with one setting changed per row. Calibration uses the first day only; every day is scored against the CHIRLA identity truth. Merged share counts observations under an id that mostly belongs to someone else (two people under one id); split share counts observations of a person outside their main id.",
+  "source": "Kaggle kernel tamkeensara/reid-sweep-chirla (scripts/kaggle_reid_sweep.py), cache runs/perception_cache/trained/campus_cache.pkl, appearance 2026.10.06-060501, 11 December 2026",
+  "notes": [
+    "One site and one run per setting, so differences of a few points may be noise; the cost 4 row moves every metric the same way.",
+    "The appearance model never saw this footage. The cache was built from ground truth boxes, so detection errors are not part of these numbers.",
+    "Wrong id cost 4 became the default of reid.calibration_wrong_cost. A site's thresholds change only when it is recalibrated with parallax reid calibrate.",
+    "The two 10 percent overlap rows (cost 2 and cost 8) are identical because both calibrated to the same thresholds (accept 0.695, reject 0.345). Cost 4 and cost 8 share the accept threshold 0.797 and differ in the reject threshold (0.597 against 0.447)."
+  ],
+  "tables": [
+    {
+      "title": "One change per row",
+      "columns": [
+        "Setting",
+        "IDF1",
+        "Wrong id rate",
+        "Merged share",
+        "Split share",
+        "Majority accuracy",
+        "New people given a new id",
+        "Cross day consistency",
+        "Live label accuracy",
+        "Live, no id yet"
+      ],
+      "rows": [
+        [
+          "Baseline: calibration wrong id cost 2",
+          0.418,
+          0.533,
+          0.302,
+          0.475,
+          0.566,
+          0.5,
+          0.1,
+          0.228,
+          0.289
+        ],
+        [
+          "Wrong id cost 4",
+          0.52,
+          0.368,
+          0.166,
+          0.349,
+          0.582,
+          0.667,
+          0.222,
+          0.344,
+          0.339
+        ],
+        [
+          "Wrong id cost 8",
+          0.473,
+          0.435,
+          0.243,
+          0.363,
+          0.546,
+          0.636,
+          0.111,
+          0.248,
+          0.409
+        ],
+        [
+          "Clean crops only below 10 percent overlap (was 25)",
+          0.476,
+          0.482,
+          0.247,
+          0.429,
+          0.639,
+          0.5,
+          0.111,
+          0.228,
+          0.529
+        ],
+        [
+          "No periodic consolidation of identities",
+          0.354,
+          0.492,
+          0.287,
+          0.465,
+          0.382,
+          0.75,
+          0.125,
+          0.287,
+          0.301
+        ],
+        [
+          "Provisional merge similarity 0.92",
+          0.418,
+          0.533,
+          0.302,
+          0.475,
+          0.566,
+          0.5,
+          0.1,
+          0.228,
+          0.289
+        ],
+        [
+          "Wrong id cost 8 and 10 percent overlap",
+          0.476,
+          0.482,
+          0.247,
+          0.429,
+          0.639,
+          0.5,
+          0.111,
+          0.228,
+          0.529
+        ]
+      ]
+    }
+  ]
+}

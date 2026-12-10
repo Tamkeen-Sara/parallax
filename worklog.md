@@ -401,3 +401,7 @@ Module 2 matched people on clothing and gait only, although the perception cache
 ## 2026-12-11 01:40 (PKT): Site B replays from its own RF-DETR cache
 
 A Kaggle GPU ran RF-DETR, RTMPose, the clean appearance model, SigLIP 2 and the face channel over the six site B recordings in twelve minutes, and the site now replays that cache. Site B reports no stand-ins, and the cache carries ground truth identities on almost every person, which the identity suite and the face measurement need.
+
+## 2026-12-11 01:43 (PKT): Wrong identities cut by a third with a stricter calibration
+
+A Kaggle sweep replayed Module 2 on the CHIRLA site with one setting changed at a time, to find what drives the wrong identities behind the person 3 problem. Making a wrong id cost four times a missing one when the site calibrates its thresholds halved the share of people shown under someone else's id (0.30 to 0.17), lowered the wrong identity rate from 0.53 to 0.37 and raised IDF1 from 0.42 to 0.52, while about five points more of live sightings wait for an id. That cost is now the default; stricter overlap rules, provisional merging and switching off consolidation did not help as much or made things worse.
