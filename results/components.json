@@ -105,6 +105,19 @@
       "none, zoo weights used as published",
       "scripts/kaggle_c4_face.py",
       "Reached. Plus or minus 0.0036 across folds. Faces were found by YuNet on all 7,701 images instead of the zoo's precomputed boxes, so the whole chain is measured, not only the embedding."
+    ],
+    [
+      "C2",
+      "CLIP-ReID ViT-B/16 trained on Market-1501, Celeb-reID and PRCC (clip-reid-vitb16-cc)",
+      "Celeb-reID official split, 2,972 queries against 11,006 gallery images",
+      "Rank-1",
+      0.512,
+      0.6565,
+      0.1445,
+      "train-20261007-040821-1552c1",
+      "2026.10.07-061608",
+      "not recorded (bundle predates commit capture)",
+      "Reached on Celeb-reID (mAP 0.280). The MEVID half of C2 is not run yet. docs/SUPERVISOR_BRIEF.md records that clothing change training of this kind lowered CHIRLA IDF1 from 0.51 to 0.44, so it is not in production."
     ]
   ]
 }

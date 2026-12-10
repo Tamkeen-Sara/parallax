@@ -429,3 +429,7 @@ The licence register named the wrong authors for CHIRLA and had never been check
 ## 2026-12-11 02:56 (PKT): Site B passes the page audit with no findings
 
 On site B the live wall asked each finished camera for a stored recording and got an error back, because that site has none yet, so every visit logged three failures. A known camera without a recording now gets an empty answer, the same rule the camera snapshots already follow, while an unknown camera is still an error. With this and the earlier wording fixes, the audit of every page under all four roles found nothing on site B.
+
+## 2026-12-11 02:58 (PKT): C2 recorded for Celeb-reID from the existing clothing change model
+
+The clothing change appearance model trained in October had been scored on the official Celeb-reID test split but never entered in the components table. It reaches 65.6 percent Rank-1 against the 51.2 the plan asks for, so that half of C2 is recorded, with a note that the same kind of training hurt identity on CHIRLA and that the MEVID half is still to run.

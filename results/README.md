@@ -13,7 +13,7 @@ trained on the same site it is scored on.
 
 | File | What it holds | Produced by |
 | --- | --- | --- |
-| `components.json` | Each component on the paper's own benchmark, with the paper's number, ours and the gap: C1 CLIP-ReID on Market-1501, C4 face verification on LFW, C6 text search on RSTPReid | One row per run; the `Run id`, `Bundle version` and `Code commit` columns name it (for example C1 `train-20261209-192957-9f17d2`, C6 `kaggle tamkeensara/parallax-m3-search-v2`) |
+| `components.json` | Each component on the paper's own benchmark, with the paper's number, ours and the gap: C1 CLIP-ReID on Market-1501, C2 clothing change on Celeb-reID, C4 face verification on LFW, C6 text search on RSTPReid | One row per run; the `Run id`, `Bundle version` and `Code commit` columns name it (for example C1 `train-20261209-192957-9f17d2`, C6 `kaggle tamkeensara/parallax-m3-search-v2`) |
 | `c5_gait_keypoint_gap.json` | C5: the published SkeletonGait checkpoint fed with HRNet and with RTMPose keypoints on CHIRLA | Kaggle kernel `tamkeensara/c5-keypoint-gap-chirla`, code commit `47199fa` |
 
 ## Modules
@@ -44,7 +44,7 @@ trained on the same site it is scored on.
 ## Still to come
 
 - The M tables of Phase A (M1 Re-ID with the face channel on site A and CHIRLA, M2 anomaly, M3
-  search with attributes, M4 agent) and the C rows not yet run (C2, C3, C7, C8, C9).
+  search with attributes, M4 agent) and the C rows not yet run (C2 on MEVID, C3, C7, C8, C9).
 - A1 asks for one command per site, `parallax eval run --site <site file> --all`, that writes every
   table. The command exists; making each table above come out of it, with its run id recorded in the
   file, is still open.
