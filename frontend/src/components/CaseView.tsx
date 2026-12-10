@@ -10,6 +10,13 @@ function clipRef(refs: string[]): string | undefined {
   return refs.find((r) => r.startsWith("events/")) ?? refs[0];
 }
 
+// A claim about where someone went is a path across cameras, so it opens the replay of that path
+// instead of the clip of one sighting.
+function trajectoryOf(c: Claim): string | null {
+  const m = /^trajectory:(.+)$/.exec(c.topic ?? "");
+  return m ? m[1] : null;
+}
+
 const VERDICTS: Verdict[] = ["normal", "abnormal", "insufficient", "unknown_kind", "answer"];
 
 function citationLabels(claims: Claim[]): Map<string, string> {
@@ -226,7 +233,11 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
                           ))}
                           {c.evidence_refs.length > 4 ? <span className="muted small">+{c.evidence_refs.length - 4}</span> : null}
                         </div>
-                        {clipRef(c.evidence_refs) ? (
+                        {trajectoryOf(c) ? (
+                          <Link className="btn btn-small" to={`/investigate/people/${encodeURIComponent(trajectoryOf(c) as string)}/replay`} onClick={(e) => e.stopPropagation()}>
+                            Replay the path of {trajectoryOf(c)}
+                          </Link>
+                        ) : clipRef(c.evidence_refs) ? (
                           <span onClick={(e) => e.stopPropagation()}>
                             <ClipButton onClick={() => setClip({ ref: clipRef(c.evidence_refs) as string, caption: `${labels.get(c.claim_id)}: ${c.text}` })} />
                           </span>

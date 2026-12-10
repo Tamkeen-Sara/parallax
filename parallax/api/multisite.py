@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from contextlib import AsyncExitStack, asynccontextmanager
 from http.cookies import SimpleCookie
+from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import parse_qs
 
@@ -27,6 +28,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
 from parallax.api import auth as A
+from parallax.core import sitetime
 from parallax.core.context import Context
 
 SITE_COOKIE = "parallax_site"
@@ -48,8 +50,16 @@ def _requested_site(scope: dict[str, Any]) -> Optional[str]:
     return None
 
 
+def records_only(ctx: Context) -> bool:
+    """A site whose cameras have no footage (every source is ``synthetic``), such as the invented week
+    of classes. It serves stored records and never starts a live pipeline. The site loader resolves
+    the word against the site file's folder, so the name is compared."""
+    return bool(ctx.settings.cameras) and all(Path(c.source).name == "synthetic" for c in ctx.settings.cameras)
+
+
 def create_multisite_app(contexts: list[Context], start_live: bool = True) -> Starlette:
-    """One server for every site in ``contexts``; the first is the home of the accounts."""
+    """One server for every site in ``contexts``; the first is the home of the accounts. With
+    ``start_live`` every site that has footage plays it; a records-only site never does."""
     from parallax.api.app import create_app
 
     if not contexts:
@@ -62,7 +72,7 @@ def create_multisite_app(contexts: list[Context], start_live: bool = True) -> St
         ctx.auth_scope = home.settings.site
         if ctx is not home:
             ctx.store.accounts = home.store
-    apps = {c.settings.site: create_app(c, start_live=start_live) for c in contexts}
+    apps = {c.settings.site: create_app(c, start_live=start_live and not records_only(c)) for c in contexts}
     by_id = {c.settings.site: c for c in contexts}
 
     async def dispatch(scope: dict[str, Any], receive: Any, send: Any) -> None:
@@ -75,7 +85,12 @@ def create_multisite_app(contexts: list[Context], start_live: bool = True) -> St
                 return
             await JSONResponse({"detail": f"No site {site!r} on this server."}, status_code=404)(scope, receive, send)
             return
-        await target(scope, receive, send)
+        # Wall-clock readings in this request (claim texts, clip labels, dates) use the site's own zone.
+        token = sitetime.bind(by_id[site].settings.timezone)
+        try:
+            await target(scope, receive, send)
+        finally:
+            sitetime.unbind(token)
 
     def sites(request: Request) -> JSONResponse:
         """The sites served here that the caller holds a role on, with those roles."""

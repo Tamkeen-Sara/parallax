@@ -26,7 +26,8 @@ def reset_store(settings: Settings) -> None:
 
 
 def ensure_footage(settings: Settings) -> list[str]:
-    missing = [c.source for c in settings.cameras if "://" not in c.source and not Path(c.source).exists()]
+    # A camera of a records-only site (source "synthetic") has no footage to find.
+    missing = [c.source for c in settings.cameras if "://" not in c.source and Path(c.source).name != "synthetic" and not Path(c.source).exists()]
     if missing and all("data/demo/videos" in m for m in missing):
         from parallax.demo.synthetic import generate
 

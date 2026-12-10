@@ -23,6 +23,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
+from parallax.core.sitetime import in_zone
 from parallax.api.auth import requirer
 
 SITES_DIR = Path("configs/sites")
@@ -61,7 +62,7 @@ def pipeline_router(ctx: Any) -> APIRouter:
             job["finished"] = time.time()
             ctx.log.append("pipeline.job_finished", "pipeline_api", {"job_id": job["job_id"], "status": job["status"], "error": job["error"]})
 
-        threading.Thread(target=run, name=job["job_id"], daemon=True).start()
+        threading.Thread(target=in_zone(ctx.settings.timezone, run), name=job["job_id"], daemon=True).start()
         return job
 
     def cvat_state() -> dict[str, Any]:

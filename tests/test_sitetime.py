@@ -45,3 +45,21 @@ def test_the_api_tells_the_web_app_the_site_zone(tmp_path):
                                                       "eventlog_path": str(tmp_path / "log.jsonl"), "artifacts_dir": str(tmp_path / "art")})
     client = TestClient(create_app(Context.from_settings(s), start_live=False))
     assert client.get("/api/health").json()["timezone"] == "Etc/GMT+4"
+
+
+def test_a_thread_bound_to_a_zone_keeps_it_while_another_uses_its_own():
+    import threading
+
+    from parallax.core import sitetime
+
+    seen = {}
+
+    def read(key):
+        seen[key] = sitetime.local(0).hour
+
+    threads = [threading.Thread(target=sitetime.in_zone(z, read), args=(z,)) for z in ("Etc/GMT+4", "Asia/Karachi")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert seen == {"Etc/GMT+4": 20, "Asia/Karachi": 5}

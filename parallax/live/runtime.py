@@ -21,6 +21,7 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
+from parallax.core.sitetime import in_zone
 from parallax.alerts.engine import AlertEngine, HealthMonitor, MovementMonitor, Signal
 from parallax.core.context import Context
 from parallax.core.ids import stable_id
@@ -134,7 +135,7 @@ class Runtime:
         # people involved have been identified. In realtime mode a worker thread takes them.
         self._pending_cases: list[str] = []
         if self.mode == "realtime":
-            self._worker = threading.Thread(target=self._case_worker, daemon=True, name="case-worker")
+            self._worker = threading.Thread(target=in_zone(self.ctx.settings.timezone, self._case_worker), daemon=True, name="case-worker")
             self._worker.start()
 
     # Playback.

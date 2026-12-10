@@ -133,10 +133,11 @@ def _ctx_only(tmp_path):
 # Two sites served together.
 
 
-def _site_file(root: Path, site_id: str, db: Path) -> str:
+def _site_file(root: Path, site_id: str, db: Path, timezone: str = "Asia/Karachi") -> str:
     cfg = yaml.safe_load(Path("configs/sites/demo.yaml").read_text())
     cfg.pop("site", None)
     cfg["site_id"] = site_id
+    cfg["timezone"] = timezone
     cfg["store"] = {"url": f"sqlite:///{db}", "evidence_dir": str(root / site_id / "evidence"),
                     "eventlog_path": str(root / site_id / "log.jsonl"), "artifacts_dir": str(root / "artifacts")}
     cfg["reid"]["site_calibration"] = None
@@ -161,12 +162,19 @@ def served(tmp_path_factory):
 
         generate(vids)
     ctx_a = Context.load(_site_file(root, "meva_a", root / "a.db"))
-    ctx_b = Context.load(_site_file(root, "chirla_b", root / "b.db"))
+    # B keeps a different clock, as MEVA site A (UTC-4) and a campus site (UTC+5) do in one server.
+    ctx_b = Context.load(_site_file(root, "chirla_b", root / "b.db", timezone="Etc/GMT+4"))
     for ctx, who in ((ctx_a, "a"), (ctx_b, "b")):
         ctx.store.put("event", f"ev-{who}", Event(event_id=f"ev-{who}", kind="fall", camera_id="cam01", ts_start=1.0, ts_end=2.0, frame_idx=1,
                                                   score=0.9, severity=Severity.high, tier=2, source_module="anomaly"), camera_id="cam01", ts=1.0, status="confirmed")
         ctx.store.put("identity", "P1", {"global_id": "P1", "from": who}, global_id="P1", status="confirmed")
     app = create_multisite_app([ctx_a, ctx_b], start_live=False)
+    from parallax.core import sitetime
+
+    for sub in app.state.apps.values():
+        # Reads the wall clock the way claim texts and clip labels do, inside a request of that site.
+        sub.add_api_route("/api/health/clock", lambda: {"zone": sitetime.site_timezone_name(), "hour": sitetime.local(0).hour})
+        sub.router.routes.insert(0, sub.router.routes.pop())  # ahead of the web app's catch-all route
     for name, roles, on in (("opa01", ["operator"], "meva_a"), ("viewa1", ["viewer"], "meva_a"), ("sadm01", ["site_admin"], "meva_a"), ("admin1", ["admin"], "*")):
         A.create_user(ctx_a, name, PASSWORD, roles, on=on)
     client = TestClient(app)
@@ -222,3 +230,28 @@ def test_site_admin_runs_their_site_but_not_accounts_or_other_sites(served):
     assert _get(served, "admin1", "/api/users", site="meva_a").status_code == 200
     me = _get(served, "sadm01", "/api/auth/me", site="meva_a").json()
     assert "site_admin" in me["roles"] and me["site_roles"] == {"meva_a": ["site_admin"]}
+
+
+def test_each_site_reads_wall_clock_times_in_its_own_zone(served):
+    # Both sites were loaded into one process; the last one loaded used to set the zone for both.
+    a = _get(served, "admin1", "/api/health/clock", site="meva_a").json()
+    b = _get(served, "admin1", "/api/health/clock", site="chirla_b").json()
+    assert a == {"zone": "Asia/Karachi", "hour": 5} and b == {"zone": "Etc/GMT+4", "hour": 20}
+
+
+def test_a_records_only_site_is_served_beside_footage_without_a_live_pipeline(tmp_path):
+    from parallax.api.multisite import records_only
+    from parallax.core.config import load_settings
+    from parallax.demo.run import ensure_footage
+
+    settings = load_settings("configs/sites/demo_classes.yaml")
+    assert ensure_footage(settings) == []
+
+    class Ctx:
+        pass
+
+    c = Ctx()
+    c.settings = settings
+    assert records_only(c)
+    c.settings = load_settings("configs/sites/demo.yaml")
+    assert not records_only(c)

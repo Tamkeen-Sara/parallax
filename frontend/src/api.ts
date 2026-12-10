@@ -84,6 +84,8 @@ export interface Claim {
   evidence_refs: string[];
   status: ClaimStatus;
   supports: string[];
+  /** What the claim is about, such as trajectory:P3; claims on one topic are checked against each other. */
+  topic?: string;
 }
 
 // One explanation sentence. The backend sends `text` and `claim_ids`.

@@ -14,6 +14,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from parallax.core.sitetime import in_zone
 from parallax.core.strict import strict_enabled
 from parallax.core.context import Context
 from parallax.core.schemas import Correction
@@ -45,7 +46,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     @app.on_event("startup")
     def _start() -> None:
         if start_live and not rt.running and not rt.finished:
-            t = threading.Thread(target=rt.run, daemon=True, name="live")
+            t = threading.Thread(target=in_zone(ctx.settings.timezone, rt.run), daemon=True, name="live")
             t.start()
             state["thread"] = t
 
@@ -489,7 +490,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
                 job["finished"] = time.time()
                 eval_lock.release()
 
-        threading.Thread(target=go, name=f"eval-{job['job_id']}", daemon=True).start()
+        threading.Thread(target=in_zone(ctx.settings.timezone, go), name=f"eval-{job['job_id']}", daemon=True).start()
         audit(f"{kind}_started", "operator", {"job_id": job["job_id"], "label": label})
         return job
 

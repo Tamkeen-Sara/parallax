@@ -337,3 +337,7 @@ The gait model is OpenGait's published SkeletonGait checkpoint, trained on GREW 
 ## 2026-12-10 17:56 (PKT): Results screen
 
 The project's recorded results lived in JSON files that only the training page partly showed, and the component table, which compares each reproduction with the paper, was not shown at all because it was stored in a different shape. The API now gives every results file the same shape, and the Admin area has a results screen that lists every table, puts the component reproductions first with their gap to the paper marked, shows numbers exactly as recorded, and keeps each report's limiting notes beside its numbers.
+
+## 2026-12-10 19:05 (PKT): Each site keeps its own clock, path answers open the replay, footage plays beside a records-only site
+
+When one server held two sites with different time zones, the site loaded last set the clock for both, so the agent told site A's times in Pakistan time. Each request and background thread now reads the zone of its own site. An answer about where someone went now opens the replay of that path across cameras instead of a clip from one camera, and a records-only site such as the invented week of classes no longer stops the other site's footage from playing.
