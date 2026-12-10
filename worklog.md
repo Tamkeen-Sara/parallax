@@ -357,3 +357,7 @@ The laptop replays site A from half-size copies of the recordings, so the pictur
 ## 2026-12-10 23:01 (PKT): Sites, data and jobs, audit log and notification screens
 
 Four screens of the new layout were still missing. Site administrators can now see each site they run with its cameras, models and the identity calibration actually loaded; the data behind a site and every Kaggle run with its status; and a read-only audit log of what people did, taken from the tamper-evident event log. Every person can also choose which kinds and severities of alert reach them on each site and remove a registered phone, and alert delivery honours that choice; on a campus site none of these screens shows a recording or file name.
+
+## 2026-12-10 23:01 (PKT): Tested a minimum of frames before a person is called known
+
+Person 3 on site A had been matched to strangers from glimpses of one or two seconds, so Module 2 gained an option that leaves such a short match ambiguous until the person has been seen for enough frames. On CHIRLA, with an appearance model that never saw that footage, a 15 frame minimum did not lower the wrong identity rate (0.533 against 0.547), so the option stays off everywhere. The run also showed that more than half of the identity decisions are wrong on footage the appearance model has not seen, which is the real cause to work on.

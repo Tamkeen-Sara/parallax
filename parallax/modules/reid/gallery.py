@@ -375,9 +375,13 @@ class Gallery:
                 margin = float(S[i, j] - runner_up) if runner_up is not None else 1.0
                 # A near-tie only matters when the runner-up is itself a plausible match.
                 contested = runner_up is not None and runner_up >= self.tau_accept and margin < self.margin
-                if S[i, j] >= self.tau_accept and not contested:
+                thin = self.cfg.min_known_frames > 0 and r.n_frames < self.cfg.min_known_frames
+                if S[i, j] >= self.tau_accept and not contested and not thin:
                     kind = IdentityVerdictKind.known
                     reason = f"{sc.channels.route} match"
+                elif S[i, j] >= self.tau_accept and not contested:
+                    kind = IdentityVerdictKind.ambiguous
+                    reason = f"too little evidence ({r.n_frames} frames, {self.cfg.min_known_frames} needed)"
                 else:
                     kind = IdentityVerdictKind.ambiguous
                     reason = "score between thresholds" if S[i, j] < self.tau_accept else "two candidates too close"

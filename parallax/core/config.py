@@ -67,6 +67,12 @@ class ReIDConfig(BaseModel):
     camera_norm_lambda: float = 0.4
     tau_accept: float = 0.72
     tau_reject: float = 0.55
+    min_known_frames: int = Field(
+        default=0,
+        description=("Fewest sampled frames a tracklet needs before it may be declared a known person; a shorter one that would "
+                     "match is left ambiguous. A one or two second glimpse matched people who only shared a colour of top. 0 turns "
+                     "the check off"),
+    )
     margin_ambiguous: float = 0.04
     max_outfits: int = 4
     outfit_merge_sim: float = 0.88

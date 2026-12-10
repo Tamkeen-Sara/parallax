@@ -148,3 +148,15 @@ def test_calibration_orders_thresholds():
     cal = calibrate(g, ts)
     assert cal["tau_reject"] <= cal["tau_accept"]
     assert cal["far_at_accept"] <= 0.05
+
+
+def test_a_glimpse_that_matches_is_left_ambiguous_until_it_has_enough_frames():
+    g = gallery(min_known_frames=15)
+    a = enrol(g, make("c1:1:0", "c1", 0, 5, [1, 0, 0, 0]))
+    glimpse = make("c2:1:0", "c2", 10, 11, [0.95, 0.1, 0, 0])
+    glimpse.record.n_frames = 7
+    v = g.assign([(glimpse, glimpse.appearance)])[0]
+    assert v.verdict == IdentityVerdictKind.ambiguous and v.global_id is None
+    assert "too little evidence (7 frames, 15 needed)" in v.reason
+    stay = make("c2:2:0", "c2", 20, 26, [0.95, 0.1, 0, 0])
+    assert g.assign([(stay, stay.appearance)])[0].global_id == a.gid
