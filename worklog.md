@@ -417,3 +417,7 @@ The face channel had been wired into Module 2 with weight 0, so it could not cha
 ## 2026-12-11 02:16 (PKT): Site B pages stop describing site A
 
 The audit of site B found pages that still spoke as if every site had a floor plan and identity truth: catalogue texts began with the word None, the analytics pages said ground truth was missing on a site that has it, and the replay map drew an empty square. These texts now follow the site that is open, the replay page explains in one sentence why no map can be drawn, and site calibration can use its own throwaway database even when the site forbids development stand-ins.
+
+## 2026-12-11 02:20 (PKT): C4 face models checked against their published number
+
+Before trusting the face channel, the face detector and face embedding it uses had to be shown to work as their authors report. Run on the standard LFW face verification benchmark on a Kaggle machine, with our own detector finding every face instead of the benchmark's ready-made boxes, the pair reached 99.47 percent accuracy against a published 99.40, so C4 is done and recorded in the components table.

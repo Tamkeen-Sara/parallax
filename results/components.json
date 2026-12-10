@@ -92,6 +92,19 @@
       "2026.12.10-002214",
       "6942794",
       "Adds IRRA's similarity distribution matching and identity losses. Weaker than version 2, so not imported; version 2 stays in production."
+    ],
+    [
+      "C4",
+      "YuNet face detector (2023mar) and SFace face embedding (2021dec), OpenCV Zoo, tag product",
+      "LFW View 2, 6,000 pairs, 10-fold",
+      "Verification accuracy",
+      0.994,
+      0.9947,
+      0.0007,
+      "kaggle tamkeensara/c4-face-lfw",
+      "none, zoo weights used as published",
+      "scripts/kaggle_c4_face.py",
+      "Reached. Plus or minus 0.0036 across folds. Faces were found by YuNet on all 7,701 images instead of the zoo's precomputed boxes, so the whole chain is measured, not only the embedding."
     ]
   ]
 }
