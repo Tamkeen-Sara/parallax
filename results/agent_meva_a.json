@@ -1,0 +1,72 @@
+{
+  "title": "Reasoning agent on MEVA site A with the local model (C10)",
+  "module": "orchestrator",
+  "description": "Qwen/Qwen3-8B served by vLLM 0.8.5 on a Kaggle GPU (Hermes tool parser, deepseek_r1 reasoning parser), run over the full site A replay (145 recordings, 12 cameras, public MEVA data). Every case names Qwen/Qwen3-8B; none fell back to the scripted planner, and no model request failed. Evidential soundness is the share of kept explanation sentences that cite only verified claims, measured after the guardrail removes unsupported sentences; the guardrail's removals are listed beside it so the two are read together. Replay: cases re-run from the hash-chained log alone.",
+  "source": "Kaggle kernel tamkeensara/site-replay-meva-a-agent, code commit 42569b0, outputs in runs/kaggle/site-replay-meva-a-agent/output_run4",
+  "tables": [
+    {
+      "columns": [
+        "Measure",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Agent cases (uncertain events escalated from Tier 2)",
+          10
+        ],
+        [
+          "Cases decided by the local model",
+          "10 of 10"
+        ],
+        [
+          "Model requests / failed requests",
+          "36 / 0"
+        ],
+        [
+          "Tool calls",
+          32
+        ],
+        [
+          "Verdicts",
+          "5 abnormal, 5 insufficient"
+        ],
+        [
+          "Abstention (insufficient) rate",
+          0.5
+        ],
+        [
+          "Explanation sentences proposed by the model",
+          11
+        ],
+        [
+          "Sentences removed by the guardrail for citing unverified or missing claims",
+          2
+        ],
+        [
+          "Evidential soundness of kept sentences (after the guardrail)",
+          1.0
+        ],
+        [
+          "Sentences sound as the model wrote them (before the guardrail)",
+          "9 of 11 (0.818)"
+        ],
+        [
+          "Verdicts changed by the guardrail (no supported sentence left)",
+          1
+        ],
+        [
+          "Cases stopped by the nominal cost budget",
+          1
+        ],
+        [
+          "Cases replayed exactly",
+          "10 of 10"
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "The spec's acceptance (within 5 points of a hosted model run) cannot be checked yet: no hosted model run exists on site A.",
+    "One case stopped at the $0.05 cost budget, which applies default per-token prices to a local model that costs nothing per token. That case is counted as it ran."
+  ]
+}

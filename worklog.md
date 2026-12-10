@@ -321,3 +321,7 @@ Alert rules existed on the server but could only be changed through the API, so 
 ## 2026-12-10 15:55 (PKT): C1 kept as a reproduction result, C6 runs recorded
 
 The two stage CLIP-ReID reproduction matched the paper on Market-1501, but it was trained on that benchmark alone, so the team kept the CHIRLA tuned appearance model in production on site A and recorded C1 only as the reproduction result. Both text to person search runs are now in the component table beside IRRA's 60.2 rank-1 on RSTPReid: version 2 reached 57.6 and stays in production, and version 3, which added IRRA's extra losses, reached 54.8 and was not imported.
+
+## 2026-12-10 16:04 (PKT): First real run of the local reasoning agent (C10)
+
+After the tool call fix, Qwen3-8B on a Kaggle GPU decided all ten uncertain cases on MEVA site A, with no failed request and no fallback to the scripted planner. It abstained on half of them, two of its eleven explanation sentences cited claims that were not verified and were removed by the guardrail, and all ten cases replayed exactly from the log. The files first read for this run were left over from the previous failed run, so this run's outputs were downloaded again into their own folder before anything was recorded.
