@@ -397,3 +397,7 @@ Phase A asks for a single command per real site that runs every evaluation suite
 ## 2026-12-11 01:40 (PKT): A face channel for Module 2, off until it is measured
 
 Module 2 matched people on clothing and gait only, although the perception cache already held a face vector whenever a clear face was visible. Each tracklet now keeps the mean of its clear, unoverlapped faces, each identity learns a face profile that survives a restart, and a match can weigh the face beside appearance and gait, without fading over time because a face does not change with clothes. The weight stays at zero until a replay on site B shows the channel helps, which is the next measurement.
+
+## 2026-12-11 01:40 (PKT): Site B replays from its own RF-DETR cache
+
+A Kaggle GPU ran RF-DETR, RTMPose, the clean appearance model, SigLIP 2 and the face channel over the six site B recordings in twelve minutes, and the site now replays that cache. Site B reports no stand-ins, and the cache carries ground truth identities on almost every person, which the identity suite and the face measurement need.
