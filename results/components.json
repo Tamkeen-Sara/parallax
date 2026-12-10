@@ -52,7 +52,7 @@
       "train-20261209-192957-9f17d2",
       "2026.12.09-205807",
       "48e2ece",
-      "Stage 1: 120 epochs of prompt learning; stage 2: 60 epochs with the image to text loss. Staged, not promoted."
+      "Stage 1: 120 epochs of prompt learning; stage 2: 60 epochs with the image to text loss. Staged, not promoted: site A keeps the CHIRLA tuned production model (2026.11.10-181557), which is closer to surveillance footage (team decision, 10 December 2026)."
     ],
     [
       "C1",
@@ -66,6 +66,32 @@
       "2026.12.09-205807",
       "48e2ece",
       "One run plus one fix used; the remaining mAP gap is recorded and the task closed (spec, section C)."
+    ],
+    [
+      "C6",
+      "IRRA style matcher on CLIP ViT-B/16, version 2",
+      "RSTPReid test",
+      "Rank-1",
+      0.602,
+      0.576,
+      -0.026,
+      "kaggle tamkeensara/parallax-m3-search-v2",
+      "2026.11.13-184443",
+      "2f979c3",
+      "Warm-up and cosine schedule, fp16, a contrastive loss that masks same person pairs. In production for Module 3."
+    ],
+    [
+      "C6",
+      "IRRA style matcher on CLIP ViT-B/16, version 3",
+      "RSTPReid test",
+      "Rank-1",
+      0.602,
+      0.548,
+      -0.054,
+      "kaggle tamkeensara/parallax-m3-search-v3",
+      "2026.12.10-002214",
+      "6942794",
+      "Adds IRRA's similarity distribution matching and identity losses. Weaker than version 2, so not imported; version 2 stays in production."
     ]
   ]
 }

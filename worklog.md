@@ -317,3 +317,7 @@ Label releases and the annotation pipeline's measured quality could only be read
 ## 2026-12-10 14:50 (PKT): Alert rules screen
 
 Alert rules existed on the server but could only be changed through the API, so a site administrator had no way to see what raises an alert or who receives it. The Admin area now has an alert rules screen that states each rule in a plain sentence, turns rules on and off, and edits them with condition fields that follow the rule's kind, together with recipients, channels and severity. When the server refuses a rule, for example one that mentions attire, the screen shows its reason, which is now a single readable sentence instead of the validator's raw output.
+
+## 2026-12-10 15:55 (PKT): C1 kept as a reproduction result, C6 runs recorded
+
+The two stage CLIP-ReID reproduction matched the paper on Market-1501, but it was trained on that benchmark alone, so the team kept the CHIRLA tuned appearance model in production on site A and recorded C1 only as the reproduction result. Both text to person search runs are now in the component table beside IRRA's 60.2 rank-1 on RSTPReid: version 2 reached 57.6 and stays in production, and version 3, which added IRRA's extra losses, reached 54.8 and was not imported.
