@@ -68,6 +68,20 @@ def crop(image: np.ndarray, box: list[float], pad: float = 0.05) -> np.ndarray:
     return image[y1:y2, x1:x2].copy()
 
 
+def evidence_crop(image: np.ndarray, max_height: int) -> np.ndarray:
+    """A person picture for review: its own shape kept, shrunk to ``max_height`` if taller, never enlarged.
+
+    Squashing every crop to a fixed small size threw away detail a reviewer needs to tell two people
+    apart, and stretched short crops out of shape. Enlarging adds no detail, so a small crop is kept
+    as it is and the screen scales it.
+    """
+    h, w = image.shape[:2]
+    if max_height <= 0 or h <= max_height:
+        return image
+    scale = max_height / h
+    return cv2.resize(image, (max(1, round(w * scale)), max_height), interpolation=cv2.INTER_AREA)
+
+
 class ReIDModule(Module):
     name = "reid"
 
@@ -329,12 +343,12 @@ class ReIDModule(Module):
         thumb_ref = None
         if t.crops:
             thumb_ref = f"thumbs/{safe_ref(r.tracklet_id)}.jpg"
-            self.ctx.store.save_image(thumb_ref, cv2.resize(t.crops[0], (64, 128)))
+            self.ctx.store.save_image(thumb_ref, evidence_crop(t.crops[0], self.cfg.evidence_crop_height))
         # A short strip of the kept crops, so a reviewer can play the tracklet instead of judging one still.
         crop_refs = []
         for i, crop in enumerate(_spread(t.crops, MAX_STRIP)):
             ref = f"thumbs/{safe_ref(r.tracklet_id)}_f{i}.jpg"
-            self.ctx.store.save_image(ref, cv2.resize(crop, (96, 192)))
+            self.ctx.store.save_image(ref, evidence_crop(crop, self.cfg.evidence_crop_height))
             crop_refs.append(ref)
         r.crop_refs = crop_refs
         day = _day(r.start_ts)

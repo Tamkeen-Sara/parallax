@@ -148,7 +148,7 @@ class TrackletBuilder:
                 seg = self._new_segment(o, prev_tracklet=seg.tracklet_id)
                 self.active[key] = seg
             e = embs[i]
-            clean = occ[i] < 0.25
+            clean = occ[i] < self.cfg.clean_max_occlusion
             # A track swap needs another person close by to swap with. A lone person who falls, sits
             # or bends changes appearance abruptly too, and cutting that track lost their id.
             if e is not None and clean and seg.clean_n >= 3 and _has_neighbour(obs, i):

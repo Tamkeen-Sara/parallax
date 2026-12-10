@@ -345,3 +345,7 @@ When one server held two sites with different time zones, the site loaded last s
 ## 2026-12-10 20:06 (PKT): C5 keypoint gap measured on CHIRLA
 
 The gait model was trained on keypoints from HRNet, while Parallax feeds it keypoints from RTMPose, so we ran the published SkeletonGait checkpoint on the same CHIRLA people with both estimators. RTMPose joints sit about 2 percent of body height away from HRNet's, which costs gait about 9 points of same-day Rank-1, but gait is near chance across days with either estimator and the fusion gives it no weight, so on CHIRLA the identity decision rests on appearance alone. The demo site called campus is also now described as what it is, public CHIRLA and Avenue footage.
+
+## 2026-12-10 21:14 (PKT): Sharper person pictures, and the crowding limit as a setting
+
+Every person picture kept for review was squashed to 64 by 128 pixels, which threw away the detail a reviewer needs to tell two people apart and stretched short crops out of shape. Pictures now keep their own shape and are only shrunk when taller than 256 pixels, never enlarged. How much another person may overlap a box before that frame stops counting toward someone's enrolment picture is now a setting rather than a fixed number, so it can be tested against identity truth.

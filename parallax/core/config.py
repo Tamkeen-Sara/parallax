@@ -52,6 +52,11 @@ class ReIDConfig(BaseModel):
     adaptive_tau: float = Field(default=0.93, description="Keep a crop only if its similarity to every kept crop is below this")
     min_crops: int = 2
     max_crops: int = 12
+    clean_max_occlusion: float = Field(default=0.25, description=("Largest share of a person's box that another person's box may cover for "
+        "the frame to count as clean. Only clean frames give kept crops and the appearance mean, so a lower value keeps a "
+        "second person out of an enrolment picture at the cost of fewer usable frames in a crowd"))
+    evidence_crop_height: int = Field(default=256, description=("Height in pixels of the person pictures saved for review. A crop keeps "
+        "its own shape and is only ever shrunk to this height, never enlarged, so a small person is stored at full detail"))
     purity_split_threshold: float = 0.35
     chunk_inherit_min_similarity: float = Field(
         default=0.0,
