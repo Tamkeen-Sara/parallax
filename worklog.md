@@ -449,3 +449,7 @@ The occupancy check counted MEVA actor ids as people, but those ids are track fr
 ## 2026-12-11 04:30 (PKT): U3 checked on every page by the page audit
 
 Self explaining pages were a checklist item with no way to tell whether every page met it. The page audit now fails any page that has no heading or no sentence under it saying what the page is for, and it waits for the sign in check to finish so a slow server cannot make a page look empty. The live wall and the case page gained their purpose sentences, and both sites pass with no findings.
+
+## 2026-12-11 04:49 (PKT): C7 reproduced with the authors' own anomaly pipeline
+
+The chosen anomaly method reports 93.7 percent frame AUC on Avenue, and its authors publish code under a research only licence together with their precomputed features. Run inside a Kaggle kernel as a separate program, with frame labels built from the official Avenue masks, it reached 93.3 micro and 96.3 macro AUC, matching the paper within half a point. Our open licence reimplementation of the same method is still running and will be recorded beside it as the product path.

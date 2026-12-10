@@ -144,6 +144,19 @@
       "2026.10.06-175954",
       "6844e14 (scripts/module1/compare_fall_bundles.py)",
       "Fall sensitivity 0.757 and specificity 0.826 against the paper's 0.973 and 0.992. The paper's model (VideoMAE, OmniFall Table 3) trains on every staged dataset of OmniFall; ours trains on the Le2i Coffee rooms only, which are part of OmniFall's cross view training set, so the test videos are the same and the training data far smaller. OmniFall does not say whether its fall metrics count segments or frames; ours counts videos, as the platform alarms."
+    ],
+    [
+      "C7",
+      "Attribute based VAD (Reiss and Hoshen), the authors' code and precomputed representations, tag research",
+      "CUHK Avenue, 21 test videos, 15,324 frames, frame level AUROC",
+      "Micro AUC",
+      0.937,
+      0.9333,
+      -0.0037,
+      "kaggle tamkeensara/c7-avenue-authors",
+      "none, the authors' published features",
+      "authors' repository 88ebc02; scripts/kaggle_c7_avenue_authors.py",
+      "Reached: micro 0.933 and macro 0.963 against 0.937 and 0.963, sigma 3. Frame labels built from the official Avenue masks and checked against the features' frame counts. Research licence (Yissum): cloned and run inside the Kaggle kernel, never copied into this repository. The open licence reimplementation is the product path."
     ]
   ]
 }
