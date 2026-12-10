@@ -732,3 +732,40 @@ a.area-stat:hover {
     order: 3;
   }
 }
+
+/* Insights, classes. */
+.cls-synthetic {
+  border-left: 3px solid var(--severity-medium);
+  padding: 8px 12px;
+  background: var(--surface-sunk);
+}
+.cls-table tr.on td {
+  background: var(--surface-sunk);
+}
+.cls-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.cls-over {
+  margin: 0;
+  min-width: 0;
+}
+.cls-visible {
+  fill: var(--surface-sunk);
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.cls-lane {
+  fill: var(--surface-sunk);
+}
+.cls-lane-label {
+  fill: var(--text);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--surface-raised);
+  stroke-width: 3px;
+}
+.cls-room h3 {
+  margin: 0 0 6px;
+}

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { niceTop, seriesPerCamera, siteDays, type CameraSeries } from "../analytics";
 import { api, type ActivityCounts, type AnalyticsQuery, type CameraHealth, type Dwell, type Flows, type Occupancy, type UnknownRate } from "../api";
 import { useSite } from "../cameras";
+import { Bar, Provenance, Tile } from "../components/charts";
 import { Empty, ErrorNote, Loading, PageHeader } from "../components/ui";
 import { fmtDateTime, fmtDay, fmtDuration, fmtPct, fmtShortTime, humanize, useAsync } from "../util";
 
@@ -27,26 +28,6 @@ interface Bundle {
   activity: ActivityCounts;
   unknown: UnknownRate;
   health: CameraHealth;
-}
-
-function Provenance({ source, truth }: { source: string; truth: string }) {
-  return (
-    <dl className="an-prov small">
-      <dt>Source</dt>
-      <dd>{source}</dd>
-      <dt>Checked against</dt>
-      <dd>{truth}</dd>
-    </dl>
-  );
-}
-
-function Bar({ value, max, label }: { value: number; max: number; label: string }) {
-  const w = max > 0 ? Math.max(value > 0 ? 2 : 0, (value / max) * 100) : 0;
-  return (
-    <span className="an-cellbar" aria-label={label}>
-      <span className="an-cellbar-fill" style={{ width: `${w}%` }} />
-    </span>
-  );
 }
 
 const CW = 720;
@@ -163,16 +144,6 @@ function HourBars({ hours, peaks }: { hours: { hour: number; people: number }[];
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="an-tile">
-      <span className="an-tile-label small">{label}</span>
-      <span className="an-tile-value num">{value}</span>
-      <span className="an-tile-sub small muted">{sub}</span>
-    </div>
-  );
-}
-
 export default function AnalyticsPage() {
   const { cameras, cameraName } = useSite();
   const cat = useAsync(() => api.analyticsCatalogue(), []);
@@ -220,6 +191,11 @@ export default function AnalyticsPage() {
           </>
         }
       />
+      {cat.data?.synthetic ? (
+        <p className="cls-synthetic" role="note">
+          <strong>Synthetic site.</strong> Its records were invented to build the screens; nothing here is a measurement or a result.
+        </p>
+      ) : null}
       {cat.error ? <ErrorNote message={cat.error} onRetry={cat.reload} /> : null}
       {empty ? (
         <Empty title="This site has stored nothing yet">Analytics appear once the live pipeline or a replay has stored tracklets.</Empty>

@@ -206,7 +206,9 @@ severity and location. On a campus site the notification is a fixed text with th
 ### Analytics (Phase A P2, `parallax/analytics`)
 
 `GET /api/analytics` lists the analytics with `source` and `ground_truth` for each, the stored data
-range and whether the site has truth (`analytics.truth_dir`). `GET /api/analytics/{name}` takes
+range (tracklets and the campus record kinds), whether the site has truth (`analytics.truth_dir`) and
+`synthetic` (`analytics.synthetic`: the records were invented by `parallax demo classes`, every
+screen says so, and nothing on the site is a result). `GET /api/analytics/{name}` takes
 `ts_from`, `ts_to` (site seconds; both empty means all stored data), `camera_id` and, for occupancy,
 `bin_s`. Operator role and up.
 
@@ -227,7 +229,10 @@ A value that cannot be computed is null together with a `*_note` sentence that s
 
 The campus set (`parallax/analytics/campus.py`, `set: campus` in the catalogue) reads four record
 kinds, written only through `record_behaviour`, `record_scene`, `record_passage` and
-`record_notable`, which accept the label values of `parallax/pipelines/gt/labels.py` and nothing else:
+`record_notable`, which accept the label values of `parallax/pipelines/gt/labels.py` and nothing else
+(a record's `producer` is `human`, `model`, `rule` or `synthetic`). In `room_state` a scene record
+holds for at most `analytics.scene_hold_seconds` (default 1800), so a night without records is not
+counted as an empty room:
 
 | Kind | Fields |
 |---|---|

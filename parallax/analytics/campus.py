@@ -40,7 +40,7 @@ from parallax.pipelines.gt.labels import (
 
 ROLES = ("student", "teacher")
 DIRECTIONS = ("in", "out")
-PRODUCERS = ("human", "model", "rule")
+PRODUCERS = ("human", "model", "rule", "synthetic")  # synthetic: parallax.demo.classes, never a result
 LIMIT = public.LIMIT
 # The clothing attributes recognition quality is sliced by. Attire is an evaluation slice and a
 # search attribute only; it never feeds an alert rule.
@@ -304,6 +304,7 @@ def teacher_activity(ctx: Any, ts_from: float, ts_to: float, section: Optional[s
 
 def room_state(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] = None) -> dict[str, Any]:
     tt = timetable_of(ctx)
+    hold = float(ctx.settings.analytics.scene_hold_seconds)
     by_cam: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in _q(ctx, "scene_state", ts_from, ts_to, camera_id):
         by_cam[r["camera_id"]].append(r)
@@ -312,8 +313,9 @@ def room_state(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] 
         recs.sort(key=lambda r: r["ts"])
         segments: list[dict[str, Any]] = []
         for r, nxt in zip(recs, recs[1:] + [None]):
-            end = nxt["ts"] if nxt is not None else r["ts"]
-            if segments and segments[-1]["room_state"] == r["room_state"]:
+            # A record speaks for the room until the next one, but not across a gap in observation such as a night.
+            end = min(nxt["ts"], r["ts"] + hold) if nxt is not None else r["ts"]
+            if segments and segments[-1]["room_state"] == r["room_state"] and segments[-1]["end"] >= r["ts"]:
                 segments[-1]["end"] = end
             else:
                 segments.append({"room_state": r["room_state"], "start": r["ts"], "end": end})
@@ -324,7 +326,7 @@ def room_state(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] 
         if tt is not None and tt.rooms.room_of(cam):
             checks = [(tt.session_for_camera(cam, r["ts"]) is not None) == (r["room_state"] == "class_in_progress") for r in recs]
             agree = sum(checks) / len(checks)
-        rows.append({"camera_id": cam, "segments": segments, "seconds": dict(seconds), "agrees_with_timetable": agree,
+        rows.append({"camera_id": cam, "segments": segments, "seconds": dict(seconds), "hold_seconds": hold, "agrees_with_timetable": agree,
                      "agrees_note": None if agree is not None else "No timetable room is mapped to this camera"})
     return _frame(ctx, "room_state", ts_from, ts_to, rows=rows)
 

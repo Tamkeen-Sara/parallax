@@ -262,6 +262,13 @@ class AnalyticsConfig(BaseModel):
     visit_gap_seconds: float = Field(
         default=60.0, description="Two sightings of one person in one zone closer than this are one visit when measuring dwell time"
     )
+    synthetic: bool = Field(
+        default=False,
+        description="The site's records are invented (parallax demo classes); every analytic and the web app say so, and none is a result",
+    )
+    scene_hold_seconds: float = Field(
+        default=1800.0, description="Longest a room state record speaks for when the next one is later, so a night without records is not counted as empty"
+    )
     class_bin_seconds: float = Field(default=120.0, description="Time bin of the class analytics, the two minute head count of the ground truth sheets")
     late_after_seconds: float = Field(default=600.0, description="A person first seen this long after a class starts counts as a late arrival")
     early_exit_seconds: float = Field(default=600.0, description="A person last seen this long before a class ends counts as an early exit")

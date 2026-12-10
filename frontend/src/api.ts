@@ -719,6 +719,8 @@ export interface AnalyticsCatalogue {
   data_to: number | null;
   has_truth: boolean;
   has_timetable: boolean;
+  /** The site's records are invented (parallax demo classes), so nothing on it is a result. */
+  synthetic?: boolean;
   analytics: { name: string; set: "public" | "campus"; title: string; unit: string; source: string; ground_truth: string; needs_timetable?: boolean }[];
 }
 
@@ -795,6 +797,50 @@ export interface AnalyticsQuery {
   ts_to?: number;
   camera_id?: string;
   bin_s?: number;
+  section?: string;
+  room?: string;
+}
+
+/** One timetabled class on one date, as every class based analytic names it. */
+export interface ClassKey {
+  class: string;
+  room: string;
+  section: string;
+  course_code: string;
+  start: number;
+  end: number;
+  cameras: string[];
+}
+
+export type CampusFrame<R> = AnalyticFrame<R> & { set: "campus"; rows_note?: string | null };
+export type Attendance = CampusFrame<ClassKey & { present: number; peak_visible: number; observed: boolean }> & { bin_seconds?: number };
+export type Punctuality = CampusFrame<ClassKey & { present: number; late: string[]; early_exit: string[]; late_share: number | null; early_exit_share: number | null }> & {
+  late_after_seconds?: number;
+  early_exit_seconds?: number;
+};
+export type PhonesHeadsDown = CampusFrame<
+  ClassKey & { series: { bin_start: number; visible: number; phones: number; heads_down: number }[]; phone_share: number | null; heads_down_share: number | null }
+> & { bin_seconds?: number };
+export type TeacherActivity = CampusFrame<ClassKey & { samples: number; shares: Record<string, number>; shares_note: string | null }>;
+export type ObjectShare = CampusFrame<ClassKey & { students: number; laptop_share: number | null; bag_share: number | null }>;
+export type ActivityMix = CampusFrame<{ person: string; samples: number; shares: Record<string, number> }>;
+export type RoomState = CampusFrame<{
+  camera_id: string;
+  segments: { room_state: string; start: number; end: number }[];
+  seconds: Record<string, number>;
+  agrees_with_timetable: number | null;
+  agrees_note: string | null;
+}>;
+export type CorridorFlows = CampusFrame<{ camera_id: string; bin_start: number; in: number; out: number }> & { cameras?: string[]; bin_seconds?: number };
+export type UnusualEvents = CampusFrame<{ camera_id: string; week: string; events: Record<string, number>; notable: Record<string, number>; total: number }>;
+
+export interface TimetableOverview {
+  configured: boolean;
+  error?: string | null;
+  timezone?: string;
+  sections?: string[];
+  rooms?: string[];
+  cameras?: Record<string, string>;
 }
 
 /** One watched identity. Times are wall clock Unix seconds, not footage time. */
@@ -980,6 +1026,7 @@ export const api = {
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
   siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
   identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
+  timetable: () => request<TimetableOverview>("/api/timetable"),
   analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
   analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),
   watchlist: () => request<Watchlist>("/api/watchlist"),

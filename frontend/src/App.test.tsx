@@ -11,8 +11,24 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.startsWith("/api/timetable"))
+        return ok({ configured: true, timezone: "Asia/Karachi", sections: ["DEMO-A"], rooms: ["Room 1"], cameras: { G340: "Room 1" } });
       if (url.startsWith("/api/analytics/")) {
         const name = url.slice("/api/analytics/".length).split("?")[0];
+        const key = { class: "DEMO-A DS-101 2026-11-30 09:00", room: "Room 1", section: "DEMO-A", course_code: "DS-101", start: 1796011200, end: 1796014800, cameras: ["G340"] };
+        const cf = { analytic: name, title: humanize(name), unit: "", site_id: "demo-classes", set: "campus", ts_from: null, ts_to: null, source: `source of ${name}`, ground_truth: `truth of ${name}` };
+        const campus: Record<string, unknown> = {
+          attendance: { ...cf, rows: [{ ...key, present: 22, peak_visible: 20, observed: true }] },
+          punctuality: { ...cf, late_after_seconds: 600, early_exit_seconds: 600, rows: [{ ...key, present: 22, late: ["SA18"], early_exit: ["SA03", "SA04"], late_share: 0.05, early_exit_share: 0.09 }] },
+          phones_and_heads_down: { ...cf, bin_seconds: 120, rows: [{ ...key, phone_share: 0.107, heads_down_share: 0.04, series: [{ bin_start: 1796011200, visible: 19, phones: 2, heads_down: 1 }] }] },
+          teacher_activity: { ...cf, rows: [{ ...key, samples: 30, shares: { explaining: 0.6, at_board: 0.4 }, shares_note: null }] },
+          object_share: { ...cf, rows: [{ ...key, students: 21, laptop_share: 0.52, bag_share: 0.81 }] },
+          activity_mix: { ...cf, rows: [{ person: "SA01", samples: 122, shares: { using_phone: 0.27, writing: 0.1 } }] },
+          room_state: { ...cf, rows: [{ camera_id: "G340", segments: [{ room_state: "class_in_progress", start: 1796011200, end: 1796014800 }], seconds: {}, agrees_with_timetable: 1, agrees_note: null }] },
+          corridor_flows: { ...cf, rows: [{ camera_id: "G340", bin_start: 1796011200, in: 20, out: 0 }] },
+          unusual_events: { ...cf, rows: [] },
+        };
+        if (name in campus) return ok(campus[name]);
         const frame = { analytic: name, title: humanize(name), unit: "", site_id: "meva_a", ts_from: 1520438400, ts_to: 1520524800, source: `source of ${name}`, ground_truth: `truth of ${name}` };
         const rows: Record<string, unknown> = {
           occupancy: {
@@ -220,6 +236,18 @@ describe("roles", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2018-03-20T00:00" } });
     expect(await screen.findByText("No event matches these filters")).toBeTruthy();
     expect(document.querySelector(".rail")?.textContent).toContain("Events");
+  });
+
+  it("lists the classes of a timetabled site and opens one, saying when the records are synthetic", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/insights/classes");
+    await waitFor(() => expect(screen.getByRole("button", { name: "DS-101 DEMO-A" })).toBeTruthy());
+    expect(screen.getByText(/Late:/).parentElement?.textContent).toContain("SA18");
+    expect(screen.getByText(/Left early:/).parentElement?.textContent).toContain("SA03, SA04");
+    expect(screen.getByText(/Phones out: 10.7%/)).toBeTruthy();
+    expect(screen.getByText("Explaining")).toBeTruthy();
+    expect(screen.getByText("52%")).toBeTruthy();
+    expect(screen.getByText("truth of attendance")).toBeTruthy();
   });
 
   it("shows the site analytics with their sources, and asks for one day", async () => {

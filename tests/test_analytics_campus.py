@@ -95,11 +95,22 @@ def test_room_state_is_compared_with_the_timetable(tmp_path):
     campus.record_scene(ctx, "cam_a", START - 1800, "empty")
     campus.record_scene(ctx, "cam_a", START + 60, "class_in_progress")
     campus.record_scene(ctx, "cam_a", START + 1800, "class_in_progress")
+    campus.record_scene(ctx, "cam_a", START + 3000, "class_in_progress")
     campus.record_scene(ctx, "cam_a", END + 600, "break")  # agrees: nothing is scheduled then
     row = campus.compute(ctx, "room_state", START - 3600, END + 3600)["rows"][0]
     assert [s["room_state"] for s in row["segments"]] == ["empty", "class_in_progress", "break"]
     assert row["seconds"]["class_in_progress"] == pytest.approx(END + 600 - START - 60)
     assert row["agrees_with_timetable"] == 1.0
+
+
+
+def test_a_room_state_does_not_hold_across_a_night_without_records(tmp_path):
+    ctx = _ctx(tmp_path)
+    campus.record_scene(ctx, "cam_a", START - 600, "empty")
+    campus.record_scene(ctx, "cam_a", START + 86_400 - 600, "empty")  # the next morning
+    row = campus.compute(ctx, "room_state", START - 3600, START + 86_400)["rows"][0]
+    assert row["seconds"]["empty"] == pytest.approx(1800.0), "one record speaks for at most scene_hold_seconds"
+    assert len(row["segments"]) == 2, "a gap in observation splits the segment"
 
 
 def test_corridor_flows_and_unusual_events(tmp_path):
@@ -153,3 +164,18 @@ def test_api_serves_the_campus_set(tmp_path):
     body = client.get("/api/analytics/attendance", params={"section": "BSDS-5A"}).json()
     assert body["set"] == "campus" and body["rows"][0]["present"] == 4 and body["source"] and body["ground_truth"]
     assert client.get("/api/analytics/attendance", params={"section": "OTHER"}).json()["rows"] == []
+
+
+def test_a_synthetic_site_says_so_and_the_generator_refuses_a_real_one(tmp_path):
+    from typer.testing import CliRunner
+
+    from parallax.cli.main import app
+
+    ctx = _ctx(tmp_path)
+    ctx.settings.analytics.synthetic = True
+    client = TestClient(create_app(ctx, start_live=False))
+    assert client.get("/api/analytics").json()["synthetic"] is True
+    site = tmp_path / "real.yaml"
+    site.write_text("site: real\ndata_class: public\n")
+    out = CliRunner().invoke(app, ["demo", "classes", "--site", str(site)])
+    assert out.exit_code == 1 and "synthetic" in out.output

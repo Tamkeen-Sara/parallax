@@ -293,3 +293,7 @@ The second attempt got past the parser but vLLM stopped while loading the Qwen3 
 ## 2026-12-10 02:33 (PKT): Insights analytics screen
 
 The site analytics (occupancy, flows between cameras, dwell, activity counts, unknown person rate and camera health) were computed by the server but had no screen. Insights now has one: a choice of footage day on the site's own clock, camera and bin size, four headline figures, a small chart per camera of people in view over time with the peak hours of the day, and a table for each other analytic, each block naming the records that produced it and the ground truth it is checked against. The charts use a single colour because every mark counts one thing, and each has its numbers in a table as well.
+
+## 2026-12-10 13:58 (PKT): Insights classes screen on a synthetic week of classes
+
+The class analytics (attendance against the timetable, late arrivals, early exits, phones and heads down, teacher activity, room state, corridor flows) had no screen and no data to show before campus data is connected. A new command writes an invented week of classes for pseudonymous synthetic students into a site marked synthetic, and the new classes screen lists every class with its figures, opens one to show what was visible over the class, and says on every view that these records are invented and are not results. Room state also no longer counts an unobserved night as an empty room.

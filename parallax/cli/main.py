@@ -137,6 +137,27 @@ def demo_footage(out: str = typer.Option("data/demo/videos", help="Output folder
         typer.echo(f"{m['camera_id']} day {m['day']}: {m['source']}")
 
 
+@demo_app.command("classes")
+def demo_classes(site: str = typer.Option("configs/sites/demo_classes.yaml", help="Site file of the synthetic classes site"),
+                 week: str = typer.Option("2026-11-30", help="Monday of the synthetic week, on the timetable's clock"),
+                 seed: int = typer.Option(7, help="Seed of the random generator")) -> None:
+    """Write an invented week of classes (timetable, room map and behaviour records) for the classes screen."""
+    from pathlib import Path
+
+    from parallax.core.config import load_settings
+    from parallax.core.context import Context
+    from parallax.demo.classes import build
+    from parallax.demo.run import reset_store
+
+    settings = load_settings(site)
+    if not settings.analytics.synthetic:
+        typer.echo(f"{site} does not set analytics.synthetic: true, so invented records will not be written into it.")
+        raise typer.Exit(code=1)
+    reset_store(settings)
+    counts = build(Context.from_settings(settings), Path(settings.timetable.timetable_file or "data/demo_classes/timetable.csv").parent, week, seed)
+    typer.echo(f"Site '{settings.site}': " + ", ".join(f"{n} {k}" for k, n in counts.items()) + " (all synthetic)")
+
+
 @demo_app.command("run")
 def demo_run(site: str = SITE, reset: bool = True) -> None:
     """Run every tier headless over the site footage, then print and save a summary."""
