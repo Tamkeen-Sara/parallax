@@ -113,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dataset", default="tamkeensara/parallax-reid-lab-cache")
     ap.add_argument("--bundles", default="tamkeensara/parallax-bundles-public")
     ap.add_argument("--slug", default="tamkeensara/reid-sweep-chirla")
+    ap.add_argument("--no-upload", action="store_true", help="the cache dataset on Kaggle is already current")
     a = ap.parse_args(argv)
 
     raw = yaml.safe_load(Path(a.site).read_text(encoding="utf-8"))
@@ -143,8 +144,13 @@ def main(argv: list[str] | None = None) -> int:
     (stage / "dataset-metadata.json").write_text(json.dumps({"title": a.dataset.split("/")[1], "id": a.dataset, "licenses": [{"name": "other"}]}, indent=2))
     cli = kg.KaggleCLI()
     try:
+        if a.no_upload:
+            cli.run("datasets", "status", a.dataset)
+            raise LookupError
         cli.run("datasets", "status", a.dataset)
         print(cli.run("datasets", "version", "-p", str(stage), "-m", f"cache {Path(a.cache).name}").strip(), flush=True)
+    except LookupError:
+        print("cache dataset already on Kaggle; not uploaded again", flush=True)
     except kg.KaggleError:
         print(cli.run("datasets", "create", "-p", str(stage)).strip(), flush=True)
     nb_path = work / f"{name}.ipynb"
