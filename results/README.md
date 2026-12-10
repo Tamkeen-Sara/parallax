@@ -24,6 +24,7 @@ trained on the same site it is scored on.
 | `module2_campus.json` | Module 2: identity metrics on the three day public site `campus` (CHIRLA and CUHK Avenue) | `scripts/module2/reid_lab.py` runs of 7 October 2026 |
 | `reid_min_known_frames_chirla.json` | Module 2: a minimum of frames before a person is called known, on the same site | `scripts/module2/reid_lab.py run` on `runs/perception_cache/trained/campus_cache.pkl`, 10 December 2026 |
 | `reid_wrong_id_sweep_chirla.json` | Module 2: calibration cost of a wrong id, clean crop overlap, consolidation and provisional merging, one change per row, with merged and split shares | Kaggle kernel `tamkeensara/reid-sweep-chirla` (`scripts/kaggle_reid_sweep.py`), 11 December 2026 |
+| `m1_face_channel_chirla_b.json` | M1: the face channel's weight on site B, against merged and split identities | Kaggle kernel `tamkeensara/reid-sweep-chirla-b`, code commit `44bfb52`, 11 December 2026 |
 | `module3_search.json` | Module 3: text to person search on RSTPReid | Kaggle output of `parallax-m3-search`, file `m3_metrics.json` |
 | `module3_image_search.json` | Module 3: search by photo on CHIRLA tracklets | `scripts/module3/eval_image_search.py` |
 

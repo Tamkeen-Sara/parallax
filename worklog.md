@@ -409,3 +409,7 @@ A Kaggle sweep replayed Module 2 on the CHIRLA site with one setting changed at 
 ## 2026-12-11 01:47 (PKT): Site results never include synthetic footage
 
 The first run of the per-site evaluation command spent ninety minutes rendering synthetic video for the companion prior suite, whose numbers could never be reported as results anyway. A run that becomes a site's results now leaves out every suite tagged synthetic or demo before it starts, and the results file names what was left out and why.
+
+## 2026-12-11 02:10 (PKT): Face channel measured on site B and turned on there
+
+The face channel had been wired into Module 2 with weight 0, so it could not change any decision until it was measured. A sweep on site B's real perception cache showed that a face weight of 2 cuts identities that mix two people from 26 percent to about 2 percent and raises IDF1 from 0.57 to 0.60, at the cost of a few more split identities. Site B now uses weight 2, site A stays at 0 until it has identity truth, and the results file records that no setting yet keeps a person's id from one day to the next.

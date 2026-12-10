@@ -65,6 +65,9 @@ reid:
   # id. Measured on this footage with the histogram stand-in: IDF1 0.40 off, 0.39 at 20 s,
   # 0.41 at 40 s (fewer label switches than 20 s).
   max_tracklet_seconds: 40
+  # The face channel at weight 2 cut merged identities from 0.26 to 0.02 and raised IDF1 from
+  # 0.57 to 0.60 on this site (results/m1_face_channel_chirla_b.json).
+  face_weight_max: 2.0
 activity:
   window_seconds: 60
 agent:
