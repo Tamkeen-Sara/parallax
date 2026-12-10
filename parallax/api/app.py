@@ -165,7 +165,11 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def snapshot(camera_id: str) -> Response:
         jpg = rt.latest_jpeg.get(camera_id)
         if jpg is None:
-            raise HTTPException(404, "no frame yet")
+            if camera_id not in rt.cameras:
+                raise HTTPException(404, "unknown camera")
+            # A known camera whose first recording has not started yet is not an error: the wall
+            # shows "Waiting for footage" and asks again, so it gets an empty answer, not a 404.
+            return Response(status_code=204, headers={"Cache-Control": "no-store", "X-Frame-State": "waiting"})
         # The footage time of this frame, from the server's clock, for any client that wants it.
         ts, idx = rt.latest_ts.get(camera_id), rt.latest_frame_idx.get(camera_id)
         headers = {"Cache-Control": "no-store", "X-Frame-Ts": "" if ts is None else f"{ts:.3f}", "X-Frame-Idx": "" if idx is None else str(idx)}
@@ -501,7 +505,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def eval_suites() -> list[dict[str, Any]]:
         from parallax.pipelines.evaluation import load_suites
 
-        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "metrics", "pass_marks")} for s in load_suites()]
+        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "metrics", "pass_marks", "pass_mark_reasons")} for s in load_suites()]
 
     @app.post("/api/eval/run")
     def eval_start(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:

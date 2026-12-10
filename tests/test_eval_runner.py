@@ -16,7 +16,7 @@ from parallax.core.bundle import export_bundle
 from parallax.core.config import Settings, StoreConfig
 from parallax.core.context import Context
 from parallax.pipelines.evaluation import load_suites, run_gate, run_suites
-from parallax.pipelines.evaluation.registry import filter_suites, normalise_suite
+from parallax.pipelines.evaluation.registry import SuiteError, filter_suites, normalise_suite
 
 FAKE_EVALUATORS = '''
 import json
@@ -168,6 +168,32 @@ def test_repository_suites_load():
     gate = {s["name"] for s in filter_suites(suites, module="reid", component="appearance", gate_only=True)}
     assert gate == {"reid-retrieval-market1501", "reid-retrieval-celebreid"}
     assert filter_suites(suites, names=["reid_market1501"])[0]["name"] == "reid-retrieval-market1501"
+
+
+
+def test_every_repository_pass_mark_says_why():
+    """The Evaluation screen shows each pass mark with the reason it sits where it does."""
+    for s in load_suites(Path(__file__).resolve().parents[1] / "configs" / "suites"):
+        missing = set(s["pass_marks"]) - set(s["pass_mark_reasons"])
+        assert not missing, f"{s['name']} has pass marks without a reason: {sorted(missing)}"
+
+
+def test_a_reason_without_a_pass_mark_is_refused():
+    with pytest.raises(SuiteError, match="without a pass mark"):
+        suite("odd", "from_bundle", pass_mark_reasons={"false_alarms": "no mark here"})
+
+
+def test_results_carry_the_pinned_versions_metrics(env):
+    """Every metric's change against the pinned version can be shown, not only regressions."""
+    ctx, tmp = env
+    good = make_bundle(ctx, tmp, "1.0.0", 0.90)
+    assert run_gate(ctx, "anomaly", "unusual_motion", good, suites=[suite("ok", "from_bundle")])["promoted"]
+    better = make_bundle(ctx, tmp, "1.1.0", 0.95)
+    run_gate(ctx, "anomaly", "unusual_motion", better, suites=[suite("ok", "from_bundle", pass_mark_reasons={"score": "why"})])
+    newest = ctx.store.query("eval_run", limit=1, newest_first=True)[0]["results"][0]
+    assert newest["baseline_version"] == good
+    assert newest["baseline_metrics"]["score"] == pytest.approx(0.90)
+    assert newest["pass_mark_reasons"] == {"score": "why"}
 
 
 # Evaluators on tiny synthetic data

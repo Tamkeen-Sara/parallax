@@ -14,8 +14,8 @@ type Dash = {
   auto_accepted_share: number;
 };
 
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? "n/a" : `${(v * 100).toFixed(1)} percent`);
-const secs = (v: number | null | undefined) => (v === null || v === undefined ? "n/a" : `${v.toFixed(1)} s`);
+const pct = (v: number | null | undefined) => (v === null || v === undefined ? "Not enough items yet" : `${(v * 100).toFixed(1)} percent`);
+const secs = (v: number | null | undefined) => (v === null || v === undefined ? "Not enough items yet" : `${v.toFixed(1)} s`);
 
 function CreateStudy({ onCreated }: { onCreated: (id: string) => void }) {
   const [opts, setOpts] = useState<{ tasks: { name: string; awaiting: number }[]; annotators: string[] } | null>(null);
@@ -208,7 +208,7 @@ export default function AnnotationAdminPage() {
             <div>
               <dt>Agreement (kappa)</dt>
               <dd className="num">
-                {dash.agreement.kappa === null ? "n/a" : dash.agreement.kappa.toFixed(3)} on {dash.agreement.double_annotated} doubled items
+                {dash.agreement.kappa === null ? `Needs items labelled by two people; ${dash.agreement.double_annotated} so far` : `${dash.agreement.kappa.toFixed(3)} on ${dash.agreement.double_annotated} doubled items`}
               </dd>
             </div>
             <div>

@@ -19,6 +19,10 @@ pass_marks:
   idf1: ">=0.70"
   wrong_id_rate: "<=0.15"
   unknown_new_id_rate: ">=0.90"
+pass_mark_reasons:
+  idf1: "On the synthetic demo with ground-truth boxes, an identity F1 under 0.70 means Module 2 itself is broken, not the detector."
+  wrong_id_rate: "A wrong identity sends an operator after the wrong person, so at most about one decision in seven may be wrong on clean footage."
+  unknown_new_id_rate: "A newcomer must almost always become a new provisional id rather than be matched to someone already known."
 gate: false
 regression_tolerance: 0.02
 tags: [reid, demo, e2e, live]

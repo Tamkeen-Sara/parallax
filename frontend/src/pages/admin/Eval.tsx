@@ -14,9 +14,26 @@ interface StoredResult {
   gate?: boolean;
   metrics?: Record<string, number>;
   pass_marks?: Record<string, string>;
+  pass_mark_reasons?: Record<string, string>;
   reason?: string;
   regressions?: { metric: string; baseline: number; value: number }[];
   baseline_run?: string | null;
+  baseline_version?: string | null;
+  baseline_metrics?: Record<string, number> | null;
+}
+
+// The change of every metric against the pinned version. Newer runs carry the pinned version's
+// metrics; older ones only listed the metrics that regressed, so those are all that can be shown.
+function changeVsPinned(r: StoredResult): Record<string, number> | null {
+  if (r.baseline_metrics) {
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(r.metrics ?? {})) {
+      const b = r.baseline_metrics[k];
+      if (typeof v === "number" && typeof b === "number") out[k] = v - b;
+    }
+    return out;
+  }
+  return r.regressions?.length ? Object.fromEntries(r.regressions.map((g) => [g.metric, g.value - g.baseline])) : null;
 }
 
 export function suitesOf(run: EvalRun): EvalSuiteResult[] {
@@ -29,10 +46,12 @@ export function suitesOf(run: EvalRun): EvalSuiteResult[] {
       gate: r.gate,
       metrics: r.metrics ?? {},
       pass_marks: r.pass_marks,
+      pass_mark_reasons: r.pass_mark_reasons,
       passed: r.status === "pass" ? true : r.status === "fail" ? false : undefined,
       status: r.status,
       reason: r.reason,
-      regression: r.regressions?.length ? Object.fromEntries(r.regressions.map((g) => [g.metric, g.value - g.baseline])) : null,
+      regression: changeVsPinned(r),
+      pinned_version: r.baseline_version ?? (r.baseline_run ? `run ${r.baseline_run}` : null),
     }));
   }
   const s = run.suites;
@@ -233,8 +252,125 @@ export default function EvalPage() {
   );
 }
 
+// What a run decided, in one line per outcome, before the per-suite tables.
+export function runSummary(suites: EvalSuiteResult[]): string[] {
+  const passed = suites.filter((x) => suitePassed(x) === true && x.status !== "skipped" && x.status !== "error").map((x) => x.name);
+  const failed = suites.filter((x) => suitePassed(x) === false).map((x) => x.name);
+  const skipped = suites.filter((x) => x.status === "skipped" || x.status === "error").map((x) => x.name);
+  const compared = suites.filter((x) => x.regression && Object.keys(x.regression).length > 0);
+  const moved = compared.flatMap((x) => Object.entries(x.regression ?? {}).filter(([, d]) => Math.abs(d) >= 0.005).map(([k, d]) => `${x.name} ${k} ${d > 0 ? "+" : ""}${d.toFixed(3)}`));
+  const lines: string[] = [];
+  lines.push(passed.length ? `Passed: ${passed.join(", ")}.` : "No suite passed.");
+  if (failed.length) lines.push(`Failed: ${failed.join(", ")}.`);
+  if (skipped.length) lines.push(`Not scored, data or bundle missing: ${skipped.join(", ")}.`);
+  if (compared.length === 0) lines.push("No pinned version had been scored on these suites, so there is nothing to compare with yet.");
+  else lines.push(moved.length ? `Changed since the pinned version: ${moved.join("; ")}.` : "Nothing moved by half a point or more since the pinned version.");
+  return lines;
+}
+
+function fmtDelta(d: number | undefined): string {
+  return typeof d === "number" ? `${d > 0 ? "+" : ""}${d.toFixed(4)}` : "";
+}
+
+function SuiteBlock({ s, reasons }: { s: EvalSuiteResult; reasons: Record<string, string> }) {
+  const marks = s.pass_marks ?? {};
+  const entries = Object.entries(s.metrics ?? {});
+  const gated = entries.filter(([k]) => marks[k]);
+  const others = entries.filter(([k]) => !marks[k]);
+  const hasDelta = !!s.regression && Object.keys(s.regression).length > 0;
+  const deltaCell = (k: string) => {
+    const d = s.regression?.[k];
+    return <td className={`col-num num ${typeof d === "number" ? (d < 0 ? "delta-down" : d > 0 ? "delta-up" : "") : ""}`}>{fmtDelta(d)}</td>;
+  };
+  return (
+    <section className="panel suite">
+      <div className="panel-title-row">
+        <h3 className="panel-title">{s.name}</h3>
+        <span className="muted small">
+          {s.module && s.component ? `${s.module}/${s.component}` : ""}
+          {s.gate === false ? ", informational, does not gate promotion" : s.gate ? ", gates promotion" : ""}
+        </span>
+        {s.status === "skipped" || s.status === "error" ? (
+          <span className={`gate ${s.status === "error" ? "gate-fail" : "gate-none"}`}>{s.status === "error" ? "Error" : "Skipped"}</span>
+        ) : (
+          <PassBadge passed={suitePassed(s)} />
+        )}
+      </div>
+      {s.reason ? <p className="muted small">{String(s.reason)}</p> : null}
+      {hasDelta ? (
+        <p className="muted small">Changes are against the pinned version{s.pinned_version ? ` ${s.pinned_version}` : ""}.</p>
+      ) : entries.length > 0 ? (
+        <p className="muted small">No pinned version had been scored on this suite when it ran, so no change is shown.</p>
+      ) : null}
+      {gated.length > 0 ? (
+        <>
+          <h4 className="sub-title">Gated metrics</h4>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th className="col-num">Value</th>
+                <th className="col-num">Pass mark</th>
+                <th>Why this mark</th>
+                <th>Result</th>
+                {hasDelta ? <th className="col-num">Change</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {gated.map(([k, v]) => {
+                const ok = checkMark(v, marks[k]);
+                const why = s.pass_mark_reasons?.[k] ?? reasons[k];
+                return (
+                  <tr key={k}>
+                    <td>{k}</td>
+                    <td className="col-num num">{fmtNumber(v, 4)}</td>
+                    <td className="col-num num">{prettyMark(marks[k])}</td>
+                    <td className="small">{why ?? "The suite file gives no reason for this mark yet."}</td>
+                    <td>{ok === null ? <span className="muted small">Not reported</span> : <span className={`gate ${ok ? "gate-pass" : "gate-fail"}`}>{ok ? "Pass" : "Fail"}</span>}</td>
+                    {hasDelta ? deltaCell(k) : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+      {others.length > 0 ? (
+        <>
+          <h4 className="sub-title">{gated.length > 0 ? "Reported alongside" : "Monitors"}</h4>
+          <p className="muted small">
+            {gated.length > 0
+              ? "These numbers give context to the gated metrics above; only those decide the verdict."
+              : "This suite has no ground truth to set a pass mark against, so its numbers are watched for drift and decide nothing on their own."}
+          </p>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th className="col-num">Value</th>
+                {hasDelta ? <th className="col-num">Change</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {others.map(([k, v]) => (
+                <tr key={k}>
+                  <td>{k}</td>
+                  <td className="col-num num">{fmtNumber(v, 4)}</td>
+                  {hasDelta ? deltaCell(k) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 function RunDetail({ runId }: { runId: string }) {
   const state = useAsync(() => api.evalRun(runId), [runId]);
+  const suiteInfo = useAsync(() => api.evalSuites(), []);
+  const reasonsOf = (name: string): Record<string, string> => (suiteInfo.data ?? []).find((x) => x.name === name)?.pass_mark_reasons ?? {};
   return (
     <div className="eval-detail">
       <AsyncBlock state={state} empty={<Empty title="This run was not found." />} isEmpty={(r) => !r}>
@@ -252,51 +388,16 @@ function RunDetail({ runId }: { runId: string }) {
               {suites.length === 0 ? (
                 <Empty title="This run has no suite results." />
               ) : (
-                suites.map((s) => (
-                  <section key={s.name} className="panel suite">
-                    <div className="panel-title-row">
-                      <h3 className="panel-title">{s.name}</h3>
-                      <span className="muted small">
-                        {s.module && s.component ? `${s.module}/${s.component}` : ""}
-                        {s.gate === false ? ", informational, does not gate promotion" : s.gate ? ", gates promotion" : ""}
-                      </span>
-                      {s.status === "skipped" || s.status === "error" ? (
-                        <span className={`gate ${s.status === "error" ? "gate-fail" : "gate-none"}`}>{s.status === "error" ? "Error" : "Skipped"}</span>
-                      ) : (
-                        <PassBadge passed={suitePassed(s)} />
-                      )}
-                    </div>
-                    {s.reason ? <p className="muted small">{String(s.reason)}</p> : null}
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Metric</th>
-                          <th className="col-num">Value</th>
-                          <th className="col-num">Pass mark</th>
-                          <th>Result</th>
-                          <th className="col-num">Change vs pinned{s.pinned_version ? ` ${s.pinned_version}` : ""}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Object.entries(s.metrics ?? {}).map(([k, v]) => {
-                          const ok = checkMark(v, s.pass_marks?.[k]);
-                          const delta = s.regression?.[k];
-                          return (
-                            <tr key={k}>
-                              <td>{k}</td>
-                              <td className="col-num num">{fmtNumber(v, 4)}</td>
-                              <td className="col-num num">{s.pass_marks?.[k] ? prettyMark(s.pass_marks[k]) : <span className="muted">None</span>}</td>
-                              <td>{ok === null ? <span className="muted small">Not gated</span> : <span className={`gate ${ok ? "gate-pass" : "gate-fail"}`}>{ok ? "Pass" : "Fail"}</span>}</td>
-                              <td className={`col-num num ${typeof delta === "number" ? (delta < 0 ? "delta-down" : delta > 0 ? "delta-up" : "") : ""}`}>
-                                {typeof delta === "number" ? `${delta > 0 ? "+" : ""}${delta.toFixed(4)}` : <span className="muted">No pinned version</span>}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                <>
+                  <section className="panel eval-summary" aria-label="Run summary">
+                    {runSummary(suites).map((line) => (
+                      <p key={line} className="small">{line}</p>
+                    ))}
                   </section>
-                ))
+                  {suites.map((s) => (
+                    <SuiteBlock key={s.name} s={s} reasons={reasonsOf(s.name)} />
+                  ))}
+                </>
               )}
             </>
           );

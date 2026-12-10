@@ -217,3 +217,70 @@ export function cameraHue(cameraId: string): number {
   const hues = [205, 160, 265, 35, 320, 185, 95, 240];
   return hues[h % hues.length];
 }
+
+// Turns the payload of a detection event into labelled facts a reader can understand, in place of
+// raw JSON. Known keys from the anomaly module get their own wording; an unknown key still shows,
+// with its name made readable and its value written out, so nothing a producer adds is hidden.
+const EVENT_FACT_ORDER = ["tier1", "object_label", "still_seconds", "owner_tracklet", "torso_angle_deg", "hip_drop", "aspect", "seconds_since_upright", "tier2", "alerted", "acked_at", "bbox", "local_track_id"];
+const EVENT_FACT_SKIP = new Set(["case_id", "acked_by"]);
+
+function factValue(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "Not measured";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(2);
+  if (Array.isArray(v)) return v.map(factValue).join(", ");
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${humanize(k).toLowerCase()} ${factValue(x)}`).join("; ");
+  return String(v);
+}
+
+function tier2Fact(t: Record<string, unknown>): string {
+  const who = typeof t.specialist === "string" ? t.specialist.replace(/^rule:/, "the rule ") : "the specialist";
+  const parts = [`Checked by ${who}`];
+  if (typeof t.p_fall === "number") parts.push(`fall probability ${fmtPct(t.p_fall)}${t.above_threshold === false ? ", below its threshold" : t.above_threshold ? ", above its threshold" : ""}`);
+  if (typeof t.p_harm === "number") parts.push(`chance of harm ${fmtPct(t.p_harm)}`);
+  if (typeof t.owner_known === "boolean") parts.push(t.owner_known ? "the owner was tracked before leaving" : "no owner was tracked");
+  return parts.join(", ") + ".";
+}
+
+export function eventFacts(payload: Record<string, unknown> | null | undefined): [string, string][] {
+  const p = payload ?? {};
+  const keys = Object.keys(p).filter((k) => !EVENT_FACT_SKIP.has(k));
+  keys.sort((a, b) => {
+    const ia = EVENT_FACT_ORDER.indexOf(a);
+    const ib = EVENT_FACT_ORDER.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+  });
+  return keys.map((k): [string, string] => {
+    const v = p[k];
+    switch (k) {
+      case "tier1":
+        return ["Why it was flagged", humanize(String(v))];
+      case "tier2":
+        return ["Second look", v && typeof v === "object" ? tier2Fact(v as Record<string, unknown>) : factValue(v)];
+      case "object_label":
+        return ["Object", humanize(String(v))];
+      case "still_seconds":
+        return ["Left still for", typeof v === "number" ? fmtDuration(v) || "Under a second" : factValue(v)];
+      case "owner_tracklet":
+        return ["Owner's track", v ? String(v) : "No owner was seen with the object"];
+      case "torso_angle_deg":
+        return ["Torso angle from upright", typeof v === "number" ? `${Math.round(v)} degrees` : "Not measured, the pose was not visible"];
+      case "hip_drop":
+        return ["Hip drop, in body heights", factValue(v)];
+      case "aspect":
+        return ["Box width over height", factValue(v)];
+      case "seconds_since_upright":
+        return ["Time since last upright", typeof v === "number" ? fmtDuration(v) || "Under a second" : factValue(v)];
+      case "alerted":
+        return ["Alert sent", factValue(v)];
+      case "acked_at":
+        return ["Acknowledged at", typeof v === "number" ? fmtDateTime(v) : factValue(v)];
+      case "bbox":
+        return ["Box in the frame, pixels", Array.isArray(v) ? v.map((x) => Math.round(Number(x))).join(", ") : factValue(v)];
+      case "local_track_id":
+        return ["Track on this camera", factValue(v)];
+      default:
+        return [humanize(k), factValue(v)];
+    }
+  });
+}

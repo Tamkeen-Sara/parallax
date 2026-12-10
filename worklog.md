@@ -373,3 +373,7 @@ The demo script still described the old campus site and screens from before the 
 ## 2026-12-11 00:18 (PKT): A page audit that opens every screen as every role
 
 A new script signs in as each role, opens every page of the web app with real ids filled in, and records placeholder text, stand-in banners, console errors, failed API calls and empty tables, with a screenshot of each page. Its first run on site A found four problems: an annotator was refused their own notification settings, the training page printed a bare "None" where a sentence belonged, and the 3D replay page timed out on a full-page screenshot. All four are fixed.
+
+## 2026-12-11 00:44 (PKT): A field map of every screen, and plain words where the interface showed raw values
+
+Every page of the web app is now mapped to the route that serves each field and the code that produces it, with each producer marked real or stand-in. The event page described an alert as raw JSON and now lists what the detector measured in labelled sentences; the evaluation page gives each pass mark the reason it sits where it does, separates gated metrics from the rest, and opens each run with what passed, what failed and what moved since the pinned version. Cameras whose recording has not started yet no longer fill the browser console with errors, and the last bare "None" and "n/a" values became sentences.

@@ -42,6 +42,10 @@ pass_marks:
   identities_recovered: ">=1"
   wrong_id_rate_increase: "<=0.02"
   identities_created_increase: "<=0"
+pass_mark_reasons:
+  identities_recovered: "The companion prior exists to recover people the appearance channel loses, so it must recover at least one."
+  wrong_id_rate_increase: "Recovering people must not come at the price of naming strangers; two points of wrong identity is the most the team accepts."
+  identities_created_increase: "The prior should merge fragments, never create extra identities."
 gate: true
 regression_tolerance: 0.02
 tags: [reid, companion, synthetic]

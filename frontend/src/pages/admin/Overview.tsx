@@ -35,7 +35,7 @@ function AdminSummary() {
         const comps = Object.values(raw.entries ?? raw).filter((v) => v && typeof v === "object");
         setRegistry(`${comps.filter((c) => c.production).length} of ${comps.length}`);
       })
-      .catch(() => setRegistry("n/a"));
+      .catch(() => setRegistry("Registry unreadable"));
   }, []);
 
   const pending = (accounts ?? []).filter((a) => a.status === "pending");

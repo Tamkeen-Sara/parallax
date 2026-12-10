@@ -130,6 +130,11 @@ def test_the_wall_shows_the_servers_frame_time(tmp_path, calibration):
     assert row["frame_ts"] == rt.latest_ts[cam] and row["frame_idx"] == rt.latest_frame_idx[cam] and row["mode"] == "replay"
     snap = client.get(f"/api/snapshot/{cam}")
     assert snap.status_code == 200 and float(snap.headers["X-Frame-Ts"]) == pytest.approx(rt.latest_ts[cam], abs=1e-3)
+    # A camera with no frame yet answers "nothing yet", not an error; an unknown camera is an error.
+    rt.latest_jpeg.pop(cam)
+    waiting = client.get(f"/api/snapshot/{cam}")
+    assert waiting.status_code == 204 and waiting.headers["X-Frame-State"] == "waiting"
+    assert client.get("/api/snapshot/no-such-camera").status_code == 404
     rt.stop()
     ctx.store.engine.dispose()
 

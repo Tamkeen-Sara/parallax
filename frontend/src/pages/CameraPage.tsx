@@ -85,8 +85,8 @@ export default function CameraPage() {
                 ["Mode", cam.mode === "realtime" ? "Live" : "Replay of recorded footage"],
                 ["Frame rate", <span className="num">{cam.fps.toFixed(1)} frames a second</span>],
                 ["Frames processed", <span className="num">{cam.frames.toLocaleString()}</span>],
-                ["Newest frame", cam.frame_ts ? <span className="num">{fmtDateTime(cam.frame_ts)}</span> : "None yet"],
-                ["Processing time", latency !== undefined ? <span className="num">{Math.round(latency)} ms a frame</span> : metrics.error ? "Not available" : "Not measured yet"],
+                ["Newest frame", cam.frame_ts ? <span className="num">{fmtDateTime(cam.frame_ts)}</span> : "No frame yet: this camera's first recording starts later in the replay"],
+                ["Processing time", latency !== undefined ? <span className="num">{Math.round(latency)} ms a frame</span> : metrics.error ? "Not available" : "Measured once the camera has processed its first frame"],
               ]}
             />
           ) : null}

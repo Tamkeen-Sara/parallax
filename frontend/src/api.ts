@@ -283,6 +283,7 @@ export interface EvalSuiteResult {
   component?: string;
   metrics: Record<string, number>;
   pass_marks?: Record<string, string>;
+  pass_mark_reasons?: Record<string, string>;
   passed?: boolean;
   gate?: boolean;
   regression?: Record<string, number> | null;
@@ -591,6 +592,9 @@ export interface EvalSuiteInfo {
   component?: string | null;
   gate?: boolean;
   tags?: string[];
+  metrics?: string[];
+  pass_marks?: Record<string, string>;
+  pass_mark_reasons?: Record<string, string>;
 }
 
 export interface EvalJob {

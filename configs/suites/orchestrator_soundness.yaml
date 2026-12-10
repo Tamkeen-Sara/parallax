@@ -13,6 +13,9 @@ metrics: [evidential_soundness, insufficient_rate, replay_success_rate]
 pass_marks:
   evidential_soundness: ">=0.95"
   replay_success_rate: "==1.0"
+pass_mark_reasons:
+  evidential_soundness: "Every sentence of a verdict must rest on verified evidence (RQ3); one unsupported sentence in twenty is the most tolerated."
+  replay_success_rate: "Replay comes from the hash-chained log, so every case must replay exactly or the log is broken."
 gate: false
 regression_tolerance: 0.02
 tags: [orchestrator, live]

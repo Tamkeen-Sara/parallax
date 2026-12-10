@@ -227,7 +227,7 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
                     <td>
                       <div className="evidence-cell">
                         <div className="thumb-row">
-                          {c.evidence_refs.length === 0 ? <span className="muted small">None</span> : null}
+                          {c.evidence_refs.length === 0 ? <span className="muted small">No frame backs this claim, so it cannot count as verified</span> : null}
                           {c.evidence_refs.slice(0, 4).map((r) => (
                             <Thumb key={r} refId={r} alt={`Evidence for ${labels.get(c.claim_id)}`} className="thumb-sm" onClick={() => setLightbox({ ref: r, caption: `${labels.get(c.claim_id)}: ${c.text}` })} />
                           ))}
