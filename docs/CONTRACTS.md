@@ -187,6 +187,14 @@ platform}` (viewer and up), `GET|POST /api/alert-rules`, `PUT|DELETE /api/alert-
 `POST /api/alerts/test-signal` (site_admin and admin; a scripted signal, logged as
 `alert_test_signal`).
 
+Notification choice (store kind `notify_pref`, one per pseudonym and site): `{pseudonym, kinds,
+min_severity, updated_at}`. It only narrows what a rule's recipients already allow; with no document a
+person receives every alert a rule sends them. `GET /api/alerts/my-notifications` returns `{pseudonym,
+site, push: {available, reason}, devices: [{token_id, platform, registered_at}], preference, kinds,
+severities}` (the device token itself is never returned); `PUT` with `{kinds, min_severity}` saves
+the choice (`notify_pref_saved`); `DELETE /api/alerts/push-tokens/{token_id}` removes one of the
+caller's own devices (`push_token_removed`; another person's device answers 404). Viewer and up.
+
 The watchlist (store kind `watchlist_entry`, one per identity): `{global_id, reason, expires_at, via:
 identity | photo, added_by, added_at, updated_by, updated_at}`. It holds no picture; enrolling from a
 photo means photo search found the identity first. The reason may not use attire. `expires_at` is
@@ -214,6 +222,21 @@ adds `datasheet` (the release's `datasheet.json`, or null). `GET /api/label/qual
 `{file, engine (results/annotation_engine.json), engine_note, retraining (store kind
 retraining_loop), retraining_note}`; review columns from a simulated annotator carry
 `simulated_review` and are shown apart, never as results.
+
+### Sites, data and audit (`parallax/api/admin_routes.py`, `/admin/sites`, `/admin/data`, `/admin/audit`)
+
+Site administrators and administrators, read only. `GET /api/admin/site`: `{site, data_class, timezone,
+records_only, cameras: [{camera_id, name, location, source: file | stream | records only, recordings,
+first, last}], perception: {detector, pose, sample_fps, cache}, calibration: {loaded_at, source, values,
+embedder, gait, configured_file}, agent: {provider, model, fallback}}`; the calibration comes from the
+newest `module_loaded` record of Module 2, so it is the one loaded. `GET /api/admin/data`:
+`{recordings: {files, present, bytes, streams, missing, days}, perception_cache: {present, bytes,
+modified, name} | null, store: {backend, counts}, kaggle_runs: [...], checked_at}`, with the Kaggle
+run records of `runs/kaggle/*/run.json`. On a campus site `missing`, the cache `name` and the
+calibration file name are null or true: no recording or cache name is ever returned. `GET
+/api/admin/audit?group=&q=&limit=` returns `{total, records: [{seq, ts, kind, group, actor, payload}],
+groups}`, newest first, holding only people's actions (groups `sign_in`, `accounts`, `alerts`,
+`corrections`, `watchlist`, `notifications`).
 
 ### Results (`GET /api/training/results`, shown at `/admin/results`)
 

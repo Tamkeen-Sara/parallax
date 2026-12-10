@@ -63,6 +63,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     app.include_router(account_router(ctx))
     app.include_router(annotation_router(ctx))
+    from parallax.api.admin_routes import admin_router
+
+    app.include_router(admin_router(ctx))
     from parallax.api.pipeline_routes import pipeline_router
 
     app.include_router(pipeline_router(ctx))

@@ -75,6 +75,47 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
             { file: "components.json", title: "Component reproduction", tables: [{ columns: ["Task", "Paper", "Ours", "Gap"], rows: [["C1", 0.954, 0.9525, -0.0015], ["C9", 0.5, 0.52, 0.02]] }], notes: [] },
           ],
         });
+      if (url.startsWith("/api/sites"))
+        return ok([
+          { site_id: "meva_a", data_class: "public", cameras: 2, timezone: "Etc/GMT+4", roles: ["site_admin"], home: true },
+          { site_id: "chirla_b", data_class: "public", cameras: 3, timezone: "Europe/Madrid", roles: ["operator"], home: false },
+        ]);
+      if (url.startsWith("/api/admin/site"))
+        return ok({
+          site: "meva_a", data_class: "public", timezone: "Etc/GMT+4", records_only: false,
+          cameras: [{ camera_id: "G340", name: "MEVA G340", location: "MUTC admin", source: "file", recordings: 4, first: 1520438400, last: 1520784000 }],
+          perception: { detector: "rfdetr", pose: "rtmpose", sample_fps: 5, cache: true },
+          calibration: { loaded_at: 1765300000, source: "bundle", values: { tau_accept: 0.3985 }, embedder: "onnx:clip-reid", gait: "onnx:skeletongait", configured_file: null },
+          agent: { provider: "openai_compatible", model: "qwen3:1.7b", fallback: "qwen3:1.7b" },
+        });
+      if (url.startsWith("/api/admin/data"))
+        return ok({
+          site: "meva_a", data_class: "public", checked_at: 1765300000,
+          recordings: { files: 4, present: 3, bytes: 3 * 1024 * 1024 * 1024, streams: 0, missing: ["G340_day2.mp4"], days: ["2018-03-07", "2018-03-11"] },
+          perception_cache: { present: true, bytes: 52428800, modified: 1765200000, name: "meva_a_cache.pkl" },
+          store: { backend: "postgresql", counts: { tracklet: 3188, identity: 400, event: 12, alert: 3, case: 10 } },
+          kaggle_runs: [
+            { name: "fullres-crops-meva-a", kernel: "o/fullres-crops-meva-a", status: "complete", gpu: false, accelerator: null, started_at: 1765300000, finished_at: null, commit: "4e7d58e", datasets: ["o/parallax-code"], inputs: ["o/meva-site-a"], pushes: 1, error: null },
+            { name: "site-replay-meva-a-gpu", kernel: "o/site-replay-meva-a-gpu", status: "failed", gpu: true, accelerator: "NvidiaTeslaT4", started_at: 1765200000, finished_at: null, commit: "be8a413", datasets: [], inputs: [], pushes: 2, error: "no GPU session" },
+          ],
+        });
+      if (url.startsWith("/api/admin/audit")) {
+        const all = [
+          { seq: 9, ts: 1765300000, kind: "auth.approved", group: "accounts", actor: "auth", payload: { pseudonym: "opa01", roles: { meva_a: ["operator"] }, by: "adm01" } },
+          { seq: 4, ts: 1765200000, kind: "auth.sign_in", group: "sign_in", actor: "auth", payload: { pseudonym: "opa01", how: "password" } },
+        ];
+        const g = new URL(url, "http://x").searchParams.get("group");
+        const records = all.filter((r) => !g || r.group === g);
+        return ok({ site: "meva_a", total: records.length, records, groups: ["sign_in", "accounts", "alerts", "corrections", "watchlist", "notifications"] });
+      }
+      if (url.startsWith("/api/alerts/push-tokens/") && init?.method === "DELETE") return ok({ removed: "pt-1" });
+      if (url.startsWith("/api/alerts/my-notifications") && init?.method === "PUT") return ok({ ...JSON.parse(String(init.body)), updated_at: 1765400000 });
+      if (url.startsWith("/api/alerts/my-notifications"))
+        return ok({
+          pseudonym: "view01", site: "meva_a", push: { available: false, reason: "no Firebase project is configured (alerts.fcm_project_id)" },
+          devices: [{ token_id: "pt-1", platform: "web", registered_at: 1765300000 }], preference: null,
+          kinds: ["anomaly", "identity", "movement", "analytics", "health"], severities: ["info", "low", "medium", "high", "critical"],
+        });
       if (url.startsWith("/api/alert-rules") && (init?.method === "POST" || init?.method === "PUT")) {
         const b = JSON.parse(String(init.body));
         if (/scarf/.test(b.name)) return new Response(JSON.stringify({ detail: "Alert rules may not use attire (headscarf)." }), { status: 400 });
@@ -396,6 +437,66 @@ describe("roles", () => {
     expect(screen.getByText("+0.02").className).toContain("res-gap-above");
     expect(within(screen.getByRole("list", { name: "Limits of these numbers" })).getByText(/No hosted model run/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Pipeline quality" }).getAttribute("href")).toBe("/label/quality");
+  });
+
+  it("shows the sites a site administrator runs, with cameras, models and the calibration in use", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/admin/sites");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "meva_a" })).toBeTruthy());
+    expect(screen.queryByRole("heading", { name: "chirla_b" })).toBeNull();
+    await waitFor(() => expect(screen.getByText("MEVA G340")).toBeTruthy());
+    expect(screen.getByText("Uses the appearance bundle's calibration.")).toBeTruthy();
+    expect(screen.getAllByText("qwen3:1.7b", { selector: "dd" })).toHaveLength(2);
+  });
+
+  it("lists the site's data and every Kaggle run, and filters the failed ones", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/admin/data");
+    await waitFor(() => expect(screen.getByText("3 of 4 found on disk")).toBeTruthy());
+    expect(screen.getByText("Not found: G340_day2.mp4")).toBeTruthy();
+    expect(screen.getByText("3.0 GB")).toBeTruthy();
+    expect(screen.getByText("fullres-crops-meva-a")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value: "failed" } });
+    expect(screen.queryByText("fullres-crops-meva-a")).toBeNull();
+    expect(screen.getByText("no GPU session")).toBeTruthy();
+  });
+
+  it("reads the audit log newest first and filters it by kind", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/admin/audit");
+    await waitFor(() => expect(screen.getByText("Set roles")).toBeTruthy());
+    const rows = screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[2].textContent);
+    expect(rows).toEqual(["Set roles", "Signed in"]);
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "sign_in" } });
+    await waitFor(() => expect(screen.queryByText("Set roles")).toBeNull());
+    expect(screen.getByText("Signed in")).toBeTruthy();
+  });
+
+  it("keeps sites, data and the audit log from an operator", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    for (const path of ["/admin/sites", "/admin/data", "/admin/audit"]) {
+      cleanup();
+      at(path);
+      await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
+    }
+  });
+
+  it("lets anyone choose which alerts reach them and remove a device after confirming", async () => {
+    serve({ pseudonym: "view01", roles: ["viewer"] });
+    at("/profile/notifications");
+    await waitFor(() => expect(screen.getByText(/you receive every alert a rule sends you/)).toBeTruthy());
+    expect(screen.getByText(/Push is not available on this site: no Firebase project/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Camera health such as a feed going offline"));
+    fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "high" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy());
+    const calls = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls;
+    const saved = calls.find(([u, i]) => u.startsWith("/api/alerts/my-notifications") && i?.method === "PUT");
+    expect(JSON.parse(String(saved?.[1]?.body))).toEqual({ kinds: ["anomaly", "identity", "movement", "analytics"], min_severity: "high" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByText("Stop push to this device?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls.some(([u, i]) => u.startsWith("/api/alerts/push-tokens/pt-1") && i?.method === "DELETE")).toBe(true));
   });
 
   it("keeps the results from an operator", async () => {

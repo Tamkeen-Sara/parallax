@@ -353,3 +353,7 @@ Every person picture kept for review was squashed to 64 by 128 pixels, which thr
 ## 2026-12-10 21:53 (PKT): Full-size person pictures for site A, cut on Kaggle
 
 The laptop replays site A from half-size copies of the recordings, so the pictures of each person were small and blurred, and enlarging them cannot bring back detail. A new job chooses up to eight uncrowded frames of every tracklet from the stored boxes, cuts those boxes from the full-size originals on Kaggle, and puts the sharper pictures in place under the same names, keeping a copy of every picture it replaces. Local runs of the agent on site A now use the small Qwen3 model in its Ollama container instead of the scripted planner whenever that container is running.
+
+## 2026-12-10 23:01 (PKT): Sites, data and jobs, audit log and notification screens
+
+Four screens of the new layout were still missing. Site administrators can now see each site they run with its cameras, models and the identity calibration actually loaded; the data behind a site and every Kaggle run with its status; and a read-only audit log of what people did, taken from the tamper-evident event log. Every person can also choose which kinds and severities of alert reach them on each site and remove a registered phone, and alert delivery honours that choice; on a campus site none of these screens shows a recording or file name.

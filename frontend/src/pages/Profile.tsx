@@ -62,6 +62,14 @@ export default function ProfilePage() {
       </section>
 
       <section className="profile-section">
+        <h2>Notifications</h2>
+        <p className="muted small">
+          Choose which alert kinds and severities reach you on this site, and see the devices registered for phone push.{" "}
+          <Link to="/profile/notifications">Open notifications</Link>
+        </p>
+      </section>
+
+      <section className="profile-section">
         <h2>Theme</h2>
         <p className="muted small">Sage is the default. The choice is kept in this browser and followed by every open tab.</p>
         <ThemeSwitch />

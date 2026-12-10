@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime
 from pathlib import Path
@@ -398,3 +399,67 @@ def test_operators_keep_the_watchlist_viewers_cannot_see_it(served):
     assert _call(served, "opa01", "DELETE", "/api/watchlist/P41").status_code == 404
     hist = _call(served, "opa01", "GET", "/api/watchlist/history", params={"global_id": "P41"}).json()
     assert [h["kind"] for h in hist] == ["watchlist_removed", "watchlist_changed", "watchlist_added"] and {h["actor"] for h in hist} == {"opa01"}
+
+
+def test_a_person_narrows_which_alerts_reach_them(tmp_path):
+    from parallax.alerts.delivery import save_preference
+
+    ctx = _ctx(tmp_path)
+    A.create_user(ctx, "opa01", PASSWORD, ["operator"], on="meva_a")
+    rule = AlertRule(name="r", kind="health", condition={"check": "offline"}, recipients=[{"role": "operator", "channels": ["web", "push"]}])
+    assert recipients(ctx, {"kind": "health", "severity": "medium"}, rule) == {"opa01": {"web", "push"}}, "no choice made: every alert a rule sends"
+    save_preference(ctx, "opa01", ["anomaly", "health"], "high")
+    assert recipients(ctx, {"kind": "health", "severity": "medium"}, rule) == {}, "below the chosen severity"
+    assert recipients(ctx, {"kind": "health", "severity": "critical"}, rule) == {"opa01": {"web", "push"}}
+    save_preference(ctx, "opa01", ["anomaly"], "info")
+    assert recipients(ctx, {"kind": "health", "severity": "critical"}, rule) == {}, "a kind left out"
+    with pytest.raises(ValueError):
+        save_preference(ctx, "opa01", ["attire"], "info")
+    assert [r["kind"] for r in ctx.log.records(kind="notify_pref_saved")] == ["notify_pref_saved"] * 2
+
+
+def test_notifications_screen_lists_only_your_devices_and_removes_only_yours(served):
+    assert _call(served, "viewa1", "POST", "/api/alerts/push-tokens", json={"token": "viewer-phone"}).status_code == 200
+    assert _call(served, "opa01", "POST", "/api/alerts/push-tokens", json={"token": "operator-phone"}).status_code == 200
+    mine = _call(served, "viewa1", "GET", "/api/alerts/my-notifications").json()
+    assert mine["push"]["available"] is False and "push" in mine["push"]["reason"]
+    assert all("token" not in d for d in mine["devices"]), "the device token itself is never sent back"
+    ids = {d["token_id"] for d in mine["devices"]}
+    other = _call(served, "opa01", "GET", "/api/alerts/my-notifications").json()["devices"]
+    assert not ids & {d["token_id"] for d in other}
+    assert _call(served, "viewa1", "DELETE", f"/api/alerts/push-tokens/{other[0]['token_id']}").status_code == 404, "not your device"
+    assert _call(served, "viewa1", "PUT", "/api/alerts/my-notifications", json={"kinds": ["anomaly"], "min_severity": "high"}).status_code == 200
+    assert _call(served, "viewa1", "GET", "/api/alerts/my-notifications").json()["preference"]["kinds"] == ["anomaly"]
+    for tid in ids:
+        assert _call(served, "viewa1", "DELETE", f"/api/alerts/push-tokens/{tid}").json() == {"removed": tid}
+
+
+def test_site_data_and_audit_screens_are_for_site_administrators_and_read_only(served):
+    for path in ("/api/admin/site", "/api/admin/data", "/api/admin/audit"):
+        assert _call(served, "opa01", "GET", path).status_code == 403, path
+    site = _call(served, "sadm01", "GET", "/api/admin/site").json()
+    assert site["site"] == "meva_a" and site["data_class"] == "public" and site["cameras"]
+    assert {"camera_id", "recordings", "source"} <= set(site["cameras"][0])
+    data = _call(served, "sadm01", "GET", "/api/admin/data").json()
+    assert data["recordings"]["files"] >= 1 and isinstance(data["kaggle_runs"], list)
+    assert "parallax:" not in json.dumps(data["store"]), "the store address and its credentials are not shown"
+    audit = _call(served, "sadm01", "GET", "/api/admin/audit").json()
+    kinds = {r["kind"] for r in audit["records"]}
+    assert "auth.sign_in" in kinds and not kinds & {"reid_verdict", "alert_raised", "module_loaded"}, "people's actions only"
+    seqs = [r["seq"] for r in audit["records"]]
+    assert seqs == sorted(seqs, reverse=True), "newest first"
+    signins = _call(served, "sadm01", "GET", "/api/admin/audit", params={"group": "sign_in", "q": "viewa1"}).json()["records"]
+    assert signins and all(r["group"] == "sign_in" and "viewa1" in json.dumps(r) for r in signins)
+    assert _call(served, "sadm01", "POST", "/api/admin/audit").status_code == 405
+
+
+def test_a_campus_site_shows_no_recording_or_cache_names(tmp_path):
+    from parallax.api.admin_routes import data_details, site_details
+
+    ctx = Context.from_settings(Settings(site="campus_x", data_class="campus",
+                                         cameras=[{"camera_id": "c1", "name": "Gate", "location": "gate", "source": str(tmp_path / "secret_name.mp4")}],
+                                         perception={"cache": str(tmp_path / "secret_cache.pkl")},
+                                         store={"url": f"sqlite:///{tmp_path}/p.db", "evidence_dir": str(tmp_path / "e"),
+                                                "eventlog_path": str(tmp_path / "l.jsonl"), "artifacts_dir": str(tmp_path / "a")}))
+    text = json.dumps(site_details(ctx)) + json.dumps(data_details(ctx, tmp_path / "no_runs"))
+    assert "secret_name" not in text and "secret_cache" not in text

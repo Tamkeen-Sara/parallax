@@ -1067,6 +1067,105 @@ export const pipeline = {
   setCompanion: (enabled: boolean) => request<PipelineOverview["companion"]>("/api/pipeline/companions/enable", json({ enabled })),
 };
 
+// Admin, sites (GET /api/admin/site). Recording names never appear: a camera lists how many recordings
+// it has and of what kind.
+export interface AdminSiteCamera {
+  camera_id: string;
+  name: string;
+  location: string;
+  source: "file" | "stream" | "records only";
+  recordings: number;
+  first: number | null;
+  last: number | null;
+}
+
+export interface AdminSite {
+  site: string;
+  data_class: "public" | "campus";
+  timezone: string;
+  records_only: boolean;
+  cameras: AdminSiteCamera[];
+  perception: { detector: string; pose: string; sample_fps: number; cache: boolean };
+  /** The Module 2 calibration actually loaded, from the newest module_loaded record. */
+  calibration: {
+    loaded_at: number | null;
+    source: string | null;
+    values: Record<string, number>;
+    embedder: string | null;
+    gait: string | null;
+    /** The configured file name on a public site, true on a campus site, null when none is set. */
+    configured_file: string | boolean | null;
+  };
+  agent: { provider: string; model: string | null; fallback: string | null };
+}
+
+export interface KaggleRun {
+  name: string;
+  kernel: string | null;
+  status: string | null;
+  gpu: boolean;
+  accelerator: string | null;
+  started_at: number | null;
+  finished_at: number | null;
+  commit: string | null;
+  datasets: string[];
+  inputs: string[];
+  pushes: number;
+  error: string | null;
+}
+
+// Admin, data and jobs (GET /api/admin/data). Names are null on a campus site.
+export interface AdminData {
+  site: string;
+  data_class: "public" | "campus";
+  recordings: { files: number; present: number; bytes: number; streams: number; missing: string[] | null; days: string[] };
+  perception_cache: { present: boolean; bytes: number | null; modified: number | null; name: string | null } | null;
+  store: { backend: string; counts: Record<string, number> };
+  kaggle_runs: KaggleRun[];
+  checked_at: number;
+}
+
+export type AuditGroup = "sign_in" | "accounts" | "alerts" | "corrections" | "watchlist" | "notifications";
+
+export interface AuditRecord {
+  seq: number;
+  ts: number;
+  kind: string;
+  group: AuditGroup;
+  actor: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AuditPage {
+  site: string;
+  total: number;
+  records: AuditRecord[];
+  groups: AuditGroup[];
+}
+
+export interface PushDevice {
+  token_id: string;
+  platform: string;
+  registered_at: number;
+}
+
+export interface NotifyPreference {
+  kinds: RuleKind[];
+  min_severity: Severity;
+  updated_at?: number;
+}
+
+// Profile, notifications (GET /api/alerts/my-notifications): the caller's own devices and choice on this site.
+export interface MyNotifications {
+  pseudonym: string;
+  site: string;
+  push: { available: boolean; reason: string };
+  devices: PushDevice[];
+  preference: NotifyPreference | null;
+  kinds: RuleKind[];
+  severities: Severity[];
+}
+
 export const api = {
   playback: (cameraId: string) => request<{ ref: string; url: string }>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
   health: () => request<Health>("/api/health"),
@@ -1118,6 +1217,13 @@ export const api = {
   saveRule: (r: Partial<AlertRule>) =>
     r.rule_id ? request<AlertRule>(`/api/alert-rules/${enc(r.rule_id)}`, { method: "PUT", body: JSON.stringify(r) }) : request<AlertRule>("/api/alert-rules", json(r)),
   deleteRule: (id: string) => request<{ deleted: string }>(`/api/alert-rules/${enc(id)}`, { method: "DELETE" }),
+  adminSite: (site?: string) => request<AdminSite>(`/api/admin/site${qs({ site })}`),
+  adminData: () => request<AdminData>("/api/admin/data"),
+  audit: (q: { group?: AuditGroup; q?: string; limit?: number } = {}) => request<AuditPage>(`/api/admin/audit${qs({ ...q })}`),
+  myNotifications: () => request<MyNotifications>("/api/alerts/my-notifications"),
+  saveNotifications: (p: NotifyPreference) =>
+    request<NotifyPreference>("/api/alerts/my-notifications", { method: "PUT", body: JSON.stringify(p) }),
+  removeDevice: (id: string) => request<{ removed: string }>(`/api/alerts/push-tokens/${enc(id)}`, { method: "DELETE" }),
   labelReleases: () => request<{ releases: LabelRelease[] }>("/api/label/releases"),
   labelRelease: (id: string) => request<LabelRelease>(`/api/label/releases/${enc(id)}`),
   labelQuality: () => request<LabelQuality>("/api/label/quality"),

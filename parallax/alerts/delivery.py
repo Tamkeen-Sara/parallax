@@ -52,7 +52,47 @@ def recipients(ctx: Any, alert: dict[str, Any], rule: AlertRule) -> dict[str, se
             names = [u["pseudonym"] for u in users if r.role in roles_on(u, ctx.settings.site)]
         for n in names:
             out.setdefault(n, set()).update(r.channels)
-    return out
+    # Each person may narrow, never widen, what reaches them on this site (Profile, Notifications).
+    return {n: ch for n, ch in out.items() if wants(preference(ctx, n), alert)}
+
+
+SEVERITIES = ("info", "low", "medium", "high", "critical")
+
+
+def preference(ctx: Any, pseudonym: str) -> Optional[dict[str, Any]]:
+    """The alert kinds and lowest severity one person chose to receive on this site, if they chose."""
+    return ctx.store.get("notify_pref", pseudonym)
+
+
+def wants(pref: Optional[dict[str, Any]], alert: dict[str, Any]) -> bool:
+    """Whether an alert passes a person's choice. No choice made means every alert a rule sends them."""
+    if not pref:
+        return True
+    return alert.get("kind") in pref.get("kinds", []) and _sev(alert["severity"]) >= _sev(pref.get("min_severity", "info"))
+
+
+def save_preference(ctx: Any, pseudonym: str, kinds: list[str], min_severity: str) -> dict[str, Any]:
+    from parallax.alerts.rules import KINDS
+
+    bad = sorted(set(kinds) - set(KINDS))
+    if bad:
+        raise ValueError(f"unknown alert kinds {bad}; the kinds are {', '.join(KINDS)}")
+    if min_severity not in SEVERITIES:
+        raise ValueError(f"the lowest severity is one of {', '.join(SEVERITIES)}")
+    doc = {"pseudonym": pseudonym, "kinds": [k for k in KINDS if k in kinds], "min_severity": min_severity, "updated_at": time.time()}
+    ctx.store.put("notify_pref", pseudonym, doc, global_id=pseudonym, ts=doc["updated_at"])
+    ctx.log.append("notify_pref_saved", pseudonym, {k: doc[k] for k in ("kinds", "min_severity")})
+    return doc
+
+
+def forget_token(ctx: Any, pseudonym: str, tid: str) -> bool:
+    """Remove one of the caller's own registered devices. Another person's device is not touched."""
+    doc = ctx.store.get("push_token", tid)
+    if not doc or doc.get("pseudonym") != pseudonym:
+        return False
+    ctx.store.delete("push_token", tid)
+    ctx.log.append("push_token_removed", pseudonym, {"token_id": tid})
+    return True
 
 
 def push_message(ctx: Any, alert: dict[str, Any], token: str) -> dict[str, Any]:

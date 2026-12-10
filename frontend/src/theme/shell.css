@@ -913,3 +913,96 @@ a.area-stat:hover {
   display: grid;
   gap: 4px;
 }
+
+/* Admin, sites and data and jobs: a row of fact blocks under each panel's table. */
+.site-admin-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.site-class-public {
+  color: var(--status-ok);
+}
+
+.site-class-campus {
+  color: var(--accent);
+}
+
+.job-status {
+  font-weight: 600;
+}
+
+.job-ok {
+  color: var(--status-ok);
+}
+
+.job-active {
+  color: var(--status-warn);
+}
+
+.job-failed {
+  color: var(--status-error);
+}
+
+.job-error {
+  max-width: 48ch;
+  overflow-wrap: anywhere;
+}
+
+/* Admin, audit log. */
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.audit-filters input[type="search"] {
+  min-width: 24ch;
+}
+
+.audit-details {
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+
+/* Profile, notifications. */
+.notify-choice fieldset {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.notify-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.notify-devices {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.notify-device,
+.notify-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notify-remove {
+  color: var(--status-error);
+  border-color: var(--status-error);
+}

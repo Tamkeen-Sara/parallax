@@ -40,6 +40,10 @@ import AnnotationAdminPage from "./pages/admin/Annotation";
 import PipelinePage from "./pages/admin/Pipeline";
 import AlertRulesPage from "./pages/AlertRulesPage";
 import ResultsPage from "./pages/ResultsPage";
+import SitesPage from "./pages/admin/SitesPage";
+import DataPage from "./pages/admin/DataPage";
+import AuditPage from "./pages/admin/AuditPage";
+import NotificationsPage from "./pages/NotificationsPage";
 
 
 function NotFound() {
@@ -118,7 +122,11 @@ export default function App() {
             <Route path="/admin/system" element={admin(<SystemPage />)} />
             <Route path="/admin/rules" element={admin(<AlertRulesPage />)} />
             <Route path="/admin/results" element={admin(<ResultsPage />)} />
+            <Route path="/admin/sites" element={admin(<SitesPage />)} />
+            <Route path="/admin/data" element={admin(<DataPage />)} />
+            <Route path="/admin/audit" element={admin(<AuditPage />)} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/profile/notifications" element={<NotificationsPage />} />
             {REDIRECTS.map(([from, to]) => (
               <Route key={from} path={from} element={<Redirect to={to} />} />
             ))}

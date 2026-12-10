@@ -2,7 +2,8 @@
 
 ``/api/alerts``: the alert centre. List alerts by state, kind or camera; read one; move it through
 its lifecycle (acknowledge, resolve, false alarm, with a note); register a phone or browser for
-push notifications. Operators may act on alerts, viewers may read them.
+push notifications, choose which alert kinds and severities reach you on this site, and remove a
+registered device (``/api/alerts/my-notifications``). Operators may act on alerts, viewers may read them.
 
 ``/api/alert-rules``: the site's rules. Only a site administrator of this site, or an
 administrator, may read or change them; every change is logged. A rule that uses attire is
@@ -25,7 +26,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from parallax.alerts.delivery import register_token
+from parallax.alerts.delivery import SEVERITIES, Delivery, forget_token, preference, register_token, save_preference
 from parallax.alerts.engine import STATES, AlertEngine, AlertError, Signal
 from parallax.alerts.rules import KINDS, RuleError
 from parallax.alerts.watchlist import WatchlistError
@@ -61,6 +62,28 @@ def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], 
             return register_token(ctx, caller(request), str(body.get("token", "")), str(body.get("platform", "web")))
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
+
+    @r.get("/api/alerts/my-notifications")
+    def my_notifications(request: Request) -> dict[str, Any]:
+        """The caller's devices and alert choice on this site, and whether this site can push at all."""
+        who = caller(request)
+        ok, why = Delivery(ctx).push_allowed()
+        devices = [{k: v for k, v in d.items() if k != "token"} for d in ctx.store.query("push_token", global_id=who, limit=50)]
+        return {"pseudonym": who, "site": ctx.settings.site, "push": {"available": ok, "reason": why}, "devices": devices,
+                "preference": preference(ctx, who), "kinds": list(KINDS), "severities": list(SEVERITIES)}
+
+    @r.put("/api/alerts/my-notifications")
+    def save_notifications(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            return save_preference(ctx, caller(request), [str(k) for k in body.get("kinds") or []], str(body.get("min_severity", "info")))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @r.delete("/api/alerts/push-tokens/{token_id}")
+    def remove_token(token_id: str, request: Request) -> dict[str, Any]:
+        if not forget_token(ctx, caller(request), token_id):
+            raise HTTPException(404, "No device of yours has that id.")
+        return {"removed": token_id}
 
     @r.post("/api/alerts/test-signal")
     def test_signal(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
