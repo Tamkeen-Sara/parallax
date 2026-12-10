@@ -135,6 +135,12 @@ def test_the_wall_shows_the_servers_frame_time(tmp_path, calibration):
     waiting = client.get(f"/api/snapshot/{cam}")
     assert waiting.status_code == 204 and waiting.headers["X-Frame-State"] == "waiting"
     assert client.get("/api/snapshot/no-such-camera").status_code == 404
+    # The same rule holds for a stored recording: none yet is an empty answer, not an error.
+    clips = Path(settings.store.evidence_dir) / "clips"
+    for p in clips.glob("*.webm") if clips.is_dir() else []:
+        p.unlink()
+    assert client.get(f"/api/live/playback?camera_id={cam}").status_code == 204
+    assert client.get("/api/live/playback?camera_id=no-such-camera").status_code == 404
     rt.stop()
     ctx.store.engine.dispose()
 

@@ -318,7 +318,7 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
     }
     api
       .playback(cam.camera_id)
-      .then((r) => setClip(r.url))
+      .then((r) => setClip(r?.url ?? null))
       .catch(() => setClip(null));
   }, [cam.camera_id, cam.running]);
 

@@ -425,3 +425,7 @@ Before trusting the face channel, the face detector and face embedding it uses h
 ## 2026-12-11 02:55 (PKT): CHIRLA licence row checked against its dataset card
 
 The licence register named the wrong authors for CHIRLA and had never been checked against the source. The row now cites the paper correctly, is dated as read, and is tagged for research only, because the dataset card rules out deployments that watch real people without consent. A note explains why training, the official benchmark and the replayed demo site are inside that limit and what a product must never do with this dataset.
+
+## 2026-12-11 02:56 (PKT): Site B passes the page audit with no findings
+
+On site B the live wall asked each finished camera for a stored recording and got an error back, because that site has none yet, so every visit logged three failures. A known camera without a recording now gets an empty answer, the same rule the camera snapshots already follow, while an unknown camera is still an error. With this and the earlier wording fixes, the audit of every page under all four roles found nothing on site B.

@@ -358,13 +358,17 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return ctx.store.query("activity", camera_id=camera_id, limit=limit)
 
     @app.get("/api/live/playback")
-    def live_playback(camera_id: str) -> dict[str, str]:
+    def live_playback(camera_id: str) -> Any:
         """The newest stored evidence clip of a camera, so a wall with no live feed can still show the footage."""
         folder = Path(ctx.settings.store.evidence_dir) / "clips"
         prefix = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in camera_id) + "_"
         found = sorted(folder.glob(f"{prefix}*.webm"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.is_dir() else []
         if not found:
-            raise HTTPException(404, "no stored clip for this camera")
+            if camera_id not in rt.cameras:
+                raise HTTPException(404, "unknown camera")
+            # A known camera with no stored clip yet is not an error: the wall simply offers no
+            # recording, so it gets an empty answer instead of a 404.
+            return Response(status_code=204, headers={"Cache-Control": "no-store"})
         return {"ref": f"clips/{found[0].name}", "url": f"/api/live/playback/file?ref=clips/{found[0].name}"}
 
     @app.get("/api/live/playback/file")

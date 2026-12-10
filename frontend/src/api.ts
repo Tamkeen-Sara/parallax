@@ -1179,7 +1179,7 @@ export interface MyNotifications {
 }
 
 export const api = {
-  playback: (cameraId: string) => request<{ ref: string; url: string }>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
+  playback: (cameraId: string) => request<{ ref: string; url: string } | undefined>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
   health: () => request<Health>("/api/health"),
   sites: () => request<SiteInfo[]>("/api/sites"),
   cameras: () => request<CameraInfo[]>("/api/cameras"),
