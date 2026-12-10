@@ -61,18 +61,39 @@ def test_clip_name_matches_originals_and_proxies():
 def test_occupancy_counts_people_once_per_bin_and_checks_the_label_lower_bound(tmp_path):
     ctx = _ctx(tmp_path)
     _people(ctx)
+    # Two more labelled people, each at the same moment as one already labelled.
+    with (tmp_path / "truth" / "activities.jsonl").open("a") as f:
+        f.write("\n" + json.dumps({"clip": CLIP_A, "camera": "G326", "activity": "person_talks", "start_frame": 920, "end_frame": 1000, "actors": [4]}))
+        f.write("\n" + json.dumps({"clip": CLIP_B, "camera": "G421", "activity": "person_talks", "start_frame": 40, "end_frame": 80, "actors": [8]}))
     r = compute(ctx, "occupancy", bin_s=300)
     first = {(x["camera_id"], x["bin_start"]): x["people"] for x in r["rows"]}
     b0 = (T0.timestamp() // 300) * 300
     assert first[("G326", b0)] == 2  # P1 and P2, not three tracklets
     assert r["source"] == CATALOGUE["occupancy"]["source"] and r["ground_truth"]
     assert r["peak_hours"][0]["hour"] == 11
+    # No camera was processed yet, so no clip can be checked.
+    assert r["truth_check"]["clips_checked"] == 0 and r["truth_check"]["clips_not_replayed"] == 2
+    t0 = T0.timestamp()
+    for cam in ("G326", "G421"):
+        ctx.store.put("activity", f"w-{cam}", {"camera_id": cam, "window_start": t0}, camera_id=cam, ts=t0)
+    r = compute(ctx, "occupancy", bin_s=300)
     check = {c["clip"]: c for c in r["truth_check"]["clips"]}
-    # Clip A names three actors and shows two people: below the lower bound. Clip B names one and shows one
-    # (the two later tracklets on G421 start after its five minutes).
-    assert check[CLIP_A]["labelled_actors"] == 3 and check[CLIP_A]["below_lower_bound"] is True
-    assert check[CLIP_B]["measured_people"] == 1 and check[CLIP_B]["below_lower_bound"] is False
-    assert r["truth_check"]["clips_below_lower_bound"] == 1
+    # Clip A: actors 3 and 4 overlap, so at least two people; the two actor door activity may name the
+    # door and is not counted. Two people were seen. Clip B: actors 7 and 8 overlap, one person seen.
+    assert check[CLIP_A]["labelled_lower_bound"] == 2 and check[CLIP_A]["below_lower_bound"] is False
+    assert check[CLIP_B]["labelled_lower_bound"] == 2 and check[CLIP_B]["measured_people"] == 1 and check[CLIP_B]["below_lower_bound"] is True
+    assert r["truth_check"]["clips_below_lower_bound"] == 1 and r["truth_check"]["clips_not_replayed"] == 0
+
+
+def test_the_lower_bound_counts_people_at_one_moment_not_track_ids():
+    from parallax.analytics.public import labelled_lower_bound
+
+    acts = [{"activity": "person_walks", "start_frame": 0, "end_frame": 10, "actors": [1]},
+            {"activity": "person_walks", "start_frame": 20, "end_frame": 30, "actors": [2]},  # maybe person 1 again
+            {"activity": "person_walks", "start_frame": 25, "end_frame": 40, "actors": [3]},
+            {"activity": "vehicle_turns_left", "start_frame": 25, "end_frame": 30, "actors": [9]},
+            {"activity": "person_loads_vehicle", "start_frame": 25, "end_frame": 30, "actors": [4, 9]}]
+    assert labelled_lower_bound(acts) == 2
 
 
 def test_flows_follow_one_identity_across_cameras(tmp_path):

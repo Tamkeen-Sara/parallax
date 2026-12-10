@@ -441,3 +441,7 @@ C7 and C9 needed models whose terms had never been read. The anomaly method's au
 ## 2026-12-11 03:32 (PKT): C8 fall model set against a published Le2i protocol
 
 The fall model had only been measured on rooms we chose to hold out, with no published number beside it. OmniFall publishes a Le2i split that tests on exactly those Home rooms, so the existing scores were restated in its terms: the production model finds 65 percent of falls with no false alarms (F1 0.79), against 0.96 for OmniFall's video model, which trains on far more data. The gap and the difference in training data are recorded with the row.
+
+## 2026-12-11 04:14 (PKT): P2 occupancy check fixed and P3 measured on site A
+
+The occupancy check counted MEVA actor ids as people, but those ids are track fragments and can include doors and vehicles, so 85 percent of clips looked as if people were missed. The bound is now the most labelled people at a single moment, and clips the pipeline has not processed are left out instead of counted as failures: 1 of 101 checked clips falls below it. The trajectory check against GPS was run as well; its matches barely beat a shifted clock control, so the 5.7 metre path error is recorded with that warning, and transition times wait for the second day of site A to be processed.

@@ -766,9 +766,10 @@ export interface Occupancy extends AnalyticFrame<OccupancyBin> {
   peak_hours: { hour: number; people: number }[];
   hours: { hour: number; people: number }[];
   truth_check: {
-    clips: { clip: string; camera_id: string; labelled_actors: number; measured_people: number; below_lower_bound: boolean }[];
+    clips: { clip: string; camera_id: string; labelled_lower_bound: number; measured_people: number; below_lower_bound: boolean }[];
     clips_checked: number;
     clips_below_lower_bound: number;
+    clips_not_replayed?: number;
     note: string;
   } | null;
 }

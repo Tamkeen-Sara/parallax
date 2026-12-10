@@ -1,0 +1,91 @@
+{
+  "site_id": "meva_a",
+  "tracklets": 3707,
+  "on_modelled_cameras": 3075,
+  "with_ground_path": 2622,
+  "modelled_cameras": [
+    "G339",
+    "G340",
+    "G341",
+    "G424",
+    "G505",
+    "G506"
+  ],
+  "path_error": {
+    "method": "each ground path against the GPS logger nearest to it over the path; error in the ground plane",
+    "match_radius_m": 10.0,
+    "loggers": 104,
+    "matched": 1085,
+    "matched_share": 0.4138,
+    "control_shift_s": 300.0,
+    "control_matched": 987,
+    "control_matched_share": 0.3764,
+    "error_m": {
+      "n": 1085,
+      "median": 5.74,
+      "p90": 9.09,
+      "mean": 5.68
+    },
+    "error_m_by_camera": {
+      "G339": {
+        "n": 28,
+        "median": 6.26,
+        "p90": 9.28,
+        "mean": 6.42
+      },
+      "G340": {
+        "n": 4,
+        "median": 4.39,
+        "p90": 6.81,
+        "mean": 4.21
+      },
+      "G341": {
+        "n": 741,
+        "median": 5.78,
+        "p90": 9.04,
+        "mean": 5.68
+      },
+      "G424": {
+        "n": 47,
+        "median": 5.03,
+        "p90": 9.51,
+        "mean": 5.31
+      },
+      "G505": {
+        "n": 66,
+        "median": 6.09,
+        "p90": 9.25,
+        "mean": 6.2
+      },
+      "G506": {
+        "n": 199,
+        "median": 5.37,
+        "p90": 9.09,
+        "mean": 5.53
+      }
+    },
+    "note": "matching to the nearest logger flatters the error; the control share shows how often a path lies near some logger by chance"
+  },
+  "transition_error": {
+    "split_ts": 1520740800.0,
+    "learned_moves": 64,
+    "learned_pairs": 29,
+    "held_out_moves": 0,
+    "predicted_moves": 0,
+    "abs_error_s": {
+      "n": 0,
+      "median": null,
+      "p90": null,
+      "mean": null
+    },
+    "by_pair": [],
+    "gps_confirmed_moves": 0,
+    "note": "a move counts as confirmed by GPS when both of its sightings matched the same logger"
+  },
+  "source": "the site's stored tracklets and boxes, its KRTD camera models and the public MEVA GPS truth",
+  "title": "P3: ground paths and camera transitions on MEVA site A against GPS",
+  "notes": [
+    "1085 of 2622 ground paths (41.4%) lie within 10 m of a GPS logger, but 37.6% still do with the GPS clock shifted by 300 s. Most matches are therefore by chance, and the median error of 5.74 m does not yet show path accuracy.",
+    "Transition time error is not measured: the store holds no moves after the split (0 held out moves), because the pipeline has not yet processed the second day of site A."
+  ]
+}

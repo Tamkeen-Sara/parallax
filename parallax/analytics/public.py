@@ -188,25 +188,53 @@ def occupancy(ctx: Any, ts_from: Optional[float] = None, ts_to: Optional[float] 
                   peak_hours=hours[:3], hours=sorted(hours, key=lambda r: r["hour"]), truth_check=_occupancy_truth(ctx, rows, ts_from, ts_to, camera_id))
 
 
+def labelled_lower_bound(acts: list[dict[str, Any]]) -> int:
+    """The fewest people a clip's labels prove were present: the largest number of distinct actors
+    in person activities that run at the same moment. MEVA actor ids are track ids, so one person
+    can carry several over a clip, and an activity with more than one actor may name a door, a bag
+    or a vehicle; only single actor person activities are counted, and only at one instant, where
+    two labelled actors must be two people."""
+    spans = [(a["start_frame"], a["end_frame"], a["actors"][0]) for a in acts
+             if a.get("activity", "").startswith("person_") and len(a.get("actors") or []) == 1]
+    best = 0
+    for f, _, _ in spans:
+        best = max(best, len({actor for s0, s1, actor in spans if s0 <= f <= s1}))
+    return best
+
+
 def _occupancy_truth(ctx: Any, rows: list[dict[str, Any]], ts_from: Optional[float], ts_to: Optional[float],
                      camera_id: Optional[str]) -> Optional[dict[str, Any]]:
     truth = load_truth(ctx.settings)
     if truth is None:
         return None
-    actors: dict[str, set[int]] = defaultdict(set)
+    by_clip: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for a in truth:
-        actors[a["clip"]].update(a.get("actors") or [])
+        by_clip[a["clip"]].append(a)
+    # A clip is checked only where the pipeline processed its camera at that time: the activity log
+    # writes one window per camera per processed stretch, empty scenes included.
+    window = float(ctx.settings.activity.window_seconds)
+    processed: dict[str, list[float]] = defaultdict(list)
+    for w in ctx.store.query("activity", limit=LIMIT, newest_first=False):
+        if w.get("window_start") is not None:
+            processed[w["camera_id"]].append(float(w["window_start"]))
     keep = _in(ts_from, ts_to)
-    clips = []
+    clips, not_replayed = [], 0
     for clip, (cam, t0, t1) in sorted(clip_windows(ctx.settings).items(), key=lambda kv: kv[1][1]):
-        if (camera_id and cam != camera_id) or not keep(t0) or clip not in actors:
+        if (camera_id and cam != camera_id) or not keep(t0) or clip not in by_clip:
+            continue
+        bound = labelled_lower_bound(by_clip[clip])
+        if bound == 0:
+            continue
+        if not any(ws < t1 and ws + window > t0 for ws in processed.get(cam, [])):
+            not_replayed += 1
             continue
         seen = {person_key(t) for t in rows if t["camera_id"] == cam and t["end_ts"] >= t0 and t["start_ts"] < t1}
-        clips.append({"clip": clip, "camera_id": cam, "labelled_actors": len(actors[clip]), "measured_people": len(seen),
-                      "below_lower_bound": len(seen) < len(actors[clip])})
+        clips.append({"clip": clip, "camera_id": cam, "labelled_lower_bound": bound, "measured_people": len(seen),
+                      "below_lower_bound": len(seen) < bound})
     below = sum(c["below_lower_bound"] for c in clips)
-    return {"clips": clips, "clips_checked": len(clips), "clips_below_lower_bound": below,
-            "note": "A clip below its lower bound shows fewer people than the labels name, so people were missed or merged"}
+    return {"clips": clips, "clips_checked": len(clips), "clips_below_lower_bound": below, "clips_not_replayed": not_replayed,
+            "note": ("The lower bound is the most people the labels show at one moment; a clip below it shows fewer people "
+                     "than were certainly there, so people were missed or merged. Clips the pipeline has not processed are not checked.")}
 
 
 def flows(ctx: Any, ts_from: Optional[float] = None, ts_to: Optional[float] = None, camera_id: Optional[str] = None) -> dict[str, Any]:

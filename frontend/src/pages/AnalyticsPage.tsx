@@ -102,7 +102,7 @@ function OccupancyBlock({ occ, lo, hi, cameraName }: { occ: Occupancy; lo: numbe
       <HourBars hours={occ.hours} peaks={occ.peak_hours.map((h) => h.hour)} />
       {tc ? (
         <p className="small">
-          Checked on {tc.clips_checked} labelled clips: {tc.clips_below_lower_bound} show fewer people than the labels name ({fmtPct(tc.clips_checked ? tc.clips_below_lower_bound / tc.clips_checked : 0)}). {tc.note}.
+          Checked on {tc.clips_checked} labelled clips: {tc.clips_below_lower_bound} show fewer people than the labels prove were there ({fmtPct(tc.clips_checked ? tc.clips_below_lower_bound / tc.clips_checked : 0)}).{tc.clips_not_replayed ? ` ${tc.clips_not_replayed} labelled clips are not processed yet and are not checked.` : ""} {tc.note}
         </p>
       ) : null}
     </>
