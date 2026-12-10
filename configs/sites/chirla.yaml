@@ -1,14 +1,11 @@
 # CHIRLA site, written by scripts/chirla_site.py. Real office footage (Bort et al., Scientific
 # Data 2025, CC BY 4.0), with ground-truth identities shared across cameras and sessions.
-# Detection reads the converted CHIRLA boxes (sidecar), the ground-truth boxes protocol, so the
-# identity numbers measure Re-ID rather than detector errors. CHIRLA has no keypoints, so the
-# gait channel abstains here. On the GPU workstation, set detector: rfdetr and pose: rtmpose for
-# the full perception stack; the sidecar files still supply ground truth for the identity suite.
+# Site B runs the full perception stack, RF-DETR boxes and RTMPose keypoints, replayed from a
+# perception cache built on a Kaggle GPU (scripts/kaggle_perception_cache.py), so the laptop does
+# not run the detector itself. The converted CHIRLA ground truth stays beside the footage and is
+# what the identity suite scores against; it no longer feeds the live pipeline (S1).
 # Site B of Phase A. Both CHIRLA site files share one store and are one site.
 site_id: chirla_b
-# CHIRLA ships ground truth boxes and keypoints, the standard ground truth protocol. The site names this on purpose;
-# the health endpoint and the web app report it.
-allow_standins: [detector:sidecar, pose:sidecar]
 # Public datasets only. A hosted model API is allowed here as an experiment; a campus site
 # must say data_class: campus, which refuses every host outside the lab network.
 data_class: public
@@ -50,8 +47,8 @@ cameras:
   source: data/chirla/videos/seq_006/camera_3_2023-06-13-13-24-46.avi
   start_time: '2023-06-13T13:24:46'
 perception:
-  detector: sidecar
-  pose: sidecar
+  detector: rfdetr
+  pose: rtmpose
   tracker: bytetrack
   sample_fps: 5
   min_person_height: 40
@@ -68,14 +65,14 @@ reid:
 activity:
   window_seconds: 60
 agent:
-  # Groq's free tier with rotating keys (GROQ_API_KEYS in .env); see configs/sites/demo.yaml.
-  provider: groq
-  model: openai/gpt-oss-120b
-  api_key_env: GROQ_API_KEY
-  input_cost_per_mtok: 0.0
-  output_cost_per_mtok: 0.0
-  fallback_provider: groq
-  fallback_model: qwen/qwen3.8-27b
+  # The local reasoning model, as on site A: qwen3:1.7b in the Ollama container on the laptop,
+  # qwen3:8b on the lab workstation.
+  provider: openai_compatible
+  model: qwen3:1.7b
+  base_url: http://localhost:11434/v1
+  fallback_model: qwen3:1.7b
+  llm_timeout_s: 240
+  max_seconds: 900
 # PostgreSQL with pgvector (docker compose --profile postgres up -d). SQLite is a stand-in on this
 # site (S1); sites share the database and are kept apart by site id.
 store:

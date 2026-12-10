@@ -22,6 +22,11 @@ def test_site_b_is_chirla():
     s = load_settings(ROOT / "configs/sites/chirla.yaml")
     assert s.site == "chirla_b" and s.data_class == "public"
     assert {c.site for c in s.cameras} == {"chirla_b"}
+    # S1: no stand-in on site B. The ground truth boxes score the identity suite but do not feed
+    # the live pipeline, and the agent is the local reasoning model as on site A.
+    assert s.perception.detector == "rfdetr" and s.perception.pose == "rtmpose"
+    assert not s.allow_standins
+    assert s.agent.provider == "openai_compatible"
 
 
 def test_phase_a_datasets_and_models_are_in_the_licence_register():

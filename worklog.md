@@ -377,3 +377,7 @@ A new script signs in as each role, opens every page of the web app with real id
 ## 2026-12-11 00:44 (PKT): A field map of every screen, and plain words where the interface showed raw values
 
 Every page of the web app is now mapped to the route that serves each field and the code that produces it, with each producer marked real or stand-in. The event page described an alert as raw JSON and now lists what the detector measured in labelled sentences; the evaluation page gives each pass mark the reason it sits where it does, separates gated metrics from the rest, and opens each run with what passed, what failed and what moved since the pinned version. Cameras whose recording has not started yet no longer fill the browser console with errors, and the last bare "None" and "n/a" values became sentences.
+
+## 2026-12-11 00:45 (PKT): Site B moves off ground truth boxes and onto the local agent
+
+Site B still drew its people from the dataset's own ground truth boxes and keypoints and asked a hosted model for its reasoning, both of which Phase A counts as stand-ins. The site now names RF-DETR, RTMPose and the local Qwen3 model like site A, and a Kaggle job builds its perception cache on a GPU so the laptop replays it without running the detector. The ground truth stays on disk as what the identity suite scores against.
