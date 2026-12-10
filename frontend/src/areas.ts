@@ -102,6 +102,7 @@ export const AREAS: Area[] = [
       { path: "/admin/models", label: "Models", text: "Model bundles, their versions and the promotion gates.", allow: siteAdmin },
       { path: "/admin/evaluation", label: "Evaluation", text: "Run the suites and read what passed, what failed and why.", allow: siteAdmin },
       { path: "/admin/training", label: "Training", text: "Metrics reported by training runs, and calibration.", allow: siteAdmin },
+      { path: "/admin/rules", label: "Alert rules", text: "What raises an alert on this site, how severe it is and who receives it.", allow: siteAdmin },
       { path: "/admin/system", label: "System", text: "Throughput, latency per stage, decisions by tier and log integrity.", allow: siteAdmin },
       { path: "/admin/technical/pipeline", label: "Pipeline tools", text: "Automatic labelling, CVAT exchange and the companion prior.", allow: siteAdmin, group: "Technical" },
     ],

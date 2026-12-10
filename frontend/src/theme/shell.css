@@ -833,3 +833,54 @@ a.area-stat:hover {
 .q-judge h3 {
   margin: 0 0 4px;
 }
+
+/* Admin, alert rules. */
+.rule-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.rule-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.rule-grid .field {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.rule-grid .rule-name,
+.rule-grid .rule-wide {
+  flex: 2 1 280px;
+}
+.rule-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rule-fieldset {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.rule-recipient {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rule-recipient input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.rule-buttons {
+  display: flex;
+  gap: 8px;
+}
+.rule-table tr.rule-off td {
+  opacity: 0.6;
+}

@@ -97,7 +97,7 @@ export default function WatchlistPage() {
       />
       {list.data && list.data.rules.length === 0 ? (
         <p className="watch-warn" role="note">
-          No enabled alert rule uses the watchlist, so a sighting of someone listed here alerts nobody. A site administrator turns one on in Alert rules
+          No enabled alert rule uses the watchlist, so a sighting of someone listed here alerts nobody. A site administrator turns one on in <Link to="/admin/rules">Alert rules</Link>
           (an identity rule with the watchlist as its condition).
         </p>
       ) : null}

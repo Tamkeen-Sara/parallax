@@ -33,7 +33,7 @@ import time
 import uuid
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from parallax.core.labels import ATTRIBUTES
 from parallax.core.schemas import Severity
@@ -57,6 +57,17 @@ ATTIRE_TERMS = frozenset(
 
 class RuleError(ValueError):
     """A rule that cannot be saved; the message says what to change."""
+
+
+def _reason(e: ValidationError) -> str:
+    """The validation errors as plain sentences an administrator can act on, each naming the field
+    it concerns when there is one, without pydantic's type codes and links."""
+    out = []
+    for err in e.errors():
+        msg = str(err.get("msg", "")).removeprefix("Value error, ")
+        where = ".".join(str(x) for x in err.get("loc", ()))
+        out.append(f"{where}: {msg}" if where else msg)
+    return "; ".join(out)
 
 
 def _words(value: Any) -> list[str]:
@@ -201,6 +212,8 @@ class RuleBook:
     def save(self, data: dict[str, Any], who: str) -> AlertRule:
         try:
             rule = AlertRule(**{**data, "updated_by": who, "updated_at": time.time()})
+        except ValidationError as e:
+            raise RuleError(_reason(e)) from e
         except ValueError as e:
             raise RuleError(str(e)) from e
         before = self.get(rule.rule_id)

@@ -81,6 +81,16 @@ def test_a_new_site_gets_the_default_rules_and_edits_are_logged(tmp_path):
     assert kinds.count("alert_rule_saved") == 1 and kinds.count("alert_rule_deleted") == 1
 
 
+def test_a_refused_rule_says_what_to_change_in_one_plain_line(tmp_path):
+    book = RuleBook(_ctx(tmp_path))
+    with pytest.raises(RuleError) as e:
+        book.save({"name": "Gate", "kind": "movement", "condition": {"type": "loitering"}}, "sadm01")
+    assert str(e.value) == "a movement rule needs camera_id"
+    with pytest.raises(RuleError) as e:
+        book.save({"name": "Gate", "kind": "health", "condition": {"check": "offline"}, "cooldown_s": -1}, "sadm01")
+    assert str(e.value).startswith("cooldown_s: ") and "\n" not in str(e.value) and "errors.pydantic" not in str(e.value)
+
+
 # Matching.
 
 

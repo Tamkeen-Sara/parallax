@@ -904,6 +904,29 @@ export interface LabelQuality {
   retraining_note: string | null;
 }
 
+export type RuleKind = "anomaly" | "identity" | "movement" | "analytics" | "health";
+
+export interface Recipient {
+  pseudonym?: string | null;
+  role?: string | null;
+  channels: ("web" | "push")[];
+  min_severity: Severity;
+}
+
+/** A per site alert rule (store kind alert_rule). The condition's fields depend on the kind. */
+export interface AlertRule {
+  rule_id: string;
+  name: string;
+  kind: RuleKind;
+  condition: Record<string, unknown>;
+  severity: Severity;
+  cooldown_s: number;
+  recipients: Recipient[];
+  enabled: boolean;
+  updated_by: string;
+  updated_at: number;
+}
+
 /** One watched identity. Times are wall clock Unix seconds, not footage time. */
 export interface WatchEntry {
   global_id: string;
@@ -1087,6 +1110,10 @@ export const api = {
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
   siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
   identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
+  alertRules: () => request<AlertRule[]>("/api/alert-rules"),
+  saveRule: (r: Partial<AlertRule>) =>
+    r.rule_id ? request<AlertRule>(`/api/alert-rules/${enc(r.rule_id)}`, { method: "PUT", body: JSON.stringify(r) }) : request<AlertRule>("/api/alert-rules", json(r)),
+  deleteRule: (id: string) => request<{ deleted: string }>(`/api/alert-rules/${enc(id)}`, { method: "DELETE" }),
   labelReleases: () => request<{ releases: LabelRelease[] }>("/api/label/releases"),
   labelRelease: (id: string) => request<LabelRelease>(`/api/label/releases/${enc(id)}`),
   labelQuality: () => request<LabelQuality>("/api/label/quality"),

@@ -1,5 +1,5 @@
 // Role based routing: what each kind of user sees first, and what they cannot open.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -66,6 +66,16 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
       }
       if (url.startsWith("/api/analytics"))
         return ok({ site_id: "meva_a", data_from: 1520438400, data_to: 1520611200, has_truth: true, has_timetable: false, analytics: [] });
+      if (url.startsWith("/api/alert-rules") && (init?.method === "POST" || init?.method === "PUT")) {
+        const b = JSON.parse(String(init.body));
+        if (/scarf/.test(b.name)) return new Response(JSON.stringify({ detail: "Alert rules may not use attire (headscarf)." }), { status: 400 });
+        return ok({ rule_id: "rule-new", updated_by: "sadm01", updated_at: 1765300000, ...b });
+      }
+      if (url.startsWith("/api/alert-rules"))
+        return ok([
+          { rule_id: "default-anomaly", name: "Confirmed anomalies", kind: "anomaly", condition: { statuses: ["confirmed", "abnormal"] }, severity: "high", cooldown_s: 0, recipients: [{ role: "operator", channels: ["web"], min_severity: "info" }], enabled: true, updated_by: "system", updated_at: 1765200000 },
+          { rule_id: "gate", name: "Gate loitering", kind: "movement", condition: { camera_id: "G340", type: "loitering", dwell_s: 60 }, severity: "medium", cooldown_s: 300, recipients: [], enabled: false, updated_by: "sadm01", updated_at: 1765200000 },
+        ]);
       if (url.startsWith("/api/watchlist/history"))
         return ok([{ seq: 7, ts: 1765300000, kind: "watchlist_added", actor: "opa01", payload: { global_id: "P2", reason: "reported at the gate", via: "identity" } }]);
       if (url.startsWith("/api/watchlist") && init?.method === "POST") {
@@ -325,6 +335,45 @@ describe("roles", () => {
       const post = calls.find(([u, i]) => u.startsWith("/api/watchlist") && i?.method === "POST");
       expect(post && JSON.parse(String(post[1]?.body))).toMatchObject({ global_id: "P5", reason: "seen taking bags from the store", via: "photo" });
     });
+  });
+
+  it("lists the alert rules in plain words and saves a new movement rule", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/admin/rules");
+    await waitFor(() => expect(screen.getByText("Gate loitering")).toBeTruthy());
+    expect(screen.getByText("someone stays over 60 s on Bus stop")).toBeTruthy();
+    expect(screen.getByText("nobody")).toBeTruthy();
+    expect(screen.getByText("operators by web")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New rule" }));
+    const form = within(screen.getByRole("form", { name: "New alert rule" }));
+    fireEvent.change(form.getByLabelText("Name"), { target: { value: "Gate after hours" } });
+    fireEvent.change(form.getByLabelText("Kind"), { target: { value: "movement" } });
+    fireEvent.change(form.getByLabelText("Camera"), { target: { value: "G340" } });
+    fireEvent.change(form.getByLabelText("Movement"), { target: { value: "after_hours" } });
+    fireEvent.change(form.getByLabelText(/^Open hours/), { target: { value: "7.5, 18" } });
+    fireEvent.change(form.getByLabelText(/^Zone/), { target: { value: "0,0; 100,0; 100,80" } });
+    fireEvent.click(form.getByRole("button", { name: "Save rule" }));
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls;
+      const post = calls.find(([u, i]) => u.startsWith("/api/alert-rules") && i?.method === "POST");
+      expect(post && JSON.parse(String(post[1]?.body))).toMatchObject({
+        name: "Gate after hours", kind: "movement", condition: { camera_id: "G340", type: "after_hours", hours: [7.5, 18], zone: [[0, 0], [100, 0], [100, 80]] },
+      });
+    });
+  });
+
+  it("shows why the server refused a rule and keeps the rules from an operator", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/admin/rules");
+    await waitFor(() => expect(screen.getByText("Gate loitering")).toBeTruthy());
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]);
+    fireEvent.change(within(screen.getByRole("form", { name: "Edit Gate loitering" })).getByLabelText("Name"), { target: { value: "Headscarf at the gate" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/may not use attire/));
+    cleanup();
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/admin/rules");
+    await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
   });
 
   it("does not offer the watchlist to a viewer", async () => {
