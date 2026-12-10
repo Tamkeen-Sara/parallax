@@ -297,3 +297,7 @@ The site analytics (occupancy, flows between cameras, dwell, activity counts, un
 ## 2026-12-10 13:58 (PKT): Insights classes screen on a synthetic week of classes
 
 The class analytics (attendance against the timetable, late arrivals, early exits, phones and heads down, teacher activity, room state, corridor flows) had no screen and no data to show before campus data is connected. A new command writes an invented week of classes for pseudonymous synthetic students into a site marked synthetic, and the new classes screen lists every class with its figures, opens one to show what was visible over the class, and says on every view that these records are invented and are not results. Room state also no longer counts an unobserved night as an empty room.
+
+## 2026-12-10 14:19 (PKT): Serving without the live pipeline needs no footage
+
+The server refused to start for a site whose footage was not on this machine even when asked not to run the live pipeline, which blocked showing a stored site or the synthetic classes site. The footage check now runs only when the live pipeline will read footage.

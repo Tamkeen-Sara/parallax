@@ -92,7 +92,9 @@ def serve(
     contexts = []
     for site in sites:
         settings = load_settings(site)
-        ensure_footage(settings)
+        if live:
+            # Only the live pipeline reads footage; serving a store without it, or a site of records only, needs none.
+            ensure_footage(settings)
         if settings.reid.site_calibration and not Path(settings.reid.site_calibration).exists():
             typer.echo(f"No site calibration yet for {settings.site}; calibrating Module 2 on the first recording day.")
             calibrate_site(site)
