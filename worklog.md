@@ -301,3 +301,7 @@ The class analytics (attendance against the timetable, late arrivals, early exit
 ## 2026-12-10 14:19 (PKT): Serving without the live pipeline needs no footage
 
 The server refused to start for a site whose footage was not on this machine even when asked not to run the live pipeline, which blocked showing a stored site or the synthetic classes site. The footage check now runs only when the live pipeline will read footage.
+
+## 2026-12-10 14:32 (PKT): C10 agent run, thinking model and tool choice
+
+The third Kaggle run started vLLM correctly, but every request was rejected because the client demanded a tool call, which vLLM enforces as strict JSON, and Qwen3 opens every answer with its thinking; each case then fell back to the scripted planner, so that run's numbers are not agent results and are not recorded. The client now lets the model choose its tool calls, gives it room to think, reads tool calls written in the reply text when the server does not parse them, and keeps the thinking out of the logged reply.
