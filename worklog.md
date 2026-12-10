@@ -421,3 +421,7 @@ The audit of site B found pages that still spoke as if every site had a floor pl
 ## 2026-12-11 02:20 (PKT): C4 face models checked against their published number
 
 Before trusting the face channel, the face detector and face embedding it uses had to be shown to work as their authors report. Run on the standard LFW face verification benchmark on a Kaggle machine, with our own detector finding every face instead of the benchmark's ready-made boxes, the pair reached 99.47 percent accuracy against a published 99.40, so C4 is done and recorded in the components table.
+
+## 2026-12-11 02:55 (PKT): CHIRLA licence row checked against its dataset card
+
+The licence register named the wrong authors for CHIRLA and had never been checked against the source. The row now cites the paper correctly, is dated as read, and is tagged for research only, because the dataset card rules out deployments that watch real people without consent. A note explains why training, the official benchmark and the replayed demo site are inside that limit and what a product must never do with this dataset.

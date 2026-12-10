@@ -94,7 +94,7 @@ trained on them are tagged `research` unless their terms say otherwise.
 
 | Ids | Name | Version | Licence | Tag | Used in | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| `chirla`, `chirla_train` | CHIRLA (Bort et al., Scientific Data 2025) | release on Hugging Face | CC BY 4.0, access conditions on the dataset page | product | Main rehearsal site, Module 2 training split | unverified |
+| `chirla`, `chirla_train` | CHIRLA (Dominguez-Dager et al., Scientific Data 2026, doi 10.1038/s41597-025-06425-3) | `bdager/CHIRLA` on Hugging Face, gated | CC BY 4.0, with an out of scope use clause read from the dataset card (see the note below) | research | Demo site B, Module 2 training split, C3 benchmark | 2026-12-11 |
 | `market1501`, `market-1501` | Market-1501 | v15.09.15 | Research use only | research | Module 2 appearance training | unverified |
 | `celeb_reid`, `celebreid`, `celeb-reid` | Celeb-reID | official release | Research use only | research | Module 2 clothing change training | unverified |
 | `prcc` | PRCC | official release | Research use, agreement required | research | Cloth change and season tests | unverified |
@@ -123,6 +123,17 @@ trained on them are tagged `research` unless their terms say otherwise.
 | `pa100k`, `pa-100k` | PA-100K pedestrian attributes | release | Research use only | research | C9 attribute benchmark | unverified |
 | `rapv2`, `rap` | RAP v2 pedestrian attributes | release | Research use, agreement required | research | C9 alternative benchmark | unverified |
 | `peta` | PETA pedestrian attributes | release | Research use | research | C9 alternative benchmark | unverified |
+
+CHIRLA use clause. The dataset card lists as out of scope "any deployment aimed at surveillance,
+identification, or monitoring of real people without explicit consent or where it violates privacy
+or law", and warns against claims of demographic fairness or broad generalisation, since it holds
+22 people in one indoor office. Parallax uses CHIRLA in three ways, all of them research on
+recorded data with the consent its authors obtained: training and scoring the Module 2 appearance
+model, the C3 benchmark run on the official protocol, and the public demo site B, which replays
+the recordings to show the platform and never watches anyone live. None of these is a deployment
+on real people. A product built from Parallax must not be trained on CHIRLA or ship it, and no
+result on CHIRLA may be presented as evidence of fairness across people or of performance on the
+campus. This reading still needs the supervisor's agreement.
 
 ## Keeping the register current
 
