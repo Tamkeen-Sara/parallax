@@ -152,3 +152,16 @@ def test_api_lists_and_computes_every_analytic(tmp_path):
     assert client.get("/api/analytics/nothing").status_code == 404
     assert client.get("/api/analytics/occupancy", params={"ts_from": 10, "ts_to": 5}).status_code == 400
     assert client.get("/api/analytics/occupancy", params={"bin_s": 1}).status_code == 400
+
+
+def test_ground_truth_wording_follows_the_site(tmp_path):
+    """Site A names the MEVA truth; a site without truth files (site B) never mentions MEVA, and no
+    sentence starts with a bare None, which the page audit counts as a placeholder."""
+    from parallax.analytics import public
+
+    with_truth, without = _ctx(tmp_path / "a"), _ctx(tmp_path / "b", truth=False)
+    for name in public.CATALOGUE:
+        a, b = public.ground_truth(with_truth, name), public.ground_truth(without, name)
+        assert not a.startswith("None") and not b.startswith("None")
+        assert "MEVA" not in b and "MEVID" not in b
+    assert "MEVA" in public.ground_truth(with_truth, "flows")

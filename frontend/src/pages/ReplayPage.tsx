@@ -20,6 +20,14 @@ const SPEEDS = [1, 5, 20, 60];
 function FlatTrail({ layout, trail, active }: { layout: SiteLayout; trail: Trail; active: string | null }) {
   const xs = [...layout.cameras.map((c) => c.x), ...trail.points.map((p) => p[0])];
   const zs = [...layout.cameras.map((c) => c.z), ...trail.points.map((p) => p[1])];
+  if (xs.length === 0) {
+    // A site without camera positions (no site model or floor plan yet) has nothing to place.
+    return (
+      <p className="muted small replay-flat-none">
+        This site has no camera positions or floor plan yet, so the path cannot be drawn from above. The list of sightings shows it camera by camera.
+      </p>
+    );
+  }
   const pad = 10;
   const [x0, x1, z0, z1] = [Math.min(...xs) - pad, Math.max(...xs) + pad, Math.min(...zs) - pad, Math.max(...zs) + pad];
   const line = (pts: [number, number][]) => pts.map((p) => p.join(",")).join(" ");

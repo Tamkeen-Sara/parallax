@@ -13,7 +13,7 @@ same page reads site A (`meva_a`), site B (`chirla_b`) or the classes site. The 
 this map (page to route to handler) was produced with a script over `frontend/src` and the route
 decorators; every call the frontend makes resolves to a route that exists.
 
-## Status on 11 December 2026
+## Status on 11 December 2026 (updated after the site B cache)
 
 | Item | Status | Where |
 |---|---|---|
@@ -22,15 +22,16 @@ decorators; every call the frontend makes resolves to a route that exists.
 | "Change vs pinned" only for metrics that regressed | fixed: the runner stores the pinned version's metrics, so every metric shows its change | Evaluation |
 | Training and Registry reading an empty registry on the laptop | fixed earlier: the server reads the real registry and `results/` | Models, Training |
 | Live wall asked for frames of cameras whose recording had not started and logged 404s | fixed: such a camera answers 204 and the tile says it is waiting for footage | Live wall |
-| Site B detector and pose were ground-truth sidecar files | stand-in, being replaced: an RF-DETR and RTMPose cache for site B is built on Kaggle | Every site B page |
-| Site B agent configured for a hosted API | being replaced by the local Qwen3 model, as on site A | Ask, Cases |
+| Site B detector and pose were ground-truth sidecar files | fixed: site B replays an RF-DETR and RTMPose cache built on Kaggle, and its health lists no stand-in | Every site B page |
+| Site B agent configured for a hosted API | fixed: the local Qwen3 model, as on site A | Ask, Cases |
+| The web app ignored `?site=` in the page address, so a link to site B opened site A | fixed: the address chooses the site | Every page |
 
 ## Monitor
 
 | Page | Field | Route | Producer | Status |
 |---|---|---|---|---|
 | Live wall `/monitor/live` | Camera tiles | `/api/snapshot/{camera}`, `/api/cameras` | `live/runtime.py` latest frame per camera | real |
-| | Boxes, ids on tiles | websocket `tracks` | perception (RF-DETR, ByteTrack, RTMPose) then `modules/reid` | real on site A; stand-in boxes on site B until its cache lands |
+| | Boxes, ids on tiles | websocket `tracks` | perception (RF-DETR, ByteTrack, RTMPose) then `modules/reid` | real on both sites |
 | | People in view now | websocket `tracks` | `modules/reid/module.py` verdicts (known, unknown, ambiguous) | real |
 | | Open alerts | `/api/events`, websocket `event_update` | `modules/anomaly/module.py` Tier 1 and Tier 2, `alerts/engine.py` | real |
 | | Tier counts, frame rate | `/api/metrics/live` | `live/runtime.py` metrics | real |

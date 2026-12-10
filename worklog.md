@@ -413,3 +413,7 @@ The first run of the per-site evaluation command spent ninety minutes rendering 
 ## 2026-12-11 02:10 (PKT): Face channel measured on site B and turned on there
 
 The face channel had been wired into Module 2 with weight 0, so it could not change any decision until it was measured. A sweep on site B's real perception cache showed that a face weight of 2 cuts identities that mix two people from 26 percent to about 2 percent and raises IDF1 from 0.57 to 0.60, at the cost of a few more split identities. Site B now uses weight 2, site A stays at 0 until it has identity truth, and the results file records that no setting yet keeps a person's id from one day to the next.
+
+## 2026-12-11 02:16 (PKT): Site B pages stop describing site A
+
+The audit of site B found pages that still spoke as if every site had a floor plan and identity truth: catalogue texts began with the word None, the analytics pages said ground truth was missing on a site that has it, and the replay map drew an empty square. These texts now follow the site that is open, the replay page explains in one sentence why no map can be drawn, and site calibration can use its own throwaway database even when the site forbids development stand-ins.

@@ -40,13 +40,13 @@ CATALOGUE: dict[str, dict[str, str]] = {
         "title": "Flows between cameras",
         "unit": "people",
         "source": "Module 2 identities: consecutive sightings of one id on two different cameras",
-        "ground_truth": "None yet. P3 measures transitions against the MEVA GPS logs; this is a monitor until then",
+        "ground_truth": "No ground truth yet: P3 measures transitions against the MEVA GPS logs, and until then this is a monitor",
     },
     "dwell": {
         "title": "Dwell time per zone",
         "unit": "seconds",
         "source": "Module 2 tracklets grouped into visits per zone (reid.zones, or one zone per camera)",
-        "ground_truth": "None yet. P3 measures paths against the MEVA GPS logs; this is a monitor until then",
+        "ground_truth": "No ground truth yet: P3 measures paths against the MEVA GPS logs, and until then this is a monitor",
     },
     "activity_counts": {
         "title": "Activity counts",
@@ -58,21 +58,40 @@ CATALOGUE: dict[str, dict[str, str]] = {
         "title": "Unknown person rate",
         "unit": "share of decided tracklets",
         "source": "Module 2 verdicts on tracklets: known, unknown (new provisional id), ambiguous, or not yet decided",
-        "ground_truth": "None. MEVID labels only a subset of the people in view, so a true unknown rate is not defined",
+        "ground_truth": "Not checkable here: MEVID labels only a subset of the people in view, so a true unknown rate is not defined",
     },
     "camera_health": {
         "title": "Camera health",
         "unit": "seconds observed, incidents",
         "source": "Activity summaries (windows a camera produced), dropped feeds in the event log and health alerts",
-        "ground_truth": "None. Health is measured from the pipeline itself",
+        "ground_truth": "Not needed: health is measured from the pipeline itself",
     },
 }
+
+
+# The ground truth sentences above describe MEVA site A, whose truth files the site names in
+# analytics.truth_dir. A public site without them (such as CHIRLA, site B) gets these instead.
+WITHOUT_TRUTH: dict[str, str] = {
+    "occupancy": "No occupancy truth on this site, so this is a monitor",
+    "flows": "No path truth on this site, so this is a monitor",
+    "dwell": "No path truth on this site, so this is a monitor",
+    "activity_counts": "No activity labels on this site, so only Module 1 events are counted",
+    "unknown_rate": "Not checked on this site: its identity truth is scored by the Module 2 suite, not by this analytic",
+    "camera_health": "Not needed: health is measured from the pipeline itself",
+}
+
+
+def ground_truth(ctx: Any, name: str) -> str:
+    """What this analytic is checked against on this site, in one sentence."""
+    if getattr(ctx.settings.analytics, "truth_dir", None):
+        return CATALOGUE[name]["ground_truth"]
+    return WITHOUT_TRUTH.get(name, CATALOGUE[name]["ground_truth"])
 
 
 def _frame(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional[float], **extra: Any) -> dict[str, Any]:
     meta = CATALOGUE[name]
     return {"analytic": name, "title": meta["title"], "unit": meta["unit"], "site_id": ctx.settings.site,
-            "ts_from": ts_from, "ts_to": ts_to, "source": meta["source"], "ground_truth": meta["ground_truth"], **extra}
+            "ts_from": ts_from, "ts_to": ts_to, "source": meta["source"], "ground_truth": ground_truth(ctx, name), **extra}
 
 
 def _tracklets(ctx: Any, ts_from: Optional[float], ts_to: Optional[float], camera_id: Optional[str] = None) -> list[dict[str, Any]]:

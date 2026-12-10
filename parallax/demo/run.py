@@ -65,6 +65,9 @@ def calibrate_site(site: str, calibration_days: int = 1, out: Optional[str] = No
     settings.store.url = f"sqlite:///{tmp}/p.db"
     settings.store.evidence_dir = str(tmp / "evidence")
     settings.store.eventlog_path = str(tmp / "log.jsonl")
+    # This throwaway store holds nothing the site keeps (only thresholds leave the calibration),
+    # so SQLite here does not stand in for the site's PostgreSQL store and strict mode allows it.
+    settings.allow_standins = sorted({*settings.allow_standins, "store:sqlite"})
     settings.live.realtime = False
     target = out or settings.reid.site_calibration or "runs/calibration/site.json"
     settings.reid.site_calibration = None
