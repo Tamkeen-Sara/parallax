@@ -1,0 +1,145 @@
+{
+  "title": "C5 keypoint gap of the gait model on CHIRLA (HRNet against RTMPose)",
+  "module": "reid",
+  "description": "OpenGait's published SkeletonGait checkpoint (trained on GREW keypoints from HRNet, not fine-tuned) fed with keypoints from HRNet-W32, the estimator of its training data, and from RTMPose, the estimator Parallax runs, on the same ground-truth boxes of CHIRLA (15 recordings, 3 cameras, 3 days). Day 1 calibrates; later days are queries against other cameras. This is our own measurement on CHIRLA and is not compared with the paper's GREW number, because GREW needs a licence agreement (team decision, 10 December 2026). Rank-1 and mAP are fractions.",
+  "source": "Kaggle kernel tamkeensara/c5-keypoint-gap-chirla, code commit 47199fa; gait bundle 2026.11.11-053253, appearance bundle 2026.11.10-181557",
+  "tables": [
+    {
+      "title": "Cross-camera retrieval with each pose estimator",
+      "columns": [
+        "Stratum",
+        "Channel",
+        "Queries (HRNet)",
+        "Rank-1 (HRNet)",
+        "mAP (HRNet)",
+        "Queries (RTMPose)",
+        "Rank-1 (RTMPose)",
+        "mAP (RTMPose)",
+        "Rank-1 gap (RTMPose less HRNet)"
+      ],
+      "rows": [
+        [
+          "same day",
+          "gait",
+          190,
+          0.542,
+          0.409,
+          192,
+          0.448,
+          0.358,
+          -0.094
+        ],
+        [
+          "same day",
+          "appearance",
+          190,
+          0.989,
+          0.983,
+          192,
+          0.99,
+          0.984,
+          0.001
+        ],
+        [
+          "same day",
+          "fused",
+          190,
+          0.989,
+          0.983,
+          192,
+          0.99,
+          0.984,
+          0.001
+        ],
+        [
+          "cross day",
+          "gait",
+          171,
+          0.193,
+          0.192,
+          174,
+          0.236,
+          0.198,
+          0.043
+        ],
+        [
+          "cross day",
+          "appearance",
+          171,
+          0.357,
+          0.386,
+          174,
+          0.356,
+          0.387,
+          -0.001
+        ],
+        [
+          "cross day",
+          "fused",
+          171,
+          0.357,
+          0.386,
+          174,
+          0.356,
+          0.387,
+          -0.001
+        ]
+      ]
+    },
+    {
+      "title": "How far RTMPose joints sit from HRNet joints on the same person and frame",
+      "columns": [
+        "Joint group",
+        "Median distance, share of box height"
+      ],
+      "rows": [
+        [
+          "All joints",
+          0.0225
+        ],
+        [
+          "Shoulders",
+          0.0181
+        ],
+        [
+          "Hips",
+          0.0452
+        ],
+        [
+          "Knees",
+          0.0343
+        ],
+        [
+          "Ankles",
+          0.0524
+        ]
+      ]
+    },
+    {
+      "title": "Gait calibration on day 1",
+      "columns": [
+        "Pose estimator",
+        "Gait equal error rate",
+        "Fitted gait weight in the fusion"
+      ],
+      "rows": [
+        [
+          "HRNet",
+          0.4534,
+          -0.706
+        ],
+        [
+          "RTMPose",
+          0.4085,
+          -0.345
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "38766 person boxes were scored by both estimators. The keypoint shift check flagged no body proportion; the largest shift is mean confidence (-0.287 reference spreads).",
+    "Gait is close to chance on CHIRLA with either estimator (equal error rate 0.41 and 0.45, chance is 0.5), and the fusion fitted a negative gait weight, which is clipped to zero, so fused retrieval equals appearance alone.",
+    "The appearance bundle 2026.11.10-181557 was fine-tuned on CHIRLA, so its appearance numbers here are flattered and are not a clean CHIRLA result; they are shown only to set gait beside a strong channel.",
+    "One run per estimator, about 190 same-day and 170 cross-day queries."
+  ]
+}

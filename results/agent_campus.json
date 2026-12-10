@@ -1,7 +1,7 @@
 {
-  "title": "Agent and end-to-end run on the campus site",
+  "title": "Agent and end-to-end run on the public demo site 'campus' (CHIRLA and CUHK Avenue)",
   "module": "orchestrator",
-  "description": "parallax demo run on the 5-camera campus site with Groq (openai/gpt-oss-120b, fallback qwen/qwen3.8-27b). Evidential soundness: share of explanation sentences that cite only verified claims. Replay: cases re-run from the hash-chained log alone.",
+  "description": "parallax demo run on the public 5-camera demo site named 'campus' (CHIRLA office cameras and the CUHK Avenue walkway; data_class public, no footage from the real campus) with Groq (openai/gpt-oss-120b, fallback qwen/qwen3.8-27b). Evidential soundness: share of explanation sentences that cite only verified claims. Replay: cases re-run from the hash-chained log alone.",
   "source": "runs/campus_check/report.json",
   "tables": [
     {

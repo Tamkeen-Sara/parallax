@@ -341,3 +341,7 @@ The project's recorded results lived in JSON files that only the training page p
 ## 2026-12-10 19:05 (PKT): Each site keeps its own clock, path answers open the replay, footage plays beside a records-only site
 
 When one server held two sites with different time zones, the site loaded last set the clock for both, so the agent told site A's times in Pakistan time. Each request and background thread now reads the zone of its own site. An answer about where someone went now opens the replay of that path across cameras instead of a clip from one camera, and a records-only site such as the invented week of classes no longer stops the other site's footage from playing.
+
+## 2026-12-10 20:06 (PKT): C5 keypoint gap measured on CHIRLA
+
+The gait model was trained on keypoints from HRNet, while Parallax feeds it keypoints from RTMPose, so we ran the published SkeletonGait checkpoint on the same CHIRLA people with both estimators. RTMPose joints sit about 2 percent of body height away from HRNet's, which costs gait about 9 points of same-day Rank-1, but gait is near chance across days with either estimator and the fusion gives it no weight, so on CHIRLA the identity decision rests on appearance alone. The demo site called campus is also now described as what it is, public CHIRLA and Avenue footage.
