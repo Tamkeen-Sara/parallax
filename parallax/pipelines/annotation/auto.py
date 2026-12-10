@@ -289,8 +289,8 @@ def run_perception(ctx: Context, opts: AutoOptions, windows: dict[str, tuple[flo
     # (a long-stay chunk always remembers the chunk before it).
     original_update = reid.builder.update
 
-    def update_and_note(obs, crops, embs):
-        closed = original_update(obs, crops, embs)
+    def update_and_note(obs, crops, embs, faces=None):
+        closed = original_update(obs, crops, embs, faces)
         for seg in closed:
             nxt = reid.builder.active.get((seg.camera_id, seg.local_track_id))
             if nxt is not None and nxt.prev_tracklet is None:

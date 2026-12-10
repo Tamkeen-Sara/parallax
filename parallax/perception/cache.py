@@ -252,7 +252,7 @@ class CachedPerception:
         self.cache.current_frame = f
         persons = [Observation(**{**p, "ts": frame.ts, "frame_idx": frame.frame_idx}) for p in f["persons"]]
         objects = [ObjectObservation(**{**o, "ts": frame.ts, "frame_idx": frame.frame_idx}) for o in f.get("objects", [])]
-        return PerceptionResult(frame, persons, objects, {"detect": 0.0, "track": 0.0, "pose": 0.0})
+        return PerceptionResult(frame, persons, objects, {"detect": 0.0, "track": 0.0, "pose": 0.0}, dict(f.get("channels") or {}))
 
 
 class CachedEmbedder:

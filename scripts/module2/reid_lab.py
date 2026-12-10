@@ -97,7 +97,7 @@ def _replay(module, sessions: list[list[dict]], days: Optional[int] = None, live
             img = images.setdefault(shape, np.zeros((*shape, 3), np.uint8))
             persons = [Observation(**p) for p in f["persons"]]
             module.embedder.next = f["embs"]
-            fc = FrameContext(f["camera_id"], f["frame_idx"], f["ts"], img, persons, [])
+            fc = FrameContext(f["camera_id"], f["frame_idx"], f["ts"], img, persons, [], channels=dict(f.get("channels") or {}))
             module.on_frame(fc)
             if live is not None:
                 for o in persons:

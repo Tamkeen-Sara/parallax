@@ -226,7 +226,7 @@ class Runtime:
     def process(self, fr) -> None:
         t0 = time.perf_counter()
         res = self.perception(fr)
-        fc = FrameContext(fr.camera_id, fr.frame_idx, fr.ts, fr.image, res.persons, res.objects)
+        fc = FrameContext(fr.camera_id, fr.frame_idx, fr.ts, fr.image, res.persons, res.objects, channels=res.channels)
         t1 = time.perf_counter()
         self.reid.on_frame(fc)
         t2 = time.perf_counter()

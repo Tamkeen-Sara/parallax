@@ -393,3 +393,7 @@ The 3D libraries were meant to load only on 3D pages after the first paint, but 
 ## 2026-12-11 01:35 (PKT): One evaluation command per site that writes its own results table
 
 Phase A asks for a single command per real site that runs every evaluation suite and records the numbers where the Results page and the report can find them. Sites A and B are now listed by id, so the command accepts the site's name, and a run on either writes a results table and keeps one line per site in the results index with the run id and the code commit. The orchestrator suite now leaves out cases closed by the scripted planner, since those are not the reasoning agent and must never be reported as results.
+
+## 2026-12-11 01:40 (PKT): A face channel for Module 2, off until it is measured
+
+Module 2 matched people on clothing and gait only, although the perception cache already held a face vector whenever a clear face was visible. Each tracklet now keeps the mean of its clear, unoverlapped faces, each identity learns a face profile that survives a restart, and a match can weigh the face beside appearance and gait, without fading over time because a face does not change with clothes. The weight stays at zero until a replay on site B shows the channel helps, which is the next measurement.

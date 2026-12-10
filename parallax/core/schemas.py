@@ -102,9 +102,11 @@ class IdentityVerdictKind(str, Enum):
 class ChannelScores(BaseModel):
     appearance: Optional[float] = None
     gait: Optional[float] = None
+    face: Optional[float] = None
     fused: Optional[float] = None
     appearance_weight: float = 1.0
     gait_weight: float = 0.0
+    face_weight: float = 0.0
     route: str = "appearance"
 
 

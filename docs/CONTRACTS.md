@@ -69,6 +69,15 @@ class Module:
     def status(self) -> dict                                      # shown in the admin registry view
 ```
 
+`FrameContext.channels` carries the extra per-person channels of the frame by name, in the cache's
+form `{rows, vecs, scores?}` (rows index `persons`). The live runtime fills it from
+`PerceptionResult.channels`, which `CachedPerception` copies from the served cache frame. Module 2
+reads `face` from it: `TrackletData.face` is the mean of a tracklet's clear faces (score at least
+`reid.face_min_score`, at least `reid.face_min_count` of them) and `face_reliability` its trust from 0
+to 1. `ChannelScores` reports `face` and `face_weight` beside appearance and gait, and the route
+`face-led` when the face carried the match. The channel weighs nothing until a site sets
+`reid.face_weight_max` above 0.
+
 ## 4. Evaluation suites
 
 A suite is a YAML file in `configs/suites/`. The runner loads every suite, calls the evaluator

@@ -83,6 +83,17 @@ class ReIDConfig(BaseModel):
     gait_min_walking_frames: int = 12
     gait_min_keypoint_conf: float = 0.35
     gait_weight_max: float = 0.7
+    face_weight_max: float = Field(
+        default=0.0,
+        ge=0.0,
+        description=(
+            "Largest weight the face channel takes in a match, beside appearance (weight up to 1) and gait. A face does not "
+            "change with clothes, so its weight does not fade with the time since the person was last seen. 0 turns the "
+            "channel off; it stays off until a site measurement shows it helps (M1)"
+        ),
+    )
+    face_min_count: int = Field(default=2, ge=1, description="Usable faces a tracklet needs before it carries a face vector")
+    face_min_score: float = Field(default=0.8, ge=0.0, le=1.0, description="Face detector score below which a face is not used")
     gait_memo: Optional[str] = Field(
         default=None,
         description=(

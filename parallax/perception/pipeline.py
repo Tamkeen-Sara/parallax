@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 
@@ -22,6 +22,9 @@ class PerceptionResult:
     persons: list[Observation]
     objects: list[ObjectObservation]
     latency_ms: dict[str, float] = field(default_factory=dict)
+    # Extra per-person channels of this frame (``parallax.perception.channels``), by channel name:
+    # {"rows": indices into ``persons``, "vecs": one vector per row, "scores": optional}.
+    channels: dict[str, Any] = field(default_factory=dict)
 
 
 class Perception:

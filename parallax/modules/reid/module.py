@@ -82,6 +82,22 @@ def evidence_crop(image: np.ndarray, max_height: int) -> np.ndarray:
     return cv2.resize(image, (max(1, round(w * scale)), max_height), interpolation=cv2.INTER_AREA)
 
 
+
+def frame_faces(fc) -> Optional[list]:
+    """The face channel of a frame as one (unit vector, score) pair or None per person, or None when
+    the frame carries no face records at all (no face channel, or nobody's face was found)."""
+    rec = (fc.channels or {}).get("face")
+    if not rec:
+        return None
+    out: list = [None] * len(fc.persons)
+    scores = rec.get("scores") or [1.0] * len(rec["rows"])
+    for row, vec, score in zip(rec["rows"], rec["vecs"], scores):
+        if 0 <= int(row) < len(out):
+            v = np.asarray(vec, np.float32)
+            out[int(row)] = (v / max(float(np.linalg.norm(v)), 1e-9), float(score))
+    return out
+
+
 class ReIDModule(Module):
     name = "reid"
 
@@ -261,7 +277,7 @@ class ReIDModule(Module):
             for j, i in enumerate(due):
                 embs[i] = got[j]
             self.stats["embed_ms"] = (time.perf_counter() - t0) * 1000
-            split = self.builder.update(fc.persons, crops, embs)
+            split = self.builder.update(fc.persons, crops, embs, frame_faces(fc))
             self.stats["purity_splits"] += len(split)
             closed += split
         closed += self.builder.expire(now, self.ctx.settings.perception.track_lost_seconds + 0.5, fc.camera_id)
