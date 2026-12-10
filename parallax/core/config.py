@@ -188,8 +188,10 @@ class AgentConfig(BaseModel):
     max_rounds: int = 8
     max_seconds: float = 60.0
     max_cost_usd: float = 0.05
-    input_cost_per_mtok: float = 1.0
-    output_cost_per_mtok: float = 5.0
+    # US dollars per million tokens. A local model costs nothing per token, so the default is 0 and the
+    # cost budget never stops it; rounds and time bound it instead. A site on a hosted API sets its prices.
+    input_cost_per_mtok: float = 0.0
+    output_cost_per_mtok: float = 0.0
 
 
 class ActivityConfig(BaseModel):

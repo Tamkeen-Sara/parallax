@@ -325,3 +325,7 @@ The two stage CLIP-ReID reproduction matched the paper on Market-1501, but it wa
 ## 2026-12-10 16:04 (PKT): First real run of the local reasoning agent (C10)
 
 After the tool call fix, Qwen3-8B on a Kaggle GPU decided all ten uncertain cases on MEVA site A, with no failed request and no fallback to the scripted planner. It abstained on half of them, two of its eleven explanation sentences cited claims that were not verified and were removed by the guardrail, and all ten cases replayed exactly from the log. The files first read for this run were left over from the previous failed run, so this run's outputs were downloaded again into their own folder before anything was recorded.
+
+## 2026-12-10 17:06 (PKT): Local models no longer charged against the cost budget
+
+The agent's cost budget priced every token at hosted API rates by default, so a local model that costs nothing per token could still be stopped, which happened to one case in the first real run on site A. Token prices now default to zero and only a site that uses a hosted API sets them, so local runs are bounded by their round and time limits.
