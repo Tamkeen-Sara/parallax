@@ -652,6 +652,14 @@ export function setCurrentSite(site: string | null): void {
   writeSiteCookie(site);
 }
 
+// A page address that names a site (?site=chirla_b), as the server suggests at startup and as a
+// shared link carries, chooses that site for the tab, the same as switching to it in the app.
+export function adoptSiteFromAddress(search: string): void {
+  const named = new URLSearchParams(search).get("site");
+  if (named && named !== chosenSite) setCurrentSite(named);
+}
+if (typeof window !== "undefined") adoptSiteFromAddress(window.location.search);
+
 /** The path with ?site= added for API calls, unless it already names one. */
 export function withSite(path: string): string {
   if (!chosenSite || !(path.startsWith("/api/") || path.startsWith("/ws")) || path.startsWith("/api/sites") || /[?&]site=/.test(path)) return path;

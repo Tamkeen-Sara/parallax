@@ -381,3 +381,7 @@ Every page of the web app is now mapped to the route that serves each field and 
 ## 2026-12-11 00:45 (PKT): Site B moves off ground truth boxes and onto the local agent
 
 Site B still drew its people from the dataset's own ground truth boxes and keypoints and asked a hosted model for its reasoning, both of which Phase A counts as stand-ins. The site now names RF-DETR, RTMPose and the local Qwen3 model like site A, and a Kaggle job builds its perception cache on a GPU so the laptop replays it without running the detector. The ground truth stays on disk as what the identity suite scores against.
+
+## 2026-12-11 00:51 (PKT): A link that names a site now opens that site
+
+The server tells people to add ?site= to the address to choose a site, but the web app ignored it and kept whichever site the browser had chosen last, so the page audit of site B had mostly been looking at site A. The web app now takes the site from the address when one is named, for its API calls and for the cookie that images and clips follow.
