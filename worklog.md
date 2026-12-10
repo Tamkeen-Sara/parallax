@@ -445,3 +445,7 @@ The fall model had only been measured on rooms we chose to hold out, with no pub
 ## 2026-12-11 04:14 (PKT): P2 occupancy check fixed and P3 measured on site A
 
 The occupancy check counted MEVA actor ids as people, but those ids are track fragments and can include doors and vehicles, so 85 percent of clips looked as if people were missed. The bound is now the most labelled people at a single moment, and clips the pipeline has not processed are left out instead of counted as failures: 1 of 101 checked clips falls below it. The trajectory check against GPS was run as well; its matches barely beat a shifted clock control, so the 5.7 metre path error is recorded with that warning, and transition times wait for the second day of site A to be processed.
+
+## 2026-12-11 04:30 (PKT): U3 checked on every page by the page audit
+
+Self explaining pages were a checklist item with no way to tell whether every page met it. The page audit now fails any page that has no heading or no sentence under it saying what the page is for, and it waits for the sign in check to finish so a slow server cannot make a page look empty. The live wall and the case page gained their purpose sentences, and both sites pass with no findings.

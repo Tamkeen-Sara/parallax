@@ -7,7 +7,8 @@ detail pages reached from real ids taken from the site's own API, and records a 
 - the stand-in banner (a stand-in model is in use on the site),
 - console errors in the browser,
 - API calls that answer 4xx or 5xx,
-- tables with a header and no rows, where a sentence should say why they are empty.
+- tables with a header and no rows, where a sentence should say why they are empty,
+- a page with no heading, or no sentence under its heading saying what the page is for (U3).
 
 A route the role may not open shows "Not part of your role"; that is expected and is not a finding.
 Every page is saved as a screenshot under ``runs/ui_audit/<site>/<role>/``, and the findings go to
@@ -72,6 +73,16 @@ def placeholders(text: str) -> list[str]:
     return out
 
 
+def missing_purpose(heading: Optional[str], purpose: Optional[str]) -> Optional[str]:
+    """U3: every page names itself and says in one sentence what it is for. Returns the finding's
+    detail, or None when the page passes. A purpose of fewer than four words is not a sentence."""
+    if not heading or not heading.strip():
+        return "no page heading"
+    if not purpose or len(purpose.split()) < 4:
+        return f"'{heading.strip()[:80]}' has no sentence saying what the page is for"
+    return None
+
+
 def accounts_from_env() -> list[tuple[str, str]]:
     raw = os.environ.get("PARALLAX_AUDIT_ACCOUNTS", "")
     pairs = [tuple(x.split("=", 1)) for x in raw.split(",") if "=" in x]
@@ -103,6 +114,12 @@ def audit_page(page, base: str, route: str, site: str, shot: Path) -> dict[str, 
     page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" else None)
     page.on("response", lambda r: failed.append(f"{r.status} {r.url.split(base, 1)[-1][:160]}") if "/api/" in r.url and r.status >= 400 else None)
     page.goto(f"{base}{route}?site={site}", wait_until="domcontentloaded")
+    # The app shows a boot screen while it checks the session; on a busy server that can outlast
+    # the settle time, and a page read then would be judged on the boot screen, not on itself.
+    try:
+        page.wait_for_selector(".boot", state="detached", timeout=30000)
+    except Exception:
+        pass
     page.wait_for_timeout(SETTLE_MS)
     main = page.locator("main")
     text = main.inner_text() if main.count() else page.inner_text("body")
@@ -125,6 +142,17 @@ def audit_page(page, base: str, route: str, site: str, shot: Path) -> dict[str, 
             .filter(t => t.querySelector('thead') && !t.querySelector('tbody tr'))
             .map(t => (t.closest('section')?.querySelector('h2,h3')?.textContent || t.querySelector('caption')?.textContent || 'a table').trim())""")
         findings += [{"kind": "empty_table", "detail": e} for e in empty]
+        head = page.evaluate("""() => {
+            const main = document.querySelector('main') || document.body;
+            const h = main.querySelector('h1');
+            if (!h) return {heading: null, purpose: null};
+            const sub = main.querySelector('.page-sub');
+            const after = [...main.querySelectorAll('p')].find(p => h.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING);
+            return {heading: h.textContent, purpose: (sub || after)?.textContent || null};
+        }""")
+        gap = missing_purpose(head["heading"], head["purpose"])
+        if gap:
+            findings.append({"kind": "no_purpose", "detail": gap})
     return {"route": route, "refused": refused, "findings": findings, "screenshot": str(shot.relative_to(ROOT)) if shot.is_relative_to(ROOT) else str(shot)}
 
 

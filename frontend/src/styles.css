@@ -1185,6 +1185,12 @@ a.gid:hover {
   flex-wrap: wrap;
 }
 
+/* The purpose line sits on its own row under the heading. */
+.live-head .page-sub {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
 .wall {
   display: grid;
   gap: 12px;

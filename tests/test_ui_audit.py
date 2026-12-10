@@ -1,6 +1,6 @@
 """The page audit's route list and placeholder check (the browser run itself needs a live server)."""
 
-from scripts.ui_audit import app_routes, fill, placeholders
+from scripts.ui_audit import app_routes, fill, missing_purpose, placeholders
 
 
 def test_every_declared_route_is_audited_except_sign_in_pages():
@@ -21,3 +21,10 @@ def test_placeholder_words_are_found_but_not_inside_other_words():
     assert len(placeholders("Score: None\nOwner: null")) == 2
     assert placeholders("Nonetheless the annulled n/annotation") == []
     assert placeholders("value NaN here")
+
+
+def test_a_page_must_name_itself_and_say_what_it_is_for():
+    assert missing_purpose("Events", "Every event the modules raised on this site, newest first.") is None
+    assert missing_purpose(None, "anything") == "no page heading"
+    assert "no sentence" in missing_purpose("Events", None)
+    assert "no sentence" in missing_purpose("Events", "Newest first")

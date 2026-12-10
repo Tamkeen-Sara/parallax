@@ -93,7 +93,7 @@ export default function LiveWall() {
       <div className="live-main">
         <div className="live-head">
           <h1>Live wall</h1>
-          <span className="muted small">Boxes and identity tags are drawn by the server on each stream.</span>
+          <p className="page-sub">Every camera of the site as the pipeline sees it now. Open a camera for its detail, or filter the wall by class; boxes and identity tags are drawn by the server on each stream.</p>
         </div>
         <CameraFilterNote />
         {hasTimetable && (
