@@ -9,7 +9,8 @@ the earlier tracklet of each pair as a one-outfit identity. Then:
 
 - ``tau_accept`` and ``tau_reject`` are chosen by replaying the gallery's decisions over the
   calibration tracklets for a grid of thresholds (``simulate``) and keeping the pair with the most
-  correctly identified seconds, where a wrong id costs twice a missing one. Judging isolated pairs
+  correctly identified seconds, where a wrong id costs ``reid.calibration_wrong_cost`` (default
+  2) times a missing one. Judging isolated pairs
   at a 1 percent false accept rate set the accept threshold far too high for a growing gallery and
   left most returning people without an id. The per-camera normalisation strength is chosen the
   same way.
@@ -256,12 +257,13 @@ def _tune_by_replay(gallery: Gallery, tracklets: list[TrackletData], ps: dict[st
     lo, hi = float(np.percentile(g, 5)), float(max(np.percentile(i, 99.9), np.percentile(g, 60)))
     grid = np.linspace(lo, hi, 16)
     margin = float(min(0.08, max(0.02, np.percentile(ps["margins"], 10)))) if len(ps["margins"]) else 0.03
+    cost = float(getattr(gallery.cfg, "calibration_wrong_cost", WRONG_ID_COST))
     best = None
     for gap in (0.02, 0.1, 0.2, 0.35):
         row = []
         for tau in grid:
             cal = {"tau_accept": float(tau), "tau_reject": float(tau - gap), "margin_ambiguous": margin, "camera_norm_lambda": gallery.lam}
-            row.append((simulate(gallery, tracklets, cal), float(tau)))
+            row.append((simulate(gallery, tracklets, cal, wrong_cost=cost), float(tau)))
         # Several thresholds often decide identically; take the middle of the first best run.
         vals = np.array([v[0][0] for v in row])
         top = float(vals.max())

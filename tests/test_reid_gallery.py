@@ -160,3 +160,18 @@ def test_a_glimpse_that_matches_is_left_ambiguous_until_it_has_enough_frames():
     assert "too little evidence (7 frames, 15 needed)" in v.reason
     stay = make("c2:2:0", "c2", 20, 26, [0.95, 0.1, 0, 0])
     assert g.assign([(stay, stay.appearance)])[0].global_id == a.gid
+
+
+def test_a_higher_cost_of_a_wrong_id_never_accepts_more_wrong_ids_in_calibration():
+    rng = np.random.default_rng(3)
+    shared = rng.normal(0, 1, 8)
+    ts = []
+    for k in range(6):
+        base = shared + np.eye(8)[k] * 0.9  # people who look alike, so the threshold matters
+        for j in range(3):
+            t0 = 100 * (k * 3 + j)
+            ts.append(make(f"{k}-{j}", f"c{j}", t0, t0 + 5, base + rng.normal(0, 0.35, 8), gt=f"p{k}"))
+    lenient = calibrate(gallery(calibration_wrong_cost=1.0), ts)
+    strict = calibrate(gallery(calibration_wrong_cost=8.0), ts)
+    assert strict["replay_wrong"] <= lenient["replay_wrong"]
+    assert strict["tau_accept"] >= lenient["tau_accept"]

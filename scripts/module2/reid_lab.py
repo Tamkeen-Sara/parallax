@@ -135,7 +135,16 @@ def _module(settings, tmp: Path, embedder_name: str, embedder_cal: dict, gait_bu
     return ctx, m
 
 
-def run(cache: str, sets: list[str], gait_bundle: Optional[str] = None, quiet: bool = False, site: Optional[str] = None) -> dict[str, Any]:
+def _save_memo(module) -> None:
+    """Keep the gait vectors this replay computed when ``reid.gait_memo_record`` is on, so the next
+    replay of the same cache skips the gait model; the live runtime does the same at its end."""
+    memo = getattr(module.gait, "memo", None)
+    if memo is not None and getattr(memo, "record", False):
+        memo.save()
+
+
+def run(cache: str, sets: list[str], gait_bundle: Optional[str] = None, quiet: bool = False, site: Optional[str] = None,
+        embedder_calibration: Optional[str] = None) -> dict[str, Any]:
     from parallax.modules.reid.calibrate import calibrate
     from parallax.modules.reid.gallery import Gallery
     from parallax.pipelines.evaluation.evaluators import mtmc_identity
@@ -148,7 +157,11 @@ def run(cache: str, sets: list[str], gait_bundle: Optional[str] = None, quiet: b
         k, v = s.split("=", 1)
         _set(raw, k, v)
     emb_cal = {}
-    if meta.get("appearance"):
+    if embedder_calibration:
+        # The appearance bundle's own calibration, given directly where the registry does not hold
+        # the bundle (a Kaggle run of the lab).
+        emb_cal = json.loads(Path(embedder_calibration).read_text())
+    elif meta.get("appearance"):
         from parallax.core.bundle import Registry
 
         bdir = Registry(raw.get("store", {}).get("artifacts_dir", "artifacts")).resolve("reid", "appearance", meta["appearance"])
@@ -168,6 +181,7 @@ def run(cache: str, sets: list[str], gait_bundle: Optional[str] = None, quiet: b
         collected = []
         cal_module.listeners.append(collected.append)
         _replay(cal_module, sessions, days=1)
+        _save_memo(cal_module)
         cal = calibrate(cal_module.gallery, collected)
         cal.update({"embedder": meta["embedder"], "gait": cal_module.gait.name})
         cal_file = tmp / "calibration.json"
@@ -185,6 +199,7 @@ def run(cache: str, sets: list[str], gait_bundle: Optional[str] = None, quiet: b
             module.gait.set_calibration(cal["gait_centre"], cal["gait_scale"])
         live: list = []
         _replay(module, sessions, live=live)
+        _save_memo(module)
         suite = yaml.safe_load((ROOT / "configs" / "suites" / "mtmc_demo.yaml").read_text())
         res = mtmc_identity(ctx, suite, None)
         ctx.store.engine.dispose()
@@ -239,11 +254,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     r.add_argument("--set", dest="sets", action="append", default=[])
     r.add_argument("--gait", default=None, help="path to a reid/gait bundle zip")
     r.add_argument("--site", default=None, help="site file; needed for caches built elsewhere, such as on Kaggle")
+    r.add_argument("--embedder-calibration", default=None, help="the appearance bundle's calibration.json, when the registry here does not hold the bundle")
     a = ap.parse_args(argv)
     if a.cmd == "build":
         build(a.site, a.out, a.pose, a.appearance, a.device)
     else:
-        run(a.cache, a.sets, a.gait, site=a.site)
+        run(a.cache, a.sets, a.gait, site=a.site, embedder_calibration=a.embedder_calibration)
     return 0
 
 

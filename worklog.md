@@ -361,3 +361,7 @@ Four screens of the new layout were still missing. Site administrators can now s
 ## 2026-12-10 23:01 (PKT): Tested a minimum of frames before a person is called known
 
 Person 3 on site A had been matched to strangers from glimpses of one or two seconds, so Module 2 gained an option that leaves such a short match ambiguous until the person has been seen for enough frames. On CHIRLA, with an appearance model that never saw that footage, a 15 frame minimum did not lower the wrong identity rate (0.533 against 0.547), so the option stays off everywhere. The run also showed that more than half of the identity decisions are wrong on footage the appearance model has not seen, which is the real cause to work on.
+
+## 2026-12-10 23:58 (PKT): Telling merged identities from split ones, and a Kaggle sweep of Module 2 settings
+
+The wrong identity rate counted two different failures together: one person given several ids, and two people given one id, which is what showed strangers as person 3. The identity metrics now report both shares apart, and site calibration can be told how much worse a wrong id is than a missing one. A Kaggle job replays Module 2 on the CHIRLA cache with several settings at once, running the gait model once on the GPU and reusing its output, so a comparison that took three hours per setting on the laptop runs in one job.

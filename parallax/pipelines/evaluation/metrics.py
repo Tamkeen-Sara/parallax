@@ -20,7 +20,7 @@ import numpy as np
 # regression when a suite gives no pass mark for a metric.
 LOWER_IS_BETTER = {
     "far", "frr", "fnir", "fpir", "false_alarms_per_hour", "id_switches", "splits", "merges",
-    "wrong_id_rate", "insufficient_rate", "escalation_rate", "corrections_per_case", "dropped_feeds",
+    "wrong_id_rate", "merged_share", "split_share", "insufficient_rate", "escalation_rate", "corrections_per_case", "dropped_feeds",
     "wrong_rate_with", "wrong_rate_without", "selective_error", "score_drift_abs",
 }
 
@@ -213,6 +213,12 @@ def identity_metrics(gt_ids: Sequence[Optional[Hashable]], pred_ids: Sequence[Op
     assigned to that person) and ``majority_accuracy``, the naive per-frame accuracy obtained
     when each predicted id is mapped to its most frequent person. The last one is reported
     because it hides splits, which is exactly why IDF1 is the headline number.
+
+    ``wrong_id_rate`` counts two different errors together, so they are also given apart over the
+    matched observations: ``merged_share``, observations that carry an id belonging mostly to
+    someone else (two people under one id, the error that shows a stranger as a known person), and
+    ``split_share``, observations that carry an id other than the one the person mostly has (one
+    person under several ids, which costs continuity but never names the wrong person).
     """
     gt = list(gt_ids)
     pr = list(pred_ids)
@@ -251,6 +257,8 @@ def identity_metrics(gt_ids: Sequence[Optional[Hashable]], pred_ids: Sequence[Op
         "splits": splits,
         "merges": merges,
         "wrong_id_rate": float(wrong / both) if both else float("nan"),
+        "merged_share": float(1.0 - C.max(axis=0).sum() / both) if both else float("nan"),
+        "split_share": float(1.0 - C.max(axis=1).sum() / both) if both else float("nan"),
         "majority_accuracy": majority,
         "n_gt": n_gt,
         "n_pred": n_pr,

@@ -536,6 +536,8 @@ def mtmc_identity(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path]) -
         "splits": idm["splits"],
         "merges": idm["merges"],
         "wrong_id_rate": idm["wrong_id_rate"],
+        "merged_share": idm["merged_share"],
+        "split_share": idm["split_share"],
         "majority_accuracy": idm["majority_accuracy"],
         "unknown_new_id_rate": new_ok / newcomers if newcomers else float("nan"),
         "cross_day_consistency": consistent / later if later else float("nan"),
