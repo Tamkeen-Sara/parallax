@@ -437,3 +437,7 @@ The clothing change appearance model trained in October had been scored on the o
 ## 2026-12-11 03:28 (PKT): Licences of the C7 and C9 components recorded
 
 C7 and C9 needed models whose terms had never been read. The anomaly method's authors release their code under a research only university licence, so it is tagged research and only ever run inside a Kaggle kernel, while our own reimplementation is recorded with each of its parts; the optical flow weights are research only because they were trained partly on a non-commercial dataset. The attribute baseline's repository has no licence at all, so C9 is built from the paper alone, and PA-100K is recorded as CC BY 4.0.
+
+## 2026-12-11 03:32 (PKT): C8 fall model set against a published Le2i protocol
+
+The fall model had only been measured on rooms we chose to hold out, with no published number beside it. OmniFall publishes a Le2i split that tests on exactly those Home rooms, so the existing scores were restated in its terms: the production model finds 65 percent of falls with no false alarms (F1 0.79), against 0.96 for OmniFall's video model, which trains on far more data. The gap and the difference in training data are recorded with the row.

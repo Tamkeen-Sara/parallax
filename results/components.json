@@ -118,6 +118,32 @@
       "2026.10.07-061608",
       "not recorded (bundle predates commit capture)",
       "Reached on Celeb-reID (mAP 0.280). The MEVID half of C2 is not run yet. docs/SUPERVISOR_BRIEF.md records that clothing change training of this kind lowered CHIRLA IDF1 from 0.51 to 0.44, so it is not in production."
+    ],
+    [
+      "C8",
+      "Fall classifier on RTMPose window features, version 3 (production)",
+      "Le2i, OmniFall cross view test (Home_01 and Home_02, 60 videos, 37 with a fall), one alarm decision per video",
+      "Fall F1",
+      0.96,
+      0.7869,
+      -0.1731,
+      "kaggle tamkeensara/parallax-m1-fall",
+      "2026.10.06-214550",
+      "6844e14 (scripts/module1/compare_fall_bundles.py)",
+      "Fall sensitivity 0.649 and specificity 1.000 against the paper's 0.973 and 0.992. The paper's model (VideoMAE, OmniFall Table 3) trains on every staged dataset of OmniFall; ours trains on the Le2i Coffee rooms only, which are part of OmniFall's cross view training set, so the test videos are the same and the training data far smaller. OmniFall does not say whether its fall metrics count segments or frames; ours counts videos, as the platform alarms."
+    ],
+    [
+      "C8",
+      "Fall classifier on YOLO11 pose window features, version 2",
+      "Le2i, OmniFall cross view test (Home_01 and Home_02, 60 videos, 37 with a fall), one alarm decision per video",
+      "Fall F1",
+      0.96,
+      0.8116,
+      -0.1484,
+      "kaggle tamkeensara/parallax-m1-fall",
+      "2026.10.06-175954",
+      "6844e14 (scripts/module1/compare_fall_bundles.py)",
+      "Fall sensitivity 0.757 and specificity 0.826 against the paper's 0.973 and 0.992. The paper's model (VideoMAE, OmniFall Table 3) trains on every staged dataset of OmniFall; ours trains on the Le2i Coffee rooms only, which are part of OmniFall's cross view training set, so the test videos are the same and the training data far smaller. OmniFall does not say whether its fall metrics count segments or frames; ours counts videos, as the platform alarms."
     ]
   ]
 }
