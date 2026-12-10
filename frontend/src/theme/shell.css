@@ -769,3 +769,67 @@ a.area-stat:hover {
 .cls-room h3 {
   margin: 0 0 6px;
 }
+
+/* Label, releases and pipeline quality. */
+.rel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.rel-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.rel-item p,
+.rel-item h2 {
+  margin: 0;
+}
+.rel-item code {
+  overflow-wrap: anywhere;
+}
+.rel-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: start;
+}
+.rel-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--status-ok);
+  color: var(--status-ok);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.rel-tag.working {
+  border-color: var(--status-warn);
+  color: var(--status-warn);
+}
+.rel-model {
+  display: inline-block;
+  margin-right: 10px;
+}
+.rel-sheet {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.rel-sheet dt {
+  font-weight: 600;
+}
+.rel-sheet dd {
+  margin: 0;
+  min-width: 0;
+}
+.rel-sheet pre {
+  margin: 0;
+  overflow-x: auto;
+  max-height: 240px;
+}
+.q-judge h3 {
+  margin: 0 0 4px;
+}

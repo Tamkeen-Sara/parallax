@@ -462,6 +462,8 @@ ROUTE_ROLES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("/api/training", "*", ()),
     ("/api/analysis", "*", ()),
     ("/api/pipeline", "*", ()),
+    # Label releases and pipeline quality: site administrators and administrators only.
+    ("/api/label/", "*", ()),
     # Alert rules and scripted test signals: site administrators and administrators only.
     ("/api/alert-rules", "*", ()),
     ("/api/alerts/test-signal", "*", ()),

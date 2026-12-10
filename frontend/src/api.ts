@@ -843,6 +843,67 @@ export interface TimetableOverview {
   cameras?: Record<string, string>;
 }
 
+/** A frozen label release (Phase A P4) and the registered models trained on it. */
+export interface LabelRelease {
+  release_id: string;
+  name: string;
+  purpose: string;
+  working: boolean;
+  counts: { admitted?: number; refused?: number; unavailable?: number; clips?: number; splits?: Record<string, number>; proposals?: Record<string, number> };
+  allows_public_release: boolean | null;
+  manifest: string | null;
+  dir: string | null;
+  stages: string[];
+  models: { key: string; version: string; name: string | null; production: boolean }[];
+  models_note: string | null;
+  datasheet?: Record<string, unknown> | null;
+}
+
+/** One label type measured against public truth (results/annotation_engine.json). */
+export interface EngineTask {
+  task: string;
+  dataset?: string;
+  proposer?: string;
+  judge?: string;
+  items_with_gold?: number;
+  proposer_accuracy?: number;
+  proposer_accuracy_committed?: number;
+  proposer_abstain_rate?: number;
+  judge_accuracy?: number;
+  judge_false_accept_rate?: number;
+  judge_unsure_rate?: number;
+  auto_accepted?: number;
+  auto_accepted_wrong?: number;
+  final_gold_accuracy?: number;
+  final_kappa?: number;
+  median_seconds?: number;
+  simulated_review?: { note?: string } | boolean | null;
+  generated_at?: string;
+}
+
+export interface EngineJudge {
+  task: string;
+  dataset?: string;
+  items?: number;
+  agreement?: number;
+  false_accept_rate?: number;
+  false_reject_rate?: number;
+  threshold?: number;
+  auto_accept_allowed?: boolean;
+  reason?: string;
+  note?: string;
+  judges?: string[];
+  by_confidence?: { confidence: string; items: number; agreement: number; false_accept_rate: number; false_reject_rate: number }[];
+}
+
+export interface LabelQuality {
+  file: string;
+  engine: { title?: string; description?: string; tasks?: Record<string, EngineTask>; judges?: Record<string, EngineJudge>; findings?: Record<string, { diagnosis?: string; note?: string; items?: number }> } | null;
+  engine_note: string | null;
+  retraining: Record<string, unknown>[];
+  retraining_note: string | null;
+}
+
 /** One watched identity. Times are wall clock Unix seconds, not footage time. */
 export interface WatchEntry {
   global_id: string;
@@ -1026,6 +1087,9 @@ export const api = {
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
   siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
   identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
+  labelReleases: () => request<{ releases: LabelRelease[] }>("/api/label/releases"),
+  labelRelease: (id: string) => request<LabelRelease>(`/api/label/releases/${enc(id)}`),
+  labelQuality: () => request<LabelQuality>("/api/label/quality"),
   timetable: () => request<TimetableOverview>("/api/timetable"),
   analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
   analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),

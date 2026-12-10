@@ -72,6 +72,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         from parallax.api.analytics_routes import analytics_router
 
         app.include_router(analytics_router(ctx))
+        from parallax.api.label_routes import label_router
+
+        app.include_router(label_router(ctx))
         from parallax.api.spatial_routes import spatial_router
 
         app.include_router(spatial_router(ctx))

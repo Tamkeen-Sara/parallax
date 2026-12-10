@@ -11,6 +11,22 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.startsWith("/api/label/releases"))
+        return ok({
+          releases: [{
+            release_id: "r-abc", name: "meva_a_falls", purpose: "fall proposals", working: false, counts: { admitted: 3, clips: 12, splits: { train: 9, test: 3 } },
+            allows_public_release: false, manifest: null, dir: null, stages: ["gate"], models: [{ key: "anomaly/fall", version: "v2", name: "fall", production: true }], models_note: null,
+          }],
+        });
+      if (url.startsWith("/api/label/quality"))
+        return ok({
+          file: "results/annotation_engine.json", engine_note: null, retraining: [], retraining_note: "The retraining loop has not run on this site yet",
+          engine: {
+            description: "Per task measurements.",
+            tasks: { identity_pair: { task: "identity_pair", dataset: "CHIRLA", items_with_gold: 600, proposer_accuracy: 0.65, judge_accuracy: 0.635, final_gold_accuracy: 0.92, final_kappa: 0.85, simulated_review: { note: "simulated" } } },
+            judges: { identity_pair_vlm: { task: "identity_pair_vlm", items: 600, dataset: "CHIRLA", agreement: 0.72, false_accept_rate: 0.476, threshold: 0.02, auto_accept_allowed: false, reason: "false accept rate above the threshold" } },
+          },
+        });
       if (url.startsWith("/api/timetable"))
         return ok({ configured: true, timezone: "Asia/Karachi", sections: ["DEMO-A"], rooms: ["Room 1"], cameras: { G340: "Room 1" } });
       if (url.startsWith("/api/analytics/")) {
@@ -236,6 +252,27 @@ describe("roles", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2018-03-20T00:00" } });
     expect(await screen.findByText("No event matches these filters")).toBeTruthy();
     expect(document.querySelector(".rail")?.textContent).toContain("Events");
+  });
+
+  it("shows label releases with their models, and keeps simulated review numbers apart", async () => {
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/label/releases");
+    await waitFor(() => expect(screen.getByText("meva_a_falls")).toBeTruthy());
+    expect(screen.getByText(/12 clips from 3 admitted sources; train 9, test 3/)).toBeTruthy();
+    expect(screen.getByText(/anomaly\/fall v2 \(in production\)/)).toBeTruthy();
+    expect(screen.getByText(/keep this release private/)).toBeTruthy();
+    cleanup();
+    serve({ pseudonym: "sadm01", roles: ["site_admin"] });
+    at("/label/quality");
+    await waitFor(() => expect(screen.getByText("Review columns (simulated)")).toBeTruthy());
+    expect(screen.getByText("Every item goes to a person")).toBeTruthy();
+    expect(screen.getByText(/has not run on this site yet/)).toBeTruthy();
+  });
+
+  it("keeps label releases from an operator", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/label/releases");
+    await waitFor(() => expect(screen.getByText("Not part of your role")).toBeTruthy());
   });
 
   it("lists the classes of a timetabled site and opens one, saying when the records are synthetic", async () => {

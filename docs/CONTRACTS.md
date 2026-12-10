@@ -203,6 +203,18 @@ Delivery: web through the bus; push through Firebase Cloud Messaging HTTP v1 (`a
 severity and location. On a campus site the notification is a fixed text with the alert id only (team decision of 7 December
 2026; `alerts.push_on_campus: false` turns push off there). Never an image.
 
+### Label releases and pipeline quality (Phase A P4, `parallax/api/label_routes.py`)
+
+Site administrators and administrators. `GET /api/label/releases` lists the `dataset_release`
+documents, newest first: `{release_id, name, purpose, working (id ends in @working), counts,
+allows_public_release, manifest, dir, stages, models: [{key, version, name, production}],
+models_note}`. A model is linked to a release when its manifest's `training.datasets` (or
+`training.release_id`) names the release id or its dataset name. `GET /api/label/releases/{id}`
+adds `datasheet` (the release's `datasheet.json`, or null). `GET /api/label/quality` returns
+`{file, engine (results/annotation_engine.json), engine_note, retraining (store kind
+retraining_loop), retraining_note}`; review columns from a simulated annotator carry
+`simulated_review` and are shown apart, never as results.
+
 ### Analytics (Phase A P2, `parallax/analytics`)
 
 `GET /api/analytics` lists the analytics with `source` and `ground_truth` for each, the stored data

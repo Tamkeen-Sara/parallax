@@ -309,3 +309,7 @@ The third Kaggle run started vLLM correctly, but every request was rejected beca
 ## 2026-12-10 14:36 (PKT): Sign in page no longer says there is no face recognition
 
 The sign in page still promised no face recognition and no names, which stopped being true when the team allowed face recognition as a pseudonymous identity channel on 6 December. The line now only says that an administrator approves accounts.
+
+## 2026-12-10 14:43 (PKT): Label releases and pipeline quality screens
+
+Label releases and the annotation pipeline's measured quality could only be read from files and the command line. The Label area now has a releases screen, listing each frozen release with what it holds, whether its sources may be shared and the models trained on it, with its datasheet one click away, and a pipeline quality screen with proposer and judge accuracy per label type, which judges may auto accept and why, the refinement loop's findings, and the state of the retraining loop. Review numbers that came from the simulated annotator are shown in their own marked table so they are never read as annotation results.

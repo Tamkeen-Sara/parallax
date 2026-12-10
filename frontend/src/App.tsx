@@ -14,6 +14,8 @@ import EventsPage from "./pages/EventsPage";
 import WatchlistPage from "./pages/WatchlistPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import ClassesPage from "./pages/ClassesPage";
+import LabelQualityPage from "./pages/LabelQualityPage";
+import LabelReleasesPage from "./pages/LabelReleasesPage";
 import ReplayPage from "./pages/ReplayPage";
 import CasesPage from "./pages/Cases";
 import CasePage from "./pages/CasePage";
@@ -102,6 +104,8 @@ export default function App() {
             <Route path="/label/review" element={annotator(<ReviewPage />)} />
             <Route path="/label/adjudicate" element={adjudicator(<AdjudicatePage />)} />
             <Route path="/label/studies" element={admin(<AnnotationAdminPage />)} />
+            <Route path="/label/releases" element={admin(<LabelReleasesPage />)} />
+            <Route path="/label/quality" element={admin(<LabelQualityPage />)} />
             <Route path="/admin" element={admin(<OverviewPage />)} />
             <Route path="/admin/users" element={accounts(<UsersPage />)} />
             <Route path="/admin/models" element={admin(<RegistryPage />)} />

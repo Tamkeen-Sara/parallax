@@ -87,6 +87,8 @@ export const AREAS: Area[] = [
       { path: "/label/review", label: "Review", text: "The focused labelling screen for your next item.", allow: (a) => a.isRole("annotator") },
       { path: "/label/adjudicate", label: "Adjudicate", text: "Items two annotators labelled differently, with the evidence.", allow: (a) => a.isRole("adjudicator") || a.hasRole("admin") },
       { path: "/label/studies", label: "Studies", text: "Create a study and read its results by annotator and condition.", allow: siteAdmin },
+      { path: "/label/releases", label: "Releases", text: "Frozen label releases, what they hold and the models trained on them.", allow: siteAdmin },
+      { path: "/label/quality", label: "Pipeline quality", text: "Proposer and judge accuracy per label type, auto accept and the retraining loop.", allow: siteAdmin },
     ],
   },
   {
