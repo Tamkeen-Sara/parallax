@@ -421,12 +421,21 @@ def search_recall(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path]) -
 # Orchestrator
 
 
+SCRIPTED_MODEL = "scripted-offline-planner"
+
+
 def orchestrator_soundness(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path]) -> dict[str, Any]:
     """Evidential soundness, abstention and exact replay of recorded cases."""
     data = suite.get("data", {})
     cases = ctx.store.query("case", limit=int(data.get("max_cases", 100000)), newest_first=True)
     if not cases:
         raise SkipSuite("no case documents in the store; run the live demo or ask the orchestrator a question first")
+    # Cases closed by the scripted planner are not the reasoning agent and are never results
+    # (CLAUDE.md rule 6), so they are left out and counted.
+    scripted = [c for c in cases if c.get("model") == SCRIPTED_MODEL]
+    cases = [c for c in cases if c.get("model") != SCRIPTED_MODEL]
+    if not cases:
+        raise SkipSuite(f"all {len(scripted)} cases in the store were closed by the scripted planner, which is not the reasoning agent")
     sound = M.evidential_soundness(cases)
     closed = [c for c in cases if c.get("verdict")]
     insufficient = sum(1 for c in closed if c.get("verdict") == "insufficient")
@@ -435,7 +444,8 @@ def orchestrator_soundness(ctx: Any, suite: dict[str, Any], bundle_dir: Optional
         "insufficient_rate": insufficient / len(closed) if closed else float("nan"),
         "cases": len(cases),
     }
-    details: dict[str, Any] = {**{k: v for k, v in sound.items() if k != "evidential_soundness"}, "closed_cases": len(closed)}
+    details: dict[str, Any] = {**{k: v for k, v in sound.items() if k != "evidential_soundness"}, "closed_cases": len(closed),
+                               "scripted_cases_excluded": len(scripted)}
     try:
         from parallax.orchestrator.replay import replay_case  # written by the orchestrator owner
     except ImportError as e:

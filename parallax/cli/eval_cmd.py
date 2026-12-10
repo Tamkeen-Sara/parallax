@@ -11,7 +11,7 @@ from typing import Optional
 
 import typer
 
-from parallax.cli.data_cmd import DEFAULT_SITE, load_context
+from parallax.cli.data_cmd import DEFAULT_SITE, load_context, results_sites, site_file
 
 eval_app = typer.Typer(help="Evaluation: run suites, gate releases, read reports.", no_args_is_help=True)
 
@@ -36,9 +36,14 @@ def run(
     suites_dir: Optional[Path] = typer.Option(None, "--suites-dir", help="Folder of suite YAML files"),
     trigger: str = typer.Option("manual", "--trigger", help="Who started the run: manual, schedule, ci"),
     strict: bool = typer.Option(False, "--strict", help="Exit with code 1 when any suite fails, errors or regresses"),
-    site: str = typer.Option(DEFAULT_SITE, "--site"),
+    site: str = typer.Option(DEFAULT_SITE, "--site", help="Site file, or a site id from configs/sites/index.yaml"),
+    write_results: bool = typer.Option(True, "--results/--no-results", help="On a site of configs/sites/index.yaml, write results/eval_<site>.json and its README row"),
 ) -> None:
-    """Run evaluation suites and write runs/eval/<run_id>/report.md and report.json."""
+    """Run evaluation suites and write runs/eval/<run_id>/report.md and report.json.
+
+    On a real site named in ``configs/sites/index.yaml`` the run is also written to ``results/``
+    (task A1), so ``parallax eval run --site meva_a --all`` is the one command per site.
+    """
     from parallax.pipelines.evaluation import filter_suites, load_suites, run_suites
 
     ctx = load_context(site)
@@ -58,6 +63,13 @@ def run(
     s = result["summary"]
     typer.echo(f"run {result['run_id']}: {s['status']} ({s['pass']} pass, {s['fail']} fail, {s['skipped']} skipped, {s['error']} error, {s['regressions']} regressions)")
     typer.echo(f"report: {Path(result['report_dir']) / 'report.md'}")
+    site_id = ctx.settings.site
+    indexed = results_sites().get(site_id)
+    if write_results and indexed and site_file(site) and Path(site_file(site)).resolve() == Path(indexed).resolve():
+        from parallax.pipelines.evaluation.results import write_site_results
+
+        out = write_site_results(site_id, result)
+        typer.echo(f"results: {out} and results/README.md")
     if strict and s["status"] == "fail":
         raise typer.Exit(code=1)
 

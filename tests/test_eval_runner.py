@@ -285,8 +285,10 @@ def test_anomaly_search_and_store_evaluators(env, tmp_path):
     assert out["score_drift"] == pytest.approx(0.7 - 0.25)
     assert out["corrections_per_case"] == pytest.approx(1.0) and out["dropped_feeds"] == 1
 
+    ctx.store.put("case", "c2", {"case_id": "c2", "verdict": "confirmed", "claims": [], "explanation": [], "model": "scripted-offline-planner"}, ts=time.time())
     out = E.orchestrator_soundness(ctx, {"data": {}}, None)
-    assert out["metrics"]["insufficient_rate"] == pytest.approx(1.0)
+    assert out["metrics"]["insufficient_rate"] == pytest.approx(1.0), "the scripted case is not counted"
+    assert out["details"]["scripted_cases_excluded"] == 1 and out["metrics"]["cases"] == 1
 
 
 def test_cli_end_to_end(env, monkeypatch):
@@ -310,6 +312,48 @@ def test_cli_end_to_end(env, monkeypatch):
     assert res.exit_code == 0, res.output
     res = runner.invoke(eval_app, ["report", "latest", "--site", str(site)])
     assert res.exit_code == 0 and "# Evaluation run" in res.output
+
+
+
+def test_a_site_id_runs_its_suites_and_writes_the_results_table(env, monkeypatch):
+    """A1: one command per real site writes results/eval_<site>.json and one README row per site."""
+    from typer.testing import CliRunner
+
+    from parallax.cli import data_cmd
+    from parallax.cli.eval_cmd import eval_app
+
+    ctx, tmp = env
+    sdir = tmp / "suites"
+    sdir.mkdir()
+    (sdir / "a.yaml").write_text(yaml.safe_dump({"name": "flat", "module": "platform", "evaluator": "fake_evals.flat",
+                                                 "pass_marks": {"score": "<=0.6"}}))
+    (sdir / "b.yaml").write_text(yaml.safe_dump({"name": "nodata", "module": "platform", "evaluator": "fake_evals.missing_data"}))
+    site = tmp / "site_x.yaml"
+    site.write_text(yaml.safe_dump({"site_id": "site_x", "store": {"url": f"sqlite:///{tmp}/x.sqlite", "eventlog_path": str(tmp / "x" / "log.jsonl"),
+                                                                    "evidence_dir": str(tmp / "ev"), "artifacts_dir": str(tmp / "art")}}))
+    index = tmp / "index.yaml"
+    index.write_text(yaml.safe_dump({"site_x": str(site)}))
+    monkeypatch.setattr(data_cmd, "SITE_INDEX", index)
+    monkeypatch.chdir(tmp)
+    (tmp / "results").mkdir()
+    (tmp / "results" / "README.md").write_text("# Results\n\n## Agent\n\nkept\n")
+    runner = CliRunner()
+    for _ in range(2):
+        res = runner.invoke(eval_app, ["run", "--all", "--suites-dir", str(sdir), "--site", "site_x"])
+        assert res.exit_code == 0, res.output
+    doc = json.loads((tmp / "results" / "eval_site_x.json").read_text())
+    rows = doc["tables"][0]["rows"]
+    assert next(r for r in rows if r[0] == "flat")[:5] == ["flat", "score", 0.5, "<=0.6", "pass"]
+    assert any(r[0] == "nodata" and r[1] == "not scored" and "dataset not downloaded" in r[4] for r in rows)
+    readme = (tmp / "results" / "README.md").read_text()
+    assert readme.count("| site_x |") == 1 and doc["run_id"] in readme and "kept" in readme
+
+    # A site file that is not in the index is never written as results.
+    other = tmp / "other.yaml"
+    other.write_text(site.read_text().replace("site_x", "demo-like"))
+    (tmp / "results" / "eval_site_x.json").unlink()
+    assert runner.invoke(eval_app, ["run", "--all", "--suites-dir", str(sdir), "--site", str(other)]).exit_code == 0
+    assert not list((tmp / "results").glob("eval_*.json"))
 
 
 def test_kaggle_push_mocked(tmp_path, monkeypatch):

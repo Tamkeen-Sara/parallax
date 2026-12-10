@@ -43,4 +43,7 @@ def test_full_demo(site):
     mtmc = by["mtmc-identity-demo"]["metrics"]
     assert mtmc["idf1"] >= 0.7
     assert mtmc["wrong_id_rate"] <= 0.05
-    assert by["orchestrator-soundness"]["metrics"]["evidential_soundness"] == 1.0
+    # The demo runs the scripted planner, whose cases are never results (rule 6), so the
+    # orchestrator suite says so instead of scoring them.
+    orch = by["orchestrator-soundness"]
+    assert orch["status"] == "skipped" and "scripted planner" in orch["reason"]

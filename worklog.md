@@ -389,3 +389,7 @@ The server tells people to add ?site= to the address to choose a site, but the w
 ## 2026-12-11 01:15 (PKT): Pages paint before three.js arrives, and the 3D scenes guard their frame rate
 
 The 3D libraries were meant to load only on 3D pages after the first paint, but the build had put React and a small loader helper inside the 3D bundle, so every page downloaded about a megabyte of three.js before it could show anything. React and the helper now have their own bundle and a measurement script confirms the 3D bundle arrives after the first paint. The default Sage theme no longer runs a bloom pass it barely showed, and a scene whose frame rate keeps falling lowers its resolution and drops bloom.
+
+## 2026-12-11 01:35 (PKT): One evaluation command per site that writes its own results table
+
+Phase A asks for a single command per real site that runs every evaluation suite and records the numbers where the Results page and the report can find them. Sites A and B are now listed by id, so the command accepts the site's name, and a run on either writes a results table and keeps one line per site in the results index with the run id and the code commit. The orchestrator suite now leaves out cases closed by the scripted planner, since those are not the reasoning agent and must never be reported as results.

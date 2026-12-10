@@ -16,12 +16,33 @@ data_app = typer.Typer(help="Data pipeline: raw footage to a frozen, versioned d
 DEFAULT_SITE = "configs/sites/demo.yaml"
 
 
+SITE_INDEX = Path("configs/sites/index.yaml")
+
+
+def results_sites() -> dict[str, str]:
+    """The real sites by id, from ``configs/sites/index.yaml``: the sites whose evaluation runs are results."""
+    import yaml
+
+    if not SITE_INDEX.exists():
+        return {}
+    return {str(k): str(v) for k, v in (yaml.safe_load(SITE_INDEX.read_text(encoding="utf-8")) or {}).items()}
+
+
+def site_file(site: Optional[str]) -> Optional[str]:
+    """A site file path for a path or a site id from the index; None when neither matches."""
+    if site and Path(site).exists():
+        return site
+    path = results_sites().get(site or "")
+    return path if path and Path(path).exists() else None
+
+
 def load_context(site: Optional[str]):
-    """Load the platform context from a site file, or fall back to defaults when it does not exist."""
+    """Load the platform context from a site file or a site id, or fall back to defaults when neither exists."""
     from parallax.core.context import Context
 
-    if site and Path(site).exists():
-        return Context.load(site)
+    path = site_file(site)
+    if path:
+        return Context.load(path)
     if site and site != DEFAULT_SITE:
         typer.secho(f"site config {site} not found; using default settings", fg=typer.colors.YELLOW, err=True)
     return Context.load(None)
