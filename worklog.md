@@ -349,3 +349,7 @@ The gait model was trained on keypoints from HRNet, while Parallax feeds it keyp
 ## 2026-12-10 21:14 (PKT): Sharper person pictures, and the crowding limit as a setting
 
 Every person picture kept for review was squashed to 64 by 128 pixels, which threw away the detail a reviewer needs to tell two people apart and stretched short crops out of shape. Pictures now keep their own shape and are only shrunk when taller than 256 pixels, never enlarged. How much another person may overlap a box before that frame stops counting toward someone's enrolment picture is now a setting rather than a fixed number, so it can be tested against identity truth.
+
+## 2026-12-10 21:53 (PKT): Full-size person pictures for site A, cut on Kaggle
+
+The laptop replays site A from half-size copies of the recordings, so the pictures of each person were small and blurred, and enlarging them cannot bring back detail. A new job chooses up to eight uncrowded frames of every tracklet from the stored boxes, cuts those boxes from the full-size originals on Kaggle, and puts the sharper pictures in place under the same names, keeping a copy of every picture it replaces. Local runs of the agent on site A now use the small Qwen3 model in its Ollama container instead of the scripted planner whenever that container is running.
