@@ -29,7 +29,8 @@ class PerceptionConfig(BaseModel):
     detector_threshold: float = 0.45
     rfdetr_size: str = "base"
     tracker: str = Field(default="bytetrack", description="bytetrack | iou")
-    pose: str = Field(default="none", description="rtmpose | sidecar | none")
+    pose: str = Field(default="none", description="rtmpose | heatmap_onnx | sidecar | none")
+    pose_model: Optional[str] = Field(default=None, description="With pose heatmap_onnx: path of the ONNX top-down heatmap model, such as HRNet")
     device: str = Field(default="cuda", description="cuda | cpu, where ONNX perception models such as RTMPose run")
     sample_fps: float = 5.0
     min_person_height: int = 40

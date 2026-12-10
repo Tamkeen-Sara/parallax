@@ -329,3 +329,7 @@ After the tool call fix, Qwen3-8B on a Kaggle GPU decided all ten uncertain case
 ## 2026-12-10 17:06 (PKT): Local models no longer charged against the cost budget
 
 The agent's cost budget priced every token at hosted API rates by default, so a local model that costs nothing per token could still be stopped, which happened to one case in the first real run on site A. Token prices now default to zero and only a site that uses a hosted API sets them, so local runs are bounded by their round and time limits.
+
+## 2026-12-10 17:27 (PKT): Keypoint gap measurement for the gait model (C5)
+
+The gait model is OpenGait's published SkeletonGait checkpoint, trained on GREW keypoints from HRNet, while Parallax feeds it RTMPose keypoints, and GREW itself needs a licence agreement. The team chose to measure the gap on public CHIRLA instead: a new pose backend runs any exported heatmap model, and a Kaggle job exports HRNet, builds the CHIRLA cache once with each pose model on the same boxes, and compares joint positions, the keypoint shift report and gait-only cross-camera retrieval. The result will be our own measurement and is not compared with the paper's GREW number.

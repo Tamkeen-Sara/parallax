@@ -33,7 +33,7 @@ class Perception:
 
             cols, rows = (int(x) for x in cfg.slice_grid.lower().split("x"))
             self.detector = SlicedDetector(self.detector, rows=rows, cols=cols, overlap=cfg.slice_overlap)
-        self.pose = build_pose(cfg.pose, cfg.device)
+        self.pose = build_pose(cfg.pose, cfg.device, cfg.pose_model)
         self.trackers = CameraTrackers(cfg.tracker, cfg.sample_fps, cfg.track_lost_seconds, cfg.track_match_threshold)
 
     def __call__(self, frame: Frame) -> PerceptionResult:
