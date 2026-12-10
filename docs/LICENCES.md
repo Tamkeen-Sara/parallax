@@ -38,8 +38,11 @@ the date. Do not rely on an unverified row for a product decision.
 | `sface`, `face_recognition_sface` | SFace face embedding (OpenCV Zoo) | 2021dec | Apache 2.0 | product | C4 face embedding, first choice for the Module 2 face channel | unverified |
 | `insightface`, `scrfd`, `arcface`, `buffalo_l` | InsightFace SCRFD detector and ArcFace embedding packs | buffalo_l | Code MIT; the pretrained packs are for non-commercial research only | research | C4 alternative with stronger published numbers | unverified |
 | `adaface` | AdaFace (Kim et al.) | repository | Code MIT; the weights carry the research terms of their training sets (MS1MV2, WebFace4M); verify | research | C4 alternative | unverified |
-| `rethinking-par`, `par-baseline` | Pedestrian attribute strong baseline ("Rethinking of Pedestrian Attribute Recognition", Jia et al.) | repository | Not known; verify the repository | research | C9 attribute model, with head covering, face covering and outer layer heads added | unverified |
-| `c7-video-anomaly` | Video anomaly model chosen in C7 | to choose | Record the licence when the model is chosen | research | C7 reproduction on Avenue and Module 1 Tier 2; tagged research until checked | unverified |
+| `rethinking-par`, `par-baseline` | Pedestrian attribute strong baseline ("Rethinking of Pedestrian Attribute Recognition", Jia et al.) | repository | No licence file in the repository, so its code is not used; C9 reimplements the recipe from the paper | research | C9 recipe source | 2026-12-11 |
+| `c7-video-anomaly`, `attribute-vad-reimpl` | Attribute based video anomaly detection (Reiss and Hoshen, TMLR 2025), our reimplementation from the paper | 1 | Apache 2.0 (our code); its parts carry their own rows (Mask R-CNN, keypoint R-CNN, RAFT, CLIP) | research | C7 open row on Avenue, Module 1 Tier 1 candidate; research while the RAFT weights are | 2026-12-11 |
+| `attribute-vad`, `accurate-interpretable-vad` | Authors' code and precomputed Avenue representations (github.com/talreiss/Accurate-Interpretable-VAD) | master | Yissum Software Research Licence: research use only, commercial use needs a Yissum licence | research | C7 research row; cloned and run inside the Kaggle kernel only, never copied into this repository | 2026-12-11 |
+| `torchvision-maskrcnn`, `torchvision-keypointrcnn` | torchvision Mask R-CNN and keypoint R-CNN ResNet-50 FPN, COCO weights | COCO_V1 | Code BSD 3-Clause; weights trained on COCO | product | C7 open row: objects and pose | unverified |
+| `torchvision-raft`, `raft-large` | torchvision RAFT large optical flow, C_T_SKHT_V2 weights | C_T_SKHT_V2 | Code BSD 3-Clause; the weights were trained partly on KITTI, which is non-commercial | research | C7 open row: velocity feature | unverified |
 | `c8-fall` | Fall model chosen in C8 | to choose | Record the licence when the model is chosen | research | C8 reproduction on Le2i and Module 1 Tier 2; tagged research until checked | unverified |
 | `vllm` | vLLM | current | Apache 2.0 | product | Serves Qwen3 (C10, on Kaggle and the lab workstation) and Qwen3-VL on the lab network | unverified |
 
@@ -120,7 +123,7 @@ trained on them are tagged `research` unless their terms say otherwise.
 | `mevid` | MEVID person Re-ID annotations on MEVA (Kitware/mevid on GitHub) | release | Verify on the repository; the videos underneath are MEVA (CC BY 4.0) | research | Phase A site A identities, clothing change Re-ID (C2, M1) | unverified |
 | `grew` | GREW gait dataset | release | Research use, licence agreement required | research | C5 SkeletonGait reproduction, with GREW and with RTMPose keypoints | unverified |
 | `lfw` | Labeled Faces in the Wild | release | No licence stated on the site; research use by convention | research | C4 face verification benchmark | unverified |
-| `pa100k`, `pa-100k` | PA-100K pedestrian attributes | release | Research use only | research | C9 attribute benchmark | unverified |
+| `pa100k`, `pa-100k` | PA-100K pedestrian attributes (Liu et al., HydraPlus-Net) | release, Kaggle mirror `yuulind/pa-100k` | CC BY 4.0, as the authors' HydraPlus-Net README states | product | C9 attribute benchmark and training | 2026-12-11 |
 | `rapv2`, `rap` | RAP v2 pedestrian attributes | release | Research use, agreement required | research | C9 alternative benchmark | unverified |
 | `peta` | PETA pedestrian attributes | release | Research use | research | C9 alternative benchmark | unverified |
 

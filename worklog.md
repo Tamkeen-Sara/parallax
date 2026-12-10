@@ -433,3 +433,7 @@ On site B the live wall asked each finished camera for a stored recording and go
 ## 2026-12-11 02:58 (PKT): C2 recorded for Celeb-reID from the existing clothing change model
 
 The clothing change appearance model trained in October had been scored on the official Celeb-reID test split but never entered in the components table. It reaches 65.6 percent Rank-1 against the 51.2 the plan asks for, so that half of C2 is recorded, with a note that the same kind of training hurt identity on CHIRLA and that the MEVID half is still to run.
+
+## 2026-12-11 03:28 (PKT): Licences of the C7 and C9 components recorded
+
+C7 and C9 needed models whose terms had never been read. The anomaly method's authors release their code under a research only university licence, so it is tagged research and only ever run inside a Kaggle kernel, while our own reimplementation is recorded with each of its parts; the optical flow weights are research only because they were trained partly on a non-commercial dataset. The attribute baseline's repository has no licence at all, so C9 is built from the paper alone, and PA-100K is recorded as CC BY 4.0.
