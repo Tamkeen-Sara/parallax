@@ -170,6 +170,32 @@
       "none, benchmark run only",
       "scripts/kaggle_c9_pa100k.py",
       "Close to the paper: mA 0.791 against 0.804, example based F1 0.868 against 0.871 (accuracy 0.783, precision 0.875, recall 0.861). Best validation epoch 11 of 30. Per attribute mA for the two attire attributes Module 3 needs: Hat 0.683 and LongCoat 0.738; Hat is the weakest attire attribute, so a head covering filter needs its own threshold and must be reported per attribute. PA-100K has no face covering attribute. Attire is a search attribute only, never an alert rule."
+    ],
+    [
+      "C3",
+      "Appearance model, CLIP-ReID two stage on CLIP ViT-B/16, trained on Market-1501 only (clean comparison)",
+      "CHIRLA Re-ID benchmark, official four scenario protocol, closed set, test_k queries against train_k gallery, 13,998 crops",
+      "Mean Rank-1 over the four scenarios",
+      0.3729,
+      0.4751,
+      0.1022,
+      "local, scripts/c3_chirla_benchmark.py",
+      "2026.12.09-205807",
+      "scripts/c3_chirla_benchmark.py",
+      "Rank-1 / mAP in percent: long_term 25.2 / 29.5; multi_camera_long_term 31.9 / 41.5; multi_camera 61.7 / 61.4; reappearance 71.2 / 70.1; mean mAP 50.6. Clean comparison: no CHIRLA image in training. Above both ResNet leaderboard baselines in every scenario; below SapiensID on the two long term scenarios. Paper column is the strongest verified CHIRLA leaderboard baseline, ResNet-101 IBN BoT on MSMT17 (12.2 / 18.5, 22.5 / 35.3, 53.5 / 53.3, 61.0 / 61.2; mean Rank-1 37.3). SapiensID is listed higher (35.5, 43.4, 61.3, 65.5 Rank-1) but those numbers come from a summary not yet checked against the leaderboard."
+    ],
+    [
+      "C3",
+      "Appearance model, CLIP-ReID on CLIP ViT-B/16, production bundle, fine tuned on Market-1501 and CHIRLA",
+      "CHIRLA Re-ID benchmark, official four scenario protocol, closed set, test_k queries against train_k gallery, 13,998 crops",
+      "Mean Rank-1 over the four scenarios",
+      0.3729,
+      0.5174,
+      0.1445,
+      "local, scripts/c3_chirla_benchmark.py",
+      "2026.11.10-181557",
+      "scripts/c3_chirla_benchmark.py",
+      "Rank-1 / mAP in percent: long_term 30.0 / 35.1; multi_camera_long_term 26.5 / 39.7; multi_camera 73.2 / 71.4; reappearance 77.2 / 76.5; mean mAP 55.7. Not comparable with the leaderboard: this bundle was fine tuned on CHIRLA identities, so it has seen the benchmark's people. Recorded only to show what in domain data adds (mean Rank-1 51.7 against 47.5 for the clean model); multi_camera_long_term drops from 31.9 to 26.5. Paper column is the strongest verified CHIRLA leaderboard baseline, ResNet-101 IBN BoT on MSMT17 (12.2 / 18.5, 22.5 / 35.3, 53.5 / 53.3, 61.0 / 61.2; mean Rank-1 37.3). SapiensID is listed higher (35.5, 43.4, 61.3, 65.5 Rank-1) but those numbers come from a summary not yet checked against the leaderboard."
     ]
   ]
 }

@@ -461,3 +461,7 @@ The trajectory result for site A held its numbers only as nested fields, so the 
 ## 2026-12-11 06:24 (PKT): C9 pedestrian attributes on PA-100K
 
 Module 3 needs attire attributes for search, so we reimplemented the ResNet-50 strong baseline for pedestrian attributes and trained it on PA-100K on a Kaggle GPU. It reached 79.1 mA against the paper's 80.4, with example based F1 within a third of a point. Hat, the head covering attribute, is the weakest attire attribute at 68.3 mA, so a head covering filter will need its own threshold and its own reported number.
+
+## 2026-12-11 06:48 (PKT): C3 appearance model scored on the CHIRLA benchmark
+
+The checklist asked how our appearance model compares on CHIRLA's own long term re-identification protocol. We downloaded the benchmark crops, scored the four scenarios the way the leaderboard does, and ran two models: one trained on Market-1501 only, which is the fair comparison, and the production model, which was fine tuned on CHIRLA people and is labelled as not comparable. The clean model beats both ResNet leaderboard baselines in every scenario but trails SapiensID on the two long term scenarios, which is where clothing changes make appearance alone weak.
