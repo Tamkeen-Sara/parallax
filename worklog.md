@@ -453,3 +453,7 @@ Self explaining pages were a checklist item with no way to tell whether every pa
 ## 2026-12-11 04:49 (PKT): C7 reproduced with the authors' own anomaly pipeline
 
 The chosen anomaly method reports 93.7 percent frame AUC on Avenue, and its authors publish code under a research only licence together with their precomputed features. Run inside a Kaggle kernel as a separate program, with frame labels built from the official Avenue masks, it reached 93.3 micro and 96.3 macro AUC, matching the paper within half a point. Our open licence reimplementation of the same method is still running and will be recorded beside it as the product path.
+
+## 2026-12-11 06:20 (PKT): P3 result shown as tables
+
+The trajectory result for site A held its numbers only as nested fields, so the results page had nothing to draw and a results check failed. The evaluation now also writes a table of path error per camera that ends with the shifted clock control, so the reader sees how many matches happen by chance, and a table of transition error per camera pair once held out moves exist.

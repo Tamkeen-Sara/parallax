@@ -171,4 +171,28 @@ def evaluate(ctx: Context, split_ts: Optional[float] = None, match_radius_m: flo
         result["transition_error"] = None
         result["transition_error_note"] = "the tracks cover one day, so there is nothing held out"
     result["source"] = "the site's stored tracklets and boxes, its KRTD camera models and the public MEVA GPS truth"
+    result["tables"] = report_tables(result)
     return result
+
+
+def report_tables(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """The tables the results page shows for one evaluation: path error per camera, then transition error per pair.
+
+    The path table ends with a row for the shifted clock control, so a reader sees at once how many
+    matches would happen by chance. A part that was not measured gives no table.
+    """
+    tables: list[dict[str, Any]] = []
+    pe = result.get("path_error")
+    if pe:
+        cols = ["Camera", "Matched paths", "Median error (m)", "P90 error (m)", "Mean error (m)"]
+        rows = [[cam, s["n"], s["median"], s["p90"], s["mean"]] for cam, s in sorted((pe.get("error_m_by_camera") or {}).items())]
+        e = pe["error_m"]
+        rows.append(["all", e["n"], e["median"], e["p90"], e["mean"]])
+        rows.append([f"control, GPS clock shifted {pe['control_shift_s']:g} s", pe["control_matched"], None, None, None])
+        tables.append({"title": f"Path error against GPS within {pe['match_radius_m']:g} m", "columns": cols, "rows": rows})
+    te = result.get("transition_error")
+    if te and te.get("by_pair"):
+        cols = ["From camera", "To camera", "Moves", "Median abs error (s)", "P90 abs error (s)", "Bias (s)"]
+        rows = [[r["from_camera"], r["to_camera"], r["n"], r["median"], r["p90"], r["bias_s"]] for r in te["by_pair"]]
+        tables.append({"title": "Transition time error on held out moves", "columns": cols, "rows": rows})
+    return tables

@@ -87,5 +87,76 @@
   "notes": [
     "1085 of 2622 ground paths (41.4%) lie within 10 m of a GPS logger, but 37.6% still do with the GPS clock shifted by 300 s. Most matches are therefore by chance, and the median error of 5.74 m does not yet show path accuracy.",
     "Transition time error is not measured: the store holds no moves after the split (0 held out moves), because the pipeline has not yet processed the second day of site A."
-  ]
+  ],
+  "tables": [
+    {
+      "title": "Path error against GPS within 10 m",
+      "columns": [
+        "Camera",
+        "Matched paths",
+        "Median error (m)",
+        "P90 error (m)",
+        "Mean error (m)"
+      ],
+      "rows": [
+        [
+          "G339",
+          28,
+          6.26,
+          9.28,
+          6.42
+        ],
+        [
+          "G340",
+          4,
+          4.39,
+          6.81,
+          4.21
+        ],
+        [
+          "G341",
+          741,
+          5.78,
+          9.04,
+          5.68
+        ],
+        [
+          "G424",
+          47,
+          5.03,
+          9.51,
+          5.31
+        ],
+        [
+          "G505",
+          66,
+          6.09,
+          9.25,
+          6.2
+        ],
+        [
+          "G506",
+          199,
+          5.37,
+          9.09,
+          5.53
+        ],
+        [
+          "all",
+          1085,
+          5.74,
+          9.09,
+          5.68
+        ],
+        [
+          "control, GPS clock shifted 300 s",
+          987,
+          null,
+          null,
+          null
+        ]
+      ]
+    }
+  ],
+  "description": "Ground paths of site A tracks, projected through the KRTD camera models, scored against the public MEVA GPS loggers; transition times scored on moves after the split."
 }

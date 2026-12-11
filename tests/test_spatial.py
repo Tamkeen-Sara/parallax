@@ -189,3 +189,21 @@ def test_a_rotated_model_frame_is_turned_into_true_east_and_north(tmp_path):
     trajectory._site.cache_clear()
     turned = identity_path(ctx, "P1")["segments"][0]["ground_path"][-1]
     assert turned["north"] == pytest.approx(-plain["north"], abs=0.01) and turned["east"] == pytest.approx(-plain["east"], abs=0.01)
+
+
+def test_report_tables_show_the_shifted_clock_control_and_skip_unmeasured_parts():
+    from parallax.spatial.evaluate import report_tables
+
+    stats = {"n": 3, "median": 5.0, "p90": 8.0, "mean": 5.5}
+    result = {
+        "path_error": {"match_radius_m": 10.0, "control_shift_s": 300.0, "control_matched": 2,
+                       "error_m": stats, "error_m_by_camera": {"G2": stats, "G1": stats}},
+        "transition_error": {"by_pair": []},
+    }
+    tables = report_tables(result)
+    assert len(tables) == 1
+    rows = tables[0]["rows"]
+    assert [r[0] for r in rows[:2]] == ["G1", "G2"]
+    assert rows[-1][0].startswith("control") and rows[-1][1] == 2
+    assert all(len(r) == len(tables[0]["columns"]) for r in rows)
+    assert report_tables({"path_error": None, "transition_error": None}) == []
