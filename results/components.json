@@ -159,6 +159,19 @@
       "Reached: micro 0.933 and macro 0.963 against 0.937 and 0.963, sigma 3. Frame labels built from the official Avenue masks and checked against the features' frame counts. Research licence (Yissum): cloned and run inside the Kaggle kernel, never copied into this repository. The open licence reimplementation is the product path."
     ],
     [
+      "C7",
+      "Attribute based VAD (Reiss and Hoshen), reimplemented from the paper with open licence parts (Mask R-CNN, RAFT, keypoint R-CNN, CLIP ViT-B/16), tag product",
+      "CUHK Avenue, 21 test videos, 15,324 frames, frame level AUROC",
+      "Micro AUC",
+      0.857,
+      0.7861,
+      -0.0709,
+      "kaggle tamkeensara/c7-avenue-attribute-vad",
+      "none, benchmark run only",
+      "scripts/kaggle_c7_avenue.py",
+      "Not reached. The paper column is the paper's own ablation with RAFT flow (0.857 micro, 0.897 macro); the headline 0.937 uses FlowNet2 and AlphaPose. Ours: micro 0.786 and macro 0.837 (19 of 21 videos have both classes). Velocity alone reaches 0.846 micro, close to the target, while pose alone gives 0.607 and appearance alone 0.719, so the pose and appearance channels pull the sum down; keypoint R-CNN in place of AlphaPose is the first suspect. Without the sigma 3 smoothing the full model gives 0.760. Run time 454 minutes on a T4."
+    ],
+    [
       "C9",
       "Pedestrian attribute classifier, ResNet-50 strong baseline reimplemented (Jia et al.), tag product",
       "PA-100K official split (80,000 train, 10,000 validation, 10,000 test), 26 attributes, threshold 0.5",

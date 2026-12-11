@@ -481,3 +481,7 @@ The site A log stayed broken at record 2444 even after appends were fixed, and a
 ## 2026-12-11 18:05 (PKT): Attribute filters in person search
 
 Module 3 could search by text and by photo but not by what a person wears or carries, which the Phase A search item asks for. The C9 model now has a bundle type of its own: it scores every closed tracklet for attire and carried objects, and a search that says "hat" or "long coat", or names an attribute directly, keeps only the people above that attribute's threshold, chosen on held out data. Sex and age are deliberately not offered for search, attire never raises an alert, and without the bundle an attribute search returns nobody and says why.
+
+## 2026-12-11 18:43 (PKT): Open licence C7 anomaly model on Avenue
+
+The authors' code for the attribute based anomaly detector reached the paper on Avenue but carries a research only licence, so the product needs its own version built from open parts. The reimplementation with Mask R-CNN, RAFT flow, keypoint R-CNN and CLIP scores 0.786 micro AUC against the 0.857 the paper itself reports with RAFT, so it is recorded as not reached. Motion alone comes close to the target while the pose and appearance channels pull the total down, which points to the pose model as the next thing to fix.
