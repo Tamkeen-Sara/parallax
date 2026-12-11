@@ -465,3 +465,7 @@ Module 3 needs attire attributes for search, so we reimplemented the ResNet-50 s
 ## 2026-12-11 06:48 (PKT): C3 appearance model scored on the CHIRLA benchmark
 
 The checklist asked how our appearance model compares on CHIRLA's own long term re-identification protocol. We downloaded the benchmark crops, scored the four scenarios the way the leaderboard does, and ran two models: one trained on Market-1501 only, which is the fair comparison, and the production model, which was fine tuned on CHIRLA people and is labelled as not comparable. The clean model beats both ResNet leaderboard baselines in every scenario but trails SapiensID on the two long term scenarios, which is where clothing changes make appearance alone weak.
+
+## 2026-12-11 07:05 (PKT): One event log chain with several writers
+
+Replay on site A failed for every case although each replayed verdict matched, because the hash-chained log had forked: a bundle import wrote a record while the server was running, and the server then chained its next record onto the head it remembered from start up. Each append now takes a lock shared across processes and chains onto the last record actually in the file, and a test with two writers on one file holds the case. The fork already in the site A log is left untouched, since the log is append only.

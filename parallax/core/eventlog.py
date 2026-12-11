@@ -5,18 +5,66 @@ deletion or reordering breaks the chain and is detected by ``verify``. The orche
 every prompt, response, tool call and model version here, which is what lets a verdict be
 replayed exactly even after the external API model changes. Replay comes from the record,
 not from model determinism.
+
+Several processes may write to one site's log: the server, an evaluation run and a command such
+as ``parallax bundle import``. Each append therefore takes an operating system lock on the file and
+chains onto the last record actually in the file, never onto a head remembered in memory, so a
+second writer cannot fork the chain. The lock is held on a small sidecar file (``<log>.lock``),
+because a lock on Windows blocks reads of the locked bytes and readers must never wait.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 import time
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
 GENESIS = "0" * 64
+
+if os.name == "nt":
+    import msvcrt
+
+    def _lock(f) -> None:
+        f.seek(0)
+        while True:
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                return
+            except OSError:  # LK_LOCK gives up after ten seconds; keep waiting for the other writer
+                continue
+
+    def _unlock(f) -> None:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock(f) -> None:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+
+    def _unlock(f) -> None:
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+
+def _last_record(f) -> Optional[dict[str, Any]]:
+    """The last complete record of an open log file, read backwards from its end."""
+    f.seek(0, os.SEEK_END)
+    end = f.tell()
+    buf = b""
+    pos = end
+    while pos > 0:
+        step = min(65536, pos)
+        pos -= step
+        f.seek(pos)
+        buf = f.read(step) + buf
+        lines = [ln for ln in buf.split(b"\n") if ln.strip()]
+        if len(lines) >= 2 or (pos == 0 and lines):
+            return json.loads(lines[-1])
+    return None
 
 
 def _canonical(obj: Any) -> str:
@@ -44,23 +92,32 @@ class EventLog:
         return self._head
 
     def append(self, kind: str, actor: str, payload: dict[str, Any], case_id: Optional[str] = None) -> dict[str, Any]:
-        with self._lock:
-            body = {
-                "seq": self._seq,
-                "ts": time.time(),
-                "kind": kind,
-                "actor": actor,
-                "case_id": case_id,
-                "payload": payload,
-                "prev": self._head,
-            }
-            h = record_hash(self._head, body)
-            rec = {**body, "hash": h}
-            with self.path.open("a", encoding="utf-8") as f:
-                f.write(_canonical(rec) + "\n")
-            self._head = h
-            self._seq += 1
-            return rec
+        lock_path = self.path.with_name(self.path.name + ".lock")
+        with self._lock, lock_path.open("a+b") as lf, self.path.open("a+b") as f:
+            _lock(lf)
+            try:
+                last = _last_record(f)
+                if last is not None:
+                    self._head, self._seq = last["hash"], last["seq"] + 1
+                body = {
+                    "seq": self._seq,
+                    "ts": time.time(),
+                    "kind": kind,
+                    "actor": actor,
+                    "case_id": case_id,
+                    "payload": payload,
+                    "prev": self._head,
+                }
+                h = record_hash(self._head, body)
+                rec = {**body, "hash": h}
+                f.seek(0, os.SEEK_END)
+                f.write((_canonical(rec) + "\n").encode("utf-8"))
+                f.flush()
+                self._head = h
+                self._seq += 1
+                return rec
+            finally:
+                _unlock(lf)
 
     def _read_raw(self) -> Iterator[dict[str, Any]]:
         if not self.path.exists():
