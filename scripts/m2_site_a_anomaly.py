@@ -132,7 +132,9 @@ def build(run: Path, site: str, window_s: float) -> dict[str, Any]:
             f"{sum(bool(m['labelled_nearby']) for m in alerted)} of the {len(alerted)} flags the agent called abnormal do. A labelled put down is not an abandonment, so neither count is a true positive rate.",
             "The fall model (C8) runs only at Tier 2 on a Tier 1 fall flag. Site A raised no fall flag, so the fall model did not run and its bundle cannot change these site A numbers; its precision and recall are the Le2i row.",
             "The video anomaly model (C7) is not yet a runtime bundle, so Tier 1 on site A is the object and fall rules only; its Avenue numbers are listed for both the research and the open licence versions.",
-            "Camera health alerts are counted apart: they report frozen or missing feeds, not behaviour.",
+            "Camera health alerts are counted apart: they report frozen or missing feeds, not behaviour. The frozen alerts of this replay were false: "
+            "every one fell inside a recording whose picture was live, because the frozen check took a change below 0.25 grey levels a second as still, "
+            "and quiet scenes in compressed video change less than that. The threshold is now 0.01, below every live second measured on site A, so a new replay will not raise them.",
         ],
     }
 

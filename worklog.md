@@ -505,3 +505,7 @@ Site A has no labelled falls or abandoned packages, so the anomaly module cannot
 ## 2026-12-11 20:08 (PKT): Attribute filters in production
 
 The attribute model for person search had been exported but not yet allowed into production. It passed its new release check on the PA-100K test images with the same scores the Kaggle export reported, which shows the live image preparation matches the one used in training, and it is now the production attribute model. Clothing such as trousers and sleeves is recognised well, a hat or a long coat less well, and boots and "holding something" poorly; the team chose to keep all of them searchable with their scores on record.
+
+## 2026-12-11 20:34 (PKT): False frozen camera alerts
+
+The site A replay raised 68 "camera picture frozen" alerts although every one of those cameras was showing a live scene. The check treated a picture as frozen when it changed by less than a quarter of a grey level a second, assuming sensor noise keeps live video above that, but compressed video of a quiet scene changes less: on site A almost half of all seconds fell under the old limit, while no second came near zero. The limit now sits below every live second measured, and a test shows that a truly frozen feed is still caught after video compression.

@@ -471,3 +471,32 @@ def test_an_annotator_may_open_their_own_notification_choice():
     roles = allowed_roles("/api/alerts/my-notifications", "GET")
     assert permitted(["annotator"], roles, "/api/alerts/my-notifications", "GET")
     assert permitted(["adjudicator"], roles, "/api/alerts/my-notifications", "PUT")
+
+
+def test_frozen_check_survives_encoding_and_spares_a_quiet_live_scene(tmp_path):
+    """A frozen feed that went through H.264 still decodes to one repeated picture and is flagged;
+    a quiet live scene whose thumbnail changes by about 0.1 grey levels a second, as quiet scenes do
+    in compressed campus-like video, is not."""
+    import cv2
+
+    from tests.gt_video import make_video
+
+    path = make_video(tmp_path / "frozen.mp4", [("frozen", 40)])
+    cap = cv2.VideoCapture(str(path))
+    h = HealthMonitor(check_every_s=1.0)
+    out, i = [], 0
+    while True:
+        ok, img = cap.read()
+        if not ok:
+            break
+        out += h.on_frame("F", i / 5.0, img)
+        i += 1
+    assert out and out[-1].facts["seconds"] >= 30
+    quiet = HealthMonitor(check_every_s=1.0)
+    base = np.full((90, 160, 3), 100, np.uint8)
+    sig = []
+    for t in range(40):
+        img = base.copy()
+        img[:9, :16] = 100 + (t % 2) * 6  # one corner flickers, a mean thumbnail change of about 0.06
+        sig += quiet.on_frame("Q", float(t), img)
+    assert sig == []

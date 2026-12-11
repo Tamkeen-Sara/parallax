@@ -231,10 +231,14 @@ class HealthMonitor:
 
     Frozen means the camera keeps sending the same picture, not a quiet scene: a small grey
     thumbnail is compared once per ``check_every_s``, and only a mean change below
-    ``still_threshold`` grey levels (below sensor noise on a real camera) counts as still.
+    ``still_threshold`` grey levels counts as still. A frozen feed repeats one decoded picture, so
+    its change is close to zero. A quiet live scene in compressed video changes far less than
+    sensor noise would suggest: on the 12 cameras of MEVA site A, 48 percent of seconds changed by
+    less than 0.25 grey levels, and the smallest change in 7,180 seconds was 0.023. The default of
+    0.01 sits below every live second measured there.
     """
 
-    def __init__(self, check_every_s: float = 1.0, still_threshold: float = 0.25, drop_window_s: float = 60.0):
+    def __init__(self, check_every_s: float = 1.0, still_threshold: float = 0.01, drop_window_s: float = 60.0):
         self.every = check_every_s
         self.still = still_threshold
         self.drop_window = drop_window_s
