@@ -54,3 +54,12 @@ trained on the same site it is scored on.
 A new table is added as one JSON file with `title`, `module`, `description`, `source` (the run that
 produced it), `tables` (each with `columns` and `rows`) and `notes`, and gets a row here in the same
 commit.
+
+## Evaluation runs per site
+
+Written by `parallax eval run --site <id>` on each site of `configs/sites/index.yaml`. A suite
+without its data or bundle on this machine is listed as not scored, with the reason.
+
+| File | Site | Run id | Code commit | Suites scored |
+| --- | --- | --- | --- | --- |
+| `eval_meva_a.json` | meva_a | `20261210T204738Z-9fe843` | `9932f37` | 5 of 8 |

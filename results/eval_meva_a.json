@@ -1,0 +1,278 @@
+{
+  "title": "Evaluation suites on site meva_a",
+  "module": "evaluation",
+  "description": "Every evaluation suite run against site meva_a: its store, its cases and its pinned bundles.",
+  "source": "parallax eval run --site meva_a, run 20261210T204738Z-9fe843, code commit 9932f37",
+  "run_id": "20261210T204738Z-9fe843",
+  "site": "meva_a",
+  "suites_scored": 5,
+  "notes": [
+    "Cases closed by the scripted planner are left out of the orchestrator suite (CLAUDE.md rule 6).",
+    "A suite marked not scored lacked its data or bundle on the machine that ran it; the reason is in the Result column.",
+    "Left out because they run on synthetic footage or the demo, which are never results: companion-prior, mtmc-identity-demo.",
+    "orchestrator-soundness fails only on replay: all 3 agent cases replayed to the same verdict and explanation, but the site's event log chain is broken at record 2444, where a bundle import and the running server both appended. Appends are fixed in 7a89fe5; the existing log is append only and is left as it is. The 6 cases closed by the scripted planner are excluded, as always."
+  ],
+  "tables": [
+    {
+      "title": "Run 20261210T204738Z-9fe843",
+      "columns": [
+        "Suite",
+        "Metric",
+        "Value",
+        "Pass mark",
+        "Result",
+        "Bundle version"
+      ],
+      "rows": [
+        [
+          "anomaly-avenue",
+          "not scored",
+          "",
+          "",
+          "no anomaly scores: neither data/avenue/features_test.npz (with a bundle) nor runs/scores/avenue_frame_scores.csv exists. Export per-frame scores to that CSV, or fetch the dataset with scripts/fetch_avenue.py and run the scorer.",
+          "no bundle"
+        ],
+        [
+          "anomaly-fall-le2i",
+          "not scored",
+          "",
+          "",
+          "fall features not found at data/module1/m1_fall_features.npz; copy m1_fall_features.npz from the Module 1 Kaggle output",
+          "2026.10.06-214550"
+        ],
+        [
+          "live-monitors",
+          "events",
+          9,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "cases",
+          9,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "escalation_rate",
+          1.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "insufficient_rate",
+          0.4444,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "corrections_per_case",
+          0.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "score_drift",
+          0.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "score_drift_abs",
+          0.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "dropped_feeds",
+          0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "orchestrator-soundness",
+          "evidential_soundness",
+          1.0,
+          ">=0.95",
+          "pass",
+          "no bundle"
+        ],
+        [
+          "orchestrator-soundness",
+          "insufficient_rate",
+          0.3333,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "orchestrator-soundness",
+          "cases",
+          3,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "orchestrator-soundness",
+          "replay_success_rate",
+          0.0,
+          "==1.0",
+          "fail",
+          "no bundle"
+        ],
+        [
+          "reid-retrieval-celebreid",
+          "not scored",
+          "",
+          "",
+          "dataset not found: expected D:\\parallax\\parallax\\data\\celebreid\\query and D:\\parallax\\parallax\\data\\celebreid\\gallery (celebreid layout). Download it first: request Celeb-reID from its authors (research use) and unzip to data/celebreid with query/ and gallery/",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "rank1",
+          0.5714,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "rank5",
+          0.8095,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "rank10",
+          0.8869,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "mAP",
+          0.3048,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "far",
+          0.6019,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "frr",
+          0.2423,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "rank1",
+          0.9403,
+          ">=0.85",
+          "pass",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "rank5",
+          0.9751,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "rank10",
+          0.9837,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "mAP",
+          0.8744,
+          ">=0.70",
+          "pass",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "far",
+          0.0137,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "frr",
+          0.014,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "search-rstpreid",
+          "recall_at_1",
+          0.576,
+          ">=0.45",
+          "pass",
+          "2026.11.13-184443"
+        ],
+        [
+          "search-rstpreid",
+          "recall_at_5",
+          0.8105,
+          "reported only",
+          "not gated",
+          "2026.11.13-184443"
+        ],
+        [
+          "search-rstpreid",
+          "recall_at_10",
+          0.8865,
+          ">=0.80",
+          "pass",
+          "2026.11.13-184443"
+        ],
+        [
+          "search-rstpreid",
+          "mrr",
+          0.6771,
+          "reported only",
+          "not gated",
+          "2026.11.13-184443"
+        ]
+      ]
+    }
+  ]
+}

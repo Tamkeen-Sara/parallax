@@ -469,3 +469,7 @@ The checklist asked how our appearance model compares on CHIRLA's own long term 
 ## 2026-12-11 07:05 (PKT): One event log chain with several writers
 
 Replay on site A failed for every case although each replayed verdict matched, because the hash-chained log had forked: a bundle import wrote a record while the server was running, and the server then chained its next record onto the head it remembered from start up. Each append now takes a lock shared across processes and chains onto the last record actually in the file, and a test with two writers on one file holds the case. The fork already in the site A log is left untouched, since the log is append only.
+
+## 2026-12-11 07:08 (PKT): Evaluation suites on site A
+
+The single evaluation command ran every suite that has data on this machine against site A: Market-1501, CHIRLA long term, RSTPReid search and the live monitors pass, three suites are listed as not scored with the reason, and the orchestrator suite fails. That failure is the forked event log, not the agent, since every case replayed to the same verdict, and the result file says so.
