@@ -418,6 +418,70 @@ def search_recall(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path]) -
     }
 
 
+def search_attributes(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path]) -> dict[str, Any]:
+    """Per attribute precision, recall and F1 of a ``search/attributes`` bundle on PA-100K.
+
+    The images of ``data.split`` (the test split by default, at most ``data.max_images``) are scored
+    through the same preprocessing as the live search, and each search attribute is decided at the
+    bundle's own threshold, so the numbers describe what an attribute filter will keep. ``mA`` is the
+    mean of the positive and negative recall per attribute, the usual pedestrian attribute measure.
+    Only the attributes the bundle offers for search are scored.
+    """
+    if bundle_dir is None:
+        raise SkipSuite("no search/attributes bundle to score; import one with the registry, or pass --bundle")
+    data = suite.get("data", {})
+    ann_path = resolve_data_path(data.get("annotation"))
+    img_dir = resolve_data_path(data.get("images"))
+    if not ann_path or not ann_path.exists() or not img_dir or not img_dir.is_dir():
+        raise SkipSuite(f"PA-100K not found at {data.get('annotation')} and {data.get('images')}; "
+                        "kaggle datasets download yuulind/pa-100k -p data/pa100k --unzip")
+    import cv2
+    from scipy.io import loadmat
+
+    from parallax.modules.search.attributes import OnnxAttributes
+
+    ann = loadmat(str(ann_path))
+    split = data.get("split", "test")
+    files = [str(f[0][0]) for f in ann[f"{split}_images_name"]]
+    labels = ann[f"{split}_label"].astype(np.int8)
+    names = [str(a[0][0]) for a in ann["attributes"]]
+    limit = int(data.get("max_images", len(files)))
+    files, labels = files[:limit], labels[:limit]
+    model = OnnxAttributes(bundle_dir)
+    cols = [n for n in model.search_terms if n in names and n in model.names]
+    if not cols:
+        raise SkipSuite("the bundle offers no PA-100K attribute for search")
+    probs = np.zeros((len(files), len(cols)), np.float32)
+    batch = int(data.get("batch", 64))
+    for s in range(0, len(files), batch):
+        crops = [cv2.imread(str(img_dir / f)) for f in files[s:s + batch]]
+        if any(c is None for c in crops):
+            raise SkipSuite(f"an image of the {split} split is missing under {img_dir}")
+        p = model.probabilities(crops)
+        probs[s:s + len(crops)] = p[:, [model.names.index(c) for c in cols]]
+    per: dict[str, dict[str, float]] = {}
+    for j, c in enumerate(cols):
+        y = labels[:, names.index(c)] == 1
+        pred = probs[:, j] >= model.threshold(c)
+        tp, fp, fn = int((pred & y).sum()), int((pred & ~y).sum()), int((~pred & y).sum())
+        tn = int((~pred & ~y).sum())
+        prec = tp / (tp + fp) if tp + fp else 0.0
+        rec = tp / (tp + fn) if tp + fn else 0.0
+        f1 = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
+        ma = 0.5 * (rec + (tn / (tn + fp) if tn + fp else 0.0))
+        per[c] = {"threshold": model.threshold(c), "precision": round(prec, 4), "recall": round(rec, 4),
+                  "f1": round(f1, 4), "mA": round(ma, 4), "positives": int(y.sum())}
+    f1s = [v["f1"] for v in per.values()]
+    return {
+        "metrics": {
+            "mA": float(np.mean([v["mA"] for v in per.values()])),
+            "macro_f1": float(np.mean(f1s)),
+            "min_f1": float(min(f1s)),
+        },
+        "details": {"images": len(files), "split": split, "attributes": per, "model": model.name, "uses_bundle": True},
+    }
+
+
 # Orchestrator
 
 

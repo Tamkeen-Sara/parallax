@@ -91,3 +91,37 @@ def test_without_the_bundle_an_attribute_filter_passes_nobody_and_says_why(tmp_p
     mod.load(make_ctx(tmp_path))
     out = mod.search("anyone", attributes=["Hat"])
     assert out["results"] == [] and "no search/attributes bundle" in out["attribute_filters"]["note"]
+
+
+def test_gate_evaluator_scores_the_bundle_at_its_thresholds(tmp_path):
+    """The PA-100K gate suite decides each search attribute at the bundle's threshold. Two red crops
+    (one labelled with a hat, one not), a green crop with a long coat and a black crop with nothing
+    give a hat precision of one half and a perfect long coat filter; Female is not scored."""
+    import cv2
+    from scipy.io import savemat
+
+    from parallax.pipelines.evaluation.evaluators import search_attributes
+
+    bundle = tiny_attribute_bundle(tmp_path)
+    img = tmp_path / "pa" / "data"
+    img.mkdir(parents=True)
+    colours = [(0, 0, 255), (0, 0, 255), (0, 255, 0), (0, 0, 0)]
+    names = [f"{i:06d}.jpg" for i in range(4)]
+    for n, c in zip(names, colours):
+        cv2.imwrite(str(img / n), crop(c))
+    labels = np.array([[1, 0, 1], [0, 0, 0], [0, 1, 0], [0, 0, 1]])
+    obj = np.empty((4, 1), dtype=object)
+    for i, n in enumerate(names):
+        obj[i, 0] = np.array([n])
+    attrs = np.empty((3, 1), dtype=object)
+    for i, a in enumerate(["Hat", "LongCoat", "Female"]):
+        attrs[i, 0] = np.array([a])
+    savemat(tmp_path / "pa" / "annotation.mat", {"test_images_name": obj, "test_label": labels, "attributes": attrs})
+    suite = {"data": {"annotation": str(tmp_path / "pa" / "annotation.mat"), "images": str(img), "split": "test"}}
+    out = search_attributes(None, suite, bundle)
+    per = out["details"]["attributes"]
+    assert set(per) == {"Hat", "LongCoat"}
+    assert per["Hat"]["precision"] == 0.5 and per["Hat"]["recall"] == 1.0
+    assert per["LongCoat"]["f1"] == 1.0
+    assert out["details"]["uses_bundle"] is True
+    assert abs(out["metrics"]["macro_f1"] - (2 / 3 + 1) / 2) < 1e-3

@@ -40,12 +40,16 @@ class OnnxAttributes:
         self.resize_mode = pre.get("resize_mode", "stretch")
         self.name = f"bundle:{m['name']}@{m['version']}"
 
-    def predict(self, crops: list[np.ndarray]) -> dict[str, float]:
-        """Mean probability per search attribute over the crops of one tracklet."""
+    def probabilities(self, crops: list[np.ndarray]) -> np.ndarray:
+        """One row per crop and one column per model attribute (``self.names``), as probabilities."""
         from parallax.modules.search.module import preprocess_crops
 
         x = preprocess_crops(crops, self.size, self.mean, self.std, self.resize_mode)
-        p = self.session.run(None, {self.input: x})[0].mean(0)
+        return self.session.run(None, {self.input: x})[0]
+
+    def predict(self, crops: list[np.ndarray]) -> dict[str, float]:
+        """Mean probability per search attribute over the crops of one tracklet."""
+        p = self.probabilities(crops).mean(0)
         return {n: round(float(p[i]), 4) for i, n in enumerate(self.names) if n in self.search_terms}
 
     def threshold(self, name: str) -> float:

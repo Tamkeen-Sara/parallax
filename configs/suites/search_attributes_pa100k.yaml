@@ -1,0 +1,29 @@
+# Attribute filters for person search on the PA-100K test split. The candidate search/attributes
+# bundle scores each test image through the same preprocessing as the live search, and each search
+# attribute is decided at the bundle's own threshold (chosen on the validation split), so the numbers
+# describe what a filter such as "hat" or "backpack" will keep.
+#
+# Prepare the data once (about 430 MB):
+#   kaggle datasets download yuulind/pa-100k -p data/pa100k --unzip
+#
+# Only the attributes the bundle offers for search are scored; sex and age are never among them.
+name: search-attributes-pa100k
+description: Per attribute precision, recall, F1 and mA of the attribute filters on PA-100K test images.
+module: search
+component: attributes
+evaluator: parallax.pipelines.evaluation.evaluators.search_attributes
+data:
+  annotation: data/pa100k/PA-100K/annotation.mat
+  images: data/pa100k/PA-100K/data
+  split: test
+  max_images: 10000
+metrics: [mA, macro_f1, min_f1]
+pass_marks:
+  mA: ">=0.75"
+  macro_f1: ">=0.55"
+pass_mark_reasons:
+  mA: "The ResNet-50 strong baseline reports mA 0.80 on PA-100K, so 0.75 keeps an export close to the published recipe."
+  macro_f1: "A filter is used at one threshold, so the average F1 at that threshold must show that most attributes keep more right people than wrong ones."
+gate: true
+regression_tolerance: 0.01
+tags: [search, public]

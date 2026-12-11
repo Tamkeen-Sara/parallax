@@ -493,3 +493,7 @@ Site A had a full evaluation record but site B, the CHIRLA site, did not. The si
 ## 2026-12-11 19:02 (PKT): Second run of the local agent on site A
 
 A single run of the local reasoning model could not show whether its verdicts hold when the model is run again, and the first run had one case cut short by a cost budget meant for paid models. The same site A replay was run a second time on a teammate's Kaggle account with the current code. All ten verdicts matched the first run, the guardrail stepped in on the same two cases, every kept sentence cites verified evidence, and all ten cases replay exactly from the log.
+
+## 2026-12-11 19:20 (PKT): Release gate for the attribute filters
+
+The attribute model for person search came back from Kaggle as a bundle, but the registry refused to promote it because no evaluation existed that could judge an attribute bundle. A new gate suite scores a candidate on the PA-100K test images through the same image preparation the live search uses, and decides every attribute at the bundle's own threshold, so its numbers say what a filter such as "hat" will really keep. A bundle now reaches production only if its average attribute accuracy and F1 clear marks set against the published recipe.
