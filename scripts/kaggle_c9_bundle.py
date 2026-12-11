@@ -77,13 +77,16 @@ net.eval()
 class Probs(nn.Module):
     def __init__(self, m): super().__init__(); self.m = m
     def forward(self, x): return torch.sigmoid(self.m(x))
+# The wrapper is put in eval mode itself: export restores the wrapper's own mode afterwards, and a
+# wrapper left in training mode would switch batch norm back to batch statistics for the check.
+model = Probs(net).eval()
 x0 = torch.randn(2, 3, *SIZE)
 onnx_path = "/kaggle/working/attributes.onnx"
-torch.onnx.export(Probs(net), x0, onnx_path, input_names=["image"], output_names=["probs"],
+torch.onnx.export(model, x0, onnx_path, input_names=["image"], output_names=["probs"],
                   dynamic_axes={"image": {0: "n"}, "probs": {0: "n"}}, opset_version=17, dynamo=False)
 sess = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
 with torch.no_grad():
-    parity = float(np.abs(sess.run(None, {"image": x0.numpy()})[0] - Probs(net)(x0).numpy()).max())
+    parity = float(np.abs(sess.run(None, {"image": x0.numpy()})[0] - model.eval()(x0).numpy()).max())
 log(f"ONNX exported, max difference from PyTorch {parity:.2e}")
 assert parity < 1e-4
 
