@@ -497,3 +497,7 @@ A single run of the local reasoning model could not show whether its verdicts ho
 ## 2026-12-11 19:20 (PKT): Release gate for the attribute filters
 
 The attribute model for person search came back from Kaggle as a bundle, but the registry refused to promote it because no evaluation existed that could judge an attribute bundle. A new gate suite scores a candidate on the PA-100K test images through the same image preparation the live search uses, and decides every attribute at the bundle's own threshold, so its numbers say what a filter such as "hat" will really keep. A bundle now reaches production only if its average attribute accuracy and F1 clear marks set against the published recipe.
+
+## 2026-12-11 19:58 (PKT): Anomaly cascade on site A (M2)
+
+Site A has no labelled falls or abandoned packages, so the anomaly module cannot be scored there on finding real incidents, and the team agreed to measure its false alarm load there instead and take precision and recall from the public benchmarks. Over 12 camera hours the object rule raised 10 flags, all passed to the agent, which confirmed 5 as alerts, about 0.4 per camera hour; 3 of the 10 flags sit next to a labelled put down or pick up, so the rule reacts to real object handling rather than noise. The fall path never fired on site A, and the fall and video anomaly models are judged on Le2i and Avenue in the same table.

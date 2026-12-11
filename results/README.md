@@ -13,13 +13,14 @@ trained on the same site it is scored on.
 
 | File | What it holds | Produced by |
 | --- | --- | --- |
-| `components.json` | Each component on the paper's own benchmark, with the paper's number, ours and the gap: C1 CLIP-ReID on Market-1501, C2 clothing change on Celeb-reID, C4 face verification on LFW, C6 text search on RSTPReid, C7 video anomalies on Avenue (authors' pipeline), C8 falls on the OmniFall Le2i cross view test | One row per run; the `Run id`, `Bundle version` and `Code commit` columns name it (for example C1 `train-20261209-192957-9f17d2`, C6 `kaggle tamkeensara/parallax-m3-search-v2`) |
+| `components.json` | Each component on the paper's own benchmark, with the paper's number, ours and the gap: C1 CLIP-ReID on Market-1501, C2 clothing change on Celeb-reID, C4 face verification on LFW, C6 text search on RSTPReid, C7 video anomalies on Avenue (authors' pipeline and the open licence reimplementation), C8 falls on the OmniFall Le2i cross view test | One row per run; the `Run id`, `Bundle version` and `Code commit` columns name it (for example C1 `train-20261209-192957-9f17d2`, C6 `kaggle tamkeensara/parallax-m3-search-v2`) |
 | `c5_gait_keypoint_gap.json` | C5: the published SkeletonGait checkpoint fed with HRNet and with RTMPose keypoints on CHIRLA | Kaggle kernel `tamkeensara/c5-keypoint-gap-chirla`, code commit `47199fa` |
 
 ## Modules
 
 | File | What it holds | Produced by |
 | --- | --- | --- |
+| `m2_anomaly_meva_a.json` | M2: the anomaly cascade on site A per camera hour, each object flag against labelled object activities, and the C7 and C8 benchmarks | `scripts/m2_site_a_anomaly.py` on the site A replay `sanakhitran/site-replay-meva-a-agent` (code commit `d9c2cf5`), 11 December 2026 |
 | `module1_fall.json` | Module 1: fall models on held out Le2i Home rooms | `scripts/module1/compare_fall_bundles.py`, output `runs/module1/compare_fall.json` |
 | `module2_campus.json` | Module 2: identity metrics on the three day public site `campus` (CHIRLA and CUHK Avenue) | `scripts/module2/reid_lab.py` runs of 7 October 2026 |
 | `reid_min_known_frames_chirla.json` | Module 2: a minimum of frames before a person is called known, on the same site | `scripts/module2/reid_lab.py run` on `runs/perception_cache/trained/campus_cache.pkl`, 10 December 2026 |
@@ -34,7 +35,7 @@ trained on the same site it is scored on.
 
 | File | What it holds | Produced by |
 | --- | --- | --- |
-| `agent_meva_a.json` | C10: the local reasoning model (Qwen3-8B) on MEVA site A cases: soundness, abstention, replay | Kaggle kernel `tamkeensara/site-replay-meva-a-agent`, code commit `42569b0`, outputs in `runs/kaggle/site-replay-meva-a-agent/output_run4` |
+| `agent_meva_a.json` | C10: the local reasoning model (Qwen3-8B) on MEVA site A cases, two runs: soundness, abstention, replay, verdict agreement | Kaggle kernels `tamkeensara/site-replay-meva-a-agent` (commit `42569b0`) and `sanakhitran/site-replay-meva-a-agent` (commit `d9c2cf5`) |
 | `agent_campus.json` | The agent and an end to end run on the public demo site `campus` | `runs/campus_check/report.json` |
 
 ## Annotation
