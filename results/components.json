@@ -117,7 +117,33 @@
       "train-20261007-040821-1552c1",
       "2026.10.07-061608",
       "not recorded (bundle predates commit capture)",
-      "Reached on Celeb-reID (mAP 0.280). The MEVID half of C2 is not run yet. docs/SUPERVISOR_BRIEF.md records that clothing change training of this kind lowered CHIRLA IDF1 from 0.51 to 0.44, so it is not in production."
+      "Reached on Celeb-reID (mAP 0.280). The MEVID half is in the next two rows. docs/SUPERVISOR_BRIEF.md records that clothing change training of this kind lowered CHIRLA IDF1 from 0.51 to 0.44, so it is not in production."
+    ],
+    [
+      "C2",
+      "CLIP-ReID ViT-B/16 trained on Market-1501, Celeb-reID and PRCC (clip-reid-vitb16-cc), no MEVID training",
+      "MEVID test, MARS protocol, overall (CAL trained on MEVID in the paper)",
+      "Rank-1",
+      0.525,
+      0.6139,
+      0.0889,
+      "kaggle sanakhitran/c2-mevid-eval",
+      "2026.10.07-061608",
+      "scripts/kaggle_c2_mevid.py",
+      "Cross dataset: none of our models saw MEVID in training, while the paper's CAL trains on the MEVID training split. Protocol as MARS: 316 query and 1,438 gallery tracklets, same person on the same camera left out, a tracklet is the mean of up to 64 frame embeddings; images from the public Kaggle copy bornoroy/mevid-compact of the official release, read with our own code. All three appearance models, Rank-1 / mAP: clothing change model 61.4 / 23.1, Market-1501 two stage model 62.3 / 31.5, production CHIRLA model 61.1 / 32.6. The overall number rests on same clothes matches. With the query's own outfit also left out (clothing change setting, 284 queries) Rank-1 falls to 6.0, 3.5 and 4.9 and mAP to 4.6, 3.6 and 4.3; same clothes only (288 queries) Rank-1 65.3, 67.0 and 65.6. The clothing change training helps a little under a change of clothes (Rank-1 6.0 against 3.5 for the Market model) and costs mAP overall. The paper's own clothing split numbers were not checked, so only its overall Table 2 row is compared."
+    ],
+    [
+      "C2",
+      "CLIP-ReID ViT-B/16 trained on Market-1501, Celeb-reID and PRCC (clip-reid-vitb16-cc), no MEVID training",
+      "MEVID test, MARS protocol, overall (CAL trained on MEVID in the paper)",
+      "mAP",
+      0.271,
+      0.2312,
+      -0.0398,
+      "kaggle sanakhitran/c2-mevid-eval",
+      "2026.10.07-061608",
+      "scripts/kaggle_c2_mevid.py",
+      "See the Rank-1 row above for the three models and the clothing change split."
     ],
     [
       "C8",

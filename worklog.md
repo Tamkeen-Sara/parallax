@@ -509,3 +509,7 @@ The attribute model for person search had been exported but not yet allowed into
 ## 2026-12-11 20:34 (PKT): False frozen camera alerts
 
 The site A replay raised 68 "camera picture frozen" alerts although every one of those cameras was showing a live scene. The check treated a picture as frozen when it changed by less than a quarter of a grey level a second, assuming sensor noise keeps live video above that, but compressed video of a quiet scene changes less: on site A almost half of all seconds fell under the old limit, while no second came near zero. The limit now sits below every live second measured, and a test shows that a truly frozen feed is still caught after video compression.
+
+## 2026-12-11 22:12 (PKT): Clothing change Re-ID on MEVID (C2)
+
+The second half of C2, the MEVID video benchmark, had never been run, so it was unknown how our appearance models cope with people seen on many cameras over days in different clothes. All three models were scored on the official MEVID test protocol without any MEVID training, and overall they beat the paper's best baseline that was trained on MEVID. That figure is carried by people who kept the same clothes: once the query's own outfit is removed, the right person comes first in only about one query in twenty, which is the clearest evidence yet that appearance alone cannot follow a person through a change of clothes and the face and gait channels have to carry it.

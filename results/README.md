@@ -13,7 +13,7 @@ trained on the same site it is scored on.
 
 | File | What it holds | Produced by |
 | --- | --- | --- |
-| `components.json` | Each component on the paper's own benchmark, with the paper's number, ours and the gap: C1 CLIP-ReID on Market-1501, C2 clothing change on Celeb-reID, C4 face verification on LFW, C6 text search on RSTPReid, C7 video anomalies on Avenue (authors' pipeline and the open licence reimplementation), C8 falls on the OmniFall Le2i cross view test | One row per run; the `Run id`, `Bundle version` and `Code commit` columns name it (for example C1 `train-20261209-192957-9f17d2`, C6 `kaggle tamkeensara/parallax-m3-search-v2`) |
+| `components.json` | Each component on the paper's own benchmark, with the paper's number, ours and the gap: C1 CLIP-ReID on Market-1501, C2 clothing change on Celeb-reID and MEVID (cross dataset), C4 face verification on LFW, C6 text search on RSTPReid, C7 video anomalies on Avenue (authors' pipeline and the open licence reimplementation), C8 falls on the OmniFall Le2i cross view test | One row per run; the `Run id`, `Bundle version` and `Code commit` columns name it (for example C1 `train-20261209-192957-9f17d2`, C6 `kaggle tamkeensara/parallax-m3-search-v2`) |
 | `c5_gait_keypoint_gap.json` | C5: the published SkeletonGait checkpoint fed with HRNet and with RTMPose keypoints on CHIRLA | Kaggle kernel `tamkeensara/c5-keypoint-gap-chirla`, code commit `47199fa` |
 
 ## Modules
