@@ -119,6 +119,43 @@ class EventLog:
             finally:
                 _unlock(lf)
 
+    def archive(self, reason: str, stamp: Optional[str] = None) -> dict[str, Any]:
+        """Close this log and start a new chain that names it, without changing a byte of the old file.
+
+        The old file is renamed to ``<stem>.archived-<stamp>.jsonl`` next to the log. The new log
+        opens with one ``log_archived`` record holding the archived file's name, its last hash, its
+        record count and the result of verifying it, so the new chain vouches for exactly which
+        file came before it, broken or not. Used when a chain is already broken and cannot be
+        repaired, since an append only log is never rewritten.
+        """
+        stamp = stamp or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        lock_path = self.path.with_name(self.path.name + ".lock")
+        with self._lock, lock_path.open("a+b") as lf:
+            _lock(lf)
+            try:
+                if not self.path.exists():
+                    raise FileNotFoundError(f"no event log at {self.path}")
+                check = self.verify()
+                with self.path.open("rb") as f:
+                    last = _last_record(f)
+                target = self.path.with_name(f"{self.path.stem}.archived-{stamp}{self.path.suffix}")
+                if target.exists():
+                    raise FileExistsError(f"{target} already exists")
+                digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
+                self.path.rename(target)
+                self._head, self._seq = GENESIS, 0
+            finally:
+                _unlock(lf)
+        payload = {
+            "archived_file": target.name,
+            "archived_sha256": digest,
+            "archived_last_hash": last["hash"] if last else None,
+            "archived_last_seq": last["seq"] if last else None,
+            "archived_verify": check,
+            "reason": reason,
+        }
+        return self.append("log_archived", "operator", payload)
+
     def _read_raw(self) -> Iterator[dict[str, Any]]:
         if not self.path.exists():
             return

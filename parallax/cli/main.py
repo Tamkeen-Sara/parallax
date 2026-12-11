@@ -223,6 +223,16 @@ def log_verify(site: str = SITE) -> None:
     typer.echo(json.dumps(Context.load(site).log.verify(), indent=2))
 
 
+@log_app.command("archive")
+def log_archive(site: str = SITE, reason: str = typer.Option(..., "--reason", help="Why the chain is closed, for example where it broke")) -> None:
+    """Close the site's event log unchanged under a new name and start a new chain that names it."""
+    from parallax.core.config import load_settings
+    from parallax.core.eventlog import EventLog
+
+    rec = EventLog(load_settings(site).store.eventlog_path).archive(reason)
+    typer.echo(json.dumps(rec["payload"], indent=2))
+
+
 @log_app.command("digest")
 def log_digest(site: str = SITE) -> None:
     """Fingerprint of the site's identities and events; two replay runs of the same footage print the same values."""

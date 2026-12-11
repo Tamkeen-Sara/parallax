@@ -54,3 +54,25 @@ def test_a_tampered_record_is_still_detected(tmp_path: Path) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     check = EventLog(path).verify()
     assert not check["ok"] and check["broken_at"] == 1
+
+
+def test_archive_keeps_the_old_file_byte_for_byte_and_the_new_chain_names_it(tmp_path: Path) -> None:
+    import hashlib
+
+    path = tmp_path / "eventlog.jsonl"
+    a, b = EventLog(path), EventLog(path)
+    a.append("x", "t", {})
+    # Write a fork the way the old code could, so the archived chain is broken.
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(lines + lines) + "\n", encoding="utf-8")
+    before = path.read_bytes()
+    rec = b.archive("forked at record 0", stamp="T1")
+    old = tmp_path / "eventlog.archived-T1.jsonl"
+    assert old.read_bytes() == before
+    p = rec["payload"]
+    assert p["archived_sha256"] == hashlib.sha256(before).hexdigest()
+    assert p["archived_verify"]["ok"] is False and p["archived_file"] == old.name
+    a.append("after", "t", {})  # an older writer continues the new chain, not the archived one
+    check = EventLog(path).verify()
+    assert check["ok"] and check["records"] == 2
+    assert [r["kind"] for r in EventLog(path).records()] == ["log_archived", "after"]

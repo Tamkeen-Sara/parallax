@@ -473,3 +473,7 @@ Replay on site A failed for every case although each replayed verdict matched, b
 ## 2026-12-11 07:08 (PKT): Evaluation suites on site A
 
 The single evaluation command ran every suite that has data on this machine against site A: Market-1501, CHIRLA long term, RSTPReid search and the live monitors pass, three suites are listed as not scored with the reason, and the orchestrator suite fails. That failure is the forked event log, not the agent, since every case replayed to the same verdict, and the result file says so.
+
+## 2026-12-11 17:08 (PKT): Site A event log archived and a new chain started
+
+The site A log stayed broken at record 2444 even after appends were fixed, and an append only log must never be rewritten, so every replay on site A would keep failing. A new command closes a log unchanged under a dated name and starts a new chain whose first record holds the old file's name, its checksum, its last hash and where it broke. Site A now runs on the new chain, and the archived file is kept as it was.
