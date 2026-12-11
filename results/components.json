@@ -180,9 +180,9 @@
       0.7905,
       -0.0133,
       "kaggle tamkeensara/c9-pa100k-attributes",
-      "none, benchmark run only",
-      "scripts/kaggle_c9_pa100k.py",
-      "Close to the paper: mA 0.791 against 0.804, example based F1 0.868 against 0.871 (accuracy 0.783, precision 0.875, recall 0.861). Best validation epoch 11 of 30. Per attribute mA for the two attire attributes Module 3 needs: Hat 0.683 and LongCoat 0.738; Hat is the weakest attire attribute, so a head covering filter needs its own threshold and must be reported per attribute. PA-100K has no face covering attribute. Attire is a search attribute only, never an alert rule."
+      "2026.12.11-140328 (search/attributes, in production)",
+      "scripts/kaggle_c9_pa100k.py; bundle export scripts/kaggle_c9_bundle.py (kaggle tamkeensara/c9-attributes-bundle)",
+      "Close to the paper: mA 0.791 against 0.804, example based F1 0.868 against 0.871 (accuracy 0.783, precision 0.875, recall 0.861). Best validation epoch 11 of 30. Per attribute mA for the two attire attributes Module 3 needs: Hat 0.683 and LongCoat 0.738; Hat is the weakest attire attribute, so a head covering filter needs its own threshold and must be reported per attribute. PA-100K has no face covering attribute. Attire is a search attribute only, never an alert rule. Bundle: 16 attire and carried object attributes are offered for search, each at the threshold with the best validation F1, ONNX output equal to PyTorch within 6e-7. On PA-100K test through the platform's own preprocessing (gate suite search-attributes-pa100k, run 20261211T144140Z-9240fc, same values as on Kaggle): mA 0.794 and macro F1 0.641 over the 16. Test F1 per attribute: trousers 0.963, long sleeves 0.919, short sleeves 0.896, shorts 0.829, striped top 0.784, glasses 0.773, backpack 0.692, skirt or dress 0.681, logo on top 0.664, plaid top 0.647, shoulder bag 0.628, handbag 0.592, long coat 0.569, hat 0.430, holding something 0.109 (101 test positives), boots 0.086 (55 test positives). The last two stay searchable (team decision, 11 December 2026), and search reports the threshold it applied."
     ],
     [
       "C3",
