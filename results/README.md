@@ -62,4 +62,5 @@ without its data or bundle on this machine is listed as not scored, with the rea
 
 | File | Site | Run id | Code commit | Suites scored |
 | --- | --- | --- | --- | --- |
+| `eval_chirla_b.json` | chirla_b | `20261211T122021Z-0641c9` | `109403e` | 4 of 8 |
 | `eval_meva_a.json` | meva_a | `20261210T204738Z-9fe843` | `9932f37` | 5 of 8 |

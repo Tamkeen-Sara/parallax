@@ -1,0 +1,253 @@
+{
+  "title": "Evaluation suites on site chirla_b",
+  "module": "evaluation",
+  "description": "Every evaluation suite run against site chirla_b: its store, its cases and its pinned bundles.",
+  "source": "parallax eval run --site chirla_b, run 20261211T122021Z-0641c9, code commit 109403e",
+  "run_id": "20261211T122021Z-0641c9",
+  "site": "chirla_b",
+  "suites_scored": 4,
+  "notes": [
+    "Cases closed by the scripted planner are left out of the orchestrator suite (CLAUDE.md rule 6).",
+    "A suite marked not scored lacked its data or bundle on the machine that ran it; the reason is in the Result column.",
+    "Left out because they run on synthetic footage or the demo, which are never results: companion-prior, mtmc-identity-demo."
+  ],
+  "tables": [
+    {
+      "title": "Run 20261211T122021Z-0641c9",
+      "columns": [
+        "Suite",
+        "Metric",
+        "Value",
+        "Pass mark",
+        "Result",
+        "Bundle version"
+      ],
+      "rows": [
+        [
+          "anomaly-avenue",
+          "not scored",
+          "",
+          "",
+          "no anomaly scores: neither data/avenue/features_test.npz (with a bundle) nor runs/scores/avenue_frame_scores.csv exists. Export per-frame scores to that CSV, or fetch the dataset with scripts/fetch_avenue.py and run the scorer.",
+          "no bundle"
+        ],
+        [
+          "anomaly-fall-le2i",
+          "not scored",
+          "",
+          "",
+          "fall features not found at data/module1/m1_fall_features.npz; copy m1_fall_features.npz from the Module 1 Kaggle output",
+          "2026.10.06-214550"
+        ],
+        [
+          "live-monitors",
+          "events",
+          2,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "cases",
+          2,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "escalation_rate",
+          1.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "insufficient_rate",
+          1.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "corrections_per_case",
+          0.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "score_drift",
+          0.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "score_drift_abs",
+          0.0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "live-monitors",
+          "dropped_feeds",
+          0,
+          "reported only",
+          "not gated",
+          "no bundle"
+        ],
+        [
+          "orchestrator-soundness",
+          "not scored",
+          "",
+          "",
+          "all 4 cases in the store were closed by the scripted planner, which is not the reasoning agent",
+          "no bundle"
+        ],
+        [
+          "reid-retrieval-celebreid",
+          "not scored",
+          "",
+          "",
+          "dataset not found: expected D:\\parallax\\parallax\\data\\celebreid\\query and D:\\parallax\\parallax\\data\\celebreid\\gallery (celebreid layout). Download it first: request Celeb-reID from its authors (research use) and unzip to data/celebreid with query/ and gallery/",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "rank1",
+          0.5714,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "rank5",
+          0.8095,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "rank10",
+          0.8869,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "mAP",
+          0.3048,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "far",
+          0.6019,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-chirla-longterm",
+          "frr",
+          0.2423,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "rank1",
+          0.9403,
+          ">=0.85",
+          "pass",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "rank5",
+          0.9751,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "rank10",
+          0.9837,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "mAP",
+          0.8744,
+          ">=0.70",
+          "pass",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "far",
+          0.0137,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-market1501",
+          "frr",
+          0.014,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "search-rstpreid",
+          "recall_at_1",
+          0.576,
+          ">=0.45",
+          "pass",
+          "2026.11.13-184443"
+        ],
+        [
+          "search-rstpreid",
+          "recall_at_5",
+          0.8105,
+          "reported only",
+          "not gated",
+          "2026.11.13-184443"
+        ],
+        [
+          "search-rstpreid",
+          "recall_at_10",
+          0.8865,
+          ">=0.80",
+          "pass",
+          "2026.11.13-184443"
+        ],
+        [
+          "search-rstpreid",
+          "mrr",
+          0.6771,
+          "reported only",
+          "not gated",
+          "2026.11.13-184443"
+        ]
+      ]
+    }
+  ]
+}

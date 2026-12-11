@@ -485,3 +485,7 @@ Module 3 could search by text and by photo but not by what a person wears or car
 ## 2026-12-11 18:43 (PKT): Open licence C7 anomaly model on Avenue
 
 The authors' code for the attribute based anomaly detector reached the paper on Avenue but carries a research only licence, so the product needs its own version built from open parts. The reimplementation with Mask R-CNN, RAFT flow, keypoint R-CNN and CLIP scores 0.786 micro AUC against the 0.857 the paper itself reports with RAFT, so it is recorded as not reached. Motion alone comes close to the target while the pose and appearance channels pull the total down, which points to the pose model as the next thing to fix.
+
+## 2026-12-11 18:45 (PKT): Evaluation suites on site B
+
+Site A had a full evaluation record but site B, the CHIRLA site, did not. The single evaluation command now has a record for site B as well: Market-1501, the CHIRLA long term table, RSTPReid text search and the live monitors pass, while Avenue, the fall set and Celeb-reID are listed as not scored because their data is not on this machine. The agent suite is also not scored, because every case on site B was closed by the scripted planner, and that is not the reasoning agent.
