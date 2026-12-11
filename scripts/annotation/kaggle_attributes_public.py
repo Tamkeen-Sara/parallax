@@ -78,10 +78,12 @@ def build_records(data: Path, n: int, seed: int) -> tuple[list[dict], dict[str, 
         path = data / "rstpreid/imgs" / image_id
         img = cv2.imread(str(path))
         cam = re.search(r"_c(\d+)_", image_id)
-        track = {"tracklet_id": image_id, "camera_id": f"rstpreid_c{cam.group(1) if cam else 0}", "start_s": 0.0, "end_s": 0.0,
+        camera = f"rstpreid_c{cam.group(1) if cam else 0}"
+        tid = f"{camera}:{Path(image_id).stem}:0"  # the camera:local_track:start_frame form a label source needs
+        track = {"tracklet_id": tid, "camera_id": camera, "start_s": 0.0, "end_s": 0.0,
                  "duration_s": 0.0, "n_boxes": 1, "mean_box_h": float(img.shape[0] * UPSCALE), "median_speed_px_s": None,
                  "path_len_px": None, "displacement_px": None, "attributes": {}, "pose": None}
-        rec = build_record("tracklet", [{"tracklet_id": image_id, "start_s": 0.0, "end_s": 0.0}],
+        rec = build_record("tracklet", [{"tracklet_id": tid, "start_s": 0.0, "end_s": 0.0}],
                            scene_summary(track["camera_id"], "rstpreid", None), [track], "public", "rstpreid")
         records.append(rec)
         captions[rec["record_id"]] = by_image[image_id]

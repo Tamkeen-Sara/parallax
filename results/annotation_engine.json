@@ -89,6 +89,102 @@
   }
  },
  "tasks": {
+  "attribute_outer_layer_pa100k": {
+   "dataset": "PA-100K test split (public), 100 long coat images and 100 without, seed 0",
+   "gold": "PA-100K LongCoat, partial: it says whether a long outer garment is worn, not which one, and a short jacket counts as no long coat",
+   "label_distribution": {
+    "long_coat": {
+     "coat": 68,
+     "jacket": 25,
+     "none": 1,
+     "other": 4,
+     "unsure": 2
+    },
+    "other": {
+     "coat": 5,
+     "jacket": 54,
+     "none": 18,
+     "other": 21,
+     "shawl": 2
+    }
+   },
+   "long_coat_images": 100,
+   "long_coat_proposed_long_garment": {
+    "ci95": [
+     0.5834,
+     0.7633
+    ],
+    "k": 68,
+    "n": 100,
+    "rate": 0.68
+   },
+   "long_coat_proposed_none": {
+    "ci95": [
+     0.0018,
+     0.0545
+    ],
+    "k": 1,
+    "n": 100,
+    "rate": 0.01
+   },
+   "long_coat_proposed_unsure": {
+    "ci95": [
+     0.0055,
+     0.07
+    ],
+    "k": 2,
+    "n": 100,
+    "rate": 0.02
+   },
+   "long_garment_labels": [
+    "abaya",
+    "chador",
+    "coat"
+   ],
+   "other_images": 100,
+   "other_proposed_long_garment": {
+    "ci95": [
+     0.0215,
+     0.1118
+    ],
+    "k": 5,
+    "n": 100,
+    "rate": 0.05
+   },
+   "other_proposed_unsure": {
+    "ci95": [
+     0.0,
+     0.037
+    ],
+    "k": 0,
+    "n": 100,
+    "rate": 0.0
+   },
+   "second_model_false_accept": {
+    "ci95": [
+     0.4365,
+     0.9699
+    ],
+    "k": 5,
+    "n": 6,
+    "rate": 0.8333333333333334
+   },
+   "second_model_true_accept": {
+    "ci95": [
+     0.899,
+     0.9919
+    ],
+    "k": 66,
+    "n": 68,
+    "rate": 0.9705882352941176
+   },
+   "setup": {
+    "images_upscaled": 2,
+    "measured_at": "2026-12-11 23:28:40",
+    "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
+    "second_model": "OpenGVLab/InternVL3_5-4B-HF"
+   }
+  },
   "identity_pair": {
    "accepted_when_wrong": 5,
    "action_rates": {
