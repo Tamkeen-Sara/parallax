@@ -489,3 +489,7 @@ The authors' code for the attribute based anomaly detector reached the paper on 
 ## 2026-12-11 18:45 (PKT): Evaluation suites on site B
 
 Site A had a full evaluation record but site B, the CHIRLA site, did not. The single evaluation command now has a record for site B as well: Market-1501, the CHIRLA long term table, RSTPReid text search and the live monitors pass, while Avenue, the fall set and Celeb-reID are listed as not scored because their data is not on this machine. The agent suite is also not scored, because every case on site B was closed by the scripted planner, and that is not the reasoning agent.
+
+## 2026-12-11 19:02 (PKT): Second run of the local agent on site A
+
+A single run of the local reasoning model could not show whether its verdicts hold when the model is run again, and the first run had one case cut short by a cost budget meant for paid models. The same site A replay was run a second time on a teammate's Kaggle account with the current code. All ten verdicts matched the first run, the guardrail stepped in on the same two cases, every kept sentence cites verified evidence, and all ten cases replay exactly from the log.
