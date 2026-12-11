@@ -157,6 +157,19 @@
       "none, the authors' published features",
       "authors' repository 88ebc02; scripts/kaggle_c7_avenue_authors.py",
       "Reached: micro 0.933 and macro 0.963 against 0.937 and 0.963, sigma 3. Frame labels built from the official Avenue masks and checked against the features' frame counts. Research licence (Yissum): cloned and run inside the Kaggle kernel, never copied into this repository. The open licence reimplementation is the product path."
+    ],
+    [
+      "C9",
+      "Pedestrian attribute classifier, ResNet-50 strong baseline reimplemented (Jia et al.), tag product",
+      "PA-100K official split (80,000 train, 10,000 validation, 10,000 test), 26 attributes, threshold 0.5",
+      "mA",
+      0.8038,
+      0.7905,
+      -0.0133,
+      "kaggle tamkeensara/c9-pa100k-attributes",
+      "none, benchmark run only",
+      "scripts/kaggle_c9_pa100k.py",
+      "Close to the paper: mA 0.791 against 0.804, example based F1 0.868 against 0.871 (accuracy 0.783, precision 0.875, recall 0.861). Best validation epoch 11 of 30. Per attribute mA for the two attire attributes Module 3 needs: Hat 0.683 and LongCoat 0.738; Hat is the weakest attire attribute, so a head covering filter needs its own threshold and must be reported per attribute. PA-100K has no face covering attribute. Attire is a search attribute only, never an alert rule."
     ]
   ]
 }

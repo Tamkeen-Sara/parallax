@@ -457,3 +457,7 @@ The chosen anomaly method reports 93.7 percent frame AUC on Avenue, and its auth
 ## 2026-12-11 06:20 (PKT): P3 result shown as tables
 
 The trajectory result for site A held its numbers only as nested fields, so the results page had nothing to draw and a results check failed. The evaluation now also writes a table of path error per camera that ends with the shifted clock control, so the reader sees how many matches happen by chance, and a table of transition error per camera pair once held out moves exist.
+
+## 2026-12-11 06:24 (PKT): C9 pedestrian attributes on PA-100K
+
+Module 3 needs attire attributes for search, so we reimplemented the ResNet-50 strong baseline for pedestrian attributes and trained it on PA-100K on a Kaggle GPU. It reached 79.1 mA against the paper's 80.4, with example based F1 within a third of a point. Hat, the head covering attribute, is the weakest attire attribute at 68.3 mA, so a head covering filter will need its own threshold and its own reported number.
