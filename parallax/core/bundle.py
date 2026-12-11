@@ -56,6 +56,7 @@ KNOWN_COMPONENTS: dict[str, dict[str, dict[str, Any]]] = {
     },
     "search": {
         "text_image": {"framework": {"onnx"}, "requires_io": ["embedding_dim"]},
+        "attributes": {"framework": {"onnx"}, "requires_io": ["attributes", "search_attributes"]},
     },
     "perception": {
         "detector": {"framework": {"onnx", "rfdetr"}, "requires_io": []},

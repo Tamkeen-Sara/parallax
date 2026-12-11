@@ -314,7 +314,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         q = (body.get("query") or "").strip()
         if not q:
             raise HTTPException(400, "query is empty")
-        out = rt.search.search(q, body.get("camera_id") or None, body.get("ts_from"), body.get("ts_to"), int(body.get("k") or 20))
+        attrs = body.get("attributes") or []
+        if not isinstance(attrs, list) or not all(isinstance(x, str) for x in attrs):
+            raise HTTPException(400, "attributes must be a list of attribute names")
+        out = rt.search.search(q, body.get("camera_id") or None, body.get("ts_from"), body.get("ts_to"), int(body.get("k") or 20), attributes=attrs)
         audit("search", "operator", {"query": q, "results": len(out["results"])})
         return out
 

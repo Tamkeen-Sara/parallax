@@ -51,6 +51,7 @@ Accepted `(module, component)` pairs and frameworks are listed in `KNOWN_COMPONE
 | `reid/appearance` | onnx | `input` (name), `output` (name), `embedding_dim` | `input_size` [H, W], `mean`, `std`, `color` | `tau_accept`, `tau_reject`, `margin_ambiguous`, `camera_norm_lambda` |
 | `reid/gait` | onnx or numpy | `input`, `output`, `embedding_dim`, `sequence_length`, `keypoint_format` (coco17) | none | `gait_tau` |
 | `search/text_image` | onnx | `image_model` file, `text_model` file, `tokenizer` file, `embedding_dim` | image `input_size`, `mean`, `std` | `min_score` |
+| `search/attributes` | onnx | `model` file, `input` (name), `attributes` (every output in order), `search_attributes` (attribute to the words a query uses) | `input_size`, `mean`, `std`, `resize_mode` | `thresholds` (one per search attribute) |
 | `anomaly/fall` | onnx or sklearn | `features` (name of the feature recipe), `window_seconds` | none | `threshold`, `persistence_windows` |
 | `anomaly/aggression` | onnx or sklearn | `features`, `window_seconds` | none | `threshold`, `persistence_windows` |
 

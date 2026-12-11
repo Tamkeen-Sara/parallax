@@ -477,3 +477,7 @@ The single evaluation command ran every suite that has data on this machine agai
 ## 2026-12-11 17:08 (PKT): Site A event log archived and a new chain started
 
 The site A log stayed broken at record 2444 even after appends were fixed, and an append only log must never be rewritten, so every replay on site A would keep failing. A new command closes a log unchanged under a dated name and starts a new chain whose first record holds the old file's name, its checksum, its last hash and where it broke. Site A now runs on the new chain, and the archived file is kept as it was.
+
+## 2026-12-11 18:05 (PKT): Attribute filters in person search
+
+Module 3 could search by text and by photo but not by what a person wears or carries, which the Phase A search item asks for. The C9 model now has a bundle type of its own: it scores every closed tracklet for attire and carried objects, and a search that says "hat" or "long coat", or names an attribute directly, keeps only the people above that attribute's threshold, chosen on held out data. Sex and age are deliberately not offered for search, attire never raises an alert, and without the bundle an attribute search returns nobody and says why.
