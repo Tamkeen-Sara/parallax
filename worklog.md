@@ -541,3 +541,7 @@ Site A's agent replay scored 0 of 4 because the event log was archived on 11 Dec
 ## 2026-12-12 19:16 (PKT): Avenue suite scored from the C7 open features
 
 The Avenue anomaly suite was never scored on either site because no per frame scores existed on the laptop. A new script repeats the C7 kernel's scoring on the CPU from the object features the Kaggle run saved, writes the scores file the suite reads, and refuses to pass unless its AUC equals the kernel's; it gives 0.7861, the same as on Kaggle. The suite counts these scores as a research comparison, not as gate evidence, since they do not come from a registered bundle.
+
+## 2026-12-12 19:59 (PKT): Proposed decisions for the site A module tasks
+
+Three Phase A items cannot be done on site A as written: M1 needs identity truth per clip that MEVID does not give, M3 needs attribute labels site A does not have, and P3's transition times rest on only three moves. Each now has an entry in the blockers file saying what was measured instead and a proposed decision for the team to accept or change.

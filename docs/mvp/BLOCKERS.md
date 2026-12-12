@@ -3,6 +3,40 @@
 Each entry is something in `PHASE_A_SPEC.md` that cannot be done exactly as written, what was done
 instead, and the decision that is still open. Newest first.
 
+## Module tasks on site A (12 December 2026, proposed, awaiting the team)
+
+### M1: identity truth per clip on site A
+
+M1 asks for MTMC IDF1, the wrong id rate, cross day and clothing change consistency on the MEVID
+cameras of site A. MEVID gives person, outfit and camera per tracklet but no clip or time (D1 above),
+so no per clip identity truth exists on site A. Option 3 of D1 is already measured: the M1 table on
+CHIRLA (`results/m1_face_channel_chirla_b.json`, site B) and MEVID's own query and gallery protocol,
+including clothing change, in `results/components.json` (C2). Site A also gains its first labelled
+identity pairs from the P4 review (`scripts/p4_site_a_loop.py`), which gives a wrong id rate on a
+reviewed sample but not MTMC IDF1.
+
+Proposed decision: M1 is measured on site B and on MEVID's protocol; on site A it reports only the wrong
+identity rate on the P4 reviewed pairs. Options 1 and 2 of D1 stay open for Phase B if time allows.
+
+### M3: attribute retrieval on site A
+
+Site A has no attribute labels, so attribute retrieval cannot be scored there. The attribute model is
+scored on the PA-100K test split through the platform's own preprocessing (gate suite
+`search-attributes-pa100k`, mA 0.794, macro F1 0.641), and text search on RSTPReid.
+
+Proposed decision: M3's attribute measure is the PA-100K suite. Scoring on site A would need a
+labelled sample, which the annotation engine can propose and a person review, as in P4.
+
+### P3: transition times on site A
+
+Transition time error is now measured (`results/trajectory_meva_a.json`), but site A's second day
+holds only 3 moves between modelled cameras and none is confirmed by GPS, so the number cannot be
+read as accuracy.
+
+Proposed decision: report the measure with its count and keep the feasibility prior off in M1 (its file,
+`data/meva_a/transitions.json`, is not written, so Module 2 runs without it today) until a
+site has enough confirmed moves.
+
 ## P1. Alert engine (7 December 2026)
 
 ### The phone half of the acceptance needs a Firebase project
