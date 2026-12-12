@@ -46,8 +46,12 @@ trained on the same site it is scored on.
 
 ## Still to come
 
-- The M tables of Phase A (M1 Re-ID with the face channel on site A and CHIRLA, M2 anomaly, M3
-  search with attributes, M4 agent) and the C rows not yet run (C2 on MEVID, C3, C7 open reimplementation, C9).
+- M1 on site A: the face channel table on the MEVID cameras of site A needs per clip identity truth,
+  which MEVID does not give (`docs/mvp/BLOCKERS.md`, D1); site B is in
+  `m1_face_channel_chirla_b.json`.
+- M3 attribute retrieval on site A, which needs attribute labels that site A does not have.
+- P4, the retraining loop on site A: 150 identity pairs wait for a person's review in the app;
+  `scripts/p4_site_a_loop.py finish` then writes `p4_retraining_loop_meva_a.json`.
 - A1 asks for one command per site, `parallax eval run --site <site file> --all`, that writes every
   table. The command exists; making each table above come out of it, with its run id recorded in the
   file, is still open.

@@ -525,3 +525,7 @@ The search description and the two attribute tasks of the annotation engine were
 ## 2026-12-12 00:21 (PKT): The P4 retraining loop on site A, prepared for review
 
 Phase A P4 asks for one full loop on a site: proposals, a person's review, a frozen release, one model refitted on it and the measured gain, and none of it had run. A new script samples 150 identity pairs on public site A (pieces of one track, pairs Module 2 joined into one person across cameras, and pairs spread over the upper similarity range), records Module 2's own same or different decision for each with the production bundle's thresholds, and opens a review study in the app with every pair sent to a person. Once the review is done, its second step freezes the labels into a release, refits the accept and reject thresholds on one half and tests them on the other, and records the before and after wrong identity rates as the loop's result; only the decision thresholds are refitted, because 150 pairs cannot retrain the network itself.
+
+## 2026-12-12 15:10 (PKT): Results index brought up to date
+
+The list of results still to come named C2 on MEVID, the open C7 reimplementation, C9 and M2, which are all recorded now. It now lists only what is truly open: M1 on site A, which waits for per clip identity truth that MEVID does not give, attribute retrieval on site A, which has no attribute labels, and the P4 loop, which waits for a person's review of 150 identity pairs.
