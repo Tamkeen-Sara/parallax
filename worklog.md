@@ -529,3 +529,7 @@ Phase A P4 asks for one full loop on a site: proposals, a person's review, a fro
 ## 2026-12-12 15:10 (PKT): Results index brought up to date
 
 The list of results still to come named C2 on MEVID, the open C7 reimplementation, C9 and M2, which are all recorded now. It now lists only what is truly open: M1 on site A, which waits for per clip identity truth that MEVID does not give, attribute retrieval on site A, which has no attribute labels, and the P4 loop, which waits for a person's review of 150 identity pairs.
+
+## 2026-12-12 18:22 (PKT): Transition time error measured on site A
+
+The trajectory table said transition times could not be scored because the second day of site A had not been processed; the store now holds both days, so the evaluation was run again. Transition times learned from 64 moves on the first day predict the 3 moves of the second day with a median error of 23 seconds, but three moves are far too few to read as accuracy, none is confirmed by GPS, and the largest error looks like a wrong identity link, which the notes now say plainly.
