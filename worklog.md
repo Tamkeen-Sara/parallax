@@ -537,3 +537,7 @@ The trajectory table said transition times could not be scored because the secon
 ## 2026-12-12 19:16 (PKT): Replay reads cases from an archived event log
 
 Site A's agent replay scored 0 of 4 because the event log was archived on 11 December after a forked chain, and replay only read the current file, so it found no records for cases closed before that. Replay now follows the archive record back to the earlier file, checks that its bytes still match the digest the new chain vouches for, and trusts a case only if all its records come before the break. All four cases replay to the same verdict and explanation; two lie before the break and count as replayed, and two lie after it and are reported as not vouched for, with the reason, instead of failing silently.
+
+## 2026-12-12 19:16 (PKT): Avenue suite scored from the C7 open features
+
+The Avenue anomaly suite was never scored on either site because no per frame scores existed on the laptop. A new script repeats the C7 kernel's scoring on the CPU from the object features the Kaggle run saved, writes the scores file the suite reads, and refuses to pass unless its AUC equals the kernel's; it gives 0.7861, the same as on Kaggle. The suite counts these scores as a research comparison, not as gate evidence, since they do not come from a registered bundle.
