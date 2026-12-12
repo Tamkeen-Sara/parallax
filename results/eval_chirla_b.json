@@ -2,10 +2,10 @@
   "title": "Evaluation suites on site chirla_b",
   "module": "evaluation",
   "description": "Every evaluation suite run against site chirla_b: its store, its cases and its pinned bundles.",
-  "source": "parallax eval run --site chirla_b, run 20261211T122021Z-0641c9, code commit 109403e",
-  "run_id": "20261211T122021Z-0641c9",
+  "source": "parallax eval run --site chirla_b, run 20261212T141630Z-5d9d6c, code commit 8c80483",
+  "run_id": "20261212T141630Z-5d9d6c",
   "site": "chirla_b",
-  "suites_scored": 4,
+  "suites_scored": 8,
   "notes": [
     "Cases closed by the scripted planner are left out of the orchestrator suite (CLAUDE.md rule 6).",
     "A suite marked not scored lacked its data or bundle on the machine that ran it; the reason is in the Result column.",
@@ -13,7 +13,7 @@
   ],
   "tables": [
     {
-      "title": "Run 20261211T122021Z-0641c9",
+      "title": "Run 20261212T141630Z-5d9d6c",
       "columns": [
         "Suite",
         "Metric",
@@ -25,18 +25,50 @@
       "rows": [
         [
           "anomaly-avenue",
-          "not scored",
-          "",
-          "",
-          "no anomaly scores: neither data/avenue/features_test.npz (with a bundle) nor runs/scores/avenue_frame_scores.csv exists. Export per-frame scores to that CSV, or fetch the dataset with scripts/fetch_avenue.py and run the scorer.",
+          "frame_auc",
+          0.7861,
+          ">=0.80",
+          "fail",
+          "no bundle"
+        ],
+        [
+          "anomaly-avenue",
+          "frame_auc_macro",
+          0.8369,
+          "reported only",
+          "not gated",
           "no bundle"
         ],
         [
           "anomaly-fall-le2i",
-          "not scored",
-          "",
-          "",
-          "fall features not found at data/module1/m1_fall_features.npz; copy m1_fall_features.npz from the Module 1 Kaggle output",
+          "window_auc",
+          0.9282,
+          ">=0.85",
+          "pass",
+          "2026.10.06-214550"
+        ],
+        [
+          "anomaly-fall-le2i",
+          "video_recall",
+          0.6486,
+          ">=0.55",
+          "pass",
+          "2026.10.06-214550"
+        ],
+        [
+          "anomaly-fall-le2i",
+          "video_precision",
+          1.0,
+          ">=0.90",
+          "pass",
+          "2026.10.06-214550"
+        ],
+        [
+          "anomaly-fall-le2i",
+          "video_false_alarm_rate",
+          0.0,
+          "reported only",
+          "not gated",
           "2026.10.06-214550"
         ],
         [
@@ -113,10 +145,50 @@
         ],
         [
           "reid-retrieval-celebreid",
-          "not scored",
-          "",
-          "",
-          "dataset not found: expected D:\\parallax\\parallax\\data\\celebreid\\query and D:\\parallax\\parallax\\data\\celebreid\\gallery (celebreid layout). Download it first: request Celeb-reID from its authors (research use) and unzip to data/celebreid with query/ and gallery/",
+          "rank1",
+          0.5188,
+          ">=0.55",
+          "fail",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-celebreid",
+          "rank5",
+          0.6077,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-celebreid",
+          "rank10",
+          0.6645,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-celebreid",
+          "mAP",
+          0.08,
+          ">=0.20",
+          "fail",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-celebreid",
+          "far",
+          0.1947,
+          "reported only",
+          "not gated",
+          "2026.11.10-181557"
+        ],
+        [
+          "reid-retrieval-celebreid",
+          "frr",
+          0.4771,
+          "reported only",
+          "not gated",
           "2026.11.10-181557"
         ],
         [
@@ -214,6 +286,30 @@
           "reported only",
           "not gated",
           "2026.11.10-181557"
+        ],
+        [
+          "search-attributes-pa100k",
+          "mA",
+          0.7938,
+          ">=0.75",
+          "pass",
+          "2026.12.11-140328"
+        ],
+        [
+          "search-attributes-pa100k",
+          "macro_f1",
+          0.6413,
+          ">=0.55",
+          "pass",
+          "2026.12.11-140328"
+        ],
+        [
+          "search-attributes-pa100k",
+          "min_f1",
+          0.0855,
+          "reported only",
+          "not gated",
+          "2026.12.11-140328"
         ],
         [
           "search-rstpreid",

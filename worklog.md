@@ -545,3 +545,7 @@ The Avenue anomaly suite was never scored on either site because no per frame sc
 ## 2026-12-12 19:59 (PKT): Proposed decisions for the site A module tasks
 
 Three Phase A items cannot be done on site A as written: M1 needs identity truth per clip that MEVID does not give, M3 needs attribute labels site A does not have, and P3's transition times rest on only three moves. Each now has an entry in the blockers file saying what was measured instead and a proposed decision for the team to accept or change.
+
+## 2026-12-13 00:03 (PKT): Evaluation rerun on both sites
+
+The results table still showed older runs that scored only half the suites on each site. Both sites were evaluated again with every suite: site A now scores all nine, and its orchestrator replay counts cases from the archived log, so two of its four cases replay from a chain that vouches for them. Site B scores eight of nine; its orchestrator suite stays unscored until the reasoning agent closes its cases, since the scripted planner's cases are never counted.
