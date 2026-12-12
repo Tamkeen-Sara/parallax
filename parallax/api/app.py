@@ -242,7 +242,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         doc = ctx.store.get("case", case_id)
         if not doc:
             raise HTTPException(404, "unknown case")
-        return {"case": doc, "log": ctx.log.records(case_id=case_id)}
+        return {"case": doc, "log": ctx.log.case_records(case_id)["records"]}
 
     @app.post("/api/cases/{case_id}/correct")
     def correct(case_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:

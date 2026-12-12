@@ -524,7 +524,7 @@ def orchestrator_soundness(ctx: Any, suite: dict[str, Any], bundle_dir: Optional
                 r = {"ok": False, "error": f"{type(e).__name__}: {e}"}
             results.append(r)
             if not r.get("ok"):
-                failures.append({"case_id": c["case_id"], **{k: r.get(k) for k in ("original_verdict", "replayed_verdict", "error")}})
+                failures.append({"case_id": c["case_id"], **{k: r.get(k) for k in ("original_verdict", "replayed_verdict", "error", "reason", "chain_ok")}})
         out["replay_success_rate"] = M.replay_success_rate(results)
         details["replayed"] = len(results)
         details["replay_failures"] = failures[:20]

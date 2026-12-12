@@ -175,6 +175,49 @@ class EventLog:
             out.append(rec)
         return out
 
+    def archived(self) -> list[dict[str, Any]]:
+        """The archived logs this log descends from, newest first, each with how far it can be trusted.
+
+        Each entry gives the archived file, whether its bytes still match the digest the next chain
+        vouched for, and its own verification. A record of an archived log is intact when the file
+        matches and the record comes before the point where its chain broke, if it broke.
+        """
+        out: list[dict[str, Any]] = []
+        log: Optional[EventLog] = self
+        while log is not None:
+            first = next(log._read_raw(), None)
+            if not first or first.get("kind") != "log_archived":
+                break
+            p = first["payload"]
+            path = log.path.with_name(p["archived_file"])
+            if not path.exists():
+                out.append({"path": str(path), "exists": False, "matches_digest": False, "verify": None})
+                break
+            matches = hashlib.sha256(path.read_bytes()).hexdigest() == p.get("archived_sha256")
+            prior = EventLog.__new__(EventLog)
+            prior.path, prior._lock, prior._head, prior._seq = path, threading.Lock(), GENESIS, 0
+            out.append({"path": str(path), "exists": True, "matches_digest": matches, "verify": prior.verify(), "log": prior})
+            log = prior
+        return out
+
+    def case_records(self, case_id: str) -> dict[str, Any]:
+        """A case's records from this log or, if it was closed before an archive, from the archived log.
+
+        Returns the records, where they were found and whether that part of the chain is intact.
+        """
+        recs = self.records(case_id=case_id)
+        if recs:
+            return {"records": recs, "source": str(self.path), "chain_ok": self.verify()["ok"]}
+        for seg in self.archived():
+            if not seg["exists"]:
+                return {"records": [], "source": seg["path"], "chain_ok": False}
+            recs = seg["log"].records(case_id=case_id)
+            if recs:
+                broken = seg["verify"]["broken_at"]
+                intact = seg["matches_digest"] and (broken is None or max(r["seq"] for r in recs) < broken)
+                return {"records": recs, "source": seg["path"], "chain_ok": bool(intact)}
+        return {"records": [], "source": None, "chain_ok": self.verify()["ok"]}
+
     def verify(self) -> dict[str, Any]:
         """Recompute the chain. Returns ok, number of records and the first broken sequence number."""
         prev = GENESIS

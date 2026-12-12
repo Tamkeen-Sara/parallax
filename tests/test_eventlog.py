@@ -76,3 +76,33 @@ def test_archive_keeps_the_old_file_byte_for_byte_and_the_new_chain_names_it(tmp
     check = EventLog(path).verify()
     assert check["ok"] and check["records"] == 2
     assert [r["kind"] for r in EventLog(path).records()] == ["log_archived", "after"]
+
+
+def test_a_case_closed_before_an_archive_is_found_and_trusted_only_before_the_break(tmp_path: Path) -> None:
+    path = tmp_path / "eventlog.jsonl"
+    log = EventLog(path)
+    log.append("case_open", "orchestrator", {}, case_id="early")
+    log.append("verdict", "orchestrator", {}, case_id="early")
+    log.append("tick", "server", {})
+    # A forked copy of the last record breaks the chain after the early case.
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(lines + lines[-1:]) + "\n", encoding="utf-8")
+    log = EventLog(path)
+    log.append("case_open", "orchestrator", {}, case_id="late")
+    log.archive("forked", stamp="T1")
+    log.append("tick", "t", {})
+    early, late = log.case_records("early"), log.case_records("late")
+    assert len(early["records"]) == 2 and early["chain_ok"] is True
+    assert early["source"].endswith("eventlog.archived-T1.jsonl")
+    assert len(late["records"]) == 1 and late["chain_ok"] is False
+    assert log.case_records("never")["records"] == []
+
+
+def test_an_archived_log_whose_bytes_changed_vouches_for_nothing(tmp_path: Path) -> None:
+    path = tmp_path / "eventlog.jsonl"
+    log = EventLog(path)
+    log.append("case_open", "orchestrator", {}, case_id="c")
+    log.archive("rotated", stamp="T1")
+    old = tmp_path / "eventlog.archived-T1.jsonl"
+    old.write_text(old.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert log.case_records("c")["chain_ok"] is False

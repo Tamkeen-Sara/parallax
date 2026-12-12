@@ -533,3 +533,7 @@ The list of results still to come named C2 on MEVID, the open C7 reimplementatio
 ## 2026-12-12 18:22 (PKT): Transition time error measured on site A
 
 The trajectory table said transition times could not be scored because the second day of site A had not been processed; the store now holds both days, so the evaluation was run again. Transition times learned from 64 moves on the first day predict the 3 moves of the second day with a median error of 23 seconds, but three moves are far too few to read as accuracy, none is confirmed by GPS, and the largest error looks like a wrong identity link, which the notes now say plainly.
+
+## 2026-12-12 19:16 (PKT): Replay reads cases from an archived event log
+
+Site A's agent replay scored 0 of 4 because the event log was archived on 11 December after a forked chain, and replay only read the current file, so it found no records for cases closed before that. Replay now follows the archive record back to the earlier file, checks that its bytes still match the digest the new chain vouches for, and trusts a case only if all its records come before the break. All four cases replay to the same verdict and explanation; two lie before the break and count as replayed, and two lie after it and are reported as not vouched for, with the reason, instead of failing silently.
