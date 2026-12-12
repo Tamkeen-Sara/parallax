@@ -549,3 +549,7 @@ Three Phase A items cannot be done on site A as written: M1 needs identity truth
 ## 2026-12-13 00:03 (PKT): Evaluation rerun on both sites
 
 The results table still showed older runs that scored only half the suites on each site. Both sites were evaluated again with every suite: site A now scores all nine, and its orchestrator replay counts cases from the archived log, so two of its four cases replay from a chain that vouches for them. Site B scores eight of nine; its orchestrator suite stays unscored until the reasoning agent closes its cases, since the scripted planner's cases are never counted.
+
+## 2026-12-13 00:04 (PKT): Site replay on Kaggle from a dataset
+
+The Kaggle site replay could only read its perception cache from earlier notebook runs, and site B's cache run is private to another account. The replay now also accepts datasets that carry the cache, the display videos and the site calibration; a shipped calibration is used as is instead of being refitted. This is how site B's agent run was submitted on the shared account.

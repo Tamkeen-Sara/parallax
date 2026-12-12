@@ -56,7 +56,8 @@ if len(caches) > 1:
     merged = str(tmp / f"{SITE_NAME}_cache.pkl")
     merge_caches(caches, merged)
 print("caches", caches, "->", merged, flush=True)
-proxies = {Path(p).name: p for p in glob.glob("/kaggle/input/**/proxy/*.mp4", recursive=True)}
+# A display copy is an mp4 from a cache run, or the original video of a small site uploaded as it is.
+proxies = {Path(p).name: p for p in glob.glob("/kaggle/input/**/proxy/*", recursive=True) if Path(p).suffix.lower() in (".mp4", ".avi")}
 site = yaml.safe_load(SITE_YAML)
 missing = [c["source"] for c in site["cameras"] if Path(c["source"]).name not in proxies]
 assert not missing, f"{len(missing)} proxies are not among the attached outputs, for example {missing[:2]}"
@@ -122,7 +123,13 @@ site_file = tmp / "site.yaml"
 site_file.write_text(yaml.safe_dump(site, sort_keys=False))
 
 t0 = time.time()
-if CALIBRATION_NAME:
+shipped = sorted(glob.glob(f"/kaggle/input/**/{CALIBRATION_NAME}", recursive=True)) if CALIBRATION_NAME else []
+if shipped:
+    # The site's own calibration came with the inputs, so the run uses it as the laptop does instead of calibrating again.
+    import shutil
+    shutil.copy(shipped[0], work / CALIBRATION_NAME)
+    print("site calibration shipped with the inputs:", shipped[0], flush=True)
+elif CALIBRATION_NAME:
     cal = calibrate_site(str(site_file))
     print("calibration", {k: cal[k] for k in ("tau_accept", "tau_reject", "margin_ambiguous", "tracklets", "calibrated_on", "gait") if k in cal},
           "in", round(time.time() - t0), "s", flush=True)
@@ -204,7 +211,8 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--site", default="configs/sites/meva_a.yaml")
-    ap.add_argument("--kernels", nargs="+", required=True, help="the per day perception cache runs, owner/kernel, and optionally an earlier replay whose gait memo seeds this one")
+    ap.add_argument("--kernels", nargs="*", default=[], help="the per day perception cache runs, owner/kernel, and optionally an earlier replay whose gait memo seeds this one")
+    ap.add_argument("--datasets", nargs="*", default=[], help="datasets that carry the cache, the display videos under proxy/ and optionally the site calibration, instead of cache runs")
     ap.add_argument("--bundles", default="tamkeensara/parallax-bundles-public", help="private dataset that carries the gait bundle")
     ap.add_argument("--no-upload", action="store_true", help="the bundles dataset is already current")
     ap.add_argument("--slug", default="")
@@ -213,6 +221,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-wait", action="store_true")
     ap.add_argument("--agent-model", default="", help="serve this Qwen3 model with vLLM in the run and send the cascade's cases to it (C10), for example Qwen/Qwen3-8B")
     args = ap.parse_args(argv)
+    if not args.kernels and not args.datasets:
+        ap.error("give --kernels or --datasets: the run needs a perception cache")
     # The Kaggle CLI prints progress bars that a Windows console code page cannot encode.
     sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]
 
@@ -244,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"notebook {nb_path}; bundles {args.bundles}; kernels {args.kernels}")
     if args.no_wait:
         return 0
-    rec = kr.run_notebook(nb_path, datasets=[args.bundles], gpu=True, kernel_sources=args.kernels,
+    rec = kr.run_notebook(nb_path, datasets=[args.bundles, *args.datasets], gpu=True, kernel_sources=args.kernels,
                           file_pattern=r"gait_memo\.npz$|\.json$|\.jsonl$|\.log$", internet=True, out=work, slug=args.slug or None,
                           code_dataset=args.code or None, on_status=lambda st, t: print(f"[{t / 60:6.1f} min] {st}", flush=True),
                           # vLLM needs the two T4s: a P100 is too old for it and has one GPU, so an agent run never fails over.
