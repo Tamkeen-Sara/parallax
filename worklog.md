@@ -553,3 +553,7 @@ The results table still showed older runs that scored only half the suites on ea
 ## 2026-12-13 00:04 (PKT): Site replay on Kaggle from a dataset
 
 The Kaggle site replay could only read its perception cache from earlier notebook runs, and site B's cache run is private to another account. The replay now also accepts datasets that carry the cache, the display videos and the site calibration; a shipped calibration is used as is instead of being refitted. This is how site B's agent run was submitted on the shared account.
+
+## 2026-12-13 01:17 (PKT): Local reasoning agent on site B
+
+Site B had no measure of the reasoning agent, because every case on the laptop was closed by the scripted stand-in. The site B replay ran on Kaggle with Qwen3-8B served locally in the run: all three escalated cases were decided by the model, every kept sentence cites verified evidence, two cases abstained, and all three replay exactly from the log. Three cases is a small sample, and the result file says so.

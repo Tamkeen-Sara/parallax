@@ -36,6 +36,7 @@ trained on the same site it is scored on.
 | File | What it holds | Produced by |
 | --- | --- | --- |
 | `agent_meva_a.json` | C10: the local reasoning model (Qwen3-8B) on MEVA site A cases, two runs: soundness, abstention, replay, verdict agreement | Kaggle kernels `tamkeensara/site-replay-meva-a-agent` (commit `42569b0`) and `sanakhitran/site-replay-meva-a-agent` (commit `d9c2cf5`) |
+| `agent_chirla_b.json` | C10: the local reasoning model (Qwen3-8B) on CHIRLA site B cases, one run: soundness, abstention, replay | Kaggle kernel `sanakhitran/site-replay-chirla-b-agent` (commit `164a27e`) |
 | `agent_campus.json` | The agent and an end to end run on the public demo site `campus` | `runs/campus_check/report.json` |
 
 ## Annotation
