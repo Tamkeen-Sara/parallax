@@ -45,6 +45,13 @@ trained on the same site it is scored on.
 | --- | --- | --- |
 | `annotation_engine.json` | Proposer and judge accuracy per label type against public ground truth; shown in full on Label, Pipeline quality | The annotation engine's evaluation runs; simulated reviews are marked as such inside the file |
 
+## Web app
+
+| File | What it holds | Produced by |
+| --- | --- | --- |
+| `ui_audit_meva_a.json` | A0: every page opened as every role on site A, 0 findings | `scripts/ui_audit.py --site meva_a --results`, 13 December 2026 |
+| `ui_audit_chirla_b.json` | A0: the same on site B, 0 findings | `scripts/ui_audit.py --site chirla_b --results`, 13 December 2026 |
+
 ## Still to come
 
 - M1 on site A: by the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`) the face channel is measured
@@ -93,3 +100,5 @@ that run's id. Where a run id was never recorded, the row says so.
 | `reid_min_known_frames_chirla.json` | none | not recorded; local run of scripts/module2/reid_lab.py, 10 December 2026 | 843bd71 (commit that recorded the file) |
 | `reid_wrong_id_sweep_chirla.json` | none | kaggle tamkeensara/reid-sweep-chirla | 44bfb52 (commit that recorded the file) |
 | `trajectory_meva_a.json` | meva_a | 20261213T141630Z-tables-963cf2 | 31ce24c |
+| `ui_audit_chirla_b.json` | chirla_b | audit-20261213T145223Z | 3f5890f |
+| `ui_audit_meva_a.json` | meva_a | audit-20261213T144036Z | 3f5890f |

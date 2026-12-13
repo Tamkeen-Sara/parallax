@@ -1,0 +1,55 @@
+{
+  "title": "Page audit on site chirla_b (A0)",
+  "module": "frontend",
+  "description": "Every page of the web app opened in a browser as each role, with real records filled in. A finding is placeholder text, a stand-in banner, a console error, a failed API call, an empty table, a page without a heading or purpose sentence, or a page that does not load.",
+  "source": "scripts/ui_audit.py --site chirla_b, run audit-20261213T145223Z, code commit 3f5890f",
+  "run_id": "audit-20261213T145223Z",
+  "code_commit": "3f5890f",
+  "findings": 0,
+  "notes": [
+    "A page is refused when the role may not open it, which is the intended answer. A page is skipped when the site has no record of its kind.",
+    "The audit checks that pages load and are filled in. It does not judge whether the numbers on them are right."
+  ],
+  "tables": [
+    {
+      "title": "Pages per role, 0 findings in all",
+      "columns": [
+        "Role",
+        "Opened",
+        "Refused by role",
+        "Skipped, no record",
+        "Findings"
+      ],
+      "rows": [
+        [
+          "admin",
+          44,
+          0,
+          0,
+          0
+        ],
+        [
+          "operator",
+          24,
+          19,
+          1,
+          0
+        ],
+        [
+          "viewer",
+          21,
+          22,
+          1,
+          0
+        ],
+        [
+          "annotator",
+          5,
+          33,
+          6,
+          0
+        ]
+      ]
+    }
+  ]
+}

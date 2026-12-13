@@ -585,3 +585,7 @@ The page audit of site A found that the review page opened a study holding nothi
 ## 2026-12-13 20:33 (PKT): The app could hand out any file on its machine, now closed
 
 While preparing a public link for the app, the part that sends the web pages was found to accept any path, so a visitor without an account could have read any file on the computer running it, keys included. It now sends only the built web app, and the stored evidence folder has the same stricter check. The link had been open for a few minutes and its own record shows only our test requests; the server had also been reachable from the local network before, so it now runs for this laptop only. The app files are also sent compressed, because the link was too slow without it.
+
+## 2026-12-13 20:33 (PKT): Page audit passes on both sites, and old false camera alerts closed
+
+Every page of the web app was opened as every role on site A and site B, and both came out with no findings, so checklist item A0 is met and its two records are stored with the results. The 68 frozen camera alerts on site A, raised by a wrong threshold that has since been fixed, were closed as false alarms with a note saying why. The demo accounts also got a new strong password before the app was shared.
