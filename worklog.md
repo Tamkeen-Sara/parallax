@@ -593,3 +593,7 @@ Every page of the web app was opened as every role on site A and site B, and bot
 ## 2026-12-13 22:21 (PKT): Review shown in the menu for administrators
 
 An administrator can be given pairs to review, but the Review page was listed only for annotator accounts, so the 150 waiting pairs could not be found from the menu. The page is now listed for administrators too.
+
+## 2026-12-13 23:07 (PKT): Clips show the person they are about
+
+On site A the boxes were measured on the full size video but drawn on half size copies, so every clip marked an empty spot, both in the review pairs and in the clips opened from a person's path. Boxes are now scaled to the copy, drawn as a thin line outside the body, and the review video is enlarged around the person, with their stored close-ups under it. One clip from each of the 12 cameras was looked at and each showed the right person.

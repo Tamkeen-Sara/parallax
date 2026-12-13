@@ -431,7 +431,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         except ClipError as e:
             raise HTTPException(e.status, str(e))
         audit("footage_viewed", "operator", {"ref": clip_ref, "subject": w["subject"], "camera_id": w["camera_id"]})
-        return FileResponse(ctx.store.evidence_path(clip_ref), media_type="video/webm")
+        return FileResponse(ctx.store.evidence_path(clip_ref), media_type="video/webm", headers={"Cache-Control": "no-store"})
 
     # Admin.
     @app.get("/api/registry")

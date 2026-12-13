@@ -820,6 +820,21 @@ a {
   border-radius: var(--radius);
 }
 
+.close-ups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.close-ups img,
+.close-up-wait {
+  width: 100%;
+  aspect-ratio: 1 / 2;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
 /* Trajectory: one column per stay, scrolling sideways, so pills never overlap. */
 .traj-note {
   max-width: 78ch;

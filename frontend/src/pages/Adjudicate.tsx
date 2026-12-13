@@ -126,6 +126,7 @@ export default function AdjudicatePage() {
                   key={k}
                   urls={urls}
                   clipUrl={clips[k]}
+                  closeUps={item.view === "identity_pair"}
                   frame={frame}
                   playing={playing}
                   onToggle={() => setPlaying((p) => !p)}

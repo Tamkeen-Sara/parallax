@@ -58,10 +58,10 @@ function useAuthedImages(urls: string[]): (string | null)[] {
   return srcs;
 }
 
-export function Strip({ urls, clipUrl, frame, caption, note, playing, onToggle }: { urls: string[]; clipUrl?: string; frame: number; caption: string; note?: string; playing: boolean; onToggle: () => void }) {
+export function Strip({ urls, clipUrl, frame, caption, note, playing, onToggle, closeUps = false }: { urls: string[]; clipUrl?: string; frame: number; caption: string; note?: string; playing: boolean; onToggle: () => void; closeUps?: boolean }) {
   const [clipFailed, setClipFailed] = useState(false);
   const useClip = !!clipUrl && !clipFailed;
-  const srcs = useAuthedImages(useClip ? [] : urls);
+  const srcs = useAuthedImages(useClip && !closeUps ? [] : urls);
   const n = urls.length;
   const i = n ? ((frame % n) + n) % n : 0;
   const src = srcs[i] ?? srcs.find((s) => s) ?? null;
@@ -69,6 +69,12 @@ export function Strip({ urls, clipUrl, frame, caption, note, playing, onToggle }
     return (
       <figure className="review-media">
         <video className="clip" src={clipUrl} autoPlay loop muted playsInline controls onError={() => setClipFailed(true)} aria-label={caption} />
+        {closeUps && n > 0 ? (
+          // In a wide outdoor view a person is a few pixels tall, so their photos sit under the video.
+          <div className="close-ups" role="group" aria-label={`Close-ups, ${caption}`}>
+            {srcs.map((s, k) => (s ? <img key={k} src={s} alt={`Close-up ${k + 1} of ${n}`} /> : <span key={k} className="close-up-wait" />))}
+          </div>
+        ) : null}
         <figcaption>
           {caption}
           {note ? <span className="muted"> {note}</span> : null}
@@ -463,6 +469,7 @@ export default function ReviewPage() {
                   key={k}
                   urls={urls}
                   clipUrl={clips[k]}
+                  closeUps={item.view === "identity_pair"}
                   frame={frame}
                   playing={playing}
                   onToggle={togglePlay}
@@ -483,7 +490,7 @@ export default function ReviewPage() {
                   Forward
                 </button>
                 <span className="muted small">
-                  {hasClips ? "Orange box: the person this tracklet is about. Grey boxes: other people in view." : "Plays the crops kept for each track, side by side."}
+                  {hasClips ? "Orange box: the person to judge, shown only while they are in view. Grey boxes: other people." : "Plays the crops kept for each track, side by side."}
                 </span>
               </div>
             ) : null}

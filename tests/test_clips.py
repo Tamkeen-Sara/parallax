@@ -78,7 +78,7 @@ def test_clip_draws_tracked_people_with_their_ids(ctx):
     ok, img = cap.read()
     assert ok
     # The box edge is drawn in the identity colour where the source frame is black.
-    assert img[70, 40:44].max() > 80
+    assert img[70, 34:39].max() > 80
     # A change of identity yields a new clip rather than the cached one.
     ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "cam01", "start_ts": t0 + 10, "end_ts": t0 + 14, "global_id": "P9", "verdict": "known", "thumb_ref": "thumbs/cam01_5_100.jpg"}, camera_id="cam01", ts=t0 + 10)
     assert make_clip(ctx, w["camera_id"], w["ts_from"], w["ts_to"], w["highlight"]) != ref
@@ -110,9 +110,9 @@ def test_neutral_clip_boxes_the_target_without_drawing_any_identity(ctx):
     ok, img = cap.read()
     assert ok
     # The target's box edge is orange (BGR 0, 150, 255, within codec loss); the other person's is grey.
-    target_edge = img[70, 40].astype(int)
+    target_edge = img[70, 34:39].astype(int)[img[70, 34:39, 2].argmax()]
     other_edge = img[30, 5].astype(int)
-    assert target_edge[2] > 180 and target_edge[0] < 90
+    assert target_edge[2] > 120 and target_edge[2] - target_edge[0] > 60
     assert abs(other_edge[0] - other_edge[2]) < 40
 
 
@@ -125,3 +125,49 @@ def test_a_clip_can_draw_a_description_under_each_person_and_run_past_a_minute(c
     described = make_clip(ctx, "cam01", t0, t0 + 30, describe={tid: "a person in a blue shirt"})
     assert plain != described, "the description changes what is drawn, so it is cut again"
     assert abs(_frames(ctx.store.evidence_path(described)) - 30 * FPS) <= 3
+
+
+def _one_person(ctx, box, frame_size=None):
+    t0 = START.timestamp()
+    ctx.settings.cameras[0].frame_size = frame_size
+    tid = "cam01:7:100"
+    ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "cam01", "start_ts": t0 + 10, "end_ts": t0 + 14, "global_id": "P4"}, ts=t0 + 10, camera_id="cam01")
+    ctx.store.put("track_boxes", tid, {"tracklet_id": tid, "camera_id": "cam01", "ts": [t0 + 10, t0 + 14], "boxes": [box] * 2}, ts=t0 + 10, camera_id="cam01")
+    return t0, tid
+
+
+def _drawn_at(monkeypatch, ctx, t0, tid, **kw):
+    """The outlines drawn on the clip, as (x1, y1, x2, y2, line width)."""
+    import parallax.live.clips as clips
+
+    seen = []
+    real = cv2.rectangle
+
+    def spy(img, a, b, colour, thick=1, *rest):
+        if thick > 0:
+            seen.append((*a, *b, thick))
+        return real(img, a, b, colour, thick, *rest)
+
+    monkeypatch.setattr(clips.cv2, "rectangle", spy)
+    make_clip(ctx, "cam01", t0 + 10, t0 + 14, [tid], **kw)
+    return seen[0]
+
+
+def test_boxes_land_on_the_person_when_the_recording_is_a_reduced_copy(ctx, monkeypatch):
+    """The boxes were measured on a 320 x 240 original; the file on disk is its 160 x 120 copy."""
+    t0, tid = _one_person(ctx, [200, 100, 240, 200], (320, 240))
+    x1, y1, x2, y2, _ = _drawn_at(monkeypatch, ctx, t0, tid)
+    assert (x1, y1, x2, y2) == (96, 46, 124, 104)  # half the size, and four pixels outside the body
+
+
+def test_the_box_of_a_small_person_is_a_thin_line_outside_the_body(ctx, monkeypatch):
+    t0, tid = _one_person(ctx, [100, 60, 108, 84])
+    x1, y1, x2, y2, thick = _drawn_at(monkeypatch, ctx, t0, tid)
+    assert thick == 1 and x1 < 100 and y1 < 60 and x2 > 108 and y2 > 84
+
+
+def test_the_review_clip_is_enlarged_around_the_person(ctx, monkeypatch):
+    t0, tid = _one_person(ctx, [100, 60, 108, 84])
+    x1, y1, x2, y2, _ = _drawn_at(monkeypatch, ctx, t0, tid, neutral=True)
+    assert 70 <= (y2 - y1) - 8 <= 73  # 24 pixels tall in the recording, three times that in the clip
+    assert x1 > 0 and y1 > 0 and x2 < 160 and y2 < 120

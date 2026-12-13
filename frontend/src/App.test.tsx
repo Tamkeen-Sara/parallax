@@ -1,4 +1,5 @@
 // Role based routing: what each kind of user sees first, and what they cannot open.
+import { Strip } from "./pages/Review";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -226,6 +227,16 @@ const where = () => screen.getByTestId("where").textContent;
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("review evidence", () => {
+  it("keeps the close-ups of a person under the wide video", async () => {
+    vi.stubGlobal("fetch", async () => new Response(new Blob(["x"]), { status: 200 }));
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:photo", revokeObjectURL: () => undefined }));
+    render(<Strip urls={["/a", "/b"]} clipUrl="/clip" closeUps frame={0} caption="First tracklet" playing onToggle={() => undefined} />);
+    expect(document.querySelector("video.clip")).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByAltText(/Close-up \d of 2/)).toHaveLength(2));
+  });
 });
 
 describe("roles", () => {
