@@ -13,11 +13,13 @@ from typing import Any, Optional
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from parallax.core.sitetime import in_zone
 from parallax.core.strict import strict_enabled
 from parallax.core.context import Context
 from parallax.core.schemas import Correction
+from parallax.core.store import path_inside
 from parallax.live.runtime import Runtime
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -36,6 +38,15 @@ def result_report(name: str, doc: dict[str, Any]) -> dict[str, Any]:
         tables = [{"columns": doc["columns"], "rows": doc["rows"]}]
     notes = doc.get("notes") or []
     return {**out, "file": name, "tables": tables, "notes": [notes] if isinstance(notes, str) else list(notes)}
+
+
+class _BuiltFiles(StaticFiles):
+    """The built scripts and styles. A new build gives them new names, so browsers may keep them."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        r = super().file_response(*args, **kwargs)
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return r
 
 
 def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool = True) -> FastAPI:
@@ -625,16 +636,18 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     # Web application.
     if FRONTEND_DIST.exists():
-        app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+        # The built files are text that compresses to about a third, and their names change with
+        # their content, so a browser on a slow link downloads each of them once.
+        app.mount("/assets", GZipMiddleware(_BuiltFiles(directory=FRONTEND_DIST / "assets")), name="assets")
 
         @app.get("/{full_path:path}")
         def spa(full_path: str):
             if full_path.startswith(("api/", "ws", "metrics")):
                 raise HTTPException(404)
-            f = FRONTEND_DIST / full_path
-            if full_path and f.is_file():
-                return FileResponse(f)
-            return FileResponse(FRONTEND_DIST / "index.html")
+            # The path comes from the request and may hold "..", a drive letter or a backslash, so
+            # it is checked first and only a file inside the built web app is ever sent.
+            f = path_inside(FRONTEND_DIST, full_path)
+            return FileResponse(f if f is not None and f.is_file() else FRONTEND_DIST / "index.html")
     else:
 
         @app.get("/")

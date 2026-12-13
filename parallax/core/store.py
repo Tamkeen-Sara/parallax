@@ -21,6 +21,7 @@ migrated the first time it is opened: its rows are given the site of the store t
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -109,6 +110,20 @@ def _dump(obj: Any, site_id: str) -> str:
     if isinstance(obj, dict):
         obj = {**obj, "site_id": site_id}
     return json.dumps(obj, default=str)
+
+
+def path_inside(folder: Path, name: str) -> Optional[Path]:
+    """The path ``name`` inside ``folder``, or None when it points anywhere else.
+
+    The text is checked before the disk is touched: on Windows, looking up a name such as
+    ``\\\\host\\share`` would already make this machine contact that host. The resolved path is
+    checked again afterwards, because a link inside the folder could still lead out of it."""
+    root = os.path.abspath(folder)
+    text = os.path.normpath(os.path.join(root, name))
+    if "\0" in name or not Path(text).is_relative_to(root):
+        return None
+    p = Path(text).resolve()
+    return p if p.is_relative_to(Path(root).resolve()) else None
 
 
 class Store:
@@ -369,8 +384,8 @@ class Store:
 
     # Evidence images.
     def evidence_path(self, ref: str) -> Path:
-        p = (self.evidence_dir / ref).resolve()
-        if not str(p).startswith(str(self.evidence_dir.resolve())):
+        p = path_inside(self.evidence_dir, ref)
+        if p is None:
             raise ValueError("evidence reference escapes the evidence directory")
         return p
 

@@ -581,3 +581,7 @@ With the database running, the one command produced the site A tables again and 
 ## 2026-12-13 19:39 (PKT): Page audit findings fixed, and the app made usable on a phone
 
 The page audit of site A found that the review page opened a study holding nothing for that person, and that the studies page drew empty tables instead of saying no review exists yet. Looking at the new alert screen in a browser also showed that the menu covered half of a phone screen and that camera notices came before serious alerts, so the menu is now one row and the most severe alerts come first. Alerts also name who decided them, because two of the four on site A came from the offline script and not from the reasoning agent.
+
+## 2026-12-13 20:33 (PKT): The app could hand out any file on its machine, now closed
+
+While preparing a public link for the app, the part that sends the web pages was found to accept any path, so a visitor without an account could have read any file on the computer running it, keys included. It now sends only the built web app, and the stored evidence folder has the same stricter check. The link had been open for a few minutes and its own record shows only our test requests; the server had also been reachable from the local network before, so it now runs for this laptop only. The app files are also sent compressed, because the link was too slow without it.
