@@ -84,7 +84,7 @@ export const AREAS: Area[] = [
     text: "Annotation work: your assigned items, settling disagreements, and the studies behind them.",
     allow: (a) => a.isRole("annotator", "adjudicator") || a.hasRole("admin"),
     screens: [
-      { path: "/label/review", label: "Review", text: "The focused labelling screen for your next item.", allow: (a) => a.isRole("annotator") },
+      { path: "/label/review", label: "Review", text: "The focused labelling screen for your next item.", allow: (a) => a.isRole("annotator") || a.hasRole("admin") },
       { path: "/label/adjudicate", label: "Adjudicate", text: "Items two annotators labelled differently, with the evidence.", allow: (a) => a.isRole("adjudicator") || a.hasRole("admin") },
       { path: "/label/studies", label: "Studies", text: "Create a study and read its results by annotator and condition.", allow: siteAdmin },
       { path: "/label/releases", label: "Releases", text: "Frozen label releases, what they hold and the models trained on them.", allow: siteAdmin },

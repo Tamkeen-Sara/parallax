@@ -589,3 +589,7 @@ While preparing a public link for the app, the part that sends the web pages was
 ## 2026-12-13 20:33 (PKT): Page audit passes on both sites, and old false camera alerts closed
 
 Every page of the web app was opened as every role on site A and site B, and both came out with no findings, so checklist item A0 is met and its two records are stored with the results. The 68 frozen camera alerts on site A, raised by a wrong threshold that has since been fixed, were closed as false alarms with a note saying why. The demo accounts also got a new strong password before the app was shared.
+
+## 2026-12-13 22:21 (PKT): Review shown in the menu for administrators
+
+An administrator can be given pairs to review, but the Review page was listed only for annotator accounts, so the 150 waiting pairs could not be found from the menu. The page is now listed for administrators too.

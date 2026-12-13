@@ -274,6 +274,13 @@ describe("roles", () => {
     expect(where()).toBe("/investigate/cases");
   });
 
+  it("lists Review for an administrator, who can be given items to review", async () => {
+    serve({ pseudonym: "adm01", roles: ["admin"] });
+    at("/label");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Label" })).toBeTruthy());
+    expect(document.querySelector('.rail a[href^="/label/review"]')).toBeTruthy();
+  });
+
   it("gives an operator Monitor, Investigate and Insights but not Admin or Label", async () => {
     serve({ pseudonym: "op01", roles: ["operator"] });
     at("/admin/users");
