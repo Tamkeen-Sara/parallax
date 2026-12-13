@@ -626,4 +626,17 @@ describe("roles", () => {
     expect(within(card).getByRole("link", { name: "Open the evidence" })).toBeTruthy();
     expect(within(card).queryByRole("button", { name: "I'm on it" })).toBeNull();
   });
+
+  it("offers an administrator only the studies that hold items of their own", async () => {
+    serve({ pseudonym: "adm02", roles: ["admin"] });
+    const inner = fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (u: string, i?: RequestInit) => {
+      asked.push(u);
+      return u.startsWith("/api/annotate/studies") ? new Response(JSON.stringify([{ study_id: "other", tasks: ["identity_pair"], items: 0, done: 0 }]), { status: 200 }) : inner(u, i);
+    });
+    at("/label/review");
+    await screen.findByText(/You have no study assigned yet/);
+    expect(asked.some((u) => u.startsWith("/api/annotate/next"))).toBe(false);
+  });
 });

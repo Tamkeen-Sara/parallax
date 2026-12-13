@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { alertClip, alertEvidence, alertSentence, alertTitle, isClosed, takenBy, touchedBy } from "../alerts";
-import { api, type AlertStep, type RuleKind, type SiteAlert } from "../api";
+import { api, type AlertStep, type RuleKind, type Severity, type SiteAlert } from "../api";
 import { useSite } from "../cameras";
 import { CameraFilterNote } from "../components/CameraFilterNote";
 import { ClipButton, ClipPlayer, Empty, ErrorNote, Loading, PageHeader, SeverityBadge } from "../components/ui";
@@ -23,9 +23,13 @@ const PAGE = 20;
 const FETCH = 300;
 const DONE: Record<AlertStep, string> = { acknowledge: "You are on it", resolve: "Alert resolved", "false-alarm": "Marked as a false alarm" };
 
+const RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+const worstFirst = (x: SiteAlert, y: SiteAlert) => RANK[y.severity] - RANK[x.severity] || y.ts - x.ts;
+
 function replaceIn(list: SiteAlert[], a: SiteAlert): SiteAlert[] {
   const rest = list.filter((x) => x.alert_id !== a.alert_id);
-  return [a, ...rest].sort((x, y) => y.ts - x.ts);
+  // A live message carries the stored alert only, so what the list call added (who decided) is kept.
+  return [{ ...list.find((x) => x.alert_id === a.alert_id), ...a }, ...rest].sort((x, y) => y.ts - x.ts);
 }
 
 function ClosingForm({ step, busy, onCancel, onSubmit }: { step: "resolve" | "false-alarm"; busy: boolean; onCancel: () => void; onSubmit: (note: string) => void }) {
@@ -163,8 +167,9 @@ export default function AlertsPage() {
   const { lists, counts } = useMemo(() => {
     const seen = (items ?? []).filter((a) => !a.camera_id || showsCamera(a.camera_id));
     const inTab: Record<Tab, SiteAlert[]> = {
-      // What nobody has taken comes before what someone is already handling.
-      open: [...seen.filter((a) => a.state === "raised"), ...seen.filter((a) => a.state === "acknowledged")],
+      // What nobody has taken comes before what someone is already handling, and the most severe comes
+      // first in each part, so a run of camera notices never hides a person in trouble.
+      open: [...seen.filter((a) => a.state === "raised").sort(worstFirst), ...seen.filter((a) => a.state === "acknowledged").sort(worstFirst)],
       mine: seen.filter((a) => touchedBy(a, me)),
       closed: seen.filter(isClosed),
     };

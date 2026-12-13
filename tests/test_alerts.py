@@ -522,3 +522,16 @@ def test_the_live_wall_and_the_alert_centre_agree_on_who_took_an_event(served):
     assert _call(served, "opa01", "POST", f"/api/alerts/{alerts['ev-take-2']}/acknowledge", json={}).status_code == 200
     assert ctx.store.get("event", "ev-take-2")["payload"]["acked_by"] == "opa01"
     assert _call(served, "viewa1", "POST", f"/api/alerts/{alerts['ev-take-2']}/resolve", json={}).status_code == 403
+
+
+def test_an_alert_names_the_model_that_closed_its_case(served):
+    _, _, ctx = served
+    from parallax.alerts.engine import AlertEngine, Signal
+
+    ctx.store.put("case", "case-dec", {"case_id": "case-dec", "event_id": "ev-dec", "model": "scripted-offline-planner", "verdict": "abnormal"}, ts=60.0)
+    ctx.store.put("event", "ev-dec", {"event_id": "ev-dec", "kind": "fall", "camera_id": "G340", "ts_start": 60.0, "status": "confirmed", "payload": {"case_id": "case-dec"}},
+                  camera_id="G340", ts=60.0, status="confirmed")
+    AlertEngine(ctx, deliver=lambda a, r: {}).signal(Signal("anomaly", "G340", 60.0, "ev-dec", "anomaly", {"event_kind": "fall", "outcome": "abnormal", "score": 0.9}, ["ev-dec"]))
+    rows = {a["subject"]: a for a in _call(served, "viewa1", "GET", "/api/alerts?kind=anomaly").json()}
+    assert rows["ev-dec"]["decided_by"] == "scripted-offline-planner"
+    assert "decided_by" not in ctx.store.get("alert", rows["ev-dec"]["alert_id"])

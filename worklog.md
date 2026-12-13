@@ -577,3 +577,7 @@ The new command went through every table that comes from a Kaggle or earlier loc
 ## 2026-12-13 19:21 (PKT): Site A tables written again under one run id
 
 With the database running, the one command produced the site A tables again and wrote its run id into them. The occupancy check now covers the second day too, so 136 labelled clips are checked instead of 101, and 2 of them show fewer people than the labels prove were there. The path, transition and anomaly numbers did not change.
+
+## 2026-12-13 19:39 (PKT): Page audit findings fixed, and the app made usable on a phone
+
+The page audit of site A found that the review page opened a study holding nothing for that person, and that the studies page drew empty tables instead of saying no review exists yet. Looking at the new alert screen in a browser also showed that the menu covered half of a phone screen and that camera notices came before serious alerts, so the menu is now one row and the most severe alerts come first. Alerts also name who decided them, because two of the four on site A came from the offline script and not from the reasoning agent.

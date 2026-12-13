@@ -961,6 +961,8 @@ export interface SiteAlert {
   refs: string[];
   facts: Record<string, unknown>;
   state: AlertState;
+  /** The model that closed the case of an anomaly alert raised by a verdict; null when unknown. */
+  decided_by?: string | null;
   history: { state: AlertState; by: string; at: number; note?: string }[];
 }
 

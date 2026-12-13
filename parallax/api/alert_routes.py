@@ -38,6 +38,15 @@ def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], 
     """``take_event`` marks an anomaly event as taken when its alert is, so both screens agree."""
     r = APIRouter(tags=["alerts"])
 
+    def with_decider(a: dict[str, Any]) -> dict[str, Any]:
+        """Adds ``decided_by``, the model that closed the case, to an alert raised by an agent verdict. The
+        scripted planner is not the reasoning agent, so the screen must be able to tell them apart."""
+        if a["kind"] != "anomaly" or a["facts"].get("outcome") != "abnormal":
+            return a
+        event = ctx.store.get("event", a["subject"]) or {}
+        case = ctx.store.get("case", (event.get("payload") or {}).get("case_id") or "") or {}
+        return {**a, "decided_by": case.get("model")}
+
     @r.get("/api/alerts")
     def alerts(state: Optional[str] = None, kind: Optional[str] = None, camera_id: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
         if state is not None and state not in STATES:
@@ -45,7 +54,7 @@ def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], 
         rows = ctx.store.query("alert", status=state, camera_id=camera_id, limit=max(1, min(limit, 1000)) * (4 if kind else 1))
         if kind:
             rows = [a for a in rows if a["kind"] == kind][:limit]
-        return rows
+        return [with_decider(a) for a in rows]
 
     @r.get("/api/alerts/summary")
     def summary() -> dict[str, Any]:
@@ -105,7 +114,7 @@ def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], 
         doc = ctx.store.get("alert", alert_id)
         if doc is None:
             raise HTTPException(404, "unknown alert")
-        return {"alert": doc, "log": [x for x in ctx.log.records() if (x.get("payload") or {}).get("alert_id") == alert_id]}
+        return {"alert": with_decider(doc), "log": [x for x in ctx.log.records() if (x.get("payload") or {}).get("alert_id") == alert_id]}
 
     def _step(to: str) -> Callable[..., dict[str, Any]]:
         def step(alert_id: str, request: Request, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
@@ -117,7 +126,7 @@ def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], 
                 raise HTTPException(409, str(e)) from e
             if alert["kind"] == "anomaly":
                 take_event(alert["subject"], caller(request))
-            return alert
+            return with_decider(alert)
         return step
 
     r.post("/api/alerts/{alert_id}/acknowledge")(_step("acknowledged"))

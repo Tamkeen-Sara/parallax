@@ -28,7 +28,10 @@ export function alertSentence(a: SiteAlert): string {
   const f = a.facts;
   switch (a.kind) {
     case "anomaly":
-      return f.outcome === "abnormal" ? "The agent read the evidence and found it abnormal." : "It was flagged and then confirmed by the second look.";
+      if (f.outcome !== "abnormal") return "It was flagged and then confirmed by the second look.";
+      // The scripted planner only follows fixed steps, so its verdict is never presented as the agent's.
+      if (a.decided_by?.startsWith("scripted")) return "The offline script, not the reasoning agent, closed the case as abnormal. Check the evidence yourself.";
+      return a.decided_by ? `The reasoning agent (${a.decided_by}) read the evidence and found it abnormal.` : "Its case was closed as abnormal.";
     case "identity":
       return `Module 2 recognised ${text(f.global_id) || "someone"} from the watchlist${num(f.score) !== null ? ` with a match score of ${num(f.score)!.toFixed(2)}` : ""}.`;
     case "movement": {

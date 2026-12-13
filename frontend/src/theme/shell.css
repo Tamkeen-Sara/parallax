@@ -1033,7 +1033,12 @@ a.area-stat:hover {
   gap: 12px;
 }
 
+.alert-bar {
+  margin-bottom: 14px;
+}
+
 .alert-bar .seg button {
+  align-items: center;
   min-height: 36px;
   padding: 0 14px;
 }
@@ -1072,6 +1077,11 @@ a.area-stat:hover {
 
 .alert-card.sevline-medium {
   border-left-color: var(--severity-medium);
+}
+
+/* The grid sets the space between cards, so the margin stacked panels carry is removed. */
+.alert-cards > .alert-card {
+  margin: 0;
 }
 
 .alert-card p {
@@ -1125,5 +1135,67 @@ a.area-stat:hover {
 @media (prefers-reduced-motion: no-preference) {
   .alert-card.fresh {
     animation: x-rise 0.3s var(--ease-out) both;
+  }
+}
+
+/* Tablets and phones: the rail becomes one row above the page that scrolls sideways, so the page
+   itself starts near the top of the screen. */
+@media (max-width: 1100px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .workspace {
+    margin: 0 8px 8px;
+  }
+
+  .rail {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .rail .brand {
+    flex: none;
+    padding: 0 8px 0 0;
+  }
+
+  .rail .brand-name,
+  .rail-note,
+  .rail-group {
+    display: none;
+  }
+
+  .rail-area,
+  .rail-screens {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .rail-screens {
+    padding: 0 8px 0 4px;
+  }
+
+  .rail-badge {
+    margin-left: 0;
+  }
+
+  .rail-screen {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+  }
+
+  .rail-screen.active {
+    border-bottom-color: var(--pop);
   }
 }

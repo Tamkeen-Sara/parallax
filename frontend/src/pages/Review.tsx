@@ -231,7 +231,9 @@ export default function ReviewPage() {
     if (!session || !hasRole("annotator")) return;
     annotate
       .studies()
-      .then((s) => {
+      .then((all) => {
+        // An administrator also sees studies given to other people; only those with items of one's own can be reviewed.
+        const s = all.filter((x) => x.items > 0);
         setStudies(s);
         const wanted = params.get("study");
         const pick = s.find((x) => x.study_id === wanted) ?? s.find((x) => (x.done ?? 0) < x.items) ?? s[0];

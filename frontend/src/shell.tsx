@@ -101,8 +101,14 @@ function Rail() {
   const current = areaOf(pathname);
   const areas = AREAS.filter((a) => a.allow(access));
   const site = useSiteNote();
+  // On a narrow screen the rail is one scrolling row, so the current screen is brought into view.
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const on = rail.current?.querySelector(".rail-screen.active") ?? rail.current?.querySelector(".rail-area-link.active");
+    if (window.matchMedia?.("(max-width: 1100px)").matches) on?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [pathname]);
   return (
-    <nav className="sidebar rail" aria-label="Areas">
+    <nav className="sidebar rail" aria-label="Areas" ref={rail}>
       <Link to="/" className="brand" aria-label="Parallax home page" title="Parallax home page">
         <BrandMark />
         <div className="brand-name">Parallax</div>

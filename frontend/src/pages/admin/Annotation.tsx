@@ -221,6 +221,7 @@ export default function AnnotationAdminPage() {
             </div>
           </dl>
           <h2>By condition</h2>
+          {Object.keys(dash.per_condition).length ? (
           <table className="table">
             <thead>
               <tr>
@@ -249,7 +250,11 @@ export default function AnnotationAdminPage() {
               ))}
             </tbody>
           </table>
+          ) : (
+            <p className="muted">No item of this study has been reviewed yet, so there is nothing to compare by condition.</p>
+          )}
           <h2>By annotator</h2>
+          {Object.keys(dash.per_annotator).length ? (
           <table className="table">
             <thead>
               <tr>
@@ -272,6 +277,9 @@ export default function AnnotationAdminPage() {
               ))}
             </tbody>
           </table>
+          ) : (
+            <p className="muted">Nobody has reviewed an item of this study yet.</p>
+          )}
         </>
       ) : studyId ? (
         <p className="muted">Loading the dashboard.</p>
