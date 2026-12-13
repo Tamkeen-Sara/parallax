@@ -597,3 +597,7 @@ An administrator can be given pairs to review, but the Review page was listed on
 ## 2026-12-13 23:07 (PKT): Clips show the person they are about
 
 On site A the boxes were measured on the full size video but drawn on half size copies, so every clip marked an empty spot, both in the review pairs and in the clips opened from a person's path. Boxes are now scaled to the copy, drawn as a thin line outside the body, and the review video is enlarged around the person, with their stored close-ups under it. One clip from each of the 12 cameras was looked at and each showed the right person.
+
+## 2026-12-13 23:32 (PKT): "Not a person" added to the pair review
+
+During the review of the site A pairs, one pair turned out to be a fire hydrant and a parked bicycle that the detector had taken for people, and no answer fitted it. Reviewers can now say "Not a person". Such pairs are counted as detector mistakes and are kept out of the matching scores and the retraining.

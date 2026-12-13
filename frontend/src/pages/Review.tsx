@@ -25,6 +25,7 @@ const LABEL_NAMES: Record<string, string> = {
   different: "Different people",
   cannot_tell: "Cannot tell",
   bad_tracklet: "Bad tracklet (two people in one track)",
+  not_a_person: "Not a person (an object on one or both sides)",
   normal: "Normal",
   unsure: "Unsure",
 };

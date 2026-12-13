@@ -87,6 +87,7 @@ def test_bad_labels_are_rejected(rec, match):
     {"type": "object", "bbox": [0, 0, 5, 5], "object_class": "backpack", "source": SRC, "owner_tracklet": "cam01:7:120"},
     {"type": "identity", "identity": "P17", "outfit_id": "winter_coat", "source": TRK},
     {"type": "identity_pair", "a": TRK, "b": {"tracklet_id": "cam03:2:900"}, "judgement": "cannot_tell"},
+    {"type": "identity_pair", "a": TRK, "b": {"tracklet_id": "cam03:2:901"}, "judgement": "not_a_person"},
     {"type": "tracklet_purity", "source": TRK, "pure": False, "switch_frames": [180]},
     {"type": "description", "text": "woman in a black abaya with a brown handbag", "source": {"dataset_item": "rstpreid/0001.jpg"},
      "produced_by": {"kind": "dataset", "name": "rstpreid"}},

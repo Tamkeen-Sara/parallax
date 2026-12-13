@@ -44,6 +44,8 @@ You see two small image sets of a person from different places or days. Choose o
 - `different`: you are confident they are two people.
 - `cannot_tell`: the evidence is too weak, for example far away, dark, or only the back of both.
 - `bad_tracklet`: one of the sets contains more than one person.
+- `not_a_person`: one or both sets show an object, for example a fire hydrant or a parked bicycle. Choose this even
+  when the other set is a person, and even when both sets show the same object.
 
 A person who changed clothes between days is still `same` only if something else proves it, such as walking out of
 the same door in a continuous recording. Otherwise use `cannot_tell`. Never use faces. The images are masked and

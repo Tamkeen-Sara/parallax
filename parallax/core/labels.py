@@ -96,7 +96,9 @@ ATTRIBUTES: dict[str, Optional[tuple[str, ...]]] = {
     "coverage_level": COVERAGE_LEVELS,
 }
 
-IDENTITY_PAIR_JUDGEMENTS = ("same", "different", "cannot_tell", "bad_tracklet")
+# ``not_a_person`` marks a detector mistake: at least one side is an object such as a hydrant. New
+# answers go at the end, so the order a reviewer has learnt does not change.
+IDENTITY_PAIR_JUDGEMENTS = ("same", "different", "cannot_tell", "bad_tracklet", "not_a_person")
 PRODUCERS = ("human", "model", "rule", "dataset")
 
 PSEUDONYM_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,63}$")

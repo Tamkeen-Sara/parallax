@@ -9,7 +9,7 @@ import { SessionProvider } from "../session";
 
 type View = "identity_pair" | "attribute" | "event_clip" | "description";
 const SPACES: Record<View, string[]> = {
-  identity_pair: ["same", "different", "cannot_tell", "bad_tracklet"],
+  identity_pair: ["same", "different", "cannot_tell", "bad_tracklet", "not_a_person"],
   attribute: ["none", "jacket", "coat", "shawl"],
   event_clip: ["fall", "fight", "running", "normal"],
   description: [],
