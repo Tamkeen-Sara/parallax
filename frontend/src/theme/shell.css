@@ -1022,3 +1022,108 @@ a.area-stat:hover {
   align-items: center;
   gap: 12px;
 }
+
+/* Monitor, alerts: one card per alert. Phones come first, so the two actions are 48 pixels tall and
+   share the width; a wide screen puts the same cards in columns. */
+.alert-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alert-bar .seg button {
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+.alert-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alert-kind select {
+  min-height: 36px;
+}
+
+.alert-cards {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.alert-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 4px solid var(--rule-strong);
+}
+
+.alert-card.sevline-critical,
+.alert-card.sevline-high {
+  border-left-color: var(--severity-high);
+}
+
+.alert-card.sevline-medium {
+  border-left-color: var(--severity-medium);
+}
+
+.alert-card p {
+  margin: 0;
+}
+
+.alert-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.alert-top h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.alert-state {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.alert-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.alert-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.alert-actions .btn {
+  min-height: 48px;
+  justify-content: center;
+}
+
+.alert-close {
+  display: grid;
+  gap: 8px;
+}
+
+.alert-close textarea {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .alert-card.fresh {
+    animation: x-rise 0.3s var(--ease-out) both;
+  }
+}

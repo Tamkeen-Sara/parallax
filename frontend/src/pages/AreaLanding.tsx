@@ -35,9 +35,9 @@ function useStats(area: Area["key"]): Stat[] | null {
         }
       };
       if (area === "monitor") {
-        const [open, cams] = await Promise.all([read(api.events({ status: "open", limit: 200 })), read(api.cameras())]);
+        const [open, cams] = await Promise.all([read(api.alertSummary()), read(api.cameras())]);
         return [
-          { label: "Open alerts", value: open ? countOf(open.length, 200) : UNREAD, to: "/monitor/alerts", tone: "accent" },
+          { label: "Open alerts", value: open?.by_state ? String(open.by_state.raised + open.by_state.acknowledged) : UNREAD, to: "/monitor/alerts", tone: "accent" },
           { label: "Cameras processing", value: cams ? `${cams.filter((c) => c.running).length} of ${cams.length}` : UNREAD, to: "/monitor/live" },
         ];
       }

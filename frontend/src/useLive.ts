@@ -1,7 +1,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { sessionToken, withSite, type IdentityVerdictKind, type Severity } from "./api";
 
-export type Topic = "tracks" | "event" | "event_update" | "alert" | "case" | "identity" | "activity" | "metrics";
+export type Topic = "tracks" | "event" | "event_update" | "alert" | "alert_raised" | "alert_update" | "case" | "identity" | "activity" | "metrics";
 
 export interface LiveMessage<T = unknown> {
   topic: Topic;

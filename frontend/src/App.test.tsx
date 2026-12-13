@@ -6,6 +6,20 @@ import App from "./App";
 import { REDIRECTS } from "./areas";
 import { humanize } from "./util";
 
+// One alert of each kind, as the engine stores them: two nobody took, one taken by someone else, two closed.
+const alertOf = (id: string, kind: string, state: string, facts: object, subject = "G340", by = "opb02") => ({
+  alert_id: id, rule_id: `rule-${kind}`, rule_name: `${kind} rule`, kind, severity: kind === "anomaly" ? "critical" : "medium", camera_id: "G340", location: "", ts: 1520438400, subject,
+  source: "engine", refs: kind === "identity" ? ["t1"] : [], facts, state,
+  history: [{ state: "raised", by: "engine", at: 1 }, ...(state === "raised" ? [] : [{ state, by, at: 2 }])],
+});
+const SITE_ALERTS = [
+  alertOf("al-fall", "anomaly", "raised", { event_kind: "fall", outcome: "confirmed", score: 0.9 }, "E1"),
+  alertOf("al-watch", "identity", "raised", { global_id: "P42", score: 0.71 }),
+  alertOf("al-loiter", "movement", "acknowledged", { type: "loitering", dwell_s: 75 }),
+  alertOf("al-busy", "analytics", "resolved", { metric: "occupancy", value: 31 }),
+  alertOf("al-frozen", "health", "false_alarm", { check: "frozen", seconds: 45 }),
+];
+
 function serve(me: { pseudonym: string; roles: string[] } | null) {
   vi.stubGlobal(
     "fetch",
@@ -120,6 +134,17 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
           devices: [{ token_id: "pt-1", platform: "web", registered_at: 1765300000 }], preference: null,
           kinds: ["anomaly", "identity", "movement", "analytics", "health"], severities: ["info", "low", "medium", "high", "critical"],
         });
+      if (url.startsWith("/api/alerts/summary")) return ok({ by_state: { raised: 2, acknowledged: 1, resolved: 0, false_alarm: 0 }, open_by_kind: {}, open_by_severity: {} });
+      if (/^\/api\/alerts\/[^?]+\/(acknowledge|resolve|false-alarm)/.test(url)) {
+        const [, id, step] = /^\/api\/alerts\/([^/]+)\/([a-z-]+)/.exec(url)!;
+        const a = SITE_ALERTS.find((x) => x.alert_id === id)!;
+        const state = step === "acknowledge" ? "acknowledged" : step === "resolve" ? "resolved" : "false_alarm";
+        return ok({ ...a, state, history: [...a.history, { state, by: me?.pseudonym, at: 2, note: JSON.parse(String(init?.body)).note }] });
+      }
+      if (url.startsWith("/api/alerts?")) {
+        const state = new URL(url, "http://x").searchParams.get("state");
+        return ok(SITE_ALERTS.filter((a) => a.state === state));
+      }
       if (url.startsWith("/api/alert-rules") && (init?.method === "POST" || init?.method === "PUT")) {
         const b = JSON.parse(String(init.body));
         if (/scarf/.test(b.name)) return new Response(JSON.stringify({ detail: "Alert rules may not use attire (headscarf)." }), { status: 400 });
@@ -557,5 +582,48 @@ describe("roles", () => {
       await waitFor(() => expect(where()).toBe(`${sample(to)}?q=1`));
       cleanup();
     }
+  });
+
+  it("shows every kind of alert in plain words, with what nobody has taken first", async () => {
+    serve({ pseudonym: "opa01", roles: ["operator"] });
+    at("/monitor/alerts");
+    await screen.findByRole("listitem", { name: "Fall" });
+    const cards = [...document.querySelectorAll(".alert-card h2")].map((h) => h.textContent);
+    expect(cards).toEqual(["Fall", "Watchlist match", "Loitering"]);
+    expect(screen.getByText(/recognised P42 from the watchlist/)).toBeTruthy();
+    expect(screen.getByText("Someone stayed in the zone for 1 min 15 s.")).toBeTruthy();
+    expect(screen.getByText("opb02 is on it.")).toBeTruthy();
+    expect(screen.getByTitle("2 alerts nobody has taken yet").textContent).toBe("2");
+    fireEvent.click(screen.getByRole("button", { name: "Closed" }));
+    expect([...document.querySelectorAll(".alert-card h2")].map((h) => h.textContent)).toEqual(["Occupancy limit crossed", "Camera picture frozen"]);
+    expect(screen.queryByRole("button", { name: "False alarm" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "health" } });
+    expect(document.querySelectorAll(".alert-card").length).toBe(1);
+  });
+
+  it("takes an alert, then closes it with a note", async () => {
+    serve({ pseudonym: "opa01", roles: ["operator"] });
+    at("/monitor/alerts");
+    const card = () => screen.getByRole("listitem", { name: "Fall" });
+    await screen.findByRole("listitem", { name: "Fall" });
+    fireEvent.click(within(card()).getByRole("button", { name: "I'm on it" }));
+    await waitFor(() => expect(within(card()).getByText("opa01 is on it.")).toBeTruthy());
+    fireEvent.click(within(card()).getByRole("button", { name: "False alarm" }));
+    fireEvent.change(within(card()).getByLabelText(/What was it really/), { target: { value: "a jacket on a chair" } });
+    fireEvent.click(within(card()).getByRole("button", { name: "Mark as false alarm" }));
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "Fall" })).toBeNull());
+    const calls = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls;
+    const sent = calls.find(([u]) => u.startsWith("/api/alerts/al-fall/false-alarm"));
+    expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ note: "a jacket on a chair" });
+    fireEvent.click(screen.getByRole("button", { name: "Mine" }));
+    expect(within(card()).getByText(/False alarm, marked by opa01: a jacket on a chair/)).toBeTruthy();
+  });
+
+  it("lets a viewer read alerts but not act on them", async () => {
+    serve({ pseudonym: "view01", roles: ["viewer"] });
+    at("/monitor/alerts");
+    const card = await screen.findByRole("listitem", { name: "Fall" });
+    expect(within(card).getByRole("link", { name: "Open the evidence" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "I'm on it" })).toBeNull();
   });
 });

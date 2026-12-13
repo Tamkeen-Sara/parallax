@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { api, currentSite, setCurrentSite, type SiteInfo } from "./api";
+import { api, currentSite, setCurrentSite, type NotifyPreference, type Severity, type SiteAlert, type SiteInfo } from "./api";
+import { alertTitle } from "./alerts";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SiteProvider, useSite } from "./cameras";
-import { LiveProvider, useLive } from "./useLive";
+import { useToast } from "./motion";
+import { LiveProvider, useLive, useLiveTopic } from "./useLive";
 import { useSession, type Role } from "./session";
 import { AREAS, areaOf, type Area } from "./areas";
 import { fmtDateTime, zoneLabel } from "./util";
@@ -21,22 +23,75 @@ const icons: Record<Area["key"], ReactNode> = {
   admin: <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6" />,
 };
 
-/** The open alert count beside Monitor, kept current from the live feed. */
-function useOpenAlerts(enabled: boolean): number | null {
+// A busy replay can raise many alerts in a second, so the count is read again at most this often.
+const BADGE_EVERY_MS = 1000;
+
+/** The alerts nobody has taken yet, beside Monitor: read from the alert engine and kept current from
+ *  the live feed. Rendered only for roles with a live connection. */
+function AlertBadge() {
   const [n, setN] = useState<number | null>(null);
   const { pathname } = useLocation();
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
+  const timer = useRef<number | undefined>(undefined);
+  const load = useCallback(() => {
     api
-      .events({ status: "open", limit: 200 })
-      .then((list) => live && setN(list.length))
-      .catch(() => live && setN(null));
-    return () => {
-      live = false;
-    };
-  }, [enabled, pathname]);
-  return n;
+      .alertSummary()
+      .then((s) => setN(s.by_state?.raised ?? 0))
+      .catch(() => setN(null));
+  }, []);
+  const soon = useCallback(() => {
+    if (timer.current !== undefined) return;
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      load();
+    }, BADGE_EVERY_MS);
+  }, [load]);
+  useEffect(load, [load, pathname]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useLiveTopic("alert_raised", soon);
+  useLiveTopic("alert_update", soon);
+  if (!n) return null;
+  return (
+    <span className="rail-badge num" title={`${n} ${n === 1 ? "alert" : "alerts"} nobody has taken yet`}>
+      {n >= 200 ? "200+" : n}
+    </span>
+  );
+}
+
+// More alerts than this within one window are announced as one toast, so a burst cannot cover the screen.
+const TOAST_WINDOW_MS = 1500;
+const TOAST_EACH = 2;
+const SEVERITY_RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
+
+/** Announces new alerts on every screen, by the kinds and severity the person chose under Notifications. */
+function AlertToasts() {
+  const toast = useToast();
+  const { cameraName } = useSite();
+  const { pathname } = useLocation();
+  const choice = useRef<NotifyPreference | null>(null);
+  const waiting = useRef<SiteAlert[]>([]);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    api
+      .myNotifications()
+      .then((m) => (choice.current = m.preference))
+      .catch(() => (choice.current = null));
+  }, [pathname]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useLiveTopic<SiteAlert>("alert_raised", (a) => {
+    const c = choice.current;
+    if (c && (!c.kinds.includes(a.kind) || SEVERITY_RANK[a.severity] < SEVERITY_RANK[c.min_severity])) return;
+    waiting.current.push(a);
+    if (timer.current !== undefined) return;
+    timer.current = window.setTimeout(() => {
+      const batch = waiting.current;
+      waiting.current = [];
+      timer.current = undefined;
+      const tone = (x: SiteAlert) => (SEVERITY_RANK[x.severity] >= SEVERITY_RANK.high ? "error" : "warn");
+      if (batch.length > TOAST_EACH) toast(`${batch.length} new alerts`, batch.some((x) => tone(x) === "error") ? "error" : "warn", "/monitor/alerts");
+      else batch.forEach((x) => toast(`${alertTitle(x)}${x.camera_id ? `, ${cameraName(x.camera_id)}` : ""}`, tone(x), "/monitor/alerts"));
+    }, TOAST_WINDOW_MS);
+  });
+  return null;
 }
 
 function Rail() {
@@ -45,7 +100,6 @@ function Rail() {
   const { pathname } = useLocation();
   const current = areaOf(pathname);
   const areas = AREAS.filter((a) => a.allow(access));
-  const openAlerts = useOpenAlerts(areas.some((a) => a.key === "monitor"));
   const site = useSiteNote();
   return (
     <nav className="sidebar rail" aria-label="Areas">
@@ -63,11 +117,7 @@ function Rail() {
                 {icons[a.key]}
               </svg>
               <span>{a.label}</span>
-              {a.key === "monitor" && openAlerts ? (
-                <span className="rail-badge num" title={`${openAlerts} open alerts`}>
-                  {openAlerts >= 200 ? "200+" : openAlerts}
-                </span>
-              ) : null}
+              {a.key === "monitor" && hasRole("operator") ? <AlertBadge /> : null}
             </NavLink>
             {open && screens.length ? (
               <div className="rail-screens">
@@ -299,6 +349,7 @@ function Frame() {
       <div className="workspace">
         <TopBar />
         {hasRole("operator") ? <StandInBanner /> : null}
+        {hasRole("operator") ? <AlertToasts /> : null}
         {hasRole("operator") && onFeedArea(pathname) ? <DisconnectBanner /> : null}
         <main className="main">
           <ErrorBoundary resetKey={pathname}>

@@ -33,7 +33,9 @@ from parallax.alerts.watchlist import WatchlistError
 from parallax.core.context import Context
 
 
-def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], str], sim_time: Callable[[], Optional[float]]) -> APIRouter:
+def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], str], sim_time: Callable[[], Optional[float]],
+                 take_event: Callable[[str, str], Any] = lambda event_id, who: None) -> APIRouter:
+    """``take_event`` marks an anomaly event as taken when its alert is, so both screens agree."""
     r = APIRouter(tags=["alerts"])
 
     @r.get("/api/alerts")
@@ -108,11 +110,14 @@ def alert_router(ctx: Context, engine: AlertEngine, caller: Callable[[Request], 
     def _step(to: str) -> Callable[..., dict[str, Any]]:
         def step(alert_id: str, request: Request, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
             try:
-                return engine.transition(alert_id, to, caller(request), str(body.get("note", ""))[:2000])
+                alert = engine.transition(alert_id, to, caller(request), str(body.get("note", ""))[:2000])
             except KeyError as e:
                 raise HTTPException(404, "unknown alert") from e
             except AlertError as e:
                 raise HTTPException(409, str(e)) from e
+            if alert["kind"] == "anomaly":
+                take_event(alert["subject"], caller(request))
+            return alert
         return step
 
     r.post("/api/alerts/{alert_id}/acknowledge")(_step("acknowledged"))

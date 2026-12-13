@@ -944,6 +944,35 @@ export interface AlertRule {
   updated_at: number;
 }
 
+export type AlertState = "raised" | "acknowledged" | "resolved" | "false_alarm";
+
+/** One alert of the engine (store kind alert). ts is footage time; the history's times are wall clock. */
+export interface SiteAlert {
+  alert_id: string;
+  rule_id: string;
+  rule_name: string;
+  kind: RuleKind;
+  severity: Severity;
+  camera_id: string | null;
+  location: string;
+  ts: number;
+  subject: string;
+  source: string;
+  refs: string[];
+  facts: Record<string, unknown>;
+  state: AlertState;
+  history: { state: AlertState; by: string; at: number; note?: string }[];
+}
+
+export interface AlertSummary {
+  by_state: Record<AlertState, number>;
+  open_by_kind: Record<RuleKind, number>;
+  open_by_severity: Partial<Record<Severity, number>>;
+}
+
+/** The steps a person can take on an alert, as the server names them in the address. */
+export type AlertStep = "acknowledge" | "resolve" | "false-alarm";
+
 /** One watched identity. Times are wall clock Unix seconds, not footage time. */
 export interface WatchEntry {
   global_id: string;
@@ -1226,6 +1255,9 @@ export const api = {
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
   siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
   identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
+  alerts: (q: { state?: AlertState; kind?: RuleKind; limit?: number } = {}) => request<SiteAlert[]>(`/api/alerts${qs({ ...q })}`),
+  alertSummary: () => request<AlertSummary>("/api/alerts/summary"),
+  alertStep: (id: string, step: AlertStep, note = "") => request<SiteAlert>(`/api/alerts/${enc(id)}/${step}`, json({ note })),
   alertRules: () => request<AlertRule[]>("/api/alert-rules"),
   saveRule: (r: Partial<AlertRule>) =>
     r.rule_id ? request<AlertRule>(`/api/alert-rules/${enc(r.rule_id)}`, { method: "PUT", body: JSON.stringify(r) }) : request<AlertRule>("/api/alert-rules", json(r)),

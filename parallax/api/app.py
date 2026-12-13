@@ -87,7 +87,23 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     # app built without a site (stream tests) has no alerts.
     if ctx is not None:
         engine = getattr(rt, "alerts", None) or AlertEngine(ctx)
-        app.include_router(alert_router(ctx, engine, caller, lambda: getattr(rt, "sim_time", None)))
+
+        def take_event(event_id: str, who: str) -> Optional[dict[str, Any]]:
+            """Mark an anomaly event as taken by ``who``; None when the site has no such event."""
+            doc = ctx.store.get("event", event_id)
+            if not doc:
+                return None
+            taken = {"acked_by": who, "acked_at": time.time()}
+            doc["payload"].update(taken)
+            ev = rt.anomaly.events.get(event_id) if getattr(rt, "anomaly", None) else None
+            if ev is not None:
+                ev.payload.update(taken)
+            ctx.store.put("event", event_id, doc, camera_id=doc["camera_id"], ts=doc["ts_start"], status=doc["status"])
+            audit("alert_acknowledged", who, {"event_id": event_id})
+            ctx.bus.publish("event_update", doc)
+            return doc
+
+        app.include_router(alert_router(ctx, engine, caller, lambda: getattr(rt, "sim_time", None), take_event))
         from parallax.api.analytics_routes import analytics_router
 
         app.include_router(analytics_router(ctx))
@@ -217,19 +233,16 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return doc
 
     @app.post("/api/events/{event_id}/ack")
-    def ack(event_id: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-        doc = ctx.store.get("event", event_id)
-        if not doc:
+    def ack(event_id: str, request: Request) -> dict[str, Any]:
+        """Take an event. The alerts raised for it are taken by the same person, so the live wall and
+        the alert centre never disagree on who is handling it."""
+        who = caller(request)
+        doc = take_event(event_id, who)
+        if doc is None:
             raise HTTPException(404, "unknown event")
-        operator = body.get("operator", "operator")
-        doc["payload"]["acked_by"] = operator
-        doc["payload"]["acked_at"] = time.time()
-        ev = rt.anomaly.events.get(event_id)
-        if ev is not None:
-            ev.payload.update({"acked_by": operator, "acked_at": doc["payload"]["acked_at"]})
-        ctx.store.put("event", event_id, doc, camera_id=doc["camera_id"], ts=doc["ts_start"], status=doc["status"])
-        audit("alert_acknowledged", operator, {"event_id": event_id})
-        ctx.bus.publish("event_update", doc)
+        for a in ctx.store.query("alert", status="raised", limit=10_000):
+            if a["kind"] == "anomaly" and a["subject"] == event_id:
+                engine.transition(a["alert_id"], "acknowledged", who)
         return doc
 
     # Cases.

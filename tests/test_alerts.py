@@ -500,3 +500,25 @@ def test_frozen_check_survives_encoding_and_spares_a_quiet_live_scene(tmp_path):
         img[:9, :16] = 100 + (t % 2) * 6  # one corner flickers, a mean thumbnail change of about 0.06
         sig += quiet.on_frame("Q", float(t), img)
     assert sig == []
+
+
+def test_the_live_wall_and_the_alert_centre_agree_on_who_took_an_event(served):
+    _, _, ctx = served
+    from parallax.alerts.engine import AlertEngine, Signal
+
+    engine = AlertEngine(ctx, deliver=lambda a, r: {})
+    for eid in ("ev-take-1", "ev-take-2"):
+        ctx.store.put("event", eid, {"event_id": eid, "kind": "fall", "camera_id": "G340", "ts_start": 50.0, "status": "confirmed", "payload": {}},
+                      camera_id="G340", ts=50.0, status="confirmed")
+    alerts = {eid: engine.signal(Signal("anomaly", "G340", 50.0, eid, "anomaly", {"event_kind": "fall", "outcome": "confirmed", "score": 0.9}, [eid]))[0]["alert_id"]
+              for eid in ("ev-take-1", "ev-take-2")}
+
+    # Taken on the live wall: the name in the request body is ignored, the signed in person counts.
+    assert _call(served, "opa01", "POST", "/api/events/ev-take-1/ack", json={"operator": "someone"}).json()["payload"]["acked_by"] == "opa01"
+    a = _call(served, "opa01", "GET", f"/api/alerts/{alerts['ev-take-1']}").json()["alert"]
+    assert a["state"] == "acknowledged" and a["history"][-1]["by"] == "opa01"
+
+    # Taken on the alert centre: the event is no longer waiting on the live wall.
+    assert _call(served, "opa01", "POST", f"/api/alerts/{alerts['ev-take-2']}/acknowledge", json={}).status_code == 200
+    assert ctx.store.get("event", "ev-take-2")["payload"]["acked_by"] == "opa01"
+    assert _call(served, "viewa1", "POST", f"/api/alerts/{alerts['ev-take-2']}/resolve", json={}).status_code == 403

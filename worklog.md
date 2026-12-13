@@ -557,3 +557,7 @@ The Kaggle site replay could only read its perception cache from earlier noteboo
 ## 2026-12-13 01:17 (PKT): Local reasoning agent on site B
 
 Site B had no measure of the reasoning agent, because every case on the laptop was closed by the scripted stand-in. The site B replay ran on Kaggle with Qwen3-8B served locally in the run: all three escalated cases were decided by the model, every kept sentence cites verified evidence, two cases abstained, and all three replay exactly from the log. Three cases is a small sample, and the result file says so.
+
+## 2026-12-13 18:20 (PKT): Alert centre built on the alert engine
+
+The alert screen only listed anomaly events, so alerts about watched people, movement, measured limits and camera health never appeared, and nobody could close an alert or mark a false one. It now shows every alert the rules raise, following the approved phone design, with one tap to take an alert and a note when closing it, and new alerts pop up on every screen. Taking an event on the live wall now takes its alert too, under the name of the person signed in.
