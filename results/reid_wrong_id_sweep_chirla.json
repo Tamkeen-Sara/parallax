@@ -111,5 +111,7 @@
         ]
       ]
     }
-  ]
+  ],
+  "run_id": "kaggle tamkeensara/reid-sweep-chirla",
+  "code_commit": "44bfb52 (commit that recorded the file)"
 }

@@ -60,5 +60,7 @@
     "It raised live label accuracy from 0.228 to 0.308, so it may be worth testing again with the CHIRLA-tuned appearance model.",
     "More than half of the identity decisions are wrong when the appearance model has not seen the site, which is the main reason Module 2 misidentifies people on site A as well.",
     "One run each, on one site."
-  ]
+  ],
+  "run_id": "not recorded; local run of scripts/module2/reid_lab.py, 10 December 2026",
+  "code_commit": "843bd71 (commit that recorded the file)"
 }

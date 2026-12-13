@@ -40,5 +40,7 @@
         ]
       ]
     }
-  ]
+  ],
+  "run_id": "not recorded; local run, output runs/campus_check/report.json",
+  "code_commit": "6844e14 (commit that recorded the file)"
 }

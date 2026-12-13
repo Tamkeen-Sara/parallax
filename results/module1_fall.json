@@ -70,5 +70,7 @@
         ]
       ]
     }
-  ]
+  ],
+  "run_id": "not recorded; local run of scripts/module1/compare_fall_bundles.py",
+  "code_commit": "6844e14 (commit that recorded the file)"
 }

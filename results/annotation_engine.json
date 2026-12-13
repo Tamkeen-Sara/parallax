@@ -1,402 +1,404 @@
 {
- "description": "Per task proposer and judge measurements against public ground truth. Simulated reviews are marked as such and are never reported as annotation results.",
- "findings": {
-  "identity_pair_vlm_v1_prompt_gap": {
-   "agreement": 0.3516666666666667,
-   "diagnosis": "The judge prompt asked InternVL3.5 to accept or reject Module 2's proposal. It answered whether the two crops showed the same person instead, so it rejected 261 of 267 correct 'different' proposals. Category: misinformation at the judge stage, a prompt gap. Fix: the judge now answers same, different or cannot tell without seeing the proposal, and code compares the answers (judge params mode: independent).",
-   "false_accept_rate": 0.5598086124401914,
-   "false_reject_rate": 0.6956521739130435,
-   "items": 600,
-   "note": "Kept as a refinement loop finding. These numbers describe the faulty prompt, not the judge model.",
-   "verdicts_by_proposal_and_truth": {
-    "cannot_tell proposed": {
-     "accept": 105,
-     "reject": 2
-    },
-    "different proposed, truth different": {
-     "accept": 6,
-     "reject": 261
-    },
-    "different proposed, truth same": {
-     "accept": 11,
-     "reject": 89
-    },
-    "same proposed, truth same": {
-     "accept": 113,
-     "reject": 11
+  "description": "Per task proposer and judge measurements against public ground truth. Simulated reviews are marked as such and are never reported as annotation results.",
+  "findings": {
+    "identity_pair_vlm_v1_prompt_gap": {
+      "agreement": 0.3516666666666667,
+      "diagnosis": "The judge prompt asked InternVL3.5 to accept or reject Module 2's proposal. It answered whether the two crops showed the same person instead, so it rejected 261 of 267 correct 'different' proposals. Category: misinformation at the judge stage, a prompt gap. Fix: the judge now answers same, different or cannot tell without seeing the proposal, and code compares the answers (judge params mode: independent).",
+      "false_accept_rate": 0.5598086124401914,
+      "false_reject_rate": 0.6956521739130435,
+      "items": 600,
+      "note": "Kept as a refinement loop finding. These numbers describe the faulty prompt, not the judge model.",
+      "verdicts_by_proposal_and_truth": {
+        "cannot_tell proposed": {
+          "accept": 105,
+          "reject": 2
+        },
+        "different proposed, truth different": {
+          "accept": 6,
+          "reject": 261
+        },
+        "different proposed, truth same": {
+          "accept": 11,
+          "reject": 89
+        },
+        "same proposed, truth same": {
+          "accept": 113,
+          "reject": 11
+        }
+      }
     }
-   }
-  }
- },
- "judges": {
-  "identity_pair_vlm": {
-   "agreement": 0.7245409015025042,
-   "auto_accept_allowed": false,
-   "by_confidence": [
-    {
-     "agreement": 1.0,
-     "confidence": "0.0 to 0.5",
-     "false_accept_rate": 0.0,
-     "false_reject_rate": 0.0,
-     "items": 107,
-     "unsure_rate": 0.009345794392523364,
-     "wrong_proposals_ruled": 106
-    },
-    {
-     "agreement": 0.42483660130718953,
-     "confidence": "0.5 to 0.7",
-     "false_accept_rate": 0.94,
-     "false_reject_rate": 0.39805825242718446,
-     "items": 153,
-     "unsure_rate": 0.0,
-     "wrong_proposals_ruled": 50
-    },
-    {
-     "agreement": 0.6527777777777778,
-     "confidence": "0.7 to 0.9",
-     "false_accept_rate": 1.0,
-     "false_reject_rate": 0.1896551724137931,
-     "items": 144,
-     "unsure_rate": 0.0,
-     "wrong_proposals_ruled": 28
-    },
-    {
-     "agreement": 0.8622448979591837,
-     "confidence": "0.9 to 1.0",
-     "false_accept_rate": 1.0,
-     "false_reject_rate": 0.01744186046511628,
-     "items": 196,
-     "unsure_rate": 0.0,
-     "wrong_proposals_ruled": 24
+  },
+  "judges": {
+    "identity_pair_vlm": {
+      "agreement": 0.7245409015025042,
+      "auto_accept_allowed": false,
+      "by_confidence": [
+        {
+          "agreement": 1.0,
+          "confidence": "0.0 to 0.5",
+          "false_accept_rate": 0.0,
+          "false_reject_rate": 0.0,
+          "items": 107,
+          "unsure_rate": 0.009345794392523364,
+          "wrong_proposals_ruled": 106
+        },
+        {
+          "agreement": 0.42483660130718953,
+          "confidence": "0.5 to 0.7",
+          "false_accept_rate": 0.94,
+          "false_reject_rate": 0.39805825242718446,
+          "items": 153,
+          "unsure_rate": 0.0,
+          "wrong_proposals_ruled": 50
+        },
+        {
+          "agreement": 0.6527777777777778,
+          "confidence": "0.7 to 0.9",
+          "false_accept_rate": 1.0,
+          "false_reject_rate": 0.1896551724137931,
+          "items": 144,
+          "unsure_rate": 0.0,
+          "wrong_proposals_ruled": 28
+        },
+        {
+          "agreement": 0.8622448979591837,
+          "confidence": "0.9 to 1.0",
+          "false_accept_rate": 1.0,
+          "false_reject_rate": 0.01744186046511628,
+          "items": 196,
+          "unsure_rate": 0.0,
+          "wrong_proposals_ruled": 24
+        }
+      ],
+      "dataset": "chirla-cross-camera-pairs",
+      "false_accept_rate": 0.47596153846153844,
+      "false_reject_rate": 0.16879795396419436,
+      "items": 600,
+      "judges": [
+        "rules",
+        "transformers:OpenGVLab/InternVL3_5-4B-HF"
+      ],
+      "note": "Judge OpenGVLab/InternVL3_5-4B-HF run on a Kaggle GPU over one stored crop per tracklet; proposer is Module 2's calibrated decision; gold is CHIRLA identities.",
+      "proposer_accuracy_committed": 0.7931034482758621,
+      "reason": "false accept rate 0.476 is above the threshold 0.020; items stay with people",
+      "routing_requested": "auto_accept",
+      "task": "identity_pair_vlm",
+      "threshold": 0.02,
+      "unsure_rate": 0.0016666666666666668,
+      "wrong_proposals_ruled": 208
     }
-   ],
-   "dataset": "chirla-cross-camera-pairs",
-   "false_accept_rate": 0.47596153846153844,
-   "false_reject_rate": 0.16879795396419436,
-   "items": 600,
-   "judges": [
-    "rules",
-    "transformers:OpenGVLab/InternVL3_5-4B-HF"
-   ],
-   "note": "Judge OpenGVLab/InternVL3_5-4B-HF run on a Kaggle GPU over one stored crop per tracklet; proposer is Module 2's calibrated decision; gold is CHIRLA identities.",
-   "proposer_accuracy_committed": 0.7931034482758621,
-   "reason": "false accept rate 0.476 is above the threshold 0.020; items stay with people",
-   "routing_requested": "auto_accept",
-   "task": "identity_pair_vlm",
-   "threshold": 0.02,
-   "unsure_rate": 0.0016666666666666668,
-   "wrong_proposals_ruled": 208
-  }
- },
- "tasks": {
-  "attribute_coverage_level": {
-   "gold": "none (no public ground truth exists for this attribute; nothing was derived)",
-   "items": 200,
-   "label_distribution": {
-    "full": 32,
-    "open": 1,
-    "partial": 167
-   },
-   "mean_confidence_committed": 0.7702500000000001,
-   "note": "inter-model agreement and output format only; neither is accuracy",
-   "parse_failure_rate": {
-    "ci95": [
-     0.0,
-     0.0188
-    ],
-    "k": 0,
-    "n": 200,
-    "rate": 0.0
-   },
-   "public_gold_search": {
-    "captions_mentioning_hijab_veil_abaya_or_chador": 0,
-    "market1501_attribute_file": "not present in data/market1501",
-    "note": "the dataset has no concealment labels, so coverage_level was only run to check output format and failure modes",
-    "rstpreid_captions_checked": 2000
-   },
-   "second_model_accept_rate_of_committed": {
-    "ci95": [
-     0.9722,
-     0.9991
-    ],
-    "k": 199,
-    "n": 200,
-    "rate": 0.995
-   },
-   "second_model_verdicts": {
-    "accept": 199,
-    "reject": 1
-   },
-   "setup": {
-    "images_upscaled": 3,
-    "measured_at": "2026-12-11 23:38:40",
-    "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
-    "second_model": "OpenGVLab/InternVL3_5-4B-HF"
-   },
-   "task": "attribute_coverage_level",
-   "unsure_rate": {
-    "ci95": [
-     0.0,
-     0.0188
-    ],
-    "k": 0,
-    "n": 200,
-    "rate": 0.0
-   },
-   "valid_class_rate": {
-    "ci95": [
-     0.9812,
-     1.0
-    ],
-    "k": 200,
-    "n": 200,
-    "rate": 1.0
-   }
   },
-  "attribute_outer_layer": {
-   "gold": "none (no public ground truth exists for this attribute; nothing was derived)",
-   "items": 200,
-   "label_distribution": {
-    "coat": 84,
-    "jacket": 115,
-    "unsure": 1
-   },
-   "mean_confidence_committed": 0.9421608040201004,
-   "note": "inter-model agreement and output format only; neither is accuracy",
-   "parse_failure_rate": {
-    "ci95": [
-     0.0,
-     0.0188
-    ],
-    "k": 0,
-    "n": 200,
-    "rate": 0.0
-   },
-   "second_model_accept_rate_of_committed": {
-    "ci95": [
-     0.9641,
-     0.9972
-    ],
-    "k": 197,
-    "n": 199,
-    "rate": 0.9899497487437185
-   },
-   "second_model_verdicts": {
-    "accept": 197,
-    "reject": 2,
-    "unsure": 1
-   },
-   "setup": {
-    "images_upscaled": 3,
-    "measured_at": "2026-12-11 23:38:40",
-    "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
-    "second_model": "OpenGVLab/InternVL3_5-4B-HF"
-   },
-   "task": "attribute_outer_layer",
-   "unsure_rate": {
-    "ci95": [
-     0.0009,
-     0.0278
-    ],
-    "k": 1,
-    "n": 200,
-    "rate": 0.005
-   },
-   "valid_class_rate": {
-    "ci95": [
-     0.9812,
-     1.0
-    ],
-    "k": 200,
-    "n": 200,
-    "rate": 1.0
-   }
-  },
-  "attribute_outer_layer_pa100k": {
-   "dataset": "PA-100K test split (public), 100 long coat images and 100 without, seed 0",
-   "gold": "PA-100K LongCoat, partial: it says whether a long outer garment is worn, not which one, and a short jacket counts as no long coat",
-   "label_distribution": {
-    "long_coat": {
-     "coat": 68,
-     "jacket": 25,
-     "none": 1,
-     "other": 4,
-     "unsure": 2
+  "tasks": {
+    "attribute_coverage_level": {
+      "gold": "none (no public ground truth exists for this attribute; nothing was derived)",
+      "items": 200,
+      "label_distribution": {
+        "full": 32,
+        "open": 1,
+        "partial": 167
+      },
+      "mean_confidence_committed": 0.7702500000000001,
+      "note": "inter-model agreement and output format only; neither is accuracy",
+      "parse_failure_rate": {
+        "ci95": [
+          0.0,
+          0.0188
+        ],
+        "k": 0,
+        "n": 200,
+        "rate": 0.0
+      },
+      "public_gold_search": {
+        "captions_mentioning_hijab_veil_abaya_or_chador": 0,
+        "market1501_attribute_file": "not present in data/market1501",
+        "note": "the dataset has no concealment labels, so coverage_level was only run to check output format and failure modes",
+        "rstpreid_captions_checked": 2000
+      },
+      "second_model_accept_rate_of_committed": {
+        "ci95": [
+          0.9722,
+          0.9991
+        ],
+        "k": 199,
+        "n": 200,
+        "rate": 0.995
+      },
+      "second_model_verdicts": {
+        "accept": 199,
+        "reject": 1
+      },
+      "setup": {
+        "images_upscaled": 3,
+        "measured_at": "2026-12-11 23:38:40",
+        "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
+        "second_model": "OpenGVLab/InternVL3_5-4B-HF"
+      },
+      "task": "attribute_coverage_level",
+      "unsure_rate": {
+        "ci95": [
+          0.0,
+          0.0188
+        ],
+        "k": 0,
+        "n": 200,
+        "rate": 0.0
+      },
+      "valid_class_rate": {
+        "ci95": [
+          0.9812,
+          1.0
+        ],
+        "k": 200,
+        "n": 200,
+        "rate": 1.0
+      }
     },
-    "other": {
-     "coat": 5,
-     "jacket": 54,
-     "none": 18,
-     "other": 21,
-     "shawl": 2
+    "attribute_outer_layer": {
+      "gold": "none (no public ground truth exists for this attribute; nothing was derived)",
+      "items": 200,
+      "label_distribution": {
+        "coat": 84,
+        "jacket": 115,
+        "unsure": 1
+      },
+      "mean_confidence_committed": 0.9421608040201004,
+      "note": "inter-model agreement and output format only; neither is accuracy",
+      "parse_failure_rate": {
+        "ci95": [
+          0.0,
+          0.0188
+        ],
+        "k": 0,
+        "n": 200,
+        "rate": 0.0
+      },
+      "second_model_accept_rate_of_committed": {
+        "ci95": [
+          0.9641,
+          0.9972
+        ],
+        "k": 197,
+        "n": 199,
+        "rate": 0.9899497487437185
+      },
+      "second_model_verdicts": {
+        "accept": 197,
+        "reject": 2,
+        "unsure": 1
+      },
+      "setup": {
+        "images_upscaled": 3,
+        "measured_at": "2026-12-11 23:38:40",
+        "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
+        "second_model": "OpenGVLab/InternVL3_5-4B-HF"
+      },
+      "task": "attribute_outer_layer",
+      "unsure_rate": {
+        "ci95": [
+          0.0009,
+          0.0278
+        ],
+        "k": 1,
+        "n": 200,
+        "rate": 0.005
+      },
+      "valid_class_rate": {
+        "ci95": [
+          0.9812,
+          1.0
+        ],
+        "k": 200,
+        "n": 200,
+        "rate": 1.0
+      }
+    },
+    "attribute_outer_layer_pa100k": {
+      "dataset": "PA-100K test split (public), 100 long coat images and 100 without, seed 0",
+      "gold": "PA-100K LongCoat, partial: it says whether a long outer garment is worn, not which one, and a short jacket counts as no long coat",
+      "label_distribution": {
+        "long_coat": {
+          "coat": 68,
+          "jacket": 25,
+          "none": 1,
+          "other": 4,
+          "unsure": 2
+        },
+        "other": {
+          "coat": 5,
+          "jacket": 54,
+          "none": 18,
+          "other": 21,
+          "shawl": 2
+        }
+      },
+      "long_coat_images": 100,
+      "long_coat_proposed_long_garment": {
+        "ci95": [
+          0.5834,
+          0.7633
+        ],
+        "k": 68,
+        "n": 100,
+        "rate": 0.68
+      },
+      "long_coat_proposed_none": {
+        "ci95": [
+          0.0018,
+          0.0545
+        ],
+        "k": 1,
+        "n": 100,
+        "rate": 0.01
+      },
+      "long_coat_proposed_unsure": {
+        "ci95": [
+          0.0055,
+          0.07
+        ],
+        "k": 2,
+        "n": 100,
+        "rate": 0.02
+      },
+      "long_garment_labels": [
+        "abaya",
+        "chador",
+        "coat"
+      ],
+      "other_images": 100,
+      "other_proposed_long_garment": {
+        "ci95": [
+          0.0215,
+          0.1118
+        ],
+        "k": 5,
+        "n": 100,
+        "rate": 0.05
+      },
+      "other_proposed_unsure": {
+        "ci95": [
+          0.0,
+          0.037
+        ],
+        "k": 0,
+        "n": 100,
+        "rate": 0.0
+      },
+      "second_model_false_accept": {
+        "ci95": [
+          0.4365,
+          0.9699
+        ],
+        "k": 5,
+        "n": 6,
+        "rate": 0.8333333333333334
+      },
+      "second_model_true_accept": {
+        "ci95": [
+          0.899,
+          0.9919
+        ],
+        "k": 66,
+        "n": 68,
+        "rate": 0.9705882352941176
+      },
+      "setup": {
+        "images_upscaled": 2,
+        "measured_at": "2026-12-11 23:28:40",
+        "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
+        "second_model": "OpenGVLab/InternVL3_5-4B-HF"
+      }
+    },
+    "identity_pair": {
+      "accepted_when_wrong": 5,
+      "action_rates": {
+        "accepted": 0.6083333333333333,
+        "edited": 0.39166666666666666
+      },
+      "actions": {
+        "accepted": 365,
+        "edited": 235
+      },
+      "auto_accepted": 0,
+      "auto_accepted_wrong": 0,
+      "dataset": "CHIRLA office cameras cam01 to cam03 (public, CC BY 4.0), cross-camera tracklet pairs",
+      "engine_counts": {
+        "auto_accepted": 0,
+        "awaiting_review": 600,
+        "items": 600,
+        "skipped_existing": 0
+      },
+      "error_taxonomy": {
+        "identity_error": 235
+      },
+      "final_gold_accuracy": 0.92,
+      "final_kappa": 0.8473767885532593,
+      "generated_at": "2026-11-10 11:28:49",
+      "items_with_gold": 600,
+      "judge": "rule checks: track_geometry, time_order, co_occurrence, camera_plausibility",
+      "judge_accuracy": 0.635,
+      "judge_false_accept_rate": 1.0,
+      "judge_unsure_rate": 0.0,
+      "median_seconds": 5.95,
+      "pairs": 600,
+      "pairs_with_gold": 600,
+      "proposer": "Module 2 appearance decision, onnx:clip-reid-vitb16-chirla@2026.10.07-182420, accept 0.5669, reject 0.3669",
+      "proposer_abstain_rate": 0.17833333333333334,
+      "proposer_accuracy": 0.6516666666666666,
+      "proposer_accuracy_committed": 0.7931034482758621,
+      "same_pairs": 300,
+      "simulated_review": {
+        "counts": {
+          "accepted": 365,
+          "edited": 235
+        },
+        "error_rate": 0.1,
+        "note": "Review columns come from the simulated annotator and test the measurement path only. They are not human annotation results.",
+        "seed": 0
+      },
+      "task": "identity_pair"
+    },
+    "search_description": {
+      "caveat": "word, colour and garment overlap with human captions is a rough proxy for description quality, not accuracy; the descriptions are always reviewed by a person",
+      "dataset": "RSTPReid test split (public), images sampled with seed 0",
+      "descriptions_written": 200,
+      "empty_or_unsure": 0,
+      "example": {
+        "captions": [
+          "The woman is seen from behind wearing a long black down jacket.She also wears a pair of gloves and takes a bag in her hand.",
+          "This woman has long hair and is wearing a long black coat and blue trousers. She was walking with a white handbag in her hand."
+        ],
+        "description": "Person wearing a dark jacket and a striped beanie, standing near a white vehicle with a visible license plate."
+      },
+      "images": 200,
+      "mean_words": 18.35,
+      "model": "Qwen/Qwen3-VL-4B-Instruct",
+      "reference": "the two human captions per image in RSTPReid",
+      "reference_captions_mean_words": 25.75,
+      "setup": {
+        "images_upscaled": 3,
+        "measured_at": "2026-12-11 23:38:40",
+        "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
+        "second_model": "OpenGVLab/InternVL3_5-4B-HF"
+      },
+      "text_measure": {
+        "items": 200,
+        "other_persons_references": {
+          "colour_f1": 0.3933,
+          "garment_f1": 0.4577,
+          "word_f1": 0.2566
+        },
+        "own_references": {
+          "colour_f1": 0.6313,
+          "garment_f1": 0.6327,
+          "word_f1": 0.3923
+        },
+        "tie_rate_word_f1": 0.03,
+        "win_rate_word_f1": 0.84
+      },
+      "with_forbidden_terms": 0
     }
-   },
-   "long_coat_images": 100,
-   "long_coat_proposed_long_garment": {
-    "ci95": [
-     0.5834,
-     0.7633
-    ],
-    "k": 68,
-    "n": 100,
-    "rate": 0.68
-   },
-   "long_coat_proposed_none": {
-    "ci95": [
-     0.0018,
-     0.0545
-    ],
-    "k": 1,
-    "n": 100,
-    "rate": 0.01
-   },
-   "long_coat_proposed_unsure": {
-    "ci95": [
-     0.0055,
-     0.07
-    ],
-    "k": 2,
-    "n": 100,
-    "rate": 0.02
-   },
-   "long_garment_labels": [
-    "abaya",
-    "chador",
-    "coat"
-   ],
-   "other_images": 100,
-   "other_proposed_long_garment": {
-    "ci95": [
-     0.0215,
-     0.1118
-    ],
-    "k": 5,
-    "n": 100,
-    "rate": 0.05
-   },
-   "other_proposed_unsure": {
-    "ci95": [
-     0.0,
-     0.037
-    ],
-    "k": 0,
-    "n": 100,
-    "rate": 0.0
-   },
-   "second_model_false_accept": {
-    "ci95": [
-     0.4365,
-     0.9699
-    ],
-    "k": 5,
-    "n": 6,
-    "rate": 0.8333333333333334
-   },
-   "second_model_true_accept": {
-    "ci95": [
-     0.899,
-     0.9919
-    ],
-    "k": 66,
-    "n": 68,
-    "rate": 0.9705882352941176
-   },
-   "setup": {
-    "images_upscaled": 2,
-    "measured_at": "2026-12-11 23:28:40",
-    "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
-    "second_model": "OpenGVLab/InternVL3_5-4B-HF"
-   }
   },
-  "identity_pair": {
-   "accepted_when_wrong": 5,
-   "action_rates": {
-    "accepted": 0.6083333333333333,
-    "edited": 0.39166666666666666
-   },
-   "actions": {
-    "accepted": 365,
-    "edited": 235
-   },
-   "auto_accepted": 0,
-   "auto_accepted_wrong": 0,
-   "dataset": "CHIRLA office cameras cam01 to cam03 (public, CC BY 4.0), cross-camera tracklet pairs",
-   "engine_counts": {
-    "auto_accepted": 0,
-    "awaiting_review": 600,
-    "items": 600,
-    "skipped_existing": 0
-   },
-   "error_taxonomy": {
-    "identity_error": 235
-   },
-   "final_gold_accuracy": 0.92,
-   "final_kappa": 0.8473767885532593,
-   "generated_at": "2026-11-10 11:28:49",
-   "items_with_gold": 600,
-   "judge": "rule checks: track_geometry, time_order, co_occurrence, camera_plausibility",
-   "judge_accuracy": 0.635,
-   "judge_false_accept_rate": 1.0,
-   "judge_unsure_rate": 0.0,
-   "median_seconds": 5.95,
-   "pairs": 600,
-   "pairs_with_gold": 600,
-   "proposer": "Module 2 appearance decision, onnx:clip-reid-vitb16-chirla@2026.10.07-182420, accept 0.5669, reject 0.3669",
-   "proposer_abstain_rate": 0.17833333333333334,
-   "proposer_accuracy": 0.6516666666666666,
-   "proposer_accuracy_committed": 0.7931034482758621,
-   "same_pairs": 300,
-   "simulated_review": {
-    "counts": {
-     "accepted": 365,
-     "edited": 235
-    },
-    "error_rate": 0.1,
-    "note": "Review columns come from the simulated annotator and test the measurement path only. They are not human annotation results.",
-    "seed": 0
-   },
-   "task": "identity_pair"
-  },
-  "search_description": {
-   "caveat": "word, colour and garment overlap with human captions is a rough proxy for description quality, not accuracy; the descriptions are always reviewed by a person",
-   "dataset": "RSTPReid test split (public), images sampled with seed 0",
-   "descriptions_written": 200,
-   "empty_or_unsure": 0,
-   "example": {
-    "captions": [
-     "The woman is seen from behind wearing a long black down jacket.She also wears a pair of gloves and takes a bag in her hand.",
-     "This woman has long hair and is wearing a long black coat and blue trousers. She was walking with a white handbag in her hand."
-    ],
-    "description": "Person wearing a dark jacket and a striped beanie, standing near a white vehicle with a visible license plate."
-   },
-   "images": 200,
-   "mean_words": 18.35,
-   "model": "Qwen/Qwen3-VL-4B-Instruct",
-   "reference": "the two human captions per image in RSTPReid",
-   "reference_captions_mean_words": 25.75,
-   "setup": {
-    "images_upscaled": 3,
-    "measured_at": "2026-12-11 23:38:40",
-    "proposer_model": "Qwen/Qwen3-VL-4B-Instruct",
-    "second_model": "OpenGVLab/InternVL3_5-4B-HF"
-   },
-   "text_measure": {
-    "items": 200,
-    "other_persons_references": {
-     "colour_f1": 0.3933,
-     "garment_f1": 0.4577,
-     "word_f1": 0.2566
-    },
-    "own_references": {
-     "colour_f1": 0.6313,
-     "garment_f1": 0.6327,
-     "word_f1": 0.3923
-    },
-    "tie_rate_word_f1": 0.03,
-    "win_rate_word_f1": 0.84
-   },
-   "with_forbidden_terms": 0
-  }
- },
- "title": "Annotation engine on public data"
+  "title": "Annotation engine on public data",
+  "run_id": "not recorded per task; scripts in scripts/annotation",
+  "code_commit": "b46a412 (commit that recorded the file)"
 }

@@ -88,5 +88,7 @@
         ]
       ]
     }
-  ]
+  ],
+  "run_id": "kaggle tamkeensara/reid-sweep-chirla-b",
+  "code_commit": "44bfb52"
 }

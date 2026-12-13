@@ -569,3 +569,7 @@ Site A has no truth for who each person is in a clip and no attribute labels, so
 ## 2026-12-13 18:20 (PKT): Every results table names its run, and the page audit leaves a record
 
 Most results tables did not say which run produced them, and the page audit kept its report only on the laptop, so there was no proof it had passed. A catalogue now lists every table with the command that makes it or the run it came from, and the one evaluation command per site refreshes them and writes the run id into each file. A table that cannot be produced keeps its old run id, and an id that was never recorded is said to be missing rather than invented.
+
+## 2026-12-13 18:20 (PKT): Run ids written into the recorded tables
+
+The new command went through every table that comes from a Kaggle or earlier local run and wrote the run id and code commit into each file and into the results index. Five older local tables and the annotation table never had a run id recorded, and they now say so. The site A tables that are made from its database still wait for the database to be started.

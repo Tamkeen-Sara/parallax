@@ -68,3 +68,28 @@ without its data or bundle on this machine is listed as not scored, with the rea
 | --- | --- | --- | --- | --- |
 | `eval_chirla_b.json` | chirla_b | `20261212T141630Z-5d9d6c` | `8c80483` | 8 of 9 |
 | `eval_meva_a.json` | meva_a | `20261212T165204Z-655cfe` | `8c80483` | 9 of 9 |
+
+## Run id of every table
+
+Written by `parallax eval run --site <id> --all` from `configs/results.yaml`. A table this machine
+can produce carries the id of the evaluation run that last wrote it. A table from a Kaggle run keeps
+that run's id. Where a run id was never recorded, the row says so.
+
+| File | Site | Run id | Code commit |
+| --- | --- | --- | --- |
+| `agent_campus.json` | none | not recorded; local run, output runs/campus_check/report.json | 6844e14 (commit that recorded the file) |
+| `agent_chirla_b.json` | chirla_b | kaggle sanakhitran/site-replay-chirla-b-agent | 164a27e |
+| `agent_meva_a.json` | meva_a | not recorded yet | not recorded yet |
+| `analytics_meva_a.json` | meva_a | not recorded yet | not recorded yet |
+| `annotation_engine.json` | none | not recorded per task; scripts in scripts/annotation | b46a412 (commit that recorded the file) |
+| `c5_gait_keypoint_gap.json` | none | kaggle tamkeensara/c5-keypoint-gap-chirla | 47199fa |
+| `components.json` | none | one per row, in the Run id column | one per row |
+| `m1_face_channel_chirla_b.json` | chirla_b | kaggle tamkeensara/reid-sweep-chirla-b | 44bfb52 |
+| `m2_anomaly_meva_a.json` | meva_a | not recorded yet | not recorded yet |
+| `module1_fall.json` | none | not recorded; local run of scripts/module1/compare_fall_bundles.py | 6844e14 (commit that recorded the file) |
+| `module2_campus.json` | none | not recorded; local runs of scripts/module2/reid_lab.py, 7 October 2026 | 6844e14 (commit that recorded the file) |
+| `module3_image_search.json` | none | not recorded; local run of scripts/module3/eval_image_search.py | 236a3f4 (commit that recorded the file) |
+| `module3_search.json` | none | kaggle parallax-m3-search | 6844e14 (commit that recorded the file) |
+| `reid_min_known_frames_chirla.json` | none | not recorded; local run of scripts/module2/reid_lab.py, 10 December 2026 | 843bd71 (commit that recorded the file) |
+| `reid_wrong_id_sweep_chirla.json` | none | kaggle tamkeensara/reid-sweep-chirla | 44bfb52 (commit that recorded the file) |
+| `trajectory_meva_a.json` | meva_a | not recorded yet | not recorded yet |
