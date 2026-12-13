@@ -28,3 +28,16 @@ def test_a_page_must_name_itself_and_say_what_it_is_for():
     assert missing_purpose(None, "anything") == "no page heading"
     assert "no sentence" in missing_purpose("Events", None)
     assert "no sentence" in missing_purpose("Events", "Newest first")
+
+
+def test_the_committed_record_counts_pages_and_lists_every_finding():
+    from scripts.ui_audit import results_doc
+
+    report = {"site": "meva_a", "findings": 2, "roles": {
+        "admin": {"pseudonym": "x", "ids": {"gid": "P17"}, "pages": [{"route": "/a", "refused": False, "findings": [{"kind": "api_error", "detail": "500"}]},
+                                                                   {"route": "/b", "skipped": "none", "findings": []}]},
+        "viewer": {"pseudonym": "y", "error": "sign in failed with 401"}}}
+    doc = results_doc(report, "audit-1", "abc1234")
+    assert doc["tables"][0]["rows"] == [["admin", 1, 0, 1, 1], ["viewer", 0, 0, 0, 1]]
+    assert len(doc["tables"][1]["rows"]) == doc["findings"] == 2 and doc["run_id"] == "audit-1"
+    assert "P17" not in str(doc)

@@ -172,7 +172,40 @@ def evaluate(ctx: Context, split_ts: Optional[float] = None, match_radius_m: flo
         result["transition_error_note"] = "the tracks cover one day, so there is nothing held out"
     result["source"] = "the site's stored tracklets and boxes, its KRTD camera models and the public MEVA GPS truth"
     result["tables"] = report_tables(result)
+    result["title"] = f"P3: ground paths and camera transitions on {ctx.settings.site} against GPS"
+    result["description"] = ("Ground paths of the site's tracks, projected through its KRTD camera models, scored against the public MEVA GPS "
+                             "loggers; transition times scored on moves after the split.")
+    result["notes"] = report_notes(result)
     return result
+
+
+# Below this many held out moves, a median error describes those moves and not the transition model.
+FEW_MOVES = 30
+
+
+def report_notes(result: dict[str, Any]) -> list[str]:
+    """What the numbers of one evaluation do not show, worded from the numbers themselves."""
+    notes: list[str] = []
+    pe = result.get("path_error")
+    if pe:
+        text = (f"{pe['matched']} of {result['with_ground_path']} ground paths ({pe['matched_share']:.1%}) lie within {pe['match_radius_m']:g} m of a GPS logger, "
+                f"and {pe['control_matched_share']:.1%} do with the GPS clock shifted by {pe['control_shift_s']:g} s.")
+        # When half or more of the matches would also happen by chance, the error is not path accuracy.
+        if pe["matched"] and pe["control_matched_share"] >= 0.5 * pe["matched_share"]:
+            text += f" Most matches are therefore by chance, and the median error of {pe['error_m']['median']} m does not yet show path accuracy."
+        notes.append(text)
+    te = result.get("transition_error")
+    if te:
+        text = (f"Transition times were learned from {te['learned_moves']} moves and tested on {te['predicted_moves']} of {te['held_out_moves']} held out moves: "
+                f"median absolute error {te['abs_error_s']['median']} s. {te['gps_confirmed_moves']} of them were confirmed by GPS; an unconfirmed move may join two different people.")
+        if te["predicted_moves"] < FEW_MOVES:
+            text += " This is far too few moves to read as an accuracy."
+        notes.append(text)
+        if te.get("by_pair"):
+            w = max(te["by_pair"], key=lambda r: r["median"])
+            notes.append(f"The largest error is {w['median']} s, on {w['from_camera']} to {w['to_camera']} ({w['n']} held out moves).")
+    notes.append("A move is two sightings that Module 2 gave the same person id on two cameras, so the transition measure depends on Module 2's identities as much as on the transition model.")
+    return notes
 
 
 def report_tables(result: dict[str, Any]) -> list[dict[str, Any]]:

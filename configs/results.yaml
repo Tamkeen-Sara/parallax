@@ -1,0 +1,86 @@
+# Every results table of the project and the run behind it (task A1 of Phase A).
+#
+# `parallax eval run --site <id> --all` scores the suites and then goes through the tables of that
+# site. A table with a `command` is produced again and carries the run id of that evaluation run.
+# A table without one comes from a run this machine cannot repeat, for example a Kaggle GPU run, so
+# it keeps the id of the run that made it. `parallax eval tables --site <id>` does only this part.
+#
+#   sites     the sites whose command covers the table; `any` marks a benchmark table of no one site
+#   command   arguments for this Python interpreter; {out} is the file to write
+#   needs     paths the command reads; when one is missing the stored table is kept and the reason is said
+#   run_id    the recorded run, for a table without a command
+#   commit    the code commit of that run
+#   stamped_by  a script that needs a running server and writes its own run id into the file
+#
+# A run whose id was never recorded says so. An id is never made up afterwards.
+
+analytics_meva_a.json:
+  sites: [meva_a]
+  command: [scripts/p2_analytics_truth.py, --site, meva_a, --out, "{out}"]
+trajectory_meva_a.json:
+  sites: [meva_a]
+  command: [-m, parallax.cli.main, spatial, evaluate, --site, meva_a, --out, "{out}"]
+m2_anomaly_meva_a.json:
+  sites: [meva_a]
+  command: [scripts/m2_site_a_anomaly.py, --out, "{out}"]
+  needs: [runs/kaggle/site-replay-meva-a-agent-sana/output/eventlog.jsonl]
+agent_meva_a.json:
+  sites: [meva_a]
+  run_id: kaggle tamkeensara/site-replay-meva-a-agent and sanakhitran/site-replay-meva-a-agent
+  commit: 42569b0 and d9c2cf5
+agent_chirla_b.json:
+  sites: [chirla_b]
+  run_id: kaggle sanakhitran/site-replay-chirla-b-agent
+  commit: 164a27e
+m1_face_channel_chirla_b.json:
+  sites: [chirla_b]
+  run_id: kaggle tamkeensara/reid-sweep-chirla-b
+  commit: 44bfb52
+ui_audit_meva_a.json:
+  sites: [meva_a]
+  stamped_by: scripts/ui_audit.py
+ui_audit_chirla_b.json:
+  sites: [chirla_b]
+  stamped_by: scripts/ui_audit.py
+
+# Benchmark and module tables that belong to no Phase A site.
+components.json:
+  sites: [any]
+  run_id: one per row, in the Run id column
+  commit: one per row
+annotation_engine.json:
+  sites: [any]
+  run_id: not recorded per task; scripts in scripts/annotation
+  commit: b46a412 (commit that recorded the file)
+c5_gait_keypoint_gap.json:
+  sites: [any]
+  run_id: kaggle tamkeensara/c5-keypoint-gap-chirla
+  commit: 47199fa
+reid_wrong_id_sweep_chirla.json:
+  sites: [any]
+  run_id: kaggle tamkeensara/reid-sweep-chirla
+  commit: 44bfb52 (commit that recorded the file)
+reid_min_known_frames_chirla.json:
+  sites: [any]
+  run_id: not recorded; local run of scripts/module2/reid_lab.py, 10 December 2026
+  commit: 843bd71 (commit that recorded the file)
+module1_fall.json:
+  sites: [any]
+  run_id: not recorded; local run of scripts/module1/compare_fall_bundles.py
+  commit: 6844e14 (commit that recorded the file)
+module2_campus.json:
+  sites: [any]
+  run_id: not recorded; local runs of scripts/module2/reid_lab.py, 7 October 2026
+  commit: 6844e14 (commit that recorded the file)
+module3_search.json:
+  sites: [any]
+  run_id: kaggle parallax-m3-search
+  commit: 6844e14 (commit that recorded the file)
+module3_image_search.json:
+  sites: [any]
+  run_id: not recorded; local run of scripts/module3/eval_image_search.py
+  commit: 236a3f4 (commit that recorded the file)
+agent_campus.json:
+  sites: [any]
+  run_id: not recorded; local run, output runs/campus_check/report.json
+  commit: 6844e14 (commit that recorded the file)

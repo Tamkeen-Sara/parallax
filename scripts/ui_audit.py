@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 APP = ROOT / "frontend" / "src" / "App.tsx"
 
 # Pages outside the signed in app, and the catch-all.
@@ -213,11 +214,41 @@ def markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def results_doc(report: dict[str, Any], run_id: str, commit: str) -> dict[str, Any]:
+    """The committed record of an audit: counts per role and every finding, without screenshots or record ids."""
+    rows, found = [], []
+    for role, r in report["roles"].items():
+        pages = r.get("pages") or []
+        opened = sum(1 for pg in pages if not pg.get("skipped") and not pg.get("refused"))
+        rows.append([role, opened, sum(1 for pg in pages if pg.get("refused")), sum(1 for pg in pages if pg.get("skipped")),
+                     sum(len(pg["findings"]) for pg in pages) + bool(r.get("error"))])
+        if r.get("error"):
+            found.append([role, "sign in", "error", r["error"]])
+        found += [[role, pg["route"], f["kind"], f["detail"]] for pg in pages for f in pg["findings"]]
+    tables = [{"title": f"Pages per role, {report['findings']} findings in all", "columns": ["Role", "Opened", "Refused by role", "Skipped, no record", "Findings"], "rows": rows}]
+    if found:
+        tables.append({"title": "Findings", "columns": ["Role", "Page", "Kind", "Detail"], "rows": found})
+    return {
+        "title": f"Page audit on site {report['site']} (A0)",
+        "module": "frontend",
+        "description": ("Every page of the web app opened in a browser as each role, with real records filled in. A finding is placeholder text, a stand-in banner, "
+                        "a console error, a failed API call, an empty table, a page without a heading or purpose sentence, or a page that does not load."),
+        "source": f"scripts/ui_audit.py --site {report['site']}, run {run_id}, code commit {commit}",
+        "run_id": run_id,
+        "code_commit": commit,
+        "findings": report["findings"],
+        "notes": ["A page is refused when the role may not open it, which is the intended answer. A page is skipped when the site has no record of its kind.",
+                  "The audit checks that pages load and are filled in. It does not judge whether the numbers on them are right."],
+        "tables": tables,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base", default="http://localhost:8000")
     ap.add_argument("--site", required=True)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--results", action="store_true", help="also write results/ui_audit_<site>.json, the record kept in the repository")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]
     out = Path(a.out or ROOT / "runs" / "ui_audit" / a.site)
@@ -225,6 +256,12 @@ def main(argv: list[str] | None = None) -> int:
     report = run(a.base.rstrip("/"), a.site, out, accounts_from_env(), os.environ["PARALLAX_AUDIT_PASSWORD"])
     (out / "report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     (out / "report.md").write_text(markdown(report), encoding="utf-8")
+    if a.results:
+        from parallax.pipelines.evaluation.results import code_commit
+
+        run_id = f"audit-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(report['started']))}"
+        doc = results_doc(report, run_id, code_commit())
+        (ROOT / "results" / f"ui_audit_{a.site}.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{report['findings']} findings; report in {out / 'report.md'}")
     return 1 if report["findings"] else 0
 
