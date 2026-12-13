@@ -561,3 +561,7 @@ Site B had no measure of the reasoning agent, because every case on the laptop w
 ## 2026-12-13 18:20 (PKT): Alert centre built on the alert engine
 
 The alert screen only listed anomaly events, so alerts about watched people, movement, measured limits and camera health never appeared, and nobody could close an alert or mark a false one. It now shows every alert the rules raise, following the approved phone design, with one tap to take an alert and a note when closing it, and new alerts pop up on every screen. Taking an event on the live wall now takes its alert too, under the name of the person signed in.
+
+## 2026-12-13 18:20 (PKT): M1 and M3 decisions accepted for site A
+
+Site A has no truth for who each person is in a clip and no attribute labels, so two module measures could not be made there as written. Tamkeen accepted measuring the face channel on site B and the attribute search on PA-100K instead; the blockers file records this, and that the rest of the team has not confirmed yet. It also now says what was really missing from the alert screens and that they are built.

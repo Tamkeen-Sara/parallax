@@ -47,19 +47,17 @@ trained on the same site it is scored on.
 
 ## Still to come
 
-- M1 on site A: the face channel table on the MEVID cameras of site A needs per clip identity truth,
-  which MEVID does not give (`docs/mvp/BLOCKERS.md`, D1); site B is in
-  `m1_face_channel_chirla_b.json`.
-- M3 attribute retrieval on site A, which needs attribute labels that site A does not have.
+- M1 on site A: by the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`) the face channel is measured
+  on site B (`m1_face_channel_chirla_b.json`) and on MEVID's protocol (`components.json`, C2). Site A
+  reports only the wrong identity rate on the P4 reviewed pairs, which waits for that review.
 - P4, the retraining loop on site A: 150 identity pairs wait for a person's review in the app;
   `scripts/p4_site_a_loop.py finish` then writes `p4_retraining_loop_meva_a.json`.
-- A1 asks for one command per site, `parallax eval run --site <site file> --all`, that writes every
-  table. The command exists; making each table above come out of it, with its run id recorded in the
-  file, is still open.
+
+M3's attribute measure is the PA-100K suite, by the same decision. No attribute score is claimed for site A.
 
 A new table is added as one JSON file with `title`, `module`, `description`, `source` (the run that
-produced it), `tables` (each with `columns` and `rows`) and `notes`, and gets a row here in the same
-commit.
+produced it), `tables` (each with `columns` and `rows`) and `notes`. In the same commit it gets a row
+here and an entry in `configs/results.yaml`, which names its run.
 
 ## Evaluation runs per site
 

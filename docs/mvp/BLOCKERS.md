@@ -3,7 +3,10 @@
 Each entry is something in `PHASE_A_SPEC.md` that cannot be done exactly as written, what was done
 instead, and the decision that is still open. Newest first.
 
-## Module tasks on site A (12 December 2026, proposed, awaiting the team)
+## Module tasks on site A (proposed 12 December 2026, M1 and M3 accepted 13 December 2026)
+
+Tamkeen Sara, as project coordinator, accepted the M1 and M3 decisions on 13 December 2026. Sana's and
+Furqan's agreement, and the supervisors', is not recorded yet; M3 is Furqan's module. P3 is still proposed.
 
 ### M1: identity truth per clip on site A
 
@@ -15,7 +18,7 @@ including clothing change, in `results/components.json` (C2). Site A also gains 
 identity pairs from the P4 review (`scripts/p4_site_a_loop.py`), which gives a wrong id rate on a
 reviewed sample but not MTMC IDF1.
 
-Proposed decision: M1 is measured on site B and on MEVID's protocol; on site A it reports only the wrong
+Decision (accepted): M1 is measured on site B and on MEVID's protocol; on site A it reports only the wrong
 identity rate on the P4 reviewed pairs. Options 1 and 2 of D1 stay open for Phase B if time allows.
 
 ### M3: attribute retrieval on site A
@@ -24,7 +27,7 @@ Site A has no attribute labels, so attribute retrieval cannot be scored there. T
 scored on the PA-100K test split through the platform's own preprocessing (gate suite
 `search-attributes-pa100k`, mA 0.794, macro F1 0.641), and text search on RSTPReid.
 
-Proposed decision: M3's attribute measure is the PA-100K suite. Scoring on site A would need a
+Decision (accepted): M3's attribute measure is the PA-100K suite, and no attribute score is claimed for site A. Scoring on site A would need a
 labelled sample, which the annotation engine can propose and a person review, as in P4.
 
 ### P3: transition times on site A
@@ -55,10 +58,16 @@ derived from campus footage to an external service. Decision: a content-free pus
 campus site. The notification is a fixed message and the alert id only, and the phone opens the
 alert on the lab server. `alerts.push_on_campus: false` keeps a campus site's alerts in the web app.
 
-### The web screens wait for U1 approval
+### The web screens (closed 13 December 2026)
 
-The alert centre, the toasts and the rules editor are U2 screens (`/monitor/alerts`,
-`/admin/rules` in `docs/mvp/IA.md`). The API they need is in place.
+This entry said the alert centre, the toasts and the rules editor waited for the U1 design. The design was
+approved on the canvas named in `docs/mvp/IA.md`, which draws Alerts on a phone. The rules editor
+(`/admin/rules`) was built on 10 December. The alert centre was not: until 13 December `/monitor/alerts`
+listed anomaly events only, so the other four kinds never showed there, nobody could resolve an alert or
+mark a false alarm, and no toast announced one. It now reads the alert engine and follows the approved
+phone design, on Tamkeen's request of 13 December 2026. Two points differ from the drawing. A card has a
+button that cuts the clip on demand instead of a picture, because an alert never carries pixels. The third
+tab is named Closed, because it holds false alarms as well as resolved alerts.
 
 ## D1. MEVA site A (7 December 2026)
 
