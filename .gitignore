@@ -53,3 +53,4 @@ frontend/dist/
 
 # Local timetable built from the university workbook for the campus site
 configs/timetable/seecs_*
+/configs/sites/campus_gpu.yaml

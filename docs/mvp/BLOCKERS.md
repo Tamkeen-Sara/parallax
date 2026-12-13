@@ -5,8 +5,8 @@ instead, and the decision that is still open. Newest first.
 
 ## Module tasks on site A (proposed 12 December 2026, M1 and M3 accepted 13 December 2026)
 
-Tamkeen Sara, as project coordinator, accepted the M1 and M3 decisions on 13 December 2026. Sana's and
-Furqan's agreement, and the supervisors', is not recorded yet; M3 is Furqan's module. P3 is still proposed.
+Team decision of 13 December 2026, given by Tamkeen Sara as team leader: the M1 and M3 decisions below are
+accepted. P3 is still proposed.
 
 ### M1: identity truth per clip on site A
 

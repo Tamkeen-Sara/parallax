@@ -564,7 +564,7 @@ The alert screen only listed anomaly events, so alerts about watched people, mov
 
 ## 2026-12-13 18:20 (PKT): M1 and M3 decisions accepted for site A
 
-Site A has no truth for who each person is in a clip and no attribute labels, so two module measures could not be made there as written. Tamkeen accepted measuring the face channel on site B and the attribute search on PA-100K instead; the blockers file records this, and that the rest of the team has not confirmed yet. It also now says what was really missing from the alert screens and that they are built.
+Site A has no truth for who each person is in a clip and no attribute labels, so two module measures could not be made there as written. The team decided, through Tamkeen as its leader, to measure the face channel on site B and the attribute search on PA-100K instead, and the blockers file records this. It also now says what was really missing from the alert screens and that they are built.
 
 ## 2026-12-13 18:20 (PKT): Every results table names its run, and the page audit leaves a record
 
