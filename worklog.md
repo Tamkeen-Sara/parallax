@@ -573,3 +573,7 @@ Most results tables did not say which run produced them, and the page audit kept
 ## 2026-12-13 18:20 (PKT): Run ids written into the recorded tables
 
 The new command went through every table that comes from a Kaggle or earlier local run and wrote the run id and code commit into each file and into the results index. Five older local tables and the annotation table never had a run id recorded, and they now say so. The site A tables that are made from its database still wait for the database to be started.
+
+## 2026-12-13 19:21 (PKT): Site A tables written again under one run id
+
+With the database running, the one command produced the site A tables again and wrote its run id into them. The occupancy check now covers the second day too, so 136 labelled clips are checked instead of 101, and 2 of them show fewer people than the labels prove were there. The path, transition and anomaly numbers did not change.

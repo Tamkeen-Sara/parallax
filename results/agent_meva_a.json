@@ -90,5 +90,7 @@
     "Run 1: one case stopped at the $0.05 cost budget, which applies default per-token prices to a local model that costs nothing per token. That case is counted as it ran. Run 2 used fewer tokens on that case and was not stopped; the budget code did not change between the runs.",
     "Run 2 repeats the replay on a second Kaggle account to check that the verdicts hold across model runs. The model is not deterministic, so its sentences differ, yet all 10 verdicts and both guardrail interventions are the same. Exact replay itself comes from the hash-chained log, not from the model.",
     "Run 2's log records that the camera models of site A were not found in the kernel (a relative path), so the spatial prior was off in that run; run 1 did not record this either way. No agent tool reads the camera models directly, but identities returned by the Re-ID tools may differ without the spatial prior; this was not checked."
-  ]
+  ],
+  "run_id": "kaggle tamkeensara/site-replay-meva-a-agent and sanakhitran/site-replay-meva-a-agent",
+  "code_commit": "42569b0 and d9c2cf5"
 }
