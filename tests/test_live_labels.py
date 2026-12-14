@@ -48,8 +48,9 @@ def test_event_clip_marks_the_person_while_the_event_lasts():
     assert clips._event_active(event, 5.5) and not clips._event_active(event, 9.5)
     assert clips._event_label(event) == "FALL"
     clips._draw_tracks(img, [track], 5.0, 1.0, event)
-    # The highlighted box is drawn in the event colour.
-    assert tuple(img[70, 20]) == clips.EVENT_RED
+    # The highlighted box is drawn in the event colour, just outside the body.
+    edge = 20 - clips.BOX_GAP
+    assert tuple(img[70, edge]) == clips.EVENT_RED
     plain = np.zeros_like(img)
     clips._draw_tracks(plain, [track], 9.5, 1.0, None)
-    assert tuple(plain[70, 20]) != clips.EVENT_RED
+    assert tuple(plain[70, edge]) != clips.EVENT_RED

@@ -53,7 +53,7 @@ class Feed:
         self.n_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         self.step = max(1, int(round(self.fps / max(0.1, sample_fps))))
         self.clock_offset_s = 0.0 if self.is_stream else float(cam.clock_offset_s or 0.0)
-        recorded = cam.start_time.timestamp() if cam.start_time else (time.time() if self.is_stream else self._start_from_name())
+        recorded = to_ts(cam.start_time) if cam.start_time else (time.time() if self.is_stream else self._start_from_name())
         self.start_ts = recorded + self.clock_offset_s
         self.sidecar = self._load_sidecar()
         self.frame_idx = -1

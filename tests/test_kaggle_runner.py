@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -198,7 +199,9 @@ def test_dataset_cli_needs_the_data_class(tmp_path):
 
     folder = _dataset(tmp_path)
     res = CliRunner().invoke(app, ["kaggle", "dataset", "create", str(folder), "--slug", "owner/parallax-meva-site-a"])
-    assert res.exit_code != 0 and "data-class" in res.output
+    # Colour codes, which some terminals add, can fall inside the option's name.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", res.output)
+    assert res.exit_code != 0 and "data-class" in plain
 
 
 def test_large_outputs_stay_on_kaggle_and_earlier_runs_can_be_attached(tmp_path, monkeypatch):

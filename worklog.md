@@ -605,3 +605,7 @@ During the review of the site A pairs, one pair turned out to be a fire hydrant 
 ## 2026-12-14 13:44 (PKT): Workstation move guide, GPU model servers and frontend speed committed
 
 The guide and scripts for moving the platform to the lab workstation existed only on the laptop, so nobody else could use them. They are now in the repository with the Docker file that runs the two local models on the GPU; the campus script takes the recording and its start time from the person running it, so no recording name is stored. The web app speed measurement of 11 December is also kept: pages load the 3D part only after the first paint, but the 3D scenes run at 13 to 30 frames per second on the laptop, below the target of 50.
+
+## 2026-12-14 14:05 (PKT): Tests no longer depend on the laptop's time zone
+
+GitHub ran the whole test suite on this branch for the first time and 16 tests failed. Most of them compared the site's clock with the clock of the machine running the test, which only agrees in Pakistan; they now use the site's clock, and so do the two places in the platform that still read a start time on the machine's clock. The rest were a test that looked for the old thick box, a command message hidden by colour codes, and the frontend speed table missing from the results catalogue.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +14,9 @@ from parallax.api.app import create_app
 from parallax.core.config import Settings
 from parallax.core.context import Context
 
-T0 = datetime(2018, 3, 7, 11, 5, 0)
+# A site file writes times without a zone; they are read on the site's clock, whatever the machine's.
+STARTS = datetime(2018, 3, 7, 11, 5, 0)
+T0 = STARTS.replace(tzinfo=ZoneInfo("Asia/Karachi"))
 CLIP_A = "2018-03-07.11-05-00.11-10-00.admin.G326"
 CLIP_B = "2018-03-07.11-05-00.11-10-00.school.G421"
 
@@ -28,8 +31,8 @@ def _ctx(tmp_path, truth: bool = True, zones=None) -> Context:
         {"clip": "2018-03-07.11-05-00.11-10-00.bus.G999", "camera": "G999", "activity": "vehicle_turns_left", "start_frame": 0, "end_frame": 9, "actors": [1]},
     ]
     (folder / "activities.jsonl").write_text("\n".join(json.dumps(a) for a in acts))
-    cams = [{"camera_id": "G326", "name": "G326", "site": "meva_a", "source": f"data/meva_a/proxy/{CLIP_A}.r13.mp4", "start_time": T0.isoformat()},
-            {"camera_id": "G421", "name": "G421", "site": "meva_a", "source": f"data/meva_a/proxy/{CLIP_B}.r13.mp4", "start_time": T0.isoformat()}]
+    cams = [{"camera_id": "G326", "name": "G326", "site": "meva_a", "source": f"data/meva_a/proxy/{CLIP_A}.r13.mp4", "start_time": STARTS.isoformat()},
+            {"camera_id": "G421", "name": "G421", "site": "meva_a", "source": f"data/meva_a/proxy/{CLIP_B}.r13.mp4", "start_time": STARTS.isoformat()}]
     s = Settings(site="meva_a", data_class="public", strict_models=False, cameras=cams, reid={"zones": zones or {}},
                  analytics={"truth_dir": str(folder) if truth else None},
                  store={"url": f"sqlite:///{tmp_path}/p.db", "evidence_dir": str(tmp_path / "e"),

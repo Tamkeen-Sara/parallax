@@ -84,3 +84,7 @@ agent_campus.json:
   sites: [any]
   run_id: not recorded; local run, output runs/campus_check/report.json
   commit: 6844e14 (commit that recorded the file)
+frontend_perf.json:
+  sites: [any]
+  run_id: not recorded; local run of scripts/frontend_perf.py on site meva_a, 11 December 2026
+  commit: 8f16ab9

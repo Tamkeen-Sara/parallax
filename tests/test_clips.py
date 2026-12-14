@@ -1,6 +1,7 @@
 """Footage clips: an event or a sighting resolves to the right recording and time window."""
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import cv2
 import numpy as np
@@ -12,7 +13,7 @@ from parallax.core.schemas import Camera
 from parallax.live.clips import ClipError, make_clip, resolve_window
 
 FPS = 10
-START = datetime(2026, 9, 1, 9, 0, 0)
+START = datetime(2026, 9, 1, 9, 0, 0, tzinfo=ZoneInfo("Asia/Karachi"))  # the site's clock, not the machine's
 
 
 def _video(path, seconds: int) -> None:
