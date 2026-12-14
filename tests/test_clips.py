@@ -111,7 +111,9 @@ def test_neutral_clip_boxes_the_target_without_drawing_any_identity(ctx):
     ok, img = cap.read()
     assert ok
     # The target's box edge is orange (BGR 0, 150, 255, within codec loss); the other person's is grey.
-    target_edge = img[70, 34:39].astype(int)[img[70, 34:39, 2].argmax()]
+    # Row 95 is below the white frame number of the test video, which crosses the edge higher up.
+    edge = img[95, 33:40].astype(int)
+    target_edge = edge[(edge[:, 2] - edge[:, 0]).argmax()]
     other_edge = img[30, 5].astype(int)
     assert target_edge[2] > 120 and target_edge[2] - target_edge[0] > 60
     assert abs(other_edge[0] - other_edge[2]) < 40

@@ -71,6 +71,8 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
         """Camera and absolute start and end time of a clip item's window in the recording."""
         import datetime as _dt
 
+        from parallax.core.sitetime import to_ts
+
         camera = clip_camera(item_id)
         cams = [c for c in ctx.settings.cameras if c.camera_id == camera and "://" not in c.source]
         if not cams:
@@ -78,7 +80,7 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
         from pathlib import Path as _P
 
         cam = next((c for c in cams if _P(c.source).stem == ref.get("video_id")), cams[0])
-        base = _dt.datetime.fromisoformat(str(cam.start_time)).timestamp() + cam.clock_offset_s
+        base = to_ts(_dt.datetime.fromisoformat(str(cam.start_time))) + cam.clock_offset_s
         return cam.camera_id, base + float(ref.get("start_s") or 0.0), base + float(ref["end_s"])
 
     def media(item_id: str) -> list[dict[str, Any]]:

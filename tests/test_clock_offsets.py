@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+from parallax.core.sitetime import to_ts
 from parallax.core.config import load_settings
 from parallax.core.schemas import Camera
 from parallax.pipelines.data.footage_index import build_footage_index, read_index
@@ -51,7 +52,7 @@ def test_frames_keep_recorder_time_for_the_cache(tmp_path):
     fr = feed.read()
     feed.close()
     assert fr.ts - fr.recorded_ts == 40.0
-    assert fr.recorded_ts == datetime(2026, 9, 17, 9).timestamp() + fr.frame_idx / fr.source_fps
+    assert fr.recorded_ts == to_ts(datetime(2026, 9, 17, 9)) + fr.frame_idx / fr.source_fps
 
 
 def test_site_file_applies_the_offsets_file(tmp_path):

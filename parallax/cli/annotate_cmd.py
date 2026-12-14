@@ -411,7 +411,9 @@ def render_video_cmd(
         raise typer.Exit(code=2)
     import datetime as _dt
 
-    start_ts = _dt.datetime.fromisoformat(str(cam.start_time)).timestamp() + cam.clock_offset_s
+    from parallax.core.sitetime import to_ts
+
+    start_ts = to_ts(_dt.datetime.fromisoformat(str(cam.start_time))) + cam.clock_offset_s
     descriptions: dict[str, str] = {}
     if run is not None and (Path(run) / "labels" / "machine" / "description.jsonl").exists():
         for line in (Path(run) / "labels" / "machine" / "description.jsonl").read_text(encoding="utf-8").splitlines():

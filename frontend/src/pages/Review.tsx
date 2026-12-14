@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { annotate, sessionToken, type ReviewItem, type StudySummary } from "../api";
 import { useSession } from "../session";
@@ -359,7 +359,9 @@ export default function ReviewPage() {
     else setFrame((f) => f + dir);
   }, []);
 
-  useEffect(() => {
+  // A layout effect runs before the new item is shown, so a key always acts on the item on the screen.
+  // With an ordinary effect, a key pressed as the item appeared still went to the one before it.
+  useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       const typing = target?.tagName === "TEXTAREA" || target?.tagName === "INPUT" || target?.tagName === "SELECT";

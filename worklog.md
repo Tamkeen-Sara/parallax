@@ -609,3 +609,7 @@ The guide and scripts for moving the platform to the lab workstation existed onl
 ## 2026-12-14 14:05 (PKT): Tests no longer depend on the laptop's time zone
 
 GitHub ran the whole test suite on this branch for the first time and 16 tests failed. Most of them compared the site's clock with the clock of the machine running the test, which only agrees in Pakistan; they now use the site's clock, and so do the two places in the platform that still read a start time on the machine's clock. The rest were a test that looked for the old thick box, a command message hidden by colour codes, and the frontend speed table missing from the results catalogue.
+
+## 2026-12-14 14:48 (PKT): A key pressed as a review item opens is no longer lost
+
+A web test failed only now and then, and the cause was real: for a moment after the first item of a review appeared, the page did not listen to the keyboard yet, so an arrow key pressed in that instant was ignored and Enter then saved the choice that was still highlighted. The review and adjudication pages now listen before the item is shown. The last places that read a recording's start time on the machine's clock were corrected at the same time.
