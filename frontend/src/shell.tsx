@@ -1,107 +1,164 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { api, currentSite, setCurrentSite, type NotifyPreference, type Severity, type SiteAlert, type SiteInfo } from "./api";
+import { alertTitle } from "./alerts";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SiteProvider, useSite } from "./cameras";
-import { LiveProvider, useLive } from "./useLive";
+import { useToast } from "./motion";
+import { LiveProvider, useLive, useLiveTopic } from "./useLive";
 import { useSession, type Role } from "./session";
-import { ThemeSwitch } from "./theme/ThemeSwitch";
-import { fmtDateTime } from "./util";
+import { AREAS, areaOf, type Area } from "./areas";
+import { fmtDateTime, zoneLabel } from "./util";
 import { BrandMark } from "./pages/public/PublicLayout";
 
-// The signed in console. What appears depends on the role: operators get the live desk,
-// annotators their work and the review screen, administrators everything plus Admin.
+// The signed in console: a rail with the five areas the account's roles allow on this site, each
+// expanding to its screens when open, and a header with the site, the camera filter, the footage
+// time and the account menu (docs/mvp/IA.md).
 
-const icons: Record<string, ReactNode> = {
-  live: <path d="M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z" />,
-  cases: <path d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6" />,
-  search: <path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 20 20" />,
-  people: <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c.6-3.5 3-5.5 6-5.5s5.4 2 6 5.5M16 4.5a3 3 0 0 1 0 6M18 14.5c1.6.7 2.7 2.4 3 5.5" />,
-  activity: <path d="M4 6h16M4 12h10M4 18h13" />,
+const icons: Record<Area["key"], ReactNode> = {
+  monitor: <path d="M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z" />,
+  investigate: <path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 20 20" />,
+  insights: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  label: <path d="M5 4h14v16H5zM8 9l2 2 4-4M8 15h8" />,
   admin: <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6" />,
-  review: <path d="M5 4h14v16H5zM8 9l2 2 4-4M8 15h8" />,
-  work: <path d="M4 6h16v13H4zM9 6V4h6v2M4 11h16" />,
-  overview: <path d="M4 13h6v7H4zM14 4h6v16h-6zM4 4h6v5H4z" />,
 };
 
-function RailItem({ to, label, icon }: { to: string; label: string; icon: string }) {
+// A busy replay can raise many alerts in a second, so the count is read again at most this often.
+const BADGE_EVERY_MS = 1000;
+
+/** The alerts nobody has taken yet, beside Monitor: read from the alert engine and kept current from
+ *  the live feed. Rendered only for roles with a live connection. */
+function AlertBadge() {
+  const [n, setN] = useState<number | null>(null);
+  const { pathname } = useLocation();
+  const timer = useRef<number | undefined>(undefined);
+  const load = useCallback(() => {
+    api
+      .alertSummary()
+      .then((s) => setN(s.by_state?.raised ?? 0))
+      .catch(() => setN(null));
+  }, []);
+  const soon = useCallback(() => {
+    if (timer.current !== undefined) return;
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      load();
+    }, BADGE_EVERY_MS);
+  }, [load]);
+  useEffect(load, [load, pathname]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useLiveTopic("alert_raised", soon);
+  useLiveTopic("alert_update", soon);
+  if (!n) return null;
   return (
-    <NavLink to={to} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
-      <svg viewBox="0 0 24 24" className="nav-icon" aria-hidden="true">
-        {icons[icon]}
-      </svg>
-      <span>{label}</span>
-    </NavLink>
+    <span className="rail-badge num" title={`${n} ${n === 1 ? "alert" : "alerts"} nobody has taken yet`}>
+      {n >= 200 ? "200+" : n}
+    </span>
   );
 }
 
-function Rail() {
-  const { hasRole, isRole } = useSession();
-  // Admins may open every desk screen, but annotation work is for people who are assigned items.
-  const operator = hasRole("operator");
-  const annotator = isRole("annotator");
-  const adjudicator = isRole("adjudicator");
+// More alerts than this within one window are announced as one toast, so a burst cannot cover the screen.
+const TOAST_WINDOW_MS = 1500;
+const TOAST_EACH = 2;
+const SEVERITY_RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
+
+/** Announces new alerts on every screen, by the kinds and severity the person chose under Notifications. */
+function AlertToasts() {
+  const toast = useToast();
+  const { cameraName } = useSite();
   const { pathname } = useLocation();
-  const navRef = useRef<HTMLElement>(null);
-  // A highlight that glides to the item under the pointer and returns to the current page.
-  const [glide, setGlide] = useState<{ top: number; height: number } | null>(null);
-  const place = (el: Element | null | undefined) => {
-    const nav = navRef.current;
-    if (!(el instanceof HTMLElement) || !nav) return setGlide(null);
-    const top = el.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
-    setGlide({ top, height: el.offsetHeight });
-  };
-  const active = () => navRef.current?.querySelector(".nav-item.active");
-  useLayoutEffect(() => place(active()), [pathname]);
+  const choice = useRef<NotifyPreference | null>(null);
+  const waiting = useRef<SiteAlert[]>([]);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    api
+      .myNotifications()
+      .then((m) => (choice.current = m.preference))
+      .catch(() => (choice.current = null));
+  }, [pathname]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useLiveTopic<SiteAlert>("alert_raised", (a) => {
+    const c = choice.current;
+    if (c && (!c.kinds.includes(a.kind) || SEVERITY_RANK[a.severity] < SEVERITY_RANK[c.min_severity])) return;
+    waiting.current.push(a);
+    if (timer.current !== undefined) return;
+    timer.current = window.setTimeout(() => {
+      const batch = waiting.current;
+      waiting.current = [];
+      timer.current = undefined;
+      const tone = (x: SiteAlert) => (SEVERITY_RANK[x.severity] >= SEVERITY_RANK.high ? "error" : "warn");
+      if (batch.length > TOAST_EACH) toast(`${batch.length} new alerts`, batch.some((x) => tone(x) === "error") ? "error" : "warn", "/monitor/alerts");
+      else batch.forEach((x) => toast(`${alertTitle(x)}${x.camera_id ? `, ${cameraName(x.camera_id)}` : ""}`, tone(x), "/monitor/alerts"));
+    }, TOAST_WINDOW_MS);
+  });
+  return null;
+}
+
+function Rail() {
+  const { hasRole, isRole, canAct } = useSession();
+  const access = { hasRole, isRole, canAct };
+  const { pathname } = useLocation();
+  const current = areaOf(pathname);
+  const areas = AREAS.filter((a) => a.allow(access));
+  const site = useSiteNote();
+  // On a narrow screen the rail is one scrolling row, so the current screen is brought into view.
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const on = rail.current?.querySelector(".rail-screen.active") ?? rail.current?.querySelector(".rail-area-link.active");
+    if (window.matchMedia?.("(max-width: 1100px)").matches) on?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [pathname]);
   return (
-    <nav
-      className="sidebar"
-      aria-label="Main"
-      ref={navRef}
-      onMouseOver={(e) => {
-        const item = (e.target as HTMLElement).closest(".nav-item");
-        if (item) place(item);
-      }}
-      onMouseLeave={() => place(active())}
-    >
-      <span
-        className="nav-glide"
-        aria-hidden="true"
-        style={glide ? { transform: `translateY(${glide.top}px)`, height: glide.height, opacity: 1 } : { opacity: 0 }}
-      />
+    <nav className="sidebar rail" aria-label="Areas" ref={rail}>
       <Link to="/" className="brand" aria-label="Parallax home page" title="Parallax home page">
         <BrandMark />
         <div className="brand-name">Parallax</div>
       </Link>
-      {operator ? (
-        <div className="nav-group">
-          <div className="nav-group-label">Desk</div>
-          <RailItem to="/live" label="Live" icon="live" />
-          <RailItem to="/cases" label="Cases" icon="cases" />
-          <RailItem to="/search" label="Search" icon="search" />
-          <RailItem to="/people" label="People" icon="people" />
-          <RailItem to="/activity" label="Activity" icon="activity" />
-        </div>
-      ) : null}
-      {annotator || adjudicator ? (
-        <div className="nav-group">
-          <div className="nav-group-label">Annotation</div>
-          {annotator ? <RailItem to="/work" label="My work" icon="work" /> : null}
-          {annotator ? <RailItem to="/review" label="Review" icon="review" /> : null}
-          {adjudicator ? <RailItem to="/adjudicate" label="Adjudicate" icon="review" /> : null}
-        </div>
-      ) : null}
-      {hasRole("admin") ? (
-        <div className="nav-group">
-          <div className="nav-group-label">Administration</div>
-          <RailItem to="/admin/overview" label="Overview" icon="overview" />
-          <RailItem to="/admin/users" label="Users" icon="people" />
-          <RailItem to="/admin/registry" label="Models" icon="admin" />
-          <RailItem to="/admin/annotation" label="Annotation" icon="review" />
-          <RailItem to="/admin/system" label="System" icon="activity" />
-        </div>
-      ) : null}
+      {areas.map((a) => {
+        const open = current?.key === a.key;
+        const screens = a.screens.filter((sc) => sc.allow(access));
+        return (
+          <div key={a.key} className={`rail-area${open ? " open" : ""}`}>
+            <NavLink to={a.path} end className={() => `rail-area-link${open ? " active" : ""}`} aria-current={open ? "page" : undefined}>
+              <svg viewBox="0 0 24 24" className="nav-icon" aria-hidden="true">
+                {icons[a.key]}
+              </svg>
+              <span>{a.label}</span>
+              {a.key === "monitor" && hasRole("operator") ? <AlertBadge /> : null}
+            </NavLink>
+            {open && screens.length ? (
+              <div className="rail-screens">
+                {screens.map((sc) => (
+                  <Fragment key={sc.path}>
+                    {sc.group ? <span className="rail-group">{sc.group}</span> : null}
+                    <NavLink to={sc.path} className={({ isActive }) => `rail-screen${isActive ? " active" : ""}`}>
+                      {sc.label}
+                    </NavLink>
+                  </Fragment>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+      {site ? <p className="rail-note">{site}</p> : null}
     </nav>
   );
+}
+
+/** One line at the foot of the rail about the site this tab works on, from the server. */
+function useSiteNote(): string | null {
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .sites()
+      .then((list) => {
+        const s = list.find((x) => x.site_id === currentSite()) ?? list.find((x) => x.home) ?? list[0];
+        if (!s) return setNote(null);
+        setNote(`Site ${s.site_id}, ${s.data_class === "campus" ? "campus data" : "public data"}, ${s.cameras} cameras.`);
+      })
+      .catch(() => setNote(null));
+  }, []);
+  return note;
 }
 
 function UserMenu() {
@@ -152,19 +209,46 @@ function UserMenu() {
   );
 }
 
-function DeskStatus() {
-  const { connected } = useLive();
+// The sites this server holds that the account has a role on. Switching reloads the page, so every
+// screen, the roles shown and the live feed move to the new site together.
+function SitePicker({ current }: { current: string | null }) {
+  const [sites, setSites] = useState<SiteInfo[] | null>(null);
+  useEffect(() => {
+    api
+      .sites()
+      .then((list) => {
+        setSites(list);
+        const chosen = currentSite();
+        if (chosen && !list.some((x) => x.site_id === chosen)) setCurrentSite(null);
+      })
+      .catch(() => setSites(null));
+  }, []);
+  const list = sites ?? (current ? [{ site_id: current } as SiteInfo] : []);
+  // With no site chosen in this tab, the server serves the account's home site.
+  const shown = current ?? list.find((x) => x.home)?.site_id ?? list[0]?.site_id ?? null;
+  return (
+    <label className="topbar-field">
+      <span className="topbar-label">Site</span>
+      <select
+        value={shown ?? ""}
+        disabled={list.length < 2}
+        aria-label="Site"
+        onChange={(e) => {
+          setCurrentSite(e.target.value);
+          window.location.reload();
+        }}
+      >
+        {list.length ? list.map((x) => <option key={x.site_id} value={x.site_id}>{x.site_id}</option>) : <option value="">Not connected</option>}
+      </select>
+    </label>
+  );
+}
+
+function SiteFeedFields() {
   const { health, cameras, cameraFilter, setCameraFilter } = useSite();
   const h = health.data;
-  const apiUp = !!h && !health.error;
   return (
     <>
-      <label className="topbar-field">
-        <span className="topbar-label">Site</span>
-        <select value={h?.site ?? ""} disabled aria-label="Site">
-          <option value={h?.site ?? ""}>{h?.site ?? "Not connected"}</option>
-        </select>
-      </label>
       <label className="topbar-field">
         <span className="topbar-label">Camera</span>
         <select value={cameraFilter} onChange={(e) => setCameraFilter(e.target.value)} aria-label="Camera filter">
@@ -185,41 +269,49 @@ function DeskStatus() {
               : "The pipeline is not processing footage, so this is the last moment it reached in the recordings."
           }
         >
-          <span className="topbar-label">{h.running ? "Footage time" : h.finished ? "Footage ended" : "Paused at"}</span>
+          <span className="topbar-label">{h.running ? "Footage" : h.finished ? "Footage ended" : "Paused at"}</span>
           <span className="num mono">{fmtDateTime(h.sim_time)}</span>
+          {zoneLabel(h.sim_time) ? (
+            <span className="topbar-zone" title={`Every footage time is shown in the site's own time zone (${h.timezone}), the time its cameras recorded.`}>
+              {zoneLabel(h.sim_time)}
+            </span>
+          ) : null}
         </div>
       ) : null}
-      <div className="status-lights">
-        <span className={`light ${apiUp ? (h?.running ? "on" : "idle") : "off"}`}>
-          <span className="light-dot" aria-hidden="true" />
-          {apiUp ? (h?.running ? "Pipeline running" : h?.finished ? "Footage finished" : "Pipeline paused") : "API offline"}
-        </span>
-        <span className={`light ${connected ? "on" : "off"}`}>
-          <span className="light-dot" aria-hidden="true" />
-          {connected ? "Live feed" : "Live feed down"}
-        </span>
-      </div>
     </>
   );
 }
 
-const DESK_PATHS = ["/live", "/cases", "/events", "/search", "/ask", "/people", "/activity"];
-const onDesk = (pathname: string) => DESK_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-
-function areaLabel(pathname: string): string {
-  if (pathname.startsWith("/admin")) return "Administration";
-  if (pathname.startsWith("/profile")) return "Your account";
-  return "Annotation workspace";
+/** Whether the pipeline runs and the live feed is connected; shown on the Monitor area. */
+export function PipelineStatus() {
+  const { connected } = useLive();
+  const { health } = useSite();
+  const h = health.data;
+  const apiUp = !!h && !health.error;
+  return (
+    <div className="status-lights" role="status">
+      <span className={`light ${apiUp ? (h?.running ? "on" : "idle") : "off"}`}>
+        <span className="light-dot" aria-hidden="true" />
+        {apiUp ? (h?.running ? "Pipeline running" : h?.finished ? "Footage finished" : "Pipeline paused") : "API offline"}
+      </span>
+      <span className={`light ${connected ? "on" : "off"}`}>
+        <span className="light-dot" aria-hidden="true" />
+        {connected ? "Live feed" : "Live feed down"}
+      </span>
+    </div>
+  );
 }
+
+const FEED_AREAS = ["monitor", "investigate", "insights"];
+const onFeedArea = (pathname: string) => FEED_AREAS.includes(areaOf(pathname)?.key ?? "");
 
 function TopBar() {
   const { hasRole } = useSession();
-  const { pathname } = useLocation();
   return (
     <header className="statusbar topbar">
-      {hasRole("operator") && onDesk(pathname) ? <DeskStatus /> : <span className="topbar-label">{areaLabel(pathname)}</span>}
+      <SitePicker current={currentSite()} />
+      {hasRole("operator") ? <SiteFeedFields /> : null}
       <div className="topbar-end">
-        <ThemeSwitch />
         <UserMenu />
       </div>
     </header>
@@ -263,7 +355,8 @@ function Frame() {
       <div className="workspace">
         <TopBar />
         {hasRole("operator") ? <StandInBanner /> : null}
-        {hasRole("operator") && onDesk(pathname) ? <DisconnectBanner /> : null}
+        {hasRole("operator") ? <AlertToasts /> : null}
+        {hasRole("operator") && onFeedArea(pathname) ? <DisconnectBanner /> : null}
         <main className="main">
           <ErrorBoundary resetKey={pathname}>
             <div className="page-enter" key={pathname}>
@@ -293,13 +386,19 @@ export function AppShell() {
   );
 }
 
-export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
-  const { hasRole, home } = useSession();
-  if (hasRole(...roles)) return <>{children}</>;
+/** ``accounts`` screens need an administrator of every site; ``act`` screens change things, so a
+ *  viewer may not open them. */
+export function RequireRole({ roles, children, accounts = false, act = false }: { roles: Role[]; children: ReactNode; accounts?: boolean; act?: boolean }) {
+  const { hasRole, isRole, canAct, home } = useSession();
+  const allowed = accounts ? isRole("admin") : hasRole(...roles) && (!act || canAct);
+  if (allowed) return <>{children}</>;
   return (
     <div className="page narrow">
       <h1>Not part of your role</h1>
-      <p className="muted">This screen is for {roles.join(" or ")} accounts. An administrator can change your role.</p>
+      <p className="muted">
+        This screen is for {accounts ? "administrators of every site" : act ? `${roles.join(" or ")} accounts that may make changes` : `${roles.join(" or ")} accounts`} on
+        this site. An administrator can change your role.
+      </p>
       <Link to={home()} className="btn">
         Go to your home screen
       </Link>

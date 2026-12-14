@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type ParallaxEvent } from "../api";
 import { useSite } from "../cameras";
+import { useSession } from "../session";
 import { AsyncBlock, ClipButton, ClipPlayer, Empty, EventStatusBadge, KeyValue, Lightbox, PageHeader, SeverityBadge, Thumb } from "../components/ui";
 import { useLiveTopic } from "../useLive";
-import { fmtDateTime, fmtDuration, fmtPct, humanize, useAsync } from "../util";
+import { eventFacts, fmtDateTime, fmtDuration, fmtPct, humanize, useAsync } from "../util";
 import { isAcked } from "./LiveWall";
 
 export default function EventPage() {
@@ -13,6 +14,7 @@ export default function EventPage() {
   const { cameraName, cameraLocation } = useSite();
   const [box, setBox] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
+  const { canAct } = useSession();
   const [acking, setAcking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -35,12 +37,12 @@ export default function EventPage() {
 
   return (
     <div className="page">
-      <PageHeader title={`Event ${id}`} sub={<Link to="/live">Back to the live wall</Link>} />
+      <PageHeader title={`Event ${id}`} sub={<Link to="/monitor/alerts">Back to the alerts</Link>} />
       <AsyncBlock state={state} empty={<Empty title="This event was not found." />} isEmpty={(e) => !e}>
         {(e) => {
           const caseId = typeof e.payload?.case_id === "string" ? e.payload.case_id : null;
           const acked = isAcked(e);
-          const extra = Object.fromEntries(Object.entries(e.payload ?? {}).filter(([k]) => !["case_id", "acked_by"].includes(k)));
+          const facts = eventFacts(e.payload);
           return (
             <div className="event-detail">
               <section className="panel">
@@ -61,7 +63,7 @@ export default function EventPage() {
                 />
                 <div className="event-actions">
                   {caseId ? (
-                    <Link className="btn btn-primary" to={`/cases/${encodeURIComponent(caseId)}`}>
+                    <Link className="btn btn-primary" to={`/investigate/cases/${encodeURIComponent(caseId)}`}>
                       Open case {caseId}
                     </Link>
                   ) : (
@@ -70,6 +72,8 @@ export default function EventPage() {
                   <ClipButton small={false} onClick={() => setWatching(true)} />
                   {acked ? (
                     <span className="acked-by">Acknowledged by {acked}</span>
+                  ) : !canAct ? (
+                    <span className="muted small">Not acknowledged yet</span>
                   ) : (
                     <button type="button" className="btn" onClick={ack} disabled={acking}>
                       {acking ? "Acknowledging" : "Acknowledge"}
@@ -93,7 +97,7 @@ export default function EventPage() {
               <section className="panel">
                 <h2 className="panel-title">Tracklets involved</h2>
                 {e.tracklet_ids.length === 0 ? (
-                  <p className="muted small">None recorded.</p>
+                  <p className="muted small">This event was raised from an object or a camera signal, so no person track is attached to it.</p>
                 ) : (
                   <ul className="mono-list">
                     {e.tracklet_ids.map((t) => (
@@ -101,10 +105,10 @@ export default function EventPage() {
                     ))}
                   </ul>
                 )}
-                {Object.keys(extra).length > 0 ? (
+                {facts.length > 0 ? (
                   <>
-                    <h3 className="sub-title">Payload</h3>
-                    <pre className="log-json">{JSON.stringify(extra, null, 2)}</pre>
+                    <h3 className="sub-title">What the detector measured</h3>
+                    <KeyValue items={facts} />
                   </>
                 ) : null}
               </section>

@@ -111,6 +111,24 @@ class AnthropicClient(LLMClient):
         return LLMResponse(calls, "\n".join(text), data.get("model", self.model), u.get("input_tokens", 0), u.get("output_tokens", 0), data, (time.perf_counter() - t0) * 1000)
 
 
+THINK = re.compile(r"<think>.*?(</think>|$)", re.S)
+TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
+
+
+def text_tool_calls(text: str) -> list[ToolCall]:
+    """Tool calls written as ``<tool_call>{"name": ..., "arguments": {...}}</tool_call>`` in a reply."""
+    calls = []
+    for m in TOOL_CALL.finditer(text):
+        try:
+            obj = json.loads(m.group(1))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and obj.get("name"):
+            args = obj.get("arguments", obj.get("parameters", {}))
+            calls.append(ToolCall(str(obj["name"]), args if isinstance(args, dict) else {"_unparsed": args}))
+    return calls
+
+
 class OpenAICompatClient(LLMClient):
     name = "openai_compatible"
 
@@ -118,8 +136,10 @@ class OpenAICompatClient(LLMClient):
     # falls back at once instead of waiting seconds on the same failed connection every time.
     down_cooldown_s = 300.0
 
-    def __init__(self, model: str, base_url: str, api_key_env: Optional[str] = None, timeout: float = 90.0):
+    def __init__(self, model: str, base_url: str, api_key_env: Optional[str] = None, timeout: float = 90.0, max_tokens: int = 4096):
         self.model = model
+        # A reasoning model thinks before it calls a tool, so the answer needs room for both.
+        self.max_tokens = max_tokens
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.key = os.environ.get(api_key_env or "", "") if api_key_env else os.environ.get("OPENAI_API_KEY", "none")
         self.timeout = timeout
@@ -132,9 +152,11 @@ class OpenAICompatClient(LLMClient):
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "tools": [{"type": "function", "function": t} for t in tools],
-            "tool_choice": "required",
+            # "auto", not "required": vLLM turns "required" into constrained JSON, which a thinking model
+            # breaks by opening with <think>, and every call then fails with HTTP 400.
+            "tool_choice": "auto",
             "temperature": 0,
-            "max_tokens": 1500,
+            "max_tokens": self.max_tokens,
         }
         t0 = time.perf_counter()
         try:
@@ -163,8 +185,12 @@ class OpenAICompatClient(LLMClient):
             except json.JSONDecodeError:
                 parsed = {"_unparsed": args}
             calls.append(ToolCall(fn.get("name", ""), parsed))
+        text = THINK.sub("", msg.get("content") or "").strip()
+        if not calls:
+            # A server without a tool parser returns the calls as Hermes tags in the text.
+            calls = text_tool_calls(text)
         u = data.get("usage", {})
-        return LLMResponse(calls, msg.get("content") or "", data.get("model", self.model), u.get("prompt_tokens", 0), u.get("completion_tokens", 0), data, (time.perf_counter() - t0) * 1000)
+        return LLMResponse(calls, text, data.get("model", self.model), u.get("prompt_tokens", 0), u.get("completion_tokens", 0), data, (time.perf_counter() - t0) * 1000)
 
 
 class KeyPool:

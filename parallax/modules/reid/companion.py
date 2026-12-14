@@ -215,6 +215,16 @@ class CompanionGraph:
             return None
         return {"a": key[0], "b": key[1], "seconds_by_day": {d: round(s, 2) for d, s in edge.seconds.items()}, "last_ts_by_day": edge.last_ts}
 
+    def restore(self, docs: list[dict[str, Any]]) -> None:
+        """Load edges saved by ``doc``. Recent traces are short lived and start empty after a restart."""
+        for d in docs:
+            key = pair_key(d["a"], d["b"])
+            self.edges[key] = Edge(
+                seconds={day: float(s) for day, s in d.get("seconds_by_day", {}).items()},
+                last_ts={day: float(t) for day, t in d.get("last_ts_by_day", {}).items()},
+            )
+        self.dirty = set()
+
     def flush_dirty(self) -> list[tuple[tuple[str, str], Optional[dict[str, Any]]]]:
         out = [(k, self.doc(k)) for k in sorted(self.dirty)]
         self.dirty = set()

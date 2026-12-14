@@ -18,6 +18,8 @@ data:
 metrics: [frame_auc, frame_auc_macro, precision, recall, f1, false_alarms_per_hour]
 pass_marks:
   frame_auc: ">=0.80"
+pass_mark_reasons:
+  frame_auc: "Published detectors on Avenue reach roughly 0.85 to 0.90 frame AUC; below 0.80 the alarms would be too noisy for an operator to trust."
 gate: true
 regression_tolerance: 0.01
 tags: [anomaly, public]

@@ -1,0 +1,66 @@
+{
+  "title": "Module 2: a minimum of frames before a person is called known (CHIRLA)",
+  "module": "reid",
+  "description": "Module 2 replayed on the public CHIRLA site 'campus' (office cameras cam01 to cam03 and the CUHK Avenue walkway) from a perception cache whose appearance model was trained on Market-1501 only, so it never saw CHIRLA. The same replay was run with the current settings and with reid.min_known_frames = 15, which leaves a short glimpse that would match someone as ambiguous. Scores come from the mtmc_identity metrics against CHIRLA's identity truth.",
+  "source": "scripts/module2/reid_lab.py run --cache runs/perception_cache/trained/campus_cache.pkl --site configs/sites/campus.yaml, 10 December 2026",
+  "tables": [
+    {
+      "title": "Current settings against a 15 frame minimum",
+      "columns": [
+        "Metric",
+        "Current",
+        "Minimum of 15 frames"
+      ],
+      "rows": [
+        [
+          "Wrong identity rate (lower is better)",
+          0.533,
+          0.547
+        ],
+        [
+          "IDF1",
+          0.418,
+          0.43
+        ],
+        [
+          "ID precision",
+          0.467,
+          0.453
+        ],
+        [
+          "ID recall",
+          0.378,
+          0.409
+        ],
+        [
+          "ID switches",
+          137,
+          164
+        ],
+        [
+          "Same person across days",
+          0.1,
+          0.111
+        ],
+        [
+          "Live label accuracy",
+          0.228,
+          0.308
+        ],
+        [
+          "Share of live labels with no id",
+          0.289,
+          0.277
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "The minimum did not lower the wrong identity rate (0.533 to 0.547), which was its purpose, so it stays off (min_known_frames 0) on every site.",
+    "It raised live label accuracy from 0.228 to 0.308, so it may be worth testing again with the CHIRLA-tuned appearance model.",
+    "More than half of the identity decisions are wrong when the appearance model has not seen the site, which is the main reason Module 2 misidentifies people on site A as well.",
+    "One run each, on one site."
+  ],
+  "run_id": "not recorded; local run of scripts/module2/reid_lab.py, 10 December 2026",
+  "code_commit": "843bd71 (commit that recorded the file)"
+}

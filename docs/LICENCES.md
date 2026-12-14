@@ -34,12 +34,23 @@ the date. Do not rely on an unverified row for a product decision.
 | `skeletongait`, `opengait` | SkeletonGait in OpenGait | repository | Academic use only as stated in the plan; verify the repository terms | research | Module 2 gait channel, ablation only | unverified |
 | `irra` | IRRA text to person matcher (Jiang and Ye) | repository | Not known; verify the repository | research | Module 3 text to image recipe | unverified |
 | `vadclip` | VadCLIP | repository | Not known; verify the repository | research | Module 1 aggression head recipe | unverified |
+| `yunet`, `face_detection_yunet` | YuNet face detector (OpenCV Zoo) | 2023mar | MIT | product | C4 face detection, first choice for the Module 2 face channel | unverified |
+| `sface`, `face_recognition_sface` | SFace face embedding (OpenCV Zoo) | 2021dec | Apache 2.0 | product | C4 face embedding, first choice for the Module 2 face channel | unverified |
+| `insightface`, `scrfd`, `arcface`, `buffalo_l` | InsightFace SCRFD detector and ArcFace embedding packs | buffalo_l | Code MIT; the pretrained packs are for non-commercial research only | research | C4 alternative with stronger published numbers | unverified |
+| `adaface` | AdaFace (Kim et al.) | repository | Code MIT; the weights carry the research terms of their training sets (MS1MV2, WebFace4M); verify | research | C4 alternative | unverified |
+| `rethinking-par`, `par-baseline` | Pedestrian attribute strong baseline ("Rethinking of Pedestrian Attribute Recognition", Jia et al.) | repository | No licence file in the repository, so its code is not used; C9 reimplements the recipe from the paper | research | C9 recipe source | 2026-12-11 |
+| `c7-video-anomaly`, `attribute-vad-reimpl` | Attribute based video anomaly detection (Reiss and Hoshen, TMLR 2025), our reimplementation from the paper | 1 | Apache 2.0 (our code); its parts carry their own rows (Mask R-CNN, keypoint R-CNN, RAFT, CLIP) | research | C7 open row on Avenue, Module 1 Tier 1 candidate; research while the RAFT weights are | 2026-12-11 |
+| `attribute-vad`, `accurate-interpretable-vad` | Authors' code and precomputed Avenue representations (github.com/talreiss/Accurate-Interpretable-VAD) | master | Yissum Software Research Licence: research use only, commercial use needs a Yissum licence | research | C7 research row; cloned and run inside the Kaggle kernel only, never copied into this repository | 2026-12-11 |
+| `torchvision-maskrcnn`, `torchvision-keypointrcnn` | torchvision Mask R-CNN and keypoint R-CNN ResNet-50 FPN, COCO weights | COCO_V1 | Code BSD 3-Clause; weights trained on COCO | product | C7 open row: objects and pose | unverified |
+| `torchvision-raft`, `raft-large` | torchvision RAFT large optical flow, C_T_SKHT_V2 weights | C_T_SKHT_V2 | Code BSD 3-Clause; the weights were trained partly on KITTI, which is non-commercial | research | C7 open row: velocity feature | unverified |
+| `c8-fall` | Fall model chosen in C8 | to choose | Record the licence when the model is chosen | research | C8 reproduction on Le2i and Module 1 Tier 2; tagged research until checked | unverified |
+| `vllm` | vLLM | current | Apache 2.0 | product | Serves Qwen3 (C10, on Kaggle and the lab workstation) and Qwen3-VL on the lab network | unverified |
 
 ## Reasoning, vision and annotation models
 
 | Ids | Name | Version | Licence | Tag | Used in | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| `qwen3:8b`, `qwen3`, `qwen3-8b`, `qwen3-4b`, `Qwen/Qwen3-4B` | Qwen3 family (Alibaba), served locally | 4B (Q4_K_M, CPU) and 8B class, larger if VRAM allows | Apache 2.0 | product | Reasoning agent | unverified |
+| `qwen3:8b`, `qwen3:1.7b`, `qwen3`, `qwen3-8b`, `qwen3-4b`, `Qwen/Qwen3-4B` | Qwen3 family (Alibaba), served locally | 1.7B and 4B (Q4_K_M, CPU) and 8B class, larger if VRAM allows | Apache 2.0 | product | Reasoning agent | unverified |
 | `Qwen/Qwen3-VL-2B-Instruct`, `qwen3-vl-2b` | Qwen3-VL-2B | 2B instruct | Apache 2.0 | product | Vision tool, annotation proposals (fallback size) | unverified |
 | `qwen3-vl-4b`, `qwen3-vl-8b`, `Qwen/Qwen3-VL-4B-Instruct`, `Qwen/Qwen3-VL-8B-Instruct` | Qwen3-VL-4B and 8B | instruct | Apache 2.0 | product | Annotation proposer (first choice) | unverified |
 | `internvl3.5`, `OpenGVLab/InternVL3_5-4B-HF`, `OpenGVLab/InternVL3_5-8B-HF` | InternVL3.5 (transformers format) | 4B and 8B | Apache 2.0 for the sizes the plan names; some sizes inherit their language model's licence | product | Annotation judge (different family from the proposer) | unverified |
@@ -61,6 +72,9 @@ the date. Do not rely on an unverified row for a product decision.
 | `x-anylabeling` | X-AnyLabeling | any | GPL 3.0 | research | Optional standalone helper, never embedded | unverified |
 | `postgresql` | PostgreSQL | 16 | PostgreSQL licence | product | Store in production | unverified |
 | `pgvector` | pgvector | current | PostgreSQL licence | product | Vector search in the store | unverified |
+| `alembic` | Alembic | 1.13 or later | MIT | product | Schema migrations of the store | unverified |
+| `psycopg` | psycopg 3 | 3.1 or later | LGPL 3.0 | product | PostgreSQL driver, installed unmodified as a library and never copied into this repository; the team should confirm the product tag | unverified |
+| `google-auth` | Google Auth Library for Python | 2.20 or later | Apache 2.0 | product | Signs Firebase Cloud Messaging requests for alert push (P1); optional extra `alerts` | unverified |
 | `redis` | Redis | to pin | BSD 3 up to 7.2; RSALv2 or SSPL from 7.4; AGPL 3.0 option from 8.0 | research | Cache and queue; pin 7.2 or use Valkey (BSD 3) for a product build | unverified |
 | `mlflow` | MLflow | current | Apache 2.0 | product | Training run tracking | unverified |
 | `prometheus` | Prometheus | current | Apache 2.0 | product | Metrics | unverified |
@@ -83,7 +97,7 @@ trained on them are tagged `research` unless their terms say otherwise.
 
 | Ids | Name | Version | Licence | Tag | Used in | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| `chirla`, `chirla_train` | CHIRLA (Bort et al., Scientific Data 2025) | release on Hugging Face | CC BY 4.0, access conditions on the dataset page | product | Main rehearsal site, Module 2 training split | unverified |
+| `chirla`, `chirla_train` | CHIRLA (Dominguez-Dager et al., Scientific Data 2026, doi 10.1038/s41597-025-06425-3) | `bdager/CHIRLA` on Hugging Face, gated | CC BY 4.0, with an out of scope use clause read from the dataset card (see the note below) | research | Demo site B, Module 2 training split, C3 benchmark | 2026-12-11 |
 | `market1501`, `market-1501` | Market-1501 | v15.09.15 | Research use only | research | Module 2 appearance training | unverified |
 | `celeb_reid`, `celebreid`, `celeb-reid` | Celeb-reID | official release | Research use only | research | Module 2 clothing change training | unverified |
 | `prcc` | PRCC | official release | Research use, agreement required | research | Cloth change and season tests | unverified |
@@ -105,8 +119,24 @@ trained on them are tagged `research` unless their terms say otherwise.
 | `xd_violence` | XD-Violence | release | Named from memory; verify availability and terms | research | Aggression training | unverified |
 | `ucf_crime` | UCF-Crime | release | Named from memory; verify availability and terms | research | Aggression training | unverified |
 | `rstpreid` | RSTPReid | release | Research use | research | Module 3 text to person search | unverified |
-| `meva` | MEVA | release | CC BY 4.0 | product | Optional multi camera rehearsal | unverified |
-| `mevid` | MEVID annotations | release | Verify | research | Optional cross day clothing change Re-ID | unverified |
+| `meva` | MEVA (Kitware), videos, KRTD camera models, site map, coarse 3D site model, activity annotations and actor GPS logs | public release on the MEVA S3 bucket | CC BY 4.0 | product | Phase A site A (D1): a camera subset republished as the private Kaggle dataset `parallax-meva-site-a`, with attribution in its manifest | unverified |
+| `mevid` | MEVID person Re-ID annotations on MEVA (Kitware/mevid on GitHub) | release | Verify on the repository; the videos underneath are MEVA (CC BY 4.0) | research | Phase A site A identities, clothing change Re-ID (C2, M1) | unverified |
+| `grew` | GREW gait dataset | release | Research use, licence agreement required | research | C5 SkeletonGait reproduction, with GREW and with RTMPose keypoints | unverified |
+| `lfw` | Labeled Faces in the Wild | release | No licence stated on the site; research use by convention | research | C4 face verification benchmark | unverified |
+| `pa100k`, `pa-100k` | PA-100K pedestrian attributes (Liu et al., HydraPlus-Net) | release, Kaggle mirror `yuulind/pa-100k` | CC BY 4.0, as the authors' HydraPlus-Net README states | product | C9 attribute benchmark and training | 2026-12-11 |
+| `rapv2`, `rap` | RAP v2 pedestrian attributes | release | Research use, agreement required | research | C9 alternative benchmark | unverified |
+| `peta` | PETA pedestrian attributes | release | Research use | research | C9 alternative benchmark | unverified |
+
+CHIRLA use clause. The dataset card lists as out of scope "any deployment aimed at surveillance,
+identification, or monitoring of real people without explicit consent or where it violates privacy
+or law", and warns against claims of demographic fairness or broad generalisation, since it holds
+22 people in one indoor office. Parallax uses CHIRLA in three ways, all of them research on
+recorded data with the consent its authors obtained: training and scoring the Module 2 appearance
+model, the C3 benchmark run on the official protocol, and the public demo site B, which replays
+the recordings to show the platform and never watches anyone live. None of these is a deployment
+on real people. A product built from Parallax must not be trained on CHIRLA or ship it, and no
+result on CHIRLA may be presented as evidence of fairness across people or of performance on the
+campus. This reading still needs the supervisor's agreement.
 
 ## Keeping the register current
 

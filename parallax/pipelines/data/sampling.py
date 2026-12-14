@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
+from parallax.core.sitetime import to_ts
 from parallax.core.timetable import WEEKDAYS, Slot, Timetable
 
 PLAN_COLUMNS = ["window_id", "tier", "reason", "camera_code", "video_id", "start_s", "end_s", "local_start", "weekday",
@@ -73,7 +74,7 @@ def coverage_from_index(rows: Iterable[dict]) -> list[Coverage]:
         t, d = r.get("corrected_start_time") or r.get("start_time"), r.get("duration_s")
         if r.get("status") not in (None, "", "ok") or not t or not d:
             continue
-        s = datetime.fromisoformat(t).timestamp()
+        s = to_ts(datetime.fromisoformat(t))
         out.append(Coverage(r["video_id"], r["camera_code"], s, s + float(d)))
     return sorted(out, key=lambda c: (c.camera_code, c.start))
 

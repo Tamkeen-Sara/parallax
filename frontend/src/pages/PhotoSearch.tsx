@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type ImageSearchResponse } from "../api";
 import { useSite } from "../cameras";
 import { ClipPlayer, ErrorNote, GidChip, Loading, Thumb } from "../components/ui";
-import { fmtDateTime, fmtPct } from "../util";
+import { fmtDateTime, fmtPct, toTs } from "../util";
 
 const MIN_REASON = 15;
-
-function toTs(v: string): number | undefined {
-  if (!v) return undefined;
-  const t = new Date(v).getTime();
-  return Number.isFinite(t) ? t / 1000 : undefined;
-}
 
 // Search by example: the operator gives a photo, a reason and a time window. The server hides faces
 // before it embeds the photo and writes the call to the audit log, and this panel says so up front.
@@ -170,6 +165,11 @@ export default function PhotoSearch() {
                     >
                       Watch clip
                     </button>
+                    {r.module2_id && r.module2_verdict === "known" ? (
+                      <Link className="small" to={`/investigate/watchlist?add=${encodeURIComponent(r.module2_id)}&via=photo`}>
+                        Add {r.module2_id} to the watchlist
+                      </Link>
+                    ) : null}
                   </div>
                 </article>
               ))}

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from parallax.core.schemas import Camera
 
@@ -29,7 +29,8 @@ class PerceptionConfig(BaseModel):
     detector_threshold: float = 0.45
     rfdetr_size: str = "base"
     tracker: str = Field(default="bytetrack", description="bytetrack | iou")
-    pose: str = Field(default="none", description="rtmpose | sidecar | none")
+    pose: str = Field(default="none", description="rtmpose | heatmap_onnx | sidecar | none")
+    pose_model: Optional[str] = Field(default=None, description="With pose heatmap_onnx: path of the ONNX top-down heatmap model, such as HRNet")
     device: str = Field(default="cuda", description="cuda | cpu, where ONNX perception models such as RTMPose run")
     sample_fps: float = 5.0
     min_person_height: int = 40
@@ -51,6 +52,11 @@ class ReIDConfig(BaseModel):
     adaptive_tau: float = Field(default=0.93, description="Keep a crop only if its similarity to every kept crop is below this")
     min_crops: int = 2
     max_crops: int = 12
+    clean_max_occlusion: float = Field(default=0.25, description=("Largest share of a person's box that another person's box may cover for "
+        "the frame to count as clean. Only clean frames give kept crops and the appearance mean, so a lower value keeps a "
+        "second person out of an enrolment picture at the cost of fewer usable frames in a crowd"))
+    evidence_crop_height: int = Field(default=256, description=("Height in pixels of the person pictures saved for review. A crop keeps "
+        "its own shape and is only ever shrunk to this height, never enlarged, so a small person is stored at full detail"))
     purity_split_threshold: float = 0.35
     chunk_inherit_min_similarity: float = Field(
         default=0.0,
@@ -61,13 +67,42 @@ class ReIDConfig(BaseModel):
     camera_norm_lambda: float = 0.4
     tau_accept: float = 0.72
     tau_reject: float = 0.55
+    min_known_frames: int = Field(
+        default=0,
+        description=("Fewest sampled frames a tracklet needs before it may be declared a known person; a shorter one that would "
+                     "match is left ambiguous. A one or two second glimpse matched people who only shared a colour of top. 0 turns "
+                     "the check off"),
+    )
     margin_ambiguous: float = 0.04
+    calibration_wrong_cost: float = Field(default=4.0, ge=1.0, description=("How many correctly identified seconds one wrongly "
+        "identified second costs when site calibration chooses the accept threshold. A higher value makes the site leave more people "
+        "without an id rather than give someone a stranger's id. 4 was best of 2, 4 and 8 on the CHIRLA site "
+        "(results/reid_wrong_id_sweep_chirla.json)"))
     max_outfits: int = 4
     outfit_merge_sim: float = 0.88
     routing_half_life_hours: float = 12.0
     gait_min_walking_frames: int = 12
     gait_min_keypoint_conf: float = 0.35
     gait_weight_max: float = 0.7
+    face_weight_max: float = Field(
+        default=0.0,
+        ge=0.0,
+        description=(
+            "Largest weight the face channel takes in a match, beside appearance (weight up to 1) and gait. A face does not "
+            "change with clothes, so its weight does not fade with the time since the person was last seen. 0 turns the "
+            "channel off; it stays off until a site measurement shows it helps (M1)"
+        ),
+    )
+    face_min_count: int = Field(default=2, ge=1, description="Usable faces a tracklet needs before it carries a face vector")
+    face_min_score: float = Field(default=0.8, ge=0.0, le=1.0, description="Face detector score below which a face is not used")
+    gait_memo: Optional[str] = Field(
+        default=None,
+        description=(
+            "File of gait vectors computed earlier on a GPU (GaitMemo), read so a CPU replay of the same site skips the "
+            "gait model for every sequence it holds. Ignored when it was made with another gait model"
+        ),
+    )
+    gait_memo_record: bool = Field(default=False, description="Add every gait vector this run computes to the gait_memo file")
     assignment_window_seconds: float = 4.0
     max_tracklet_seconds: float = Field(
         default=0.0,
@@ -96,7 +131,21 @@ class ReIDConfig(BaseModel):
         default=0.0,
         description="Revisit past decisions this often (seconds of footage): assign ambiguous tracklets and merge split identities. 0 turns it off",
     )
-    consolidate_margin: float = Field(default=0.05, description="Lead over the runner-up an ambiguous tracklet needs to join an identity")
+    restore_seen_hours: float = Field(
+        default=24.0,
+        description=(
+            "On a restart, the decided tracklets of this many hours before the last stored one are reloaded for consolidation, "
+            "so it can still compare against them. 0 reloads all of them (memory grows with the store)"
+        ),
+    )
+    recognise_replays: bool = Field(
+        default=True,
+        description=(
+            "Treat a tracklet whose boxes repeat a stored tracklet of the same camera at the same recorder times as that "
+            "observation seen again (the recording was played again): it takes the stored id and teaches the gallery nothing"
+        ),
+    )
+    consolidate_margin: float = Field(default=0.05,description="Lead over the runner-up an ambiguous tracklet needs to join an identity")
     consolidate_merge: Optional[float] = Field(
         default=None, description="Linkage at which two identities are merged; defaults to the calibrated accept threshold"
     )
@@ -166,12 +215,92 @@ class AgentConfig(BaseModel):
     max_rounds: int = 8
     max_seconds: float = 60.0
     max_cost_usd: float = 0.05
-    input_cost_per_mtok: float = 1.0
-    output_cost_per_mtok: float = 5.0
+    # US dollars per million tokens. A local model costs nothing per token, so the default is 0 and the
+    # cost budget never stops it; rounds and time bound it instead. A site on a hosted API sets its prices.
+    input_cost_per_mtok: float = 0.0
+    output_cost_per_mtok: float = 0.0
 
 
 class ActivityConfig(BaseModel):
     window_seconds: float = 300.0
+
+
+class SpatialConfig(BaseModel):
+    """Where each camera looks on the ground (Phase A P3). Empty on a site without camera models."""
+
+    camera_models: dict[str, str] = Field(
+        default_factory=dict,
+        description="Camera id to its KRTD camera model file (intrinsics K, rotation R, translation T, distortion D)",
+    )
+    origin_lat: Optional[float] = Field(default=None, description="Latitude of the origin of the models' east, north, up frame")
+    origin_lon: Optional[float] = Field(default=None, description="Longitude of that origin")
+    ground_z_m: float = Field(default=0.0, description="Height of the ground plane in the models' frame, in metres")
+    frame_rotation_deg: float = Field(
+        default=0.0,
+        description=(
+            "Counterclockwise rotation, about the origin, that turns the models' frame into true east and north. MEVA "
+            "site A needs 180: with it, ground paths meet the public GPS tracks; without it, almost none do"
+        ),
+    )
+    max_range_m: float = Field(
+        default=250.0, description="A foot point that lands farther than this from its camera is dropped as a projection near the horizon"
+    )
+    path_step_s: float = Field(default=0.5, description="Seconds between the points of a ground path")
+    truth_gps: Optional[str] = Field(
+        default=None, description="Public GPS truth of the actors, one JSON object per line (gzip allowed), with utc, lat, lon and logger"
+    )
+    transitions_file: Optional[str] = Field(
+        default=None, description="Learned camera to camera transition times, written by parallax spatial transitions"
+    )
+    transition_slack_s: float = Field(
+        default=2.0, description="A move faster than the fastest learned transit by more than this is treated as impossible"
+    )
+    layout_file: Optional[str] = Field(
+        default=None,
+        description=(
+            "A floor plan of the site for the 3D view (JSON: floors, walls, rooms, labels and where each camera stands), used "
+            "where the cameras have no KRTD model, such as the campus until its scans arrive"
+        ),
+    )
+    site_mesh: Optional[str] = Field(
+        default=None,
+        description=(
+            "GLB of the site's buildings in the 3D view's frame (x east, y up, z south, metres), made from a public site "
+            "model by scripts/meva/site_mesh.py. It lives in the data folder, never in git"
+        ),
+    )
+    layout_ids: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Site camera id to the camera id the floor plan uses, for a site whose ids differ from the plan's (a local "
+            "campus site with id cr01 for the plan's F01). Ids that match the plan need no entry"
+        ),
+    )
+
+
+class AnalyticsConfig(BaseModel):
+    truth_dir: Optional[str] = Field(
+        default=None,
+        description=(
+            "Folder of public ground truth the analytics are checked against, such as configs/meva/site_a with its "
+            "activities.jsonl. Empty on a site without public truth; the analytics then say so"
+        ),
+    )
+    truth_fps: float = Field(default=30.0, description="Frame rate of the original recordings the truth frame numbers count in")
+    bin_seconds: float = Field(default=300.0, description="Default time bin of the occupancy series")
+    visit_gap_seconds: float = Field(
+        default=60.0, description="Two sightings of one person in one zone closer than this are one visit when measuring dwell time"
+    )
+    synthetic: bool = Field(
+        default=False,
+        description="The site's records are invented (parallax demo classes); every analytic and the web app say so, and none is a result",
+    )
+    scene_hold_seconds: float = Field(
+        default=1800.0, description="Longest a room state record speaks for when the next one is later, so a night without records is not counted as empty"
+    )
+    class_bin_seconds: float = Field(default=120.0, description="Time bin of the class analytics, the two minute head count of the ground truth sheets")
+    late_after_seconds: float = Field(default=600.0, description="A person first seen this long after a class starts counts as a late arrival")
+    early_exit_seconds: float = Field(default=600.0, description="A person last seen this long before a class ends counts as an early exit")
 
 
 class AnalysisConfig(BaseModel):
@@ -188,7 +317,23 @@ class StoreConfig(BaseModel):
 
 
 class LiveConfig(BaseModel):
-    realtime: bool = True
+    mode: Literal["replay", "realtime"] = Field(
+        default="replay",
+        description=(
+            "replay: every sampled frame is processed in order, however slow, and agent cases run in footage order, so the "
+            "same footage, bundles and config always give the same identities and events. realtime: for live cameras; frames "
+            "are dropped when processing falls behind the clock and cases run on a worker thread, so runs can differ"
+        ),
+    )
+    seed: int = Field(default=0, description="Seed of every random number generator in a run, recorded in the event log")
+    session_gap_s: float = Field(
+        default=120.0,
+        description=(
+            "A stretch longer than this without footage ends a playback session: the next recordings start a new one and "
+            "the clock jumps over the gap. Sites recorded in short clips spread over a day (MEVA) play clip group by clip group"
+        ),
+    )
+    realtime: bool = Field(default=True, description="Pace recorded footage to the wall clock (times speed). Pacing alone never changes results")
     speed: float = 1.0
     loop: bool = False
     stream_jpeg_quality: int = 70
@@ -260,8 +405,35 @@ class TimetableConfig(BaseModel):
     timezone: str = Field(default="Asia/Karachi", description="Time zone the timetable's wall-clock times are in")
 
 
+class AlertsConfig(BaseModel):
+    """The alert engine (``parallax.alerts``). Rules live in the store and are edited in the web app;
+    ``rules`` only seeds a site that has none yet (otherwise the defaults are used)."""
+
+    rules: list[dict[str, Any]] = Field(default_factory=list, description="Rules that seed a new site, as AlertRule documents")
+    push: bool = Field(default=False, description="Send phone notifications through Firebase Cloud Messaging")
+    push_on_campus: bool = Field(
+        default=True,
+        description=(
+            "Push on a campus site (allowed by the team decision of 7 December 2026). The notification carries no text from "
+            "footage, only a fixed message and the alert id. Set false to keep a campus site's alerts in the web app only"
+        ),
+    )
+    fcm_project_id: str = Field(default="", description="Firebase project id; empty disables push")
+    fcm_credentials_file: Optional[str] = Field(default=None, description="Firebase service account JSON. Never committed")
+    movement_track_ttl_s: float = 10.0
+    health_check_every_s: float = 1.0
+    watchlist_max_days: int = Field(default=90, ge=1, le=365, description="Longest an operator may put an identity on the watchlist before it must be renewed")
+
+
 class Settings(BaseModel):
     site: str = "demo"
+    timezone: str = Field(
+        default="Asia/Karachi",
+        description=(
+            "IANA time zone the site's recordings are named and timed in, such as Asia/Karachi, or Etc/GMT+4 for a fixed "
+            "UTC-4. Naive start times are read in it, so a recording gets the same Unix time on every machine"
+        ),
+    )
     strict_models: Optional[bool] = Field(
         default=None,
         description="Stop at start up when a stand-in model would run. Unset means on for every site except the synthetic demo",
@@ -295,8 +467,30 @@ class Settings(BaseModel):
     live: LiveConfig = Field(default_factory=LiveConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
     annotation: AnnotationConfig = Field(default_factory=AnnotationConfig)
+    alerts: AlertsConfig = Field(default_factory=AlertsConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
+    analytics: AnalyticsConfig = Field(default_factory=AnalyticsConfig)
+    spatial: SpatialConfig = Field(default_factory=SpatialConfig)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, v: str) -> str:
+        from parallax.core.sitetime import zone_of
+
+        zone_of(v)
+        return v
+
+    @model_validator(mode="after")
+    def _start_times_on_the_site_clock(self) -> "Settings":
+        """A start time without a zone is a wall-clock reading on the site's clock."""
+        from parallax.core.sitetime import zone_of
+
+        z = zone_of(self.timezone)
+        for cam in self.cameras:
+            if cam.start_time is not None and cam.start_time.tzinfo is None:
+                cam.start_time = cam.start_time.replace(tzinfo=z)
+        return self
     timetable: TimetableConfig = Field(default_factory=TimetableConfig)
     clock_offsets_file: Optional[str] = Field(
         default=None,
@@ -306,6 +500,11 @@ class Settings(BaseModel):
         default_factory=lambda: {"reid": "production", "anomaly": "production", "search": "production"},
         description="Which registry version each module loads: production, latest, or an explicit version",
     )
+
+    @property
+    def site_id(self) -> str:
+        """The site's id, which every stored document carries (``site`` in older site files)."""
+        return self.site
 
 
 def _apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
@@ -332,10 +531,20 @@ def load_settings(path: Optional[str | Path] = None) -> Settings:
                 candidate = (Path.cwd() / src)
                 cam["source"] = str(candidate if candidate.exists() else (base_dir / src))
     data = _apply_env_overrides(data)
+    # "site_id" is the name used by newer site files; "site" by older ones. They name the same thing.
+    if "site_id" in data:
+        sid = data.pop("site_id")
+        if data.get("site") not in (None, sid):
+            raise ValueError(f"site file sets both site ({data['site']}) and site_id ({sid}); keep one")
+        data["site"] = sid
     offsets_file = data.get("clock_offsets_file")
     if offsets_file:
         apply_clock_offsets(data.get("cameras", []), read_clock_offsets(_resolve_relative(offsets_file, path)))
-    return Settings(**data)
+    settings = Settings(**data)
+    # Every camera belongs to the site whose file lists it.
+    for cam in settings.cameras:
+        cam.site = settings.site
+    return settings
 
 
 def _resolve_relative(target: str, site_path: Optional[str | Path]) -> Path:

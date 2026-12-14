@@ -1,0 +1,54 @@
+{
+ "G326": {
+  "identities": 49,
+  "tracklets": 164
+ },
+ "G329": {
+  "identities": 70,
+  "tracklets": 202
+ },
+ "G339": {
+  "identities": 95,
+  "tracklets": 608
+ },
+ "G340": {
+  "identities": 82,
+  "tracklets": 256
+ },
+ "G341": {
+  "identities": 84,
+  "tracklets": 673
+ },
+ "G419": {
+  "identities": 89,
+  "tracklets": 318
+ },
+ "G420": {
+  "identities": 92,
+  "tracklets": 479
+ },
+ "G423": {
+  "identities": 61,
+  "tracklets": 169
+ },
+ "G424": {
+  "identities": 76,
+  "tracklets": 433
+ },
+ "G505": {
+  "identities": 49,
+  "tracklets": 133
+ },
+ "G506": {
+  "identities": 81,
+  "tracklets": 552
+ },
+ "G508": {
+  "identities": 41,
+  "tracklets": 256
+ },
+ "_all_selected_cameras": {
+  "identities": 146,
+  "tracklets": 4243
+ }
+}

@@ -1,0 +1,197 @@
+{
+  "title": "Module 1 anomaly cascade on MEVA site A, and its models on public benchmarks (M2)",
+  "module": "anomaly",
+  "description": "Site A replay of 145 recordings on 12 cameras, 12.08 camera hours at 5 frames per second. MEVA site A has no labelled fall or abandoned package, so the first table is the alert rate on ordinary footage, where every anomaly alert is a false alarm unless a labelled event explains it, and the second table checks each Tier 1 object flag against labelled object activities on the same camera within 30 s. Event precision and recall of the models come from their public benchmarks in the third table.",
+  "source": "runs/kaggle/site-replay-meva-a-agent-sana/output (agent Qwen/Qwen3-8B), truth configs/meva/site_a/activities.jsonl",
+  "tables": [
+    {
+      "title": "Cascade on site A, counts and rate per camera hour",
+      "columns": [
+        "Stage",
+        "Count",
+        "Per camera hour",
+        "Note"
+      ],
+      "rows": [
+        [
+          "Tier 1 flags, all kinds",
+          10,
+          0.828,
+          "abandoned_object 10"
+        ],
+        [
+          "Tier 1 fall flags",
+          0,
+          0.0,
+          "the Tier 1 fall rule needs a fast drop from upright to lying; site A has no labelled fall"
+        ],
+        [
+          "Tier 2 confirmed at once",
+          0,
+          0.0,
+          ""
+        ],
+        [
+          "Tier 2 closed as normal",
+          0,
+          0.0,
+          ""
+        ],
+        [
+          "Tier 2 escalated to the agent",
+          10,
+          0.828,
+          "Tier 2 always escalates an abandoned object: whether a departed owner matters is a question for Module 2 and the agent"
+        ],
+        [
+          "Agent verdict abnormal",
+          5,
+          0.414,
+          ""
+        ],
+        [
+          "Agent verdict insufficient (abstained)",
+          5,
+          0.414,
+          ""
+        ],
+        [
+          "Anomaly alerts raised",
+          5,
+          0.414,
+          "G506 1, G508 4"
+        ],
+        [
+          "Camera health alerts raised (not anomalies)",
+          68,
+          5.627,
+          "default-frozen 68"
+        ]
+      ]
+    },
+    {
+      "title": "Tier 1 object flags against labelled object activities",
+      "columns": [
+        "Event",
+        "Camera",
+        "Agent verdict",
+        "Labelled object activity nearby"
+      ],
+      "rows": [
+        [
+          "ev-ef9542d24de6",
+          "G506",
+          "insufficient",
+          "person_picks_up_object"
+        ],
+        [
+          "ev-53d84435bd1e",
+          "G506",
+          "insufficient",
+          "none"
+        ],
+        [
+          "ev-dac9657787cc",
+          "G508",
+          "abnormal",
+          "none"
+        ],
+        [
+          "ev-8eb6979b4852",
+          "G506",
+          "insufficient",
+          "none"
+        ],
+        [
+          "ev-25429879c26f",
+          "G506",
+          "abnormal",
+          "none"
+        ],
+        [
+          "ev-bafbb1fcc2cc",
+          "G508",
+          "abnormal",
+          "person_puts_down_object"
+        ],
+        [
+          "ev-ea00396d25b8",
+          "G508",
+          "abnormal",
+          "person_puts_down_object"
+        ],
+        [
+          "ev-6885bc9a3bb3",
+          "G508",
+          "abnormal",
+          "none"
+        ],
+        [
+          "ev-56b0ff54996c",
+          "G508",
+          "insufficient",
+          "none"
+        ],
+        [
+          "ev-e0200a2c8a77",
+          "G339",
+          "insufficient",
+          "none"
+        ]
+      ]
+    },
+    {
+      "title": "Models on their public benchmarks (from results/components.json)",
+      "columns": [
+        "Task",
+        "Model",
+        "Benchmark",
+        "Metric",
+        "Paper",
+        "Ours"
+      ],
+      "rows": [
+        [
+          "C8",
+          "Fall classifier on RTMPose window features, version 3 (production)",
+          "Le2i, OmniFall cross view test (Home_01 and Home_02, 60 videos, 37 with a fall), one alarm decision per video",
+          "Fall F1",
+          0.96,
+          0.7869
+        ],
+        [
+          "C8",
+          "Fall classifier on YOLO11 pose window features, version 2",
+          "Le2i, OmniFall cross view test (Home_01 and Home_02, 60 videos, 37 with a fall), one alarm decision per video",
+          "Fall F1",
+          0.96,
+          0.8116
+        ],
+        [
+          "C7",
+          "Attribute based VAD (Reiss and Hoshen), the authors' code and precomputed representations, tag research",
+          "CUHK Avenue, 21 test videos, 15,324 frames, frame level AUROC",
+          "Micro AUC",
+          0.937,
+          0.9333
+        ],
+        [
+          "C7",
+          "Attribute based VAD (Reiss and Hoshen), reimplemented from the paper with open licence parts (Mask R-CNN, RAFT, keypoint R-CNN, CLIP ViT-B/16), tag product",
+          "CUHK Avenue, 21 test videos, 15,324 frames, frame level AUROC",
+          "Micro AUC",
+          0.857,
+          0.7861
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "3 of 10 object flags have a labelled put down, pick up or hand over on the same camera nearby; 2 of the 5 flags the agent called abnormal do. A labelled put down is not an abandonment, so neither count is a true positive rate.",
+    "The fall model (C8) runs only at Tier 2 on a Tier 1 fall flag. Site A raised no fall flag, so the fall model did not run and its bundle cannot change these site A numbers; its precision and recall are the Le2i row.",
+    "The video anomaly model (C7) is not yet a runtime bundle, so Tier 1 on site A is the object and fall rules only; its Avenue numbers are listed for both the research and the open licence versions.",
+    "Camera health alerts are counted apart: they report frozen or missing feeds, not behaviour. The frozen alerts of this replay were false: every one fell inside a recording whose picture was live, because the frozen check took a change below 0.25 grey levels a second as still, and quiet scenes in compressed video change less than that. The threshold is now 0.01, below every live second measured on site A, so a new replay will not raise them."
+  ],
+  "run_id": "20261213T141630Z-tables-963cf2",
+  "code_commit": "31ce24c"
+}

@@ -69,6 +69,12 @@ class _Segment:
     tentative: Optional[dict] = None
     last_label_ts: float = 0.0
     prev_tracklet: Optional[str] = None  # the chunk this one continues, when a long stay was cut
+    # The last gait vector a live label computed and how many keypoint frames it used (see finalize).
+    live_gait: Optional[np.ndarray] = None
+    live_gait_n: int = 0
+    # Usable faces seen on this segment: their summed unit vectors and detector scores.
+    face_sum: Optional[np.ndarray] = None
+    face_scores: list[float] = field(default_factory=list)
 
     @property
     def tracklet_id(self) -> str:
@@ -124,11 +130,13 @@ class TrackletBuilder:
         self.seg_counter[key] += 1
         return _Segment(o.camera_id, o.local_track_id, self.seg_counter[key], o.frame_idx, o.ts, o.ts, prev_tracklet=prev_tracklet)
 
-    def update(self, obs: list[Observation], crops: list[np.ndarray], embs) -> list[_Segment]:
+    def update(self, obs: list[Observation], crops: list[np.ndarray], embs, faces=None) -> list[_Segment]:
         """Add one frame's observations. Returns segments that the purity check just closed.
 
         ``embs[i]`` may be None for a person whose appearance was not embedded on this frame; the
-        box and keypoints are still recorded, and the appearance steps skip that frame.
+        box and keypoints are still recorded, and the appearance steps skip that frame. ``faces[i]``
+        is a (unit vector, detector score) pair when the face channel saw person ``i`` on this
+        frame, and None otherwise.
         """
         closed: list[_Segment] = []
         occ = occlusion_ratios(obs) if obs else []
@@ -145,7 +153,7 @@ class TrackletBuilder:
                 seg = self._new_segment(o, prev_tracklet=seg.tracklet_id)
                 self.active[key] = seg
             e = embs[i]
-            clean = occ[i] < 0.25
+            clean = occ[i] < self.cfg.clean_max_occlusion
             # A track swap needs another person close by to swap with. A lone person who falls, sits
             # or bends changes appearance abruptly too, and cutting that track lost their id.
             if e is not None and clean and seg.clean_n >= 3 and _has_neighbour(obs, i):
@@ -168,6 +176,12 @@ class TrackletBuilder:
             seg.kps.append(np.array(o.keypoints, np.float32) if o.keypoints is not None else None)
             if o.gt_identity:
                 seg.gts[o.gt_identity] += 1
+            f = faces[i] if faces is not None else None
+            # A face is used only when it is clearly a face and the person is not overlapped, since
+            # the face of a neighbour can sit inside an overlapped box.
+            if f is not None and clean and f[1] >= self.cfg.face_min_score:
+                seg.face_sum = f[0].astype(np.float32) if seg.face_sum is None else seg.face_sum + f[0]
+                seg.face_scores.append(float(f[1]))
             if clean and e is not None:
                 seg.clean_emb_sum = e.copy() if seg.clean_emb_sum is None else seg.clean_emb_sum + e
                 seg.clean_n += 1
@@ -197,8 +211,15 @@ class TrackletBuilder:
         self.active.clear()
         return out
 
-    def finalize(self, seg: _Segment) -> Optional[TrackletData]:
-        """Turn a segment into a tracklet with aggregated appearance and gait. None if too short."""
+    def finalize(self, seg: _Segment, live: bool = False) -> Optional[TrackletData]:
+        """Turn a segment into a tracklet with aggregated appearance and gait. None if too short.
+
+        ``live`` is the provisional label of a person still in view, refreshed every second. The
+        gait model then runs again only once the keypoint sequence has grown by half since its last
+        run, and the vector from that run is reused in between. Without this the gait model ran
+        over the whole growing sequence every second for every open track, which made a CPU replay
+        of site A take days. The final decision (``live`` false) always encodes the full sequence.
+        """
         if seg.clean_n < self.min_clean or not seg.kept_emb:
             return None
         q = np.array(seg.kept_q, np.float32) + 1e-3
@@ -214,7 +235,12 @@ class TrackletBuilder:
             walking = int(walking_mask(seq).sum())
             conf = float(np.mean(seq[:, :, 2]))
             if walking >= self.cfg.gait_min_walking_frames and conf >= self.cfg.gait_min_keypoint_conf:
-                gait_vec = self.gait.encode(valid, self.fps)
+                if live and seg.live_gait is not None and len(valid) < 1.5 * seg.live_gait_n:
+                    gait_vec = seg.live_gait
+                else:
+                    gait_vec = self.gait.encode(valid, self.fps)
+                    if live:
+                        seg.live_gait, seg.live_gait_n = gait_vec, len(valid)
                 if gait_vec is not None:
                     gait_rel = float(min(1.0, walking / (2.0 * self.cfg.gait_min_walking_frames)) * min(1.0, conf / 0.7))
         quality = crop_quality(seg.boxes)
@@ -231,8 +257,14 @@ class TrackletBuilder:
             visibility=visibility,
             walking_frames=walking,
             gt_identity=gt,
-            attributes={"crop_quality": round(quality, 3), **({"gt_purity": round(seg.gts.most_common(1)[0][1] / max(1, sum(seg.gts.values())), 3)} if seg.gts else {})},
+            attributes={"crop_quality": round(quality, 3), "faces_seen": len(seg.face_scores), **({"gt_purity": round(seg.gts.most_common(1)[0][1] / max(1, sum(seg.gts.values())), 3)} if seg.gts else {})},
         )
+        face_vec, face_rel = None, 0.0
+        if seg.face_sum is not None and len(seg.face_scores) >= self.cfg.face_min_count:
+            face_vec = l2n(seg.face_sum)
+            # Trust grows with the number of faces seen, up to twice the minimum, and with how sure
+            # the face detector was about them.
+            face_rel = float(min(1.0, len(seg.face_scores) / (2.0 * self.cfg.face_min_count)) * min(1.0, np.mean(seg.face_scores)))
         crops = list(seg.kept_crops)
         if seg.best_crop is not None:
             crops = [seg.best_crop] + [c for c in crops if c is not seg.best_crop]
@@ -246,4 +278,6 @@ class TrackletBuilder:
             keypoints=seg.kps,
             boxes=seg.boxes,
             timestamps=seg.ts,
+            face=face_vec,
+            face_reliability=face_rel,
         )

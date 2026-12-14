@@ -12,12 +12,18 @@ stand-ins, and what to build next.
    of the tree (relative path, size, mtime) before and after a run, and reports any difference.
 2. Retention, cleanup and cache jobs operate on the work area only. They reject any path under
    the footage root, and a test proves it.
-3. No footage, frame, crop or text derived from campus footage goes to any external service,
-   cloud model or general API. Campus data trains only on the lab workstation. Kaggle and Hugging
-   Face are for public data only. A site file declares `data_class: campus` or `public`; the
-   default is `campus`, and on a campus site the agent refuses every model host outside the lab
-   network (`parallax.orchestrator.llm.check_egress`).
-4. No face recognition, no names, only pseudonymous ids. No emotion or intent inference.
+3. Campus footage, frames and crops, people included, may be used in visual and design work:
+   3D site views, prototypes, the frontend, artifacts and shareable pages (team decision,
+   8 December 2026). Apart from that, no footage, frame, crop or text derived from campus
+   footage goes to an external model, training service or general API.
+   Campus data trains only on the lab workstation. Kaggle and Hugging Face are for public data only.
+   A site file declares `data_class: campus` or `public`; the default is `campus`, and on a campus site the agent refuses every model host outside the lab
+   network (`parallax.orchestrator.llm.check_egress`). Alert push through Firebase is allowed on a
+   campus site only as a content-free notification: a fixed message and the alert id (team decision,
+   7 December 2026).
+4. Face recognition is allowed as an identity channel (team decision, 6 December 2026). Identities stay
+   pseudonymous (P17) everywhere in the platform; any mapping to real names stays on the lab machine.
+   No emotion or intent inference.
 5. Never commit datasets, footage of real people, weights, evidence crops or API keys.
 6. Never report scripted planner output, synthetic footage numbers or stand-in model numbers as
    results.
@@ -58,7 +64,8 @@ Fixed decisions (do not change without the team):
   research only datasets are never redistributed. Keeping the tags is what lets the platform
   become a product later by swapping the few research components.
 - Cameras do not overlap. Two sites: SEECS and an Islamic institute (held out for transfer).
-- No face recognition, no names, pseudonymous ids such as P17. No emotion or intent inference.
+- Face recognition is one channel of Module 2 (decision of 6 December 2026); ids stay pseudonymous such as P17.
+  No emotion or intent inference. Attire is a search attribute and an evaluation slice, never an alert rule.
 - Three-tier cascade: Tier 1 on every frame, Tier 2 specialist second look on flagged clips
   only (confident harm alerts at once), Tier 3 reasoning agent only for uncertain cases and
   operator questions.
@@ -75,7 +82,7 @@ Fixed decisions (do not change without the team):
   names are not trusted for time; the footage index (`parallax data index`) records each video's
   start time, where it came from, and a per-camera clock offset.
 - Guardrails run in code: budgets, a confirmed harm is never downgraded, every sentence cites
-  verified evidence, frames never leave the lab network.
+  verified evidence, the agent never sends frames to a model host outside the lab network.
 - Replay comes from the hash-chained log, not from model determinism.
 - The activity log replaced the old attendance module: a summary per camera per window plus one
   entry per person, each linked to its frame.
@@ -138,7 +145,8 @@ by registering a bundle or switching a config value, with no code change elsewhe
 - Agent: when no local model is reachable, `ScriptedPlanner` runs the loop and every case says
   `scripted-offline-planner`. It is not the reasoning agent and must never be reported as agent
   results.
-- Database: SQLite in development until the PostgreSQL with pgvector stack (plan task 2.4).
+- Database: SQLite is the default for development and tests. PostgreSQL with pgvector is ready
+  (`store.url: postgresql://...`, schema by Alembic) and the suite passes on both.
 
 ## Commands
 
@@ -164,6 +172,12 @@ For the reasoning model, run an OpenAI-compatible server on the workstation (for
 `agent.vlm_base_url`. A hosted API (`anthropic`, `groq`) works only on a `data_class: public`
 site, as an experiment.
 
+## Work log (from the project owner, strict)
+
+Every finished task gets an entry in `worklog.md` at the repository root, in the same commit as the
+task: date and time, task name, and two or three plain sentences in conceptual terms (what the problem
+was and what was done about it), the way you would explain it to the owner. No line by line code detail.
+
 ## Writing and code conventions (from the project owner, strict)
 
 - Never use em dashes or en dashes anywhere: code, comments, docs, UI text, commit messages.
@@ -176,6 +190,9 @@ site, as an experiment.
 - Do not commit datasets, footage of real people, weights, evidence crops or API keys.
 
 ## Next work, in priority order
+
+Phase A (from 7 December 2026) is defined in `docs/mvp/PHASE_A_SPEC.md`. It takes priority over the
+list below wherever they differ; read it after this file.
 
 `docs/IMPLEMENTATION_PLAN.md` is the authoritative task list (phases 0 to 4, each task with its
 acceptance test, one commit per task). The items below are the model and data work inside it.
@@ -191,8 +208,8 @@ acceptance test, one commit per task). The items below are the model and data wo
    normalised keypoints) and check keypoint shift between RTMPose and its training data.
 4. Sana: add the Module 1 export cell to the v3 notebook so `anomaly/fall` and
    `anomaly/aggression` arrive as bundles; port the aggression branch into `AnomalyModule`.
-5. Furqan: export the IRRA-style matcher as `search/text_image`; move the store to PostgreSQL
-   with pgvector (`Store.search` is the only place that changes); Firebase push for alerts.
+5. Furqan: export the IRRA-style matcher as `search/text_image`; Firebase push for alerts. The
+   store already runs on PostgreSQL with pgvector (Phase A F4).
 6. Run the agent with the local Qwen3 model and measure evidential soundness, abstention effect
    and replay on the orchestrator suite; compare with the scripted planner. A hosted model on
    public data is an optional ablation for paper P3.

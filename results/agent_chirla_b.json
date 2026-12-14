@@ -1,0 +1,65 @@
+{
+  "title": "Reasoning agent on CHIRLA site B with the local model (C10)",
+  "module": "orchestrator",
+  "description": "Qwen/Qwen3-8B served by vLLM 0.8.5 on a Kaggle GPU (Hermes tool parser, deepseek_r1 reasoning parser), run over the site B replay (6 recordings, 3 cameras, public CHIRLA data). Every case names Qwen/Qwen3-8B; none fell back to the scripted planner, and no model request failed. Evidential soundness is the share of kept explanation sentences that cite only verified claims, measured after the guardrail; the guardrail removed nothing in this run. Replay: cases re-run from the hash-chained log alone.",
+  "source": "Kaggle kernel sanakhitran/site-replay-chirla-b-agent (code commit 164a27e), inputs from dataset sanakhitran/chirla-b-replay-inputs, outputs in runs/kaggle/site-replay-chirla-b-agent/output, 13 December 2026",
+  "tables": [
+    {
+      "title": "One run of the site B replay",
+      "columns": [
+        "Measure",
+        "Value"
+      ],
+      "rows": [
+        [
+          "Agent cases (uncertain events escalated from Tier 2)",
+          3
+        ],
+        [
+          "Cases decided by the local model",
+          "3 of 3"
+        ],
+        [
+          "Model requests / failed requests",
+          "12 / 0"
+        ],
+        [
+          "Tool calls",
+          11
+        ],
+        [
+          "Verdicts",
+          "1 abnormal, 2 insufficient"
+        ],
+        [
+          "Abstention (insufficient) rate",
+          0.667
+        ],
+        [
+          "Explanation sentences kept",
+          3
+        ],
+        [
+          "Sentences removed by the guardrail",
+          0
+        ],
+        [
+          "Evidential soundness of kept sentences",
+          1.0
+        ],
+        [
+          "Cases replayed exactly",
+          "3 of 3"
+        ]
+      ]
+    }
+  ],
+  "notes": [
+    "Three cases is a small sample; the rates above are counts of three and carry no confidence beyond that.",
+    "All three escalated events are abandoned object flags whose Tier 2 is the owner departed rule, not a trained specialist. The fall model, the text to image search model and PostgreSQL were stand-ins inside the kernel and were logged as such; none of them is called by the agent on these cases.",
+    "In two cases Tier 2 reports the owner as known while the agent finds the owner's identity unresolved from verified claims; the agent abstained in one and called the other abnormal at medium severity. Whether those verdicts are right has not been checked against labels.",
+    "The site B row of the evaluation table (results/eval_chirla_b.json) still skips the orchestrator suite, because the laptop store holds only the scripted planner's cases; this file is the agent measure for site B."
+  ],
+  "run_id": "kaggle sanakhitran/site-replay-chirla-b-agent",
+  "code_commit": "164a27e"
+}

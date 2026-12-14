@@ -22,6 +22,7 @@ import cv2
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
+from parallax.api import auth as A
 from parallax.api.auth import requirer, session_for
 from parallax.core.privacy import blur_heads
 from parallax.pipelines.annotation import review_service as rs
@@ -70,6 +71,8 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
         """Camera and absolute start and end time of a clip item's window in the recording."""
         import datetime as _dt
 
+        from parallax.core.sitetime import to_ts
+
         camera = clip_camera(item_id)
         cams = [c for c in ctx.settings.cameras if c.camera_id == camera and "://" not in c.source]
         if not cams:
@@ -77,7 +80,7 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
         from pathlib import Path as _P
 
         cam = next((c for c in cams if _P(c.source).stem == ref.get("video_id")), cams[0])
-        base = _dt.datetime.fromisoformat(str(cam.start_time)).timestamp() + cam.clock_offset_s
+        base = to_ts(_dt.datetime.fromisoformat(str(cam.start_time))) + cam.clock_offset_s
         return cam.camera_id, base + float(ref.get("start_s") or 0.0), base + float(ref["end_s"])
 
     def media(item_id: str) -> list[dict[str, Any]]:
@@ -164,7 +167,7 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
 
         tasks = [{"name": n, "awaiting": len(items_of(ctx, n, "awaiting_review"))} for n in sorted(task_specs)]
         annotators = sorted(u["pseudonym"] for u in ctx.store.query("user", limit=100_000)
-                            if "annotator" in (u.get("roles") or []) and u.get("status", "active") == "active")
+                            if "annotator" in A.roles_on(u, ctx.settings.site) and u.get("status", "active") == "active")
         return {"tasks": [t for t in tasks if t["awaiting"] > 0], "annotators": annotators}
 
     @router.post("/annotate/study")
@@ -179,7 +182,7 @@ def annotation_router(ctx: Any, specs: Optional[dict[str, LabelTaskSpec]] = None
             raise HTTPException(status_code=400, detail=f"Choose at least one known task. Unknown: {unknown}")
         if not annotators:
             raise HTTPException(status_code=400, detail="Choose at least one annotator.")
-        have = {u["pseudonym"] for u in ctx.store.query("user", limit=100_000) if "annotator" in (u.get("roles") or [])}
+        have = {u["pseudonym"] for u in ctx.store.query("user", limit=100_000) if "annotator" in A.roles_on(u, ctx.settings.site)}
         if [a for a in annotators if a not in have]:
             raise HTTPException(status_code=400, detail="Every chosen account must have the annotator role.")
         try:

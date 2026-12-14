@@ -74,7 +74,7 @@ def test_same_seed_same_queue_and_the_public_doc_has_no_reasons(queued):
     b = build_queue(ctx, [spec], size=100, seed=3, name="b")
     assert a["item_ids"] == b["item_ids"]
     public = ctx.store.get("review_queue", a["queue_id"])
-    assert set(public) == {"queue_id", "name", "tasks", "item_ids", "seed", "created_at"}
+    assert set(public) == {"queue_id", "name", "tasks", "item_ids", "seed", "created_at", "site_id"}
     assert "gold" not in json.dumps(public)
 
 

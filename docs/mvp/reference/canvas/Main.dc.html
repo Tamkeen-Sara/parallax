@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Monitor live</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#47524a}
+a{color:#6e1f2e}a:hover{color:#4a1520}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes walk{from{stroke-dashoffset:60}to{stroke-dashoffset:0}}
+.rise{animation:rise .32s ease-out both}
+.live{animation:pulse 1.6s ease-in-out infinite}
+.path{stroke-dasharray:4 6;animation:walk 2.4s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1120px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #2a2622; background: #47524a">
+
+<nav aria-label="Areas" style="flex: 1 1 220px; max-width: 232px; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; color: #e9eee8; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f4eee2" stroke-width="1.8" aria-hidden="true"><path d="M3 20 12 4l9 16"/><path d="M7.5 20 12 12l4.5 8"/></svg><span style="font-family: 'Source Serif 4', serif; font-size: 20px; font-weight: 600">Parallax</span></div>
+<a href="#" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 8px; background: #6e1f2e; color: #fbf7ee; text-decoration: none; font-weight: 600; font-size: 15px">Monitor <span style="font-size: 12px; background: #fbf7ee; color: #6e1f2e; border-radius: 99px; padding: 1px 8px">3</span></a>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 8px 14px; font-size: 14px">
+<a href="#" style="color: #fbf7ee; text-decoration: none; padding: 6px 10px; border-left: 2px solid #f2d29b">Live</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Alerts</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Site in 3D</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Cameras</a>
+</div>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; color: #e9eee8; text-decoration: none; font-size: 15px">Investigate</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; color: #e9eee8; text-decoration: none; font-size: 15px">Insights</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; color: #e9eee8; text-decoration: none; font-size: 15px">Label</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; color: #e9eee8; text-decoration: none; font-size: 15px">Admin</a>
+<div style="margin-top: auto; padding: 14px 12px; font-size: 12px; color: #b9c3b8; line-height: 1.5">Site A, MEVA, public data. 12 cameras, all models real.</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; background: #f4eee2; border-radius: 18px 0 0 18px; display: flex; flex-direction: column">
+
+<header style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 28px; border-bottom: 1px solid #d5ccbb">
+<label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6b665d">Site <select style="font: inherit; font-size: 14px; color: #2a2622; padding: 6px 10px; border: 1px solid #d5ccbb; border-radius: 8px; background: #fbf7ee"><option>meva_a, Muscatatuck campus</option><option>chirla_b, office</option></select></label>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6b665d">Camera <select style="font: inherit; font-size: 14px; color: #2a2622; padding: 6px 10px; border: 1px solid #d5ccbb; border-radius: 8px; background: #fbf7ee"><option>All cameras</option></select></label>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #6b665d; display: flex; align-items: center; gap: 6px"><span class="live" style="width: 8px; height: 8px; border-radius: 50%; background: #2e6a45"></span>Footage 2018-03-07 11:42:18</span>
+<button aria-label="Account menu" style="margin-left: auto; display: flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; font-size: 14px; color: #2a2622; cursor: pointer; min-height: 44px"><span style="width: 32px; height: 32px; border-radius: 50%; background: #6e1f2e; color: #fbf7ee; display: grid; place-items: center; font-size: 13px; font-weight: 600">TA</span>tamkeen</button>
+</header>
+
+<div style="padding: 24px 28px 32px; display: flex; flex-direction: column; gap: 20px">
+<div class="rise" style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px">
+<h1 style="margin: 0; font-family: 'Source Serif 4', serif; font-size: 34px; line-height: 1.1">Live</h1>
+<p style="margin: 0; color: #6b665d; font-size: 15px">What every camera sees now, who is in view, and what needs a decision.</p>
+</div>
+
+<div class="rise" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; animation-delay: .05s">
+<div style="background: #6e1f2e; color: #fbf7ee; border-radius: 12px; padding: 14px 16px"><div style="font-size: 30px; font-family: 'Source Serif 4', serif; font-weight: 600">1</div><div style="font-size: 13px; opacity: .85">Critical alert open</div></div>
+<div style="background: #fbf7ee; border-radius: 12px; padding: 14px 16px"><div style="font-size: 30px; font-family: 'Source Serif 4', serif; font-weight: 600">2</div><div style="font-size: 13px; color: #6b665d">Waiting for acknowledgement</div></div>
+<div style="background: #fbf7ee; border-radius: 12px; padding: 14px 16px"><div style="font-size: 30px; font-family: 'Source Serif 4', serif; font-weight: 600">37</div><div style="font-size: 13px; color: #6b665d">People in view</div></div>
+<div style="background: #fbf7ee; border-radius: 12px; padding: 14px 16px"><div style="font-size: 30px; font-family: 'Source Serif 4', serif; font-weight: 600">12 of 12</div><div style="font-size: 13px; color: #6b665d">Cameras healthy</div></div>
+<div style="background: #fbf7ee; border-radius: 12px; padding: 14px 16px"><div style="font-size: 30px; font-family: 'Source Serif 4', serif; font-weight: 600">4</div><div style="font-size: 13px; color: #6b665d">Unknown people now</div></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+<section class="rise" aria-label="Site in 3D" style="flex: 3 1 560px; min-width: 0; background: #2f3833; border-radius: 16px; overflow: hidden; position: relative; min-height: 430px; animation-delay: .1s">
+<div style="position: absolute; top: 16px; left: 18px; right: 18px; display: flex; justify-content: space-between; color: #e9eee8; font-size: 13px; z-index: 1"><span style="font-weight: 600; font-size: 15px">Site in 3D</span><span>Drag to orbit. Click a camera to open it.</span></div>
+<svg viewBox="0 0 720 430" role="img" aria-label="Isometric model of the site with cameras, view cones and live tracks" style="width: 100%; height: 100%; position: absolute; inset: 0">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a453f"/><stop offset="1" stop-color="#252c28"/></linearGradient></defs>
+<rect width="720" height="430" fill="url(#g)"/>
+<polygon points="360,90 640,230 360,370 80,230" fill="#47524a" stroke="#5d6a61"/>
+<polygon points="250,175 360,120 440,160 330,215" fill="#f4eee2" opacity=".92"/><polygon points="250,175 330,215 330,245 250,205" fill="#d5ccbb"/><polygon points="330,215 440,160 440,190 330,245" fill="#b9ad97"/>
+<polygon points="430,235 520,190 590,225 500,270" fill="#f4eee2" opacity=".92"/><polygon points="430,235 500,270 500,292 430,257" fill="#d5ccbb"/><polygon points="500,270 590,225 590,247 500,292" fill="#b9ad97"/>
+<polygon points="160,240 230,205 290,235 220,270" fill="#f4eee2" opacity=".92"/><polygon points="160,240 220,270 220,290 160,260" fill="#d5ccbb"/><polygon points="220,270 290,235 290,255 220,290" fill="#b9ad97"/>
+<polygon points="300,280 340,300 400,262 360,244" fill="#f2d29b" opacity=".22"/>
+<polygon points="470,150 520,176 560,150" fill="#f2d29b" opacity=".18"/>
+<polyline class="path" points="190,290 260,300 330,310 400,290 470,290 540,270" fill="none" stroke="#f2d29b" stroke-width="2.5"/>
+<circle cx="540" cy="270" r="6" fill="#f2d29b"/><circle cx="190" cy="290" r="4" fill="#f2d29b" opacity=".6"/>
+<circle cx="310" cy="240" r="5" fill="#8c9a8e"/><circle cx="455" cy="210" r="5" fill="#8c9a8e"/><circle cx="380" cy="320" r="5" fill="#8c9a8e"/>
+<circle class="live" cx="470" cy="248" r="13" fill="none" stroke="#e07a6a" stroke-width="2"/><circle cx="470" cy="248" r="5" fill="#e07a6a"/>
+<g fill="#fbf7ee"><rect x="296" y="276" width="10" height="8" rx="2"/><rect x="466" y="142" width="10" height="8" rx="2"/><rect x="150" y="226" width="10" height="8" rx="2"/><rect x="600" y="222" width="10" height="8" rx="2"/></g>
+</svg>
+<div style="position: absolute; left: 18px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #e9eee8">
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 8px; background: #fbf7ee; border-radius: 2px"></span>Camera</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #8c9a8e"></span>Person</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; border-top: 2px dashed #f2d29b"></span>Followed path, P17</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #e07a6a"></span>Alert</span>
+</div>
+</section>
+
+<aside class="rise" aria-label="Alerts" style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; animation-delay: .15s">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-family: 'Source Serif 4', serif; font-size: 22px">Needs a decision</h2><a href="#" style="font-size: 13px">Alert centre</a></div>
+<article style="background: #fbf7ee; border-radius: 12px; padding: 14px 16px; border: 1px solid #d5ccbb; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 16px">Person down</strong><span style="font-size: 12px; font-weight: 600; color: #fbf7ee; background: #6e1f2e; border-radius: 99px; padding: 2px 10px">Critical</span></div>
+<div style="font-size: 13px; color: #6b665d">Main corridor, camera F10. Anomaly, confirmed by the second look. 40 s ago.</div>
+<div style="display: flex; gap: 8px"><button style="font: inherit; font-size: 14px; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 0; background: #6e1f2e; color: #fbf7ee; cursor: pointer">Acknowledge</button><button style="font: inherit; font-size: 14px; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #d5ccbb; background: transparent; cursor: pointer">Open case</button></div>
+</article>
+<article style="background: #fbf7ee; border-radius: 12px; padding: 14px 16px; border: 1px solid #d5ccbb; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 16px">Watchlist match</strong><span style="font-size: 12px; font-weight: 600; color: #8a5200; background: #f6e6c8; border-radius: 99px; padding: 2px 10px">High</span></div>
+<div style="font-size: 13px; color: #6b665d">P42 seen at the admin entrance. Face and appearance agree. 3 min ago.</div>
+</article>
+<article style="background: #fbf7ee; border-radius: 12px; padding: 14px 16px; border: 1px solid #d5ccbb; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 16px">Loitering, bus stop</strong><span style="font-size: 12px; font-weight: 600; color: #4d6757; background: #e1e8e2; border-radius: 99px; padding: 2px 10px">Medium</span></div>
+<div style="font-size: 13px; color: #6b665d">One person in the zone for 12 min. Movement rule. 6 min ago.</div>
+</article>
+</aside>
+</div>
+
+<section class="rise" aria-label="Cameras" style="display: flex; flex-direction: column; gap: 12px; animation-delay: .2s">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-family: 'Source Serif 4', serif; font-size: 22px">Cameras</h2><span style="font-size: 13px; color: #6b665d">Boxes and ids drawn by the server on the frame it is processing</span></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{cams}}" as="c" hint-placeholder-count="4">
+<figure style="margin: 0; background: #fbf7ee; border-radius: 12px; overflow: hidden; border: 1px solid #d5ccbb">
+<div style="height: 120px; background: #2a2622; position: relative; overflow: hidden"><img src="{{c.img}}" alt="Real frame from camera {{c.id}}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><span style="position: absolute; top: 8px; left: 8px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #fbf7ee; background: rgba(42,38,34,.55); padding: 2px 6px; border-radius: 4px">{{c.id}}</span><span style="position: absolute; left: {{c.bx}}; top: {{c.by}}; width: {{c.bw}}; height: {{c.bh}}; border: 2px solid #f2d29b; border-radius: 3px"></span></div>
+<figcaption style="padding: 10px 12px; display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 600">{{c.name}}</span><span style="color: #6b665d">{{c.n}} in view</span></figcaption>
+</figure>
+</sc-for>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+cams: [
+{ id: 'F10', name: 'Main corridor', n: 3, img: '/_blob/55f1b73b753170e5af1a51d514aaa42d', bx: '55.8%', by: '4.5%', bw: '5.4%', bh: '22.2%' },
+{ id: 'F08', name: 'Entrance 1', n: 9, img: '/_blob/68653de4c25e8711fbc138bfd6015516', bx: '43.8%', by: '13.8%', bw: '11.4%', bh: '54.1%' },
+{ id: 'F09', name: 'Entrance 2', n: 2, img: '/_blob/0023c4d7e0ee683a997408b603902ddd', bx: '45.0%', by: '7.6%', bw: '3.7%', bh: '13.7%' },
+{ id: 'F03', name: 'Classroom 3', n: 23, img: '/_blob/5dac393c510107e883cc76e9930d1fb3', bx: '61.6%', by: '36.8%', bw: '38.3%', bh: '63.2%' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

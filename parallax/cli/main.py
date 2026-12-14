@@ -6,6 +6,8 @@
     parallax train ...             training pipeline (local or Kaggle)
     parallax bundle ...            model bundles and the registry
     parallax eval ...              evaluation suites and the release gate
+    parallax db ...                schema revision of the store (SQLite or PostgreSQL)
+    parallax kaggle ...            run any notebook on Kaggle; publish derived public datasets
 """
 
 from __future__ import annotations
@@ -22,9 +24,11 @@ from parallax.cli.annotate_cmd import annotate_app
 from parallax.cli.campus_cmd import campus_app
 from parallax.cli.data_cmd import data_app
 from parallax.cli.eval_cmd import eval_app
+from parallax.cli.kaggle_cmd import kaggle_app
 from parallax.cli.train_cmd import train_app
 from parallax.cli.users_cmd import users_app
 from parallax.cli.ops_cmd import ops_app
+from parallax.cli.spatial_cmd import spatial_app
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 
@@ -47,59 +51,83 @@ app.add_typer(annotate_app, name="annotate")
 app.add_typer(campus_app, name="campus")
 app.add_typer(users_app, name="users")
 app.add_typer(ops_app, name="ops")
+app.add_typer(kaggle_app, name="kaggle")
+app.add_typer(spatial_app, name="spatial")
 demo_app = typer.Typer(help="Synthetic demo footage, site calibration and a headless end-to-end run.", no_args_is_help=True)
 reid_app = typer.Typer(help="Module 2 utilities.", no_args_is_help=True)
 case_app = typer.Typer(help="Agent cases.", no_args_is_help=True)
 log_app = typer.Typer(help="The hash-chained event log.", no_args_is_help=True)
+db_app = typer.Typer(help="The store database: schema revision and migrations.", no_args_is_help=True)
 app.add_typer(demo_app, name="demo")
 app.add_typer(reid_app, name="reid")
 app.add_typer(case_app, name="case")
 app.add_typer(log_app, name="log")
+app.add_typer(db_app, name="db")
 
 SITE = typer.Option("configs/sites/demo.yaml", "--site", "-s", help="Site configuration file")
 
 
 @app.command()
 def serve(
-    site: str = SITE,
+    sites: list[str] = typer.Option(["configs/sites/demo.yaml"], "--site", "-s", help="Site configuration file; repeat to serve several sites together (the first holds the accounts)"),
     host: str = typer.Option("0.0.0.0", help="Interface to bind"),
     port: int = typer.Option(8000, help="Port"),
-    reset: bool = typer.Option(True, help="Start from an empty store (the registry is kept)"),
+    reset: bool = typer.Option(False, "--reset/--no-reset", help="Start every site from an empty store (the registry and accounts are kept). Off by default: a restart keeps every identity and carries on."),
     live: bool = typer.Option(True, help="Start the live pipeline on startup"),
     speed: float = typer.Option(1.0, help="Playback speed for recorded footage"),
     build: str = typer.Option("", "--build", help="research (any bundle allowed for research) or product (product-tagged bundles only); default from the site file"),
 ) -> None:
-    """Run the live pipeline, the API and the web application."""
+    """Run the live pipeline, the API and the web application for one site or several."""
     import uvicorn
 
-    from parallax.api.app import create_app
+    from parallax.api.multisite import create_multisite_app
+    from parallax.core.bundle import BundleError
     from parallax.core.config import load_settings
     from parallax.core.context import Context
     from parallax.demo.run import calibrate_site, ensure_footage, reset_store
 
-    settings = load_settings(site)
-    ensure_footage(settings)
-    if settings.reid.site_calibration and not Path(settings.reid.site_calibration).exists():
-        typer.echo("No site calibration yet; calibrating Module 2 on the first recording day.")
-        calibrate_site(site)
-    if reset:
-        reset_store(settings)
-    settings.live.speed = speed
-    if build:
-        if build not in ("research", "product"):
-            typer.secho("--build must be research or product", fg=typer.colors.RED, err=True)
-            raise typer.Exit(code=2)
-        settings.build = build  # type: ignore[assignment]
-    ctx = Context.from_settings(settings)
-    from parallax.core.bundle import BundleError
-
+    if build and build not in ("research", "product"):
+        typer.secho("--build must be research or product", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    contexts = []
+    for site in sites:
+        settings = load_settings(site)
+        if live:
+            # Only the live pipeline reads footage; serving a store without it, or a site of records only, needs none.
+            ensure_footage(settings)
+        if settings.reid.site_calibration and not Path(settings.reid.site_calibration).exists():
+            typer.echo(f"No site calibration yet for {settings.site}; calibrating Module 2 on the first recording day.")
+            calibrate_site(site)
+        if reset:
+            reset_store(settings)
+        settings.live.speed = speed
+        if build:
+            settings.build = build  # type: ignore[assignment]
+        contexts.append(Context.from_settings(settings))
     try:
-        app_ = create_app(ctx, start_live=live)
-    except BundleError as e:
+        app_ = create_multisite_app(contexts, start_live=live)
+    except (BundleError, ValueError) as e:
         typer.secho(str(e), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=3)
-    typer.echo(f"Parallax on http://{host}:{port}  (site {settings.site}, {settings.build} build, {len(settings.cameras)} recordings)")
+    for ctx in contexts:
+        s = ctx.settings
+        typer.echo(f"Site {s.site}: {s.build} build, {s.data_class} data, {len(s.cameras)} recordings")
+    typer.echo(f"Parallax on http://{host}:{port}  (add ?site=<site id> to choose a site; the first is the default)")
     uvicorn.run(app_, host=host, port=port, log_level="warning")
+
+
+@app.command("reset")
+def reset_cmd(site: str = SITE, yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation")) -> None:
+    """Delete the site's identities, tracklets, cases, evidence and event log. Accounts are kept."""
+    from parallax.core.config import load_settings
+    from parallax.demo.run import reset_store
+
+    settings = load_settings(site)
+    if not yes and not typer.confirm(f"This deletes every identity, case and event of site '{settings.site}'. Continue?", default=False):
+        typer.echo("Nothing changed.")
+        raise typer.Exit(code=1)
+    reset_store(settings)
+    typer.echo(f"Site '{settings.site}' reset.")
 
 
 @demo_app.command("footage")
@@ -109,6 +137,27 @@ def demo_footage(out: str = typer.Option("data/demo/videos", help="Output folder
 
     for m in generate(out):
         typer.echo(f"{m['camera_id']} day {m['day']}: {m['source']}")
+
+
+@demo_app.command("classes")
+def demo_classes(site: str = typer.Option("configs/sites/demo_classes.yaml", help="Site file of the synthetic classes site"),
+                 week: str = typer.Option("2026-11-30", help="Monday of the synthetic week, on the timetable's clock"),
+                 seed: int = typer.Option(7, help="Seed of the random generator")) -> None:
+    """Write an invented week of classes (timetable, room map and behaviour records) for the classes screen."""
+    from pathlib import Path
+
+    from parallax.core.config import load_settings
+    from parallax.core.context import Context
+    from parallax.demo.classes import build
+    from parallax.demo.run import reset_store
+
+    settings = load_settings(site)
+    if not settings.analytics.synthetic:
+        typer.echo(f"{site} does not set analytics.synthetic: true, so invented records will not be written into it.")
+        raise typer.Exit(code=1)
+    reset_store(settings)
+    counts = build(Context.from_settings(settings), Path(settings.timetable.timetable_file or "data/demo_classes/timetable.csv").parent, week, seed)
+    typer.echo(f"Site '{settings.site}': " + ", ".join(f"{n} {k}" for k, n in counts.items()) + " (all synthetic)")
 
 
 @demo_app.command("run")
@@ -172,6 +221,71 @@ def log_verify(site: str = SITE) -> None:
     from parallax.core.context import Context
 
     typer.echo(json.dumps(Context.load(site).log.verify(), indent=2))
+
+
+@log_app.command("archive")
+def log_archive(site: str = SITE, reason: str = typer.Option(..., "--reason", help="Why the chain is closed, for example where it broke")) -> None:
+    """Close the site's event log unchanged under a new name and start a new chain that names it."""
+    from parallax.core.config import load_settings
+    from parallax.core.eventlog import EventLog
+
+    rec = EventLog(load_settings(site).store.eventlog_path).archive(reason)
+    typer.echo(json.dumps(rec["payload"], indent=2))
+
+
+@log_app.command("digest")
+def log_digest(site: str = SITE) -> None:
+    """Fingerprint of the site's identities and events; two replay runs of the same footage print the same values."""
+    from parallax.core.context import Context
+    from parallax.live.digest import run_digest
+
+    typer.echo(json.dumps(run_digest(Context.load(site).store), indent=2))
+
+
+def _open_store(site: str):
+    from parallax.core.config import load_settings
+    from parallax.core.store import Store
+
+    settings = load_settings(site)
+    return settings, Store(settings.store.url, settings.store.evidence_dir, site_id=settings.site)
+
+
+@db_app.command("upgrade")
+def db_upgrade(site: str = SITE) -> None:
+    """Bring the site's store to the newest schema revision. Opening a store does this too; this
+    command does it ahead of time, for example before a server starts on a new PostgreSQL database."""
+    from parallax.core.migrations import HEAD
+
+    settings, store = _open_store(site)
+    moved = f", {store.migrated} rows moved to site {settings.site}" if store.migrated else ""
+    typer.echo(f"Store of site {settings.site} ({store.engine.dialect.name}) is at revision {store.schema_revision()} (newest {HEAD}){moved}.")
+    store.engine.dispose()
+
+
+@db_app.command("current")
+def db_current(site: str = SITE) -> None:
+    """Print the schema revision of the site's store without changing anything."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from parallax.core.config import load_settings
+    from parallax.core.migrations import HEAD
+    from parallax.core.store import _engine_url
+
+    settings = load_settings(site)
+    url = settings.store.url
+    if url.startswith("sqlite:///") and not Path(url[len("sqlite:///"):]).exists():
+        typer.echo(f"Store of site {settings.site}: no database yet (newest revision {HEAD}).")
+        return
+    engine = create_engine(_engine_url(url))
+    with engine.connect() as conn:
+        tables = inspect(conn).get_table_names()
+        rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar() if "alembic_version" in tables else None
+    engine.dispose()
+    if rev is None:
+        state = "made before migrations; the next open stamps and upgrades it" if "docs" in tables else "empty"
+        typer.echo(f"Store of site {settings.site} ({engine.dialect.name}): {state} (newest revision {HEAD}).")
+    else:
+        typer.echo(f"Store of site {settings.site} ({engine.dialect.name}): revision {rev}{'' if rev == HEAD else f', behind the newest {HEAD}'}.")
 
 
 if __name__ == "__main__":

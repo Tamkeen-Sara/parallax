@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Landing hero in 3D</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#d4a65a}a:hover{color:#f2d29b}</style>
+</helmet>
+<div style="min-height: 900px; background: #081022; color: #ede6d6; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
+<div><h1 style="margin: 0 0 6px; font-family: 'Source Serif 4', serif; font-size: 34px; line-height: 1.1">Landing hero: the real 3D prototype</h1><p style="margin: 0; font-size: 15px; color: #aab0bd">Frames from the working WebGL prototype. This canvas shows stills; open the prototype to see the motion.</p></div>
+<a href="https://claude.ai/artifact/3xKFvArgyF2mNHL4oNoTbE" style="font-weight: 600; font-size: 15px; border: 1px solid #d4a65a; border-radius: 99px; padding: 12px 20px; text-decoration: none">Open the live prototype</a>
+</div>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px">
+<img src="/_blob/7e1e503b97d4e57499b6be20f7cc1c85" alt="Overview: the camera orbits the campus model with floating glass screens of live feeds above it" style="width: 100%; border-radius: 14px; display: block">
+<figcaption style="font-size: 13px; color: #aab0bd">1. Overview: fly-in, slow orbit, glowing cameras sweeping their view cones, people walking with ids, floating glass feeds in an arc.</figcaption>
+</figure>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px">
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><img src="/_blob/15bf5a4528fa609a67e835f6df31d7b6" alt="Live view with camera list, alerts and replay timeline over the site" style="width: 100%; border-radius: 12px; display: block"><figcaption style="font-size: 13px; color: #aab0bd">2. Open the live view: the camera glides down, panels slide in, the timeline scrubs every track.</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><img src="/_blob/48a769c9860f0018550ef9ea758c1b63" alt="Fly-through to one camera with its live feed panel" style="width: 100%; border-radius: 12px; display: block"><figcaption style="font-size: 13px; color: #aab0bd">3. Click a camera: the view flies to it and its live feed opens beside the scene.</figcaption></figure>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1600}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

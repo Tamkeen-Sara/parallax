@@ -100,7 +100,7 @@ class TrainConfig(BaseModel):
 
     datasets: list[DatasetSpec] = Field(default_factory=list)
 
-    backbone: Literal["clip-vit-b16", "tiny-test"] = "clip-vit-b16"
+    backbone: Literal["clip-vit-b16", "tiny-clip-test", "tiny-test"] = "clip-vit-b16"
     backbone_weights: Optional[str] = Field(
         default=None, description="open_clip pretrained tag (default 'openai') or a path to a local checkpoint file"
     )
@@ -120,6 +120,19 @@ class TrainConfig(BaseModel):
     triplet_margin: float = 0.3
     id_loss_weight: float = 1.0
     triplet_loss_weight: float = 1.0
+    prompt_stage: bool = Field(
+        default=False,
+        description=(
+            "Run CLIP-ReID stage one (learned text prompts per identity with both CLIP towers frozen) before training, "
+            "then add stage two's image to text loss. Needs a CLIP backbone"
+        ),
+    )
+    stage1_epochs: int = Field(default=120, description="Stage one epochs over the training images' cached features")
+    stage1_lr: float = 3.5e-4
+    stage1_warmup_epochs: int = 5
+    stage1_batch_size: int = 64
+    prompt_ctx_tokens: int = Field(default=4, description="Learned word vectors per identity in 'A photo of a X X X X person.'")
+    i2t_loss_weight: float = Field(default=1.0, description="Weight of stage two's image to text cross entropy")
     amp: bool = Field(default=True, description="Mixed precision, only used when CUDA is available")
     num_workers: int = 2
     eval_batch_size: int = 128
@@ -155,6 +168,8 @@ class TrainConfig(BaseModel):
     def _check(self) -> "TrainConfig":
         if self.P < 2 or self.K < 2:
             raise ValueError("P and K must both be at least 2, otherwise batch-hard triplet mining has no positives or negatives")
+        if self.prompt_stage and self.backbone == "tiny-test":
+            raise ValueError("prompt_stage needs a CLIP backbone (clip-vit-b16, or tiny-clip-test for tests)")
         return self
 
     # Derived values
@@ -167,6 +182,9 @@ class TrainConfig(BaseModel):
 
     def effective_epochs(self) -> int:
         return min(self.epochs, 10) if self.smoke else self.epochs
+
+    def effective_stage1_epochs(self) -> int:
+        return min(self.stage1_epochs, 3) if self.smoke else self.stage1_epochs
 
     def effective_steps_per_epoch(self, natural: int) -> int:
         cap = self.max_steps_per_epoch

@@ -1,0 +1,6 @@
+# The Phase A sites by id. `parallax eval run --site <id>` and every other command that takes a
+# site accept an id from this list as well as a file path. An evaluation run on a site listed here
+# writes its tables to results/eval_<id>.json and its run id to results/README.md (task A1).
+# Only real sites belong here; the synthetic demo is never recorded as results (CLAUDE.md rule 6).
+meva_a: configs/sites/meva_a.yaml
+chirla_b: configs/sites/chirla.yaml

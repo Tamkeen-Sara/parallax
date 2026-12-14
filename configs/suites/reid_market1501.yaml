@@ -20,6 +20,9 @@ metrics: [rank1, rank5, rank10, mAP, far, frr]
 pass_marks:
   rank1: ">=0.85"
   mAP: ">=0.70"
+pass_mark_reasons:
+  rank1: "The CLIP-ReID recipe on ViT-B/16 is published well above 0.90 Rank-1 on Market-1501; 0.85 allows for the ONNX export and still catches a broken build."
+  mAP: "Same reasoning as Rank-1: 0.70 sits clearly below the published figure but far above an untrained backbone."
 gate: true
 regression_tolerance: 0.01
 tags: [reid, public, short_term]

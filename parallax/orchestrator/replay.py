@@ -15,8 +15,11 @@ from parallax.orchestrator.llm import ReplayClient
 
 
 def replay_case(ctx, case_id: str, orchestrator=None) -> dict[str, Any]:
-    chain = ctx.log.verify()
-    recs = ctx.log.records(case_id=case_id)
+    # A case closed before the log was archived is read from the archived log, and only the part of
+    # that log before any break in its chain counts as intact.
+    found = ctx.log.case_records(case_id)
+    chain = {"ok": found["chain_ok"]}
+    recs = found["records"]
     if not recs:
         return {"ok": False, "reason": f"no log records for {case_id}", "chain_ok": chain["ok"]}
     opened = next((r for r in recs if r["kind"] == "case_open"), None)
@@ -47,7 +50,9 @@ def replay_case(ctx, case_id: str, orchestrator=None) -> dict[str, Any]:
         "original_verdict": original.get("verdict"),
         "replayed_verdict": case.verdict.value if case.verdict else None,
         "explanation_identical": same_expl,
+        **({} if chain["ok"] else {"reason": f"the chain of {found['source']} does not vouch for every record of this case"}),
         "records_checked": len(recs),
+        "log_source": found["source"],
         "model_responses": len(responses),
         "tool_results": len(tools),
     }

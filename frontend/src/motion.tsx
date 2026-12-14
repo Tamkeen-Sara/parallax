@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 
 // Motion helpers. Every animation is short and quiet, and all of them are switched off when the
 // person's system asks for reduced motion (the CSS checks prefers-reduced-motion too).
@@ -44,15 +45,15 @@ export function Reveal({ children, className = "", delay = 0, as: Tag = "div" }:
   );
 }
 
-// Toasts: short confirmations after an action, announced to screen readers.
-type Toast = { id: number; text: string; tone: "ok" | "warn" | "error" };
-const ToastCtx = createContext<(text: string, tone?: Toast["tone"]) => void>(() => undefined);
+// Toasts: short confirmations after an action, and new alerts with a link to them, announced to screen readers.
+type Toast = { id: number; text: string; tone: "ok" | "warn" | "error"; to?: string };
+const ToastCtx = createContext<(text: string, tone?: Toast["tone"], to?: string) => void>(() => undefined);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((text: string, tone: Toast["tone"] = "ok") => {
+  const push = useCallback((text: string, tone: Toast["tone"] = "ok", to?: string) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text, tone }]);
+    setToasts((t) => [...t, { id, text, tone, to }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
   }, []);
   return (
@@ -62,7 +63,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.tone}`}>
             <span className="toast-mark" aria-hidden="true" />
-            {t.text}
+            {t.to ? (
+              <Link to={t.to} onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
+                {t.text}
+              </Link>
+            ) : (
+              t.text
+            )}
           </div>
         ))}
       </div>

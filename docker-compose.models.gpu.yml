@@ -1,0 +1,37 @@
+# Local language models for the campus site on the lab GPU workstation, served by llama.cpp with
+# CUDA. Same models, ports and names as docker-compose.models.yml (the CPU version), so the site
+# file does not change. Needs Docker Desktop with the WSL 2 backend and an NVIDIA driver; check with
+#   docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+#
+#   docker compose -f docker-compose.models.gpu.yml up -d     # both servers
+#   docker compose -f docker-compose.models.gpu.yml down
+#
+# Both listen on localhost only, so campus crops and case text never leave this machine.
+# -ngl 99 puts every layer on the GPU. Together they need about 7 GB of GPU memory, which leaves
+# the rest for RF-DETR, RTMPose and the CLIP-ReID bundle.
+services:
+  vlm:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    command: >
+      -m /models/qwen3-vl-2b/Qwen3-VL-2B-Instruct-Q8_0.gguf
+      --mmproj /models/qwen3-vl-2b/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf
+      --alias qwen3-vl-2b --host 0.0.0.0 --port 8080 -c 4096 -np 1 -ngl 99
+    ports: ["127.0.0.1:8081:8080"]
+    volumes: ["./models:/models:ro"]
+    restart: "no"
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    command: >
+      -m /models/qwen3-4b/Qwen3-4B-Q4_K_M.gguf
+      --alias qwen3-4b --host 0.0.0.0 --port 8080 -c 8192 --jinja -ngl 99
+    ports: ["127.0.0.1:8082:8080"]
+    volumes: ["./models:/models:ro"]
+    restart: "no"
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]

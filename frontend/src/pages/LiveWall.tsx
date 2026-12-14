@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, snapshotUrl, type CameraInfo, type Case, type EventStatus, type LiveMetrics, type ParallaxEvent, type Severity } from "../api";
 import { useSite } from "../cameras";
+import { useSession } from "../session";
 import { CameraFilterNote } from "../components/CameraFilterNote";
 import { Empty, ErrorNote, EventStatusBadge, GidChip, Loading, SeverityBadge } from "../components/ui";
 import { useLive, useLiveTopic, type AlertMessage, type TracksMessage } from "../useLive";
-import { fmtDateTime, humanize } from "../util";
+import { fmtDateTime, fmtShortTime, humanize } from "../util";
 
 interface QueueItem {
   event_id: string;
@@ -92,7 +93,7 @@ export default function LiveWall() {
       <div className="live-main">
         <div className="live-head">
           <h1>Live wall</h1>
-          <span className="muted small">Boxes and identity tags are drawn by the server on each stream.</span>
+          <p className="page-sub">Every camera of the site as the pipeline sees it now. Open a camera for its detail, or filter the wall by class; boxes and identity tags are drawn by the server on each stream.</p>
         </div>
         <CameraFilterNote />
         {hasTimetable && (
@@ -183,6 +184,7 @@ function DeskSummary({ items, cameras, tracks }: { items: QueueItem[] | null; ca
 // are open it says so plainly.
 function AttentionPanel({ queue }: { queue: AlertQueueState }) {
   const { cameraName } = useSite();
+  const { canAct } = useSession();
   const top = (queue.items ?? [])
     .filter(isOpen)
     .sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || b.ts - a.ts)
@@ -225,9 +227,11 @@ function AttentionPanel({ queue }: { queue: AlertQueueState }) {
                 <button type="button" className="btn btn-small" onClick={() => queue.open(i)}>
                   {i.case_id ? "Open case" : "Open event"}
                 </button>
-                <button type="button" className="btn btn-small btn-primary" disabled={queue.busy.has(i.event_id)} onClick={() => void queue.ack(i.event_id)}>
-                  {queue.busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
-                </button>
+                {canAct ? (
+                  <button type="button" className="btn btn-small btn-primary" disabled={queue.busy.has(i.event_id)} onClick={() => void queue.ack(i.event_id)}>
+                    {queue.busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
+                  </button>
+                ) : null}
               </div>
             </article>
           ))}
@@ -252,7 +256,7 @@ function AlertTimeline({ items }: { items: QueueItem[] | null }) {
   });
   const max = Math.max(1, ...buckets.map((b) => b.n));
   const total = buckets.reduce((n, b) => n + b.n, 0);
-  const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const clock = fmtShortTime;
   return (
     <section className="timeline" aria-label="Alerts in the last hour">
       <div className="timeline-head">
@@ -300,16 +304,21 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   const [attempt, setAttempt] = useState(0);
   const people = live?.tracks.length ?? 0;
   const shownFps = typeof fps === "number" ? fps : cam.fps;
-  // With no live feed the tile plays the newest stored evidence clip of the camera, if there is one.
+  // The tile always shows the frame the server processed, and the time printed under it is the
+  // server's footage time for that frame. A reload or a second browser shows the same moment.
+  const frameTs = live?.ts ?? cam.frame_ts ?? null;
+  // A stored evidence clip plays only when asked for, and is labelled as stored, never as live.
   const [clip, setClip] = useState<string | null>(null);
+  const [clipOpen, setClipOpen] = useState(false);
   useEffect(() => {
+    setClipOpen(false);
     if (cam.running) {
       setClip(null);
       return;
     }
     api
       .playback(cam.camera_id)
-      .then((r) => setClip(r.url))
+      .then((r) => setClip(r?.url ?? null))
       .catch(() => setClip(null));
   }, [cam.camera_id, cam.running]);
 
@@ -326,23 +335,28 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
   return (
     <figure className="tile">
       <div className="tile-frame">
-        {clip ? (
-          <video className="tile-clip" src={clip} autoPlay loop muted playsInline preload="auto" onCanPlay={(e) => void e.currentTarget.play().catch(() => undefined)} controls aria-label={`Stored evidence clip of ${cam.name}`} />
+        {clip && clipOpen ? (
+          <video className="tile-clip" src={clip} autoPlay muted playsInline preload="auto" controls aria-label={`Stored evidence clip of ${cam.name}, not live`} />
         ) : failed ? (
           <div className="tile-nosignal">
             <span>No signal</span>
             <span className="muted small">Retrying the stream</span>
           </div>
         ) : (
-          <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`Live view of ${cam.name}`} onError={() => setFailed(true)} />
+          <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`${cam.running ? "Live view" : "Last processed frame"} of ${cam.name}`} onError={() => setFailed(true)} />
         )}
         <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
-          {cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : clip ? "Evidence clip" : "Stopped"}
+          {clip && clipOpen ? "Stored clip" : cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}
         </span>
       </div>
       <figcaption>
-        <span className="tile-name">{cam.name}</span>
+        <Link className="tile-name" to={`/monitor/cameras/${encodeURIComponent(cam.camera_id)}`} title="Open this camera's page">
+          {cam.name}
+        </Link>
         <span className="tile-loc">{cam.room ? `${cam.room}${cam.room_kind === "classroom" ? "" : ` (${cam.room_kind})`}` : cam.location || cam.camera_id}</span>
+        <span className="tile-time num" title="Footage time of the frame shown, from the server">
+          {frameTs ? `Frame ${fmtDateTime(frameTs)}` : "No frame yet"}
+        </span>
         {cam.room && (
           <span className={`tile-session ${cam.session ? "on" : ""}`} title={cam.session ? `${cam.session.course_title || cam.session.course_code}, ${cam.session.start} to ${cam.session.end}` : "Nothing is timetabled here now"}>
             {cam.session ? `${cam.session.label} ${cam.session.start} to ${cam.session.end}` : "No class now"}
@@ -351,6 +365,11 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
         <span className="tile-count" title="People tracked in the latest frame">
           {people} in view
         </span>
+        {clip && !cam.running && (
+          <button type="button" className="tile-clip-toggle" onClick={() => setClipOpen((o) => !o)}>
+            {clipOpen ? "Back to the last processed frame" : "Play the stored evidence clip"}
+          </button>
+        )}
       </figcaption>
     </figure>
   );
@@ -507,7 +526,7 @@ function useAlertQueue(): AlertQueueState {
     }
   };
 
-  const open = (i: QueueItem) => navigate(i.case_id ? `/cases/${encodeURIComponent(i.case_id)}` : `/events/${encodeURIComponent(i.event_id)}`);
+  const open = (i: QueueItem) => navigate(i.case_id ? `/investigate/cases/${encodeURIComponent(i.case_id)}` : `/investigate/events/${encodeURIComponent(i.event_id)}`);
 
   return { items, error, ackErr, busy, load, ack, open };
 }
@@ -517,6 +536,7 @@ const QUEUE_PAGE = 20;
 
 function AlertQueue({ queue }: { queue: AlertQueueState }) {
   const { cameraName } = useSite();
+  const { canAct } = useSession();
   const { items, error, ackErr, busy, load, ack, open } = queue;
   const [filter, setFilter] = useState<"open" | "all">("open");
   const [limit, setLimit] = useState(QUEUE_PAGE);
@@ -577,7 +597,7 @@ function AlertQueue({ queue }: { queue: AlertQueueState }) {
               <div className="qi-actions">
                 {i.acked_by ? (
                   <span className="acked-by">Acknowledged by {i.acked_by}</span>
-                ) : (
+                ) : !canAct ? null : (
                   <button type="button" className="btn btn-small" disabled={busy.has(i.event_id)} onClick={() => ack(i.event_id)}>
                     {busy.has(i.event_id) ? "Acknowledging" : "Acknowledge"}
                   </button>

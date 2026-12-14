@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Three themes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; padding: 40px; background: #f7f3ea; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #2a2622; display: flex; flex-direction: column; gap: 20px">
+<div><h1 style="margin: 0 0 6px; font-family: 'Source Serif 4', serif; font-size: 34px">All three themes stay</h1><p style="margin: 0; font-size: 15px; color: #6b665d">Same components and hierarchy in each; only the tokens change. The profile menu switches theme, and every screen is checked in all three.</p></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; flex: 1">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="3">
+<section style="border-radius: 16px; overflow: hidden; display: flex; background: {{t.surface}}; color: {{t.text}}; border: 1px solid {{t.rule}}">
+<div style="width: 64px; background: {{t.rail}}; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 18px"><span style="width: 32px; height: 32px; border-radius: 8px; background: {{t.accent}}"></span><span style="width: 28px; height: 6px; border-radius: 3px; background: {{t.railText}}; opacity: .5"></span><span style="width: 28px; height: 6px; border-radius: 3px; background: {{t.railText}}; opacity: .5"></span><span style="width: 28px; height: 6px; border-radius: 3px; background: {{t.railText}}; opacity: .5"></span></div>
+<div style="flex: 1; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div><div style="font-family: 'Source Serif 4', serif; font-size: 26px; font-weight: 600">{{t.name}}</div><div style="font-size: 13px; color: {{t.muted}}">{{t.use}}</div></div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<span title="surface" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.surface}}; border: 1px solid {{t.rule}}"></span>
+<span title="raised" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.raised}}; border: 1px solid {{t.rule}}"></span>
+<span title="rail" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.rail}}"></span>
+<span title="accent" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.accent}}"></span>
+<span title="secondary" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.secondary}}"></span>
+<span title="ok" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.ok}}"></span>
+<span title="warning" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.warn}}"></span>
+<span title="high severity" style="width: 34px; height: 34px; border-radius: 8px; background: {{t.high}}"></span>
+</div>
+<div style="background: {{t.raised}}; border: 1px solid {{t.rule}}; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 15px">Person down</strong><span style="font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 10px; background: {{t.high}}; color: {{t.raised}}">Critical</span></div>
+<div style="font-size: 13px; color: {{t.muted}}">Main corridor, 40 s ago</div>
+<div style="display: flex; gap: 8px"><button style="font: inherit; font-size: 13px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 0; background: {{t.accent}}; color: {{t.onAccent}}">Acknowledge</button><button style="font: inherit; font-size: 13px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid {{t.rule}}; background: transparent; color: {{t.text}}">Open case</button></div>
+</div>
+<div style="background: {{t.raised}}; border: 1px solid {{t.rule}}; border-radius: 12px; padding: 14px">
+<div style="font-size: 13px; color: {{t.muted}}">People in view</div>
+<svg viewBox="0 0 300 70" aria-hidden="true" style="width: 100%; height: 70px"><polyline points="0,60 40,50 80,34 120,20 160,14 200,26 240,38 300,54" fill="none" stroke="{{t.accent}}" stroke-width="3"/><polyline points="0,64 60,56 120,46 180,44 240,50 300,60" fill="none" stroke="{{t.secondary}}" stroke-width="3"/></svg>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 600"><span style="padding: 3px 10px; border-radius: 99px; color: {{t.ok}}; border: 1px solid {{t.ok}}">Pass</span><span style="padding: 3px 10px; border-radius: 99px; color: {{t.warn}}; border: 1px solid {{t.warn}}">Warning</span><span style="padding: 3px 10px; border-radius: 99px; color: {{t.high}}; border: 1px solid {{t.high}}">Fail</span></div>
+</div>
+</section>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+themes: [
+{ name: 'Sage', use: 'Day console and the default', surface: '#f4eee2', raised: '#fbf7ee', rule: '#d5ccbb', text: '#2a2622', muted: '#6b665d', rail: '#47524a', railText: '#e9eee8', accent: '#6e1f2e', onAccent: '#fbf7ee', secondary: '#8c9a8e', ok: '#2e6a45', warn: '#8a5200', high: '#6e1f2e' },
+{ name: 'Midnight', use: 'Night shift in the control room', surface: '#101b2f', raised: '#172540', rule: '#33384a', text: '#ede6d6', muted: '#aab0bd', rail: '#0c1526', railText: '#aab0bd', accent: '#d4a65a', onAccent: '#0f1829', secondary: '#7f8fa8', ok: '#7fc29b', warn: '#e0b56a', high: '#ef8a7c' },
+{ name: 'Ink', use: 'High contrast reading, warm paper', surface: '#f3ebdc', raised: '#fbf5e8', rule: '#cfc4ae', text: '#15120f', muted: '#5e574d', rail: '#14110e', railText: '#b4aa98', accent: '#a3420f', onAccent: '#fbf5e8', secondary: '#6f6a61', ok: '#2c6643', warn: '#875000', high: '#a3360f' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

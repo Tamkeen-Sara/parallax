@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallax 3D hero</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cinematic product reveal, calm and exact.
+   IDEA: the campus as a live miniature that the camera flies over.
+   PICTURE: a 3D site with buildings, cameras sweeping their view cones, people walking with ids.
+   COLOUR and TYPE: Parallax themes (Midnight default, Sage, Ink); Source Serif 4 titles, Plex body and mono labels.
+   LAYOUT: full screen scene, headline bottom left, HUD panels slide in for the live view. */
+:root{--bg:#0c1526;--text:#ede6d6;--muted:#aab0bd;--accent:#d4a65a;--on:#0f1829;--panel:rgba(16,27,47,.72);--edge:rgba(212,166,90,.28)}
+[data-t=sage]{--bg:#e9e1cf;--text:#1f1c19;--muted:#4f4a43;--accent:#7a2235;--on:#fbf7ee;--panel:rgba(251,247,238,.92);--edge:rgba(122,34,53,.38)}
+[data-t=ink]{--bg:#14110e;--text:#f3ebdc;--muted:#b4aa98;--accent:#e07a3f;--on:#14110e;--panel:rgba(29,25,21,.78);--edge:rgba(224,122,63,.3)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:16px/1.5 'IBM Plex Sans',system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-t="sage">
+<style>
+header{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:20px clamp(16px,4vw,48px);z-index:3;font-size:14px}
+.brand{font-family:'Source Serif 4',serif;font-size:22px;font-weight:600}
+nav{display:flex;gap:20px;color:var(--muted)}nav a{color:inherit;text-decoration:none}
+.right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.seg{display:flex;gap:2px;background:var(--panel);border:1px solid var(--edge);border-radius:99px;padding:3px}
+.seg button{font:inherit;font-size:12px;border:0;background:transparent;color:var(--muted);padding:6px 10px;border-radius:99px;cursor:pointer;min-height:32px}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.btn{font:inherit;font-weight:600;border:0;border-radius:99px;padding:12px 20px;min-height:44px;cursor:pointer;background:var(--accent);color:var(--on);text-decoration:none}
+.ghost{background:transparent;color:var(--text);border:1px solid var(--edge)}
+</style>
+<header>
+<span class="brand">Parallax</span>
+<nav aria-label="Site"><a href="#">Platform</a><a href="#">How it works</a><a href="#">Privacy</a></nav>
+<div class="right">
+<div class="seg" role="group" aria-label="Theme"><button data-th="midnight" aria-pressed="false">Midnight</button><button data-th="sage" aria-pressed="true">Sage</button><button data-th="ink" aria-pressed="false">Ink</button></div>
+<a class="btn" href="#">Request access</a>
+</div>
+</header>
+<canvas id="c" aria-label="A 3D model of a campus with cameras watching people walk between buildings" role="img"></canvas>
+
+<style>
+.scrim{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(85% 100% at 0% 100%,var(--bg) 34%,transparent 72%);transition:opacity .6s}
+.live .scrim{opacity:0}
+.hero{position:fixed;left:clamp(16px,5vw,64px);bottom:clamp(28px,8vh,88px);max-width:620px;z-index:2;transition:opacity .6s,transform .6s}
+.hero.away{opacity:0;transform:translateY(24px);pointer-events:none}
+.kicker{font:12px 'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.04em}
+h1{font-family:'Source Serif 4',serif;font-weight:600;font-size:clamp(36px,5.4vw,68px);line-height:1.03;margin:12px 0 14px;text-wrap:balance}
+.hero p{color:var(--muted);font-size:17px;margin:0 0 22px;max-width:52ch}
+.cta{display:flex;flex-wrap:wrap;gap:10px}
+.word{display:inline-block;opacity:0;transform:translateY(18px);animation:in .7s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes in{to{opacity:1;transform:none}}
+.stats{display:flex;gap:28px;margin-top:26px;font-size:13px;color:var(--muted)}
+.stats b{display:block;font-family:'Source Serif 4',serif;font-size:28px;color:var(--text)}
+</style>
+<div class="scrim" aria-hidden="true"></div>
+<section class="hero" id="hero">
+<div class="kicker">Agentic campus surveillance, built at NUST SEECS</div>
+<h1 id="h1">Every camera, one picture of what is happening</h1>
+<p>Parallax follows people across cameras and days, flags what needs a decision, and answers questions with evidence you can check.</p>
+<div class="cta"><button class="btn" id="enter">Open the live view</button><a class="btn ghost" href="#">How it works</a></div>
+<div class="stats"><div><b data-n="12">0</b>cameras</div><div><b data-n="37">0</b>people in view</div><div><b data-n="3">0</b>alerts open</div></div>
+</section>
+
+<style>
+.hud{position:fixed;z-index:2;background:var(--panel);border:1px solid var(--edge);border-radius:14px;backdrop-filter:blur(10px);padding:14px 16px;transition:opacity .5s,transform .5s cubic-bezier(.2,.7,.2,1);opacity:0;pointer-events:none}
+.live .hud{opacity:1;transform:none;pointer-events:auto}
+.hud h2{font-family:'Source Serif 4',serif;font-size:18px;margin:0 0 10px}
+#cams{left:clamp(12px,2vw,28px);top:90px;width:240px;transform:translateX(-30px)}
+#alerts{right:clamp(12px,2vw,28px);top:90px;width:290px;transform:translateX(30px);transition-delay:.08s}
+#time{left:50%;bottom:22px;width:min(640px,90vw);margin-left:calc(min(640px,90vw)/-2);transform:translateY(30px);transition-delay:.16s}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--edge)}
+.row:last-child{border:0}.mono{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted)}
+.al{border:1px solid var(--edge);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px}
+.al b{display:block;font-size:14px}.sev{float:right;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--accent);color:var(--on)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+#back{position:fixed;left:50%;top:84px;transform:translate(-50%,-10px);z-index:3}
+@media(max-width:760px){#cams{display:none}#alerts{width:auto;left:12px;right:12px;top:auto;bottom:120px}.stats{gap:18px}}
+</style>
+<aside class="hud" id="cams" aria-label="Cameras"><h2>Cameras</h2><div id="camlist"></div></aside>
+<aside class="hud" id="alerts" aria-label="Alerts"><h2>Needs a decision</h2>
+<div class="al"><span class="sev">Critical</span><b>Person down</b><span class="mono">School hallway, 40 s ago</span></div>
+<div class="al"><span class="sev">High</span><b>Watchlist match, P42</b><span class="mono">Admin entrance, face and appearance agree</span></div>
+<div class="al"><span class="sev">Medium</span><b>Loitering, bus stop</b><span class="mono">12 min in the zone</span></div>
+</aside>
+<section class="hud" id="time" aria-label="Timeline"><div class="row" style="border:0;padding-top:0"><b style="font-size:14px">Replay</b><span class="mono" id="clock">11:42:18</span></div><input type="range" id="scrub" min="0" max="100" value="100" aria-label="Scrub the last ten minutes"></section>
+<button class="btn ghost hud" id="back" style="padding:10px 18px">Back to the overview</button>
+<style>
+#feed{position:fixed;z-index:3;right:clamp(12px,2vw,28px);bottom:40px;width:min(440px,92vw);background:var(--panel);border:1px solid var(--edge);border-radius:16px;backdrop-filter:blur(14px);padding:12px;opacity:0;transform:translateY(20px) scale(.97);transition:opacity .45s,transform .45s cubic-bezier(.2,.7,.2,1);pointer-events:none}
+.cam #feed{opacity:1;transform:none;pointer-events:auto}
+#feed canvas{width:100%;aspect-ratio:16/10;border-radius:10px;display:block}
+#feed .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 4px 10px}
+#feed b{font-family:'Source Serif 4',serif;font-size:18px}
+.cam #time,.cam #back,.cam #alerts{opacity:0;pointer-events:none}
+</style>
+<section id="feed" aria-label="Camera feed"><div class="top"><div><b id="feedName">School hallway</b> <span class="mono" id="feedId">G421</span></div><button class="btn ghost" id="leave" style="padding:8px 14px;min-height:40px">Back to the site</button></div><canvas id="feedCv" width="640" height="400" aria-label="Live feed of the selected camera with tracked people"></canvas></section>
+<p class="mono" id="hint" style="position:fixed;right:16px;bottom:8px;z-index:2;margin:0;font-size:11px">Prototype with sample people and places. Drag to orbit, click a camera to fly to it.</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+{
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const P = {
+  midnight: { bg: 0x081022, ground: 0x0e192e, grid: 0x24314c, bld: 0x1d2d4d, bldTop: 0x2a3d63, edge: 0xd4a65a, person: 0x8fa3c4, accent: 0xd4a65a, alert: 0xef8a7c, fog: 0x070d19, text: '#ede6d6', chip: 'rgba(10,18,34,.9)', feedA: '#0b1424', feedB: '#1c2c4a', bloom: 1.0, hemi: .75, sun: .7, add: true },
+  sage: { bg: 0xe9e1cf, ground: 0x1c2420, grid: 0x34403a, bld: 0xf7f2e7, bldTop: 0xffffff, edge: 0x7a2235, person: 0x24211d, accent: 0x9b2a42, alert: 0xc8372d, fog: 0xe3dac6, text: '#1f1c19', chip: 'rgba(251,247,238,.95)', feedA: '#3f4a43', feedB: '#7d8b80', bloom: .2, hemi: .55, sun: .95, add: false },
+  ink: { bg: 0x0d0b09, ground: 0x17130f, grid: 0x302921, bld: 0x2a241e, bldTop: 0x3a322a, edge: 0xe07a3f, person: 0x9a9386, accent: 0xe07a3f, alert: 0xf08f82, fog: 0x0d0b09, text: '#f3ebdc', chip: 'rgba(16,13,10,.92)', feedA: '#15120f', feedB: '#2c2620', bloom: .9, hemi: .7, sun: .65, add: true }
+};
+let pal = P.sage;
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 500);
+const ctl = new THREE.OrbitControls(cam, canvas);
+ctl.enableDamping = true; ctl.maxPolarAngle = 1.3; ctl.minDistance = 8; ctl.maxDistance = 190; ctl.enablePan = false;
+ctl.autoRotate = !reduce; ctl.autoRotateSpeed = 0.35;
+const tgtOver = new THREE.Vector3(-16, 4, 6), tgtLive = new THREE.Vector3(0, 0, 0);
+ctl.target.copy(tgtOver);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x223344, .4); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, .4); sun.position.set(40, 80, 30); scene.add(sun);
+
+const composer = new THREE.EffectComposer(renderer);
+composer.addPass(new THREE.RenderPass(scene, cam));
+const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 1, .6, .55);
+composer.addPass(bloom);
+
+const M = k => new THREE.MeshStandardMaterial({ color: pal[k], roughness: .8, metalness: .1 });
+const mats = { ground: M('ground'), bld: M('bld'), bldTop: M('bldTop'), pole: M('edge') };
+mats.head = new THREE.MeshStandardMaterial({ color: pal.edge, emissive: pal.edge, emissiveIntensity: .9 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), mats.ground);
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+let grid;
+function makeGrid() { if (grid) scene.remove(grid); grid = new THREE.GridHelper(260, 52, pal.grid, pal.grid); grid.position.y = .02; scene.add(grid); }
+
+const blds = [[-24, -10, 26, 14, 9], [14, -16, 22, 12, 12], [26, 14, 16, 18, 7], [-20, 20, 18, 12, 6], [-2, 34, 12, 8, 5]];
+const edgeMat = new THREE.LineBasicMaterial({ color: pal.edge, transparent: true, opacity: .7 });
+const windowMat = new THREE.MeshBasicMaterial({ color: pal.edge, transparent: true, opacity: .55 });
+blds.forEach(([x, z, w, d, h]) => {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const m = new THREE.Mesh(g, [mats.bld, mats.bld, mats.bldTop, mats.bld, mats.bld, mats.bld]);
+  m.position.set(x, h / 2, z); scene.add(m);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat); e.position.copy(m.position); scene.add(e);
+  for (let fy = 2; fy < h - 1; fy += 3) for (let fx = -w / 2 + 2; fx < w / 2 - 1; fx += 3) {
+    if (Math.random() < .55) continue;
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .9), windowMat); win.position.set(x + fx, fy, z + d / 2 + .02); scene.add(win);
+  }
+});
+
+const labels = [];
+function paint(l) {
+  const c = l.cv.getContext('2d'); c.clearRect(0, 0, 256, 64);
+  c.fillStyle = pal.chip; c.beginPath(); c.roundRect ? c.roundRect(4, 8, 248, 48, 10) : c.rect(4, 8, 248, 48); c.fill();
+  c.font = '500 26px IBM Plex Mono, monospace'; c.fillStyle = l.accent ? '#' + new THREE.Color(pal.accent).getHexString() : pal.text; c.fillText(l.text, 18, 42);
+  l.s.material.map.needsUpdate = true;
+}
+function label(text, accent) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+  s.scale.set(8, 2, 1); const l = { cv, s, text, accent }; labels.push(l); paint(l); return s;
+}
+
+// A camera feed drawn on a canvas: moving people, one tracked with a box and its id, a scan line.
+function drawFeed(c, w, h, t, cfg) {
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, pal.feedB); g.addColorStop(1, pal.feedA);
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(255,255,255,.08)'; c.lineWidth = 1;
+  for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(0, h * .55 + i * i * 3); c.lineTo(w, h * .55 + i * i * 3); c.stroke(); }
+  const acc = '#' + new THREE.Color(pal.accent).getHexString();
+  for (let k = 0; k < 3; k++) {
+    const x = ((t * (12 + k * 7) * cfg.dir + k * w * .37 + cfg.seed * 50) % (w + 80) + w + 80) % (w + 80) - 40;
+    const y = h * (.42 + k * .07), s = h * (.32 + k * .06);
+    c.fillStyle = 'rgba(230,230,240,.55)';
+    c.beginPath(); c.arc(x, y, s * .13, 0, 7); c.fill();
+    c.beginPath(); c.roundRect ? c.roundRect(x - s * .2, y + s * .15, s * .4, s * .75, s * .12) : c.rect(x - s * .2, y + s * .15, s * .4, s * .75); c.fill();
+    if (k === 0) {
+      c.strokeStyle = acc; c.lineWidth = 3; c.strokeRect(x - s * .28, y - s * .2, s * .56, s * 1.15);
+      c.fillStyle = acc; c.fillRect(x - s * .28, y - s * .2 - 26, 118, 24);
+      c.fillStyle = '#0b0b0b'; c.font = '600 16px IBM Plex Mono, monospace'; c.fillText(cfg.who, x - s * .28 + 8, y - s * .2 - 9);
+    }
+  }
+  const sy = (t * 60) % h; const sg = c.createLinearGradient(0, sy - 30, 0, sy + 30);
+  sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(.5, 'rgba(255,255,255,.10)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = sg; c.fillRect(0, sy - 30, w, 60);
+  c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(10, 10, 150, 26);
+  c.fillStyle = '#fff'; c.font = '500 15px IBM Plex Mono, monospace'; c.fillText(cfg.id + '  live', 18, 28);
+}
+
+const camsDef = [['G328', 'Admin entrance', -6, -26, .4, 'P42 watch'], ['G421', 'School hallway', 2, 6, 2.2, 'P17'], ['G506', 'Gym corridor', 34, 0, 3.4, 'P9'], ['G639', 'Bus stop', -38, 30, -.6, 'P63 new'], ['G419', 'Car park', 40, 34, 3.9, 'P21'], ['G330', 'Side gate', -42, -30, .9, 'P5']];
+const cones = [], heads = [];
+const coneMat = () => new THREE.MeshBasicMaterial({ color: pal.edge, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, blending: pal.add ? THREE.AdditiveBlending : THREE.NormalBlending });
+camsDef.forEach(([id, name, x, z, yaw, who], i) => {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, 6), mats.pole); pole.position.set(x, 3, z); scene.add(pole);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 2.4), mats.head); head.position.set(x, 6.4, z); scene.add(head);
+  head.userData = { i }; heads.push(head);
+  const glow = new THREE.PointLight(pal.edge, .8, 18); glow.position.set(x, 7, z); scene.add(glow);
+  const cg = new THREE.ConeGeometry(9, 22, 4, 1, true); cg.translate(0, -11, 0); cg.rotateX(-Math.PI / 2);
+  const cone = new THREE.Mesh(cg, coneMat()); cone.position.set(x, 6.4, z); cone.rotation.order = 'YXZ'; cone.rotation.set(.35, yaw, 0); scene.add(cone);
+  cones.push({ cone, yaw, ph: i * 1.3, glow, head, id, name, who, seed: i, dir: i % 2 ? 1 : -1 });
+  const l = label(id); l.position.set(x, 9.2, z); scene.add(l);
+});
+document.getElementById('camlist').innerHTML = camsDef.map((c, i) => `<div class="row" style="cursor:pointer" data-cam="${i}"><span>${c[1]}</span><span class="mono">${c[0]}</span></div>`).join('');
+
+// Floating glass screens in an arc behind the site, each a live feed.
+const screens = [];
+camsDef.slice(0, 5).forEach((c, i) => {
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 200;
+  const tex = new THREE.CanvasTexture(cv);
+  const grp = new THREE.Group();
+  const a = -0.9 + i * 0.45, r = 92;
+  grp.position.set(Math.sin(a) * r - 16, 26 + Math.abs(i - 2) * -2, -Math.cos(a) * r + 6);
+  grp.lookAt(-16, 18, 6);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(26, 17.5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .07, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  const feed = new THREE.Mesh(new THREE.PlaneGeometry(24, 15), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .95, side: THREE.DoubleSide, fog: false }));
+  feed.position.z = .1;
+  const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(26, 17.5)), edgeMat);
+  grp.add(glass, feed, frame); scene.add(grp);
+  screens.push({ grp, cv, tex, cfg: { id: c[0], who: c[5], seed: i, dir: i % 2 ? 1 : -1 }, y0: grp.position.y, ph: i });
+});
+
+const people = [];
+const pGeo = new THREE.CylinderGeometry(.6, .6, 2.6, 12);
+function addPerson(pts, speed, tag, accent) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), true);
+  const m = new THREE.Mesh(pGeo, new THREE.MeshStandardMaterial({ color: pal.person, emissive: accent ? pal.accent : pal.person, emissiveIntensity: accent ? 1.1 : .06 }));
+  scene.add(m);
+  const trail = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(160).map(p => p.setY(.08))), new THREE.LineDashedMaterial({ color: pal.person, dashSize: .8, gapSize: .9, transparent: true, opacity: tag ? .8 : .08 }));
+  trail.computeLineDistances(); scene.add(trail);
+  let lab = null; if (tag) { lab = label(tag, accent); scene.add(lab); }
+  let ring = null;
+  if (accent) { ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.7, 40), new THREE.MeshBasicMaterial({ color: pal.accent, transparent: true, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; scene.add(ring); }
+  people.push({ curve, m, t: Math.random(), speed, lab, ring, trail, accent });
+}
+addPerson([[-40, -36], [-10, -30], [0, -2], [30, 4], [36, 30], [-10, 40], [-34, 14]], .012, 'P42 watchlist', true);
+addPerson([[-6, -28], [6, 0], [-2, 28], [-30, 34], [-36, 0]], .016, 'P17 known');
+addPerson([[40, -30], [40, 0], [44, 40], [10, 44], [6, 4]], .014, 'P63 new');
+for (let i = 0; i < 18; i++) { const pts = []; for (let k = 0; k < 5; k++) pts.push([(Math.random() - .5) * 96, (Math.random() - .5) * 96]); addPerson(pts, .006 + Math.random() * .012); }
+const alertRing = new THREE.Mesh(new THREE.RingGeometry(1, 1.4, 48), new THREE.MeshBasicMaterial({ color: pal.alert, transparent: true, side: THREE.DoubleSide }));
+alertRing.rotation.x = -Math.PI / 2; alertRing.position.set(4, .1, 8); scene.add(alertRing);
+const alertLight = new THREE.PointLight(pal.alert, 1.4, 16); alertLight.position.set(4, 2, 8); scene.add(alertLight);
+
+function applyTheme(name) {
+  pal = P[name]; document.body.dataset.t = name;
+  document.querySelectorAll('[data-th]').forEach(b => b.setAttribute('aria-pressed', b.dataset.th === name));
+  scene.background = new THREE.Color(pal.bg); scene.fog = new THREE.FogExp2(pal.fog, pal.add ? .0042 : .0011); bloom.threshold = pal.add ? .55 : .985; renderer.toneMappingExposure = pal.add ? 1 : 1.15;
+  mats.ground.color.setHex(pal.ground); mats.bld.color.setHex(pal.bld); mats.bldTop.color.setHex(pal.bldTop); mats.pole.color.setHex(pal.edge);
+  mats.head.color.setHex(pal.edge); mats.head.emissive.setHex(pal.edge);
+  edgeMat.color.setHex(pal.edge); windowMat.color.setHex(pal.edge); windowMat.opacity = pal.add ? .55 : .25; makeGrid();
+  cones.forEach(c => { c.cone.material = coneMat(); c.glow.color.setHex(pal.edge); c.glow.intensity = pal.add ? .8 : .2; });
+  alertRing.material.color.setHex(pal.alert); alertLight.color.setHex(pal.alert);
+  people.forEach(p => { p.m.material.color.setHex(p.accent ? pal.accent : pal.person); p.m.material.emissive.setHex(p.accent ? pal.accent : pal.person); p.trail.material.color.setHex(p.accent ? pal.accent : pal.person); if (p.ring) p.ring.material.color.setHex(pal.accent); });
+  hemi.intensity = pal.hemi; sun.intensity = pal.sun; bloom.strength = pal.bloom;
+  labels.forEach(paint);
+}
+document.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => applyTheme(b.dataset.th)));
+applyTheme('sage');
+
+const h1 = document.getElementById('h1');
+h1.innerHTML = h1.textContent.split(' ').map((w, i) => `<span class="word" style="animation-delay:${.25 + i * .06}s">${w}</span>`).join(' ');
+document.querySelectorAll('[data-n]').forEach(el => {
+  const n = +el.dataset.n, t0 = performance.now() + 700;
+  const tick = now => { const k = Math.min(1, Math.max(0, (now - t0) / 1200)); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+
+// Camera moves: the opening fly-in, the live view, and the fly-through to one camera.
+const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+let fly = { from: new THREE.Vector3(150, 170, 210), to: new THREE.Vector3(70, 60, 100), tf: tgtOver.clone(), tt: tgtOver.clone(), t: reduce ? 1 : 0, dur: 3 };
+cam.position.copy(fly.from);
+function goTo(v, tg, d = 1.8) { fly = { from: cam.position.clone(), to: v.clone(), t: reduce ? .999 : 0, dur: d, tf: ctl.target.clone(), tt: tg.clone() }; }
+const body = document.body, hero = document.getElementById('hero');
+let focus = null;
+function overview() { focus = null; body.classList.remove('live', 'cam'); hero.classList.remove('away'); ctl.autoRotate = !reduce; goTo(new THREE.Vector3(70, 60, 100), tgtOver); }
+function live() { focus = null; body.classList.add('live'); body.classList.remove('cam'); hero.classList.add('away'); ctl.autoRotate = false; goTo(new THREE.Vector3(26, 46, 62), tgtLive); }
+function toCam(i) {
+  const c = cones[i]; focus = c; body.classList.add('live', 'cam'); hero.classList.add('away'); ctl.autoRotate = false;
+  const dir = new THREE.Vector3(); c.cone.getWorldDirection(dir); dir.y = 0; dir.normalize();
+  const hp = c.head.position;
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+  goTo(hp.clone().addScaledVector(dir, -16).addScaledVector(side, 10).add(new THREE.Vector3(0, 16, 0)), hp.clone().addScaledVector(dir, 10).setY(0), 2.2);
+  document.getElementById('feedName').textContent = c.name; document.getElementById('feedId').textContent = c.id;
+}
+document.getElementById('enter').addEventListener('click', live);
+document.getElementById('back').addEventListener('click', overview);
+document.getElementById('leave').addEventListener('click', live);
+document.getElementById('camlist').addEventListener('click', e => { const r = e.target.closest('[data-cam]'); if (r) toCam(+r.dataset.cam); });
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
+canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, cam);
+  const hit = ray.intersectObjects(heads)[0]; if (hit) toCam(hit.object.userData.i);
+});
+canvas.addEventListener('pointermove', e => { ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, cam); canvas.style.cursor = ray.intersectObjects(heads).length ? 'pointer' : 'grab'; });
+const scrub = document.getElementById('scrub'), clock = document.getElementById('clock');
+scrub.addEventListener('input', () => { const s = 600 - scrub.value * 6, d = new Date(2018, 2, 7, 11, 42, 18 - s); clock.textContent = d.toTimeString().slice(0, 8); people.forEach(p => p.t = (p.t + (scrub.value - 50) * .0004 + 1) % 1); });
+
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const feedCv = document.getElementById('feedCv'), fctx = feedCv.getContext('2d');
+const clk = new THREE.Clock(); let frameNo = 0;
+function frame() {
+  const dt = Math.min(clk.getDelta(), .05), t = clk.elapsedTime; frameNo++;
+  if (fly.t < 1) { fly.t = Math.min(1, fly.t + dt / fly.dur); const k = ease(fly.t); cam.position.lerpVectors(fly.from, fly.to, k); ctl.target.lerpVectors(fly.tf, fly.tt, k); }
+  const tt = reduce ? 0 : t;
+  people.forEach(p => {
+    if (!reduce) p.t = (p.t + p.speed * dt * 2) % 1;
+    const pos = p.curve.getPointAt(p.t); p.m.position.set(pos.x, 1.3, pos.z);
+    if (p.lab) p.lab.position.set(pos.x, 4.4, pos.z);
+    if (p.ring) { p.ring.position.set(pos.x, .1, pos.z); const k = 1 + Math.sin(tt * 3) * .15; p.ring.scale.set(k, k, k); }
+  });
+  cones.forEach(c => { c.cone.rotation.y = focus === c ? c.yaw : c.yaw + Math.sin(tt * .5 + c.ph) * .35; c.cone.material.opacity = focus === c ? .07 : .12; });
+  labels.forEach(l => { l.s.visible = !focus; });
+  if (!reduce) { const s = 1 + (t * 1.2 % 1) * 2.4; alertRing.scale.set(s, s, s); alertRing.material.opacity = 1 - (t * 1.2 % 1); alertLight.intensity = 1.4 * (1 - (t * 1.2 % 1)); }
+  if (frameNo % 3 === 0) screens.forEach(s => { drawFeed(s.cv.getContext('2d'), 320, 200, tt, s.cfg); s.tex.needsUpdate = true; });
+  screens.forEach(s => { s.grp.position.y = s.y0 + Math.sin(tt * .8 + s.ph) * .8; s.grp.visible = !focus; });
+  if (focus) drawFeed(fctx, 640, 400, tt, { id: focus.id, who: focus.who, seed: focus.seed, dir: focus.dir });
+  ctl.update(); composer.render(); requestAnimationFrame(frame);
+}
+frame();
+}
+</script>
+</body>
+</html>

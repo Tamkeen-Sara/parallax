@@ -22,6 +22,8 @@ export interface Health {
   running: boolean;
   finished?: boolean;
   sim_time: number | null;
+  /** The site's IANA time zone; footage times are shown in it. */
+  timezone?: string;
   standins?: { key: string; what: string; fix: string }[];
   strict_models?: boolean;
 }
@@ -34,6 +36,10 @@ export interface CameraInfo {
   fps: number;
   frames: number;
   running: boolean;
+  // Footage time and frame number of the newest frame the server processed on this camera.
+  frame_ts?: number | null;
+  frame_idx?: number | null;
+  mode?: "replay" | "realtime";
   // Present only when the site has a timetable. The session follows the footage clock.
   room?: string | null;
   room_kind?: "classroom" | "corridor" | "entrance" | null;
@@ -78,6 +84,8 @@ export interface Claim {
   evidence_refs: string[];
   status: ClaimStatus;
   supports: string[];
+  /** What the claim is about, such as trajectory:P3; claims on one topic are checked against each other. */
+  topic?: string;
 }
 
 // One explanation sentence. The backend sends `text` and `claim_ids`.
@@ -275,6 +283,7 @@ export interface EvalSuiteResult {
   component?: string;
   metrics: Record<string, number>;
   pass_marks?: Record<string, string>;
+  pass_mark_reasons?: Record<string, string>;
   passed?: boolean;
   gate?: boolean;
   regression?: Record<string, number> | null;
@@ -376,6 +385,79 @@ export interface LiveMetrics {
   queue: number | Record<string, number>;
 }
 
+// The site as the 3D view draws it (GET /api/spatial/layout). Metres; x east, z south; a camera
+// looks along (-sin yaw, 0, -cos yaw).
+export interface LayoutCamera {
+  camera_id: string;
+  name: string;
+  x: number;
+  z: number;
+  height_m: number;
+  yaw_rad: number;
+  /** False for a camera the floor plan places but the site does not stream. */
+  on_site?: boolean;
+}
+
+export interface SitePlan {
+  floors: { kind: "grass" | "hall" | string; x0: number; z0: number; x1: number; z1: number }[];
+  walls: { x1: number; z1: number; x2: number; z2: number; gaps?: [number, number][] }[];
+  rooms: { name: string; x0: number; z0: number; x1: number; z1: number; front: "n" | "s"; rows: number; cols: number }[];
+  labels: { text: string; x: number; z: number }[];
+}
+
+export interface SiteLayout {
+  site_id: string;
+  kind: "krtd" | "plan";
+  units: "m";
+  cameras: LayoutCamera[];
+  plan: SitePlan | null;
+  without_position: string[];
+  source: string;
+  /** The site's buildings as a GLB in the scene frame, with the height shift that puts its ground at zero. */
+  mesh?: { url: string; y_offset_m: number; credit: string | null } | null;
+  /** Why a configured buildings file is not offered, such as not downloaded yet. */
+  mesh_note?: string | null;
+}
+
+// One identity's path across cameras (GET /api/identities/{gid}/path). A sighting on a camera with a
+// KRTD model carries its ground path in metres east and north of the site origin; others carry null.
+export interface GroundPoint {
+  ts: number;
+  east: number;
+  north: number;
+  lat?: number;
+  lon?: number;
+}
+
+export interface PathSegment {
+  tracklet_id: string;
+  camera_id: string;
+  start_ts: number;
+  end_ts: number;
+  verdict?: string | null;
+  clip: string;
+  ground_path: GroundPoint[] | null;
+}
+
+export interface PathMove {
+  from_camera: string;
+  to_camera: string;
+  left_ts: number;
+  arrived_ts: number;
+  transit_s: number;
+}
+
+export interface IdentityPath {
+  global_id: string;
+  site_id: string;
+  segments: PathSegment[];
+  moves: PathMove[];
+  cameras: string[];
+  ground_segments: number;
+  ground_note: string | null;
+  source: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -404,11 +486,24 @@ export function setSessionToken(token: string | null): void {
   }
 }
 
+/** A binary file from the API (a site's buildings GLB), with the session token and the active site. */
+export async function requestBuffer(path: string): Promise<ArrayBuffer> {
+  const token = sessionToken();
+  let res: Response;
+  try {
+    res = await fetch(withSite(path), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError(0, "The Parallax server is not reachable. Check that the backend is running on port 8000.");
+  }
+  if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`.trim());
+  return res.arrayBuffer();
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const token = sessionToken();
   try {
-    res = await fetch(path, {
+    res = await fetch(withSite(path), {
       ...init,
       headers: {
         Accept: "application/json",
@@ -481,6 +576,8 @@ export interface ResultReport {
   description?: string;
   source?: string;
   tables?: ResultTable[];
+  /** Sentences that limit how the numbers may be read, such as a check that could not be made. */
+  notes?: string[];
 }
 
 export interface TrainingResults {
@@ -495,6 +592,9 @@ export interface EvalSuiteInfo {
   component?: string | null;
   gate?: boolean;
   tags?: string[];
+  metrics?: string[];
+  pass_marks?: Record<string, string>;
+  pass_mark_reasons?: Record<string, string>;
 }
 
 export interface EvalJob {
@@ -513,13 +613,79 @@ export interface EvalJob {
     summary?: { status: string; pass: number; fail: number; skipped: number; error: number };
   } | null;
 }
+// The site this tab works on. One server can hold several sites; every API call names the chosen
+// one with ?site=, and a cookie carries it for plain links to images, clips and frames. With no
+// choice yet the server answers for its first site.
+const SITE_KEY = "parallax-site";
+const SITE_COOKIE = "parallax_site";
+
+function readSite(): string | null {
+  try {
+    return localStorage.getItem(SITE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+let chosenSite: string | null = readSite();
+
+function writeSiteCookie(site: string | null): void {
+  if (typeof document === "undefined") return;
+  document.cookie = site
+    ? `${SITE_COOKIE}=${encodeURIComponent(site)}; path=/; SameSite=Strict`
+    : `${SITE_COOKIE}=; path=/; max-age=0; SameSite=Strict`;
+}
+writeSiteCookie(chosenSite);
+
+export function currentSite(): string | null {
+  return chosenSite;
+}
+
+export function setCurrentSite(site: string | null): void {
+  chosenSite = site;
+  try {
+    if (site) localStorage.setItem(SITE_KEY, site);
+    else localStorage.removeItem(SITE_KEY);
+  } catch {
+    // Storage blocked: the choice lasts until the page reloads.
+  }
+  writeSiteCookie(site);
+}
+
+// A page address that names a site (?site=chirla_b), as the server suggests at startup and as a
+// shared link carries, chooses that site for the tab, the same as switching to it in the app.
+export function adoptSiteFromAddress(search: string): void {
+  const named = new URLSearchParams(search).get("site");
+  if (named && named !== chosenSite) setCurrentSite(named);
+}
+if (typeof window !== "undefined") adoptSiteFromAddress(window.location.search);
+
+/** The path with ?site= added for API calls, unless it already names one. */
+export function withSite(path: string): string {
+  if (!chosenSite || !(path.startsWith("/api/") || path.startsWith("/ws")) || path.startsWith("/api/sites") || /[?&]site=/.test(path)) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}site=${encodeURIComponent(chosenSite)}`;
+}
+
 const enc = encodeURIComponent;
 
 export const OPERATOR = "operator";
 
 export interface Session {
   pseudonym: string;
+  /** Roles on the current site, as the server computed them. */
   roles: string[];
+  /** Every role of the account, by site id; "*" means every site. */
+  site_roles?: Record<string, string[]>;
+  site?: string;
+}
+
+export interface SiteInfo {
+  site_id: string;
+  data_class: "campus" | "public";
+  cameras: number;
+  timezone?: string;
+  roles: string[];
+  home: boolean;
 }
 
 export interface ReviewItem {
@@ -562,6 +728,282 @@ export interface StudySummary {
 
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
+/** The analytics a site offers (GET /api/analytics). Times are footage seconds. */
+export interface AnalyticsCatalogue {
+  site_id: string;
+  data_from: number | null;
+  data_to: number | null;
+  has_truth: boolean;
+  has_timetable: boolean;
+  /** The site's records are invented (parallax demo classes), so nothing on it is a result. */
+  synthetic?: boolean;
+  analytics: { name: string; set: "public" | "campus"; title: string; unit: string; source: string; ground_truth: string; needs_timetable?: boolean }[];
+}
+
+/** The frame every analytic result shares: what it is, over which range, and where it comes from. */
+export interface AnalyticFrame<R> {
+  analytic: string;
+  title: string;
+  unit: string;
+  site_id: string;
+  ts_from: number | null;
+  ts_to: number | null;
+  source: string;
+  ground_truth: string;
+  rows: R[];
+}
+
+export interface OccupancyBin {
+  camera_id: string;
+  bin_start: number;
+  bin_end: number;
+  people: number;
+}
+
+export interface Occupancy extends AnalyticFrame<OccupancyBin> {
+  bin_seconds: number;
+  peak_per_camera: OccupancyBin[];
+  peak_hours: { hour: number; people: number }[];
+  hours: { hour: number; people: number }[];
+  truth_check: {
+    clips: { clip: string; camera_id: string; labelled_lower_bound: number; measured_people: number; below_lower_bound: boolean }[];
+    clips_checked: number;
+    clips_below_lower_bound: number;
+    clips_not_replayed?: number;
+    note: string;
+  } | null;
+}
+
+export type Flows = AnalyticFrame<{ from_camera: string; to_camera: string; moves: number; people: number; median_transit_s: number; min_transit_s: number }> & {
+  identities: number;
+};
+
+export type Dwell = AnalyticFrame<{ zone: string; cameras: string[]; visits: number; mean_s: number; median_s: number; p90_s: number; max_s: number }> & {
+  visit_gap_seconds: number;
+  zones_from: string;
+};
+
+export type ActivityCounts = AnalyticFrame<{ camera_id: string; kind: string; count: number }> & {
+  labelled: { camera_id: string; activity: string; count: number }[] | null;
+  matched_note: string | null;
+};
+
+export interface RateRow {
+  camera_id?: string;
+  known: number;
+  unknown: number;
+  ambiguous: number;
+  undecided: number;
+  unknown_rate: number | null;
+  unknown_rate_note: string | null;
+}
+
+export type UnknownRate = AnalyticFrame<RateRow> & { site: RateRow };
+
+export type CameraHealth = AnalyticFrame<{
+  camera_id: string;
+  recordings: number;
+  observed_s: number;
+  windows: number;
+  feeds_dropped: number;
+  health_alerts: Record<string, number>;
+}> & { window_seconds: number };
+
+export interface AnalyticsQuery {
+  ts_from?: number;
+  ts_to?: number;
+  camera_id?: string;
+  bin_s?: number;
+  section?: string;
+  room?: string;
+}
+
+/** One timetabled class on one date, as every class based analytic names it. */
+export interface ClassKey {
+  class: string;
+  room: string;
+  section: string;
+  course_code: string;
+  start: number;
+  end: number;
+  cameras: string[];
+}
+
+export type CampusFrame<R> = AnalyticFrame<R> & { set: "campus"; rows_note?: string | null };
+export type Attendance = CampusFrame<ClassKey & { present: number; peak_visible: number; observed: boolean }> & { bin_seconds?: number };
+export type Punctuality = CampusFrame<ClassKey & { present: number; late: string[]; early_exit: string[]; late_share: number | null; early_exit_share: number | null }> & {
+  late_after_seconds?: number;
+  early_exit_seconds?: number;
+};
+export type PhonesHeadsDown = CampusFrame<
+  ClassKey & { series: { bin_start: number; visible: number; phones: number; heads_down: number }[]; phone_share: number | null; heads_down_share: number | null }
+> & { bin_seconds?: number };
+export type TeacherActivity = CampusFrame<ClassKey & { samples: number; shares: Record<string, number>; shares_note: string | null }>;
+export type ObjectShare = CampusFrame<ClassKey & { students: number; laptop_share: number | null; bag_share: number | null }>;
+export type ActivityMix = CampusFrame<{ person: string; samples: number; shares: Record<string, number> }>;
+export type RoomState = CampusFrame<{
+  camera_id: string;
+  segments: { room_state: string; start: number; end: number }[];
+  seconds: Record<string, number>;
+  agrees_with_timetable: number | null;
+  agrees_note: string | null;
+}>;
+export type CorridorFlows = CampusFrame<{ camera_id: string; bin_start: number; in: number; out: number }> & { cameras?: string[]; bin_seconds?: number };
+export type UnusualEvents = CampusFrame<{ camera_id: string; week: string; events: Record<string, number>; notable: Record<string, number>; total: number }>;
+
+export interface TimetableOverview {
+  configured: boolean;
+  error?: string | null;
+  timezone?: string;
+  sections?: string[];
+  rooms?: string[];
+  cameras?: Record<string, string>;
+}
+
+/** A frozen label release (Phase A P4) and the registered models trained on it. */
+export interface LabelRelease {
+  release_id: string;
+  name: string;
+  purpose: string;
+  working: boolean;
+  counts: { admitted?: number; refused?: number; unavailable?: number; clips?: number; splits?: Record<string, number>; proposals?: Record<string, number> };
+  allows_public_release: boolean | null;
+  manifest: string | null;
+  dir: string | null;
+  stages: string[];
+  models: { key: string; version: string; name: string | null; production: boolean }[];
+  models_note: string | null;
+  datasheet?: Record<string, unknown> | null;
+}
+
+/** One label type measured against public truth (results/annotation_engine.json). */
+export interface EngineTask {
+  task: string;
+  dataset?: string;
+  proposer?: string;
+  judge?: string;
+  items_with_gold?: number;
+  proposer_accuracy?: number;
+  proposer_accuracy_committed?: number;
+  proposer_abstain_rate?: number;
+  judge_accuracy?: number;
+  judge_false_accept_rate?: number;
+  judge_unsure_rate?: number;
+  auto_accepted?: number;
+  auto_accepted_wrong?: number;
+  final_gold_accuracy?: number;
+  final_kappa?: number;
+  median_seconds?: number;
+  simulated_review?: { note?: string } | boolean | null;
+  generated_at?: string;
+}
+
+export interface EngineJudge {
+  task: string;
+  dataset?: string;
+  items?: number;
+  agreement?: number;
+  false_accept_rate?: number;
+  false_reject_rate?: number;
+  threshold?: number;
+  auto_accept_allowed?: boolean;
+  reason?: string;
+  note?: string;
+  judges?: string[];
+  by_confidence?: { confidence: string; items: number; agreement: number; false_accept_rate: number; false_reject_rate: number }[];
+}
+
+export interface LabelQuality {
+  file: string;
+  engine: { title?: string; description?: string; tasks?: Record<string, EngineTask>; judges?: Record<string, EngineJudge>; findings?: Record<string, { diagnosis?: string; note?: string; items?: number }> } | null;
+  engine_note: string | null;
+  retraining: Record<string, unknown>[];
+  retraining_note: string | null;
+}
+
+export type RuleKind = "anomaly" | "identity" | "movement" | "analytics" | "health";
+
+export interface Recipient {
+  pseudonym?: string | null;
+  role?: string | null;
+  channels: ("web" | "push")[];
+  min_severity: Severity;
+}
+
+/** A per site alert rule (store kind alert_rule). The condition's fields depend on the kind. */
+export interface AlertRule {
+  rule_id: string;
+  name: string;
+  kind: RuleKind;
+  condition: Record<string, unknown>;
+  severity: Severity;
+  cooldown_s: number;
+  recipients: Recipient[];
+  enabled: boolean;
+  updated_by: string;
+  updated_at: number;
+}
+
+export type AlertState = "raised" | "acknowledged" | "resolved" | "false_alarm";
+
+/** One alert of the engine (store kind alert). ts is footage time; the history's times are wall clock. */
+export interface SiteAlert {
+  alert_id: string;
+  rule_id: string;
+  rule_name: string;
+  kind: RuleKind;
+  severity: Severity;
+  camera_id: string | null;
+  location: string;
+  ts: number;
+  subject: string;
+  source: string;
+  refs: string[];
+  facts: Record<string, unknown>;
+  state: AlertState;
+  /** The model that closed the case of an anomaly alert raised by a verdict; null when unknown. */
+  decided_by?: string | null;
+  history: { state: AlertState; by: string; at: number; note?: string }[];
+}
+
+export interface AlertSummary {
+  by_state: Record<AlertState, number>;
+  open_by_kind: Record<RuleKind, number>;
+  open_by_severity: Partial<Record<Severity, number>>;
+}
+
+/** The steps a person can take on an alert, as the server names them in the address. */
+export type AlertStep = "acknowledge" | "resolve" | "false-alarm";
+
+/** One watched identity. Times are wall clock Unix seconds, not footage time. */
+export interface WatchEntry {
+  global_id: string;
+  reason: string;
+  expires_at: number;
+  via: "identity" | "photo";
+  added_by: string;
+  added_at: number;
+  updated_by: string;
+  updated_at: number;
+  active: boolean;
+}
+
+export interface Watchlist {
+  entries: WatchEntry[];
+  max_days: number;
+  /** Enabled identity rules that alert on the watchlist; none means listing someone alerts nobody. */
+  rules: { rule_id: string; name: string }[];
+  now: number;
+}
+
+export interface WatchChange {
+  seq: number;
+  ts: number;
+  kind: "watchlist_added" | "watchlist_changed" | "watchlist_removed";
+  actor: string;
+  payload: { global_id: string; reason?: string; expires_at?: number; via?: string; note?: string; changed?: Record<string, { from: unknown; to: unknown }> };
+}
+
 export interface AuthConfig {
   google_client_id: string | null;
   allow_signup: boolean;
@@ -573,7 +1015,8 @@ export interface AuthConfig {
 
 export interface Account {
   pseudonym: string;
-  roles: string[];
+  /** Roles by site id; "*" means every site. */
+  roles: Record<string, string[]>;
   status: "pending" | "active" | "disabled";
   email: string | null;
   google: boolean;
@@ -596,8 +1039,9 @@ export const auth = {
 
 export const users = {
   list: () => request<Account[]>("/api/users"),
-  create: (body: { pseudonym: string; password: string; roles: string[]; email?: string }) => request<Account>("/api/users", json(body)),
-  setRoles: (pseudonym: string, roles: string[]) => request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/roles`, json({ roles })),
+  create: (body: { pseudonym: string; password: string; roles: string[]; site?: string; email?: string }) => request<Account>("/api/users", json(body)),
+  /** Set the roles on one site ("*" for every site), keeping the account's roles on other sites. */
+  setRoles: (pseudonym: string, roles: string[], site = "*") => request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/roles`, json({ roles, site })),
   setStatus: (pseudonym: string, status: "active" | "disabled") =>
     request<Account>(`/api/users/${encodeURIComponent(pseudonym)}/status`, json({ status })),
   resets: () => request<{ pseudonym: string; requested_at: number }[]>("/api/users/resets"),
@@ -667,9 +1111,109 @@ export const pipeline = {
   setCompanion: (enabled: boolean) => request<PipelineOverview["companion"]>("/api/pipeline/companions/enable", json({ enabled })),
 };
 
+// Admin, sites (GET /api/admin/site). Recording names never appear: a camera lists how many recordings
+// it has and of what kind.
+export interface AdminSiteCamera {
+  camera_id: string;
+  name: string;
+  location: string;
+  source: "file" | "stream" | "records only";
+  recordings: number;
+  first: number | null;
+  last: number | null;
+}
+
+export interface AdminSite {
+  site: string;
+  data_class: "public" | "campus";
+  timezone: string;
+  records_only: boolean;
+  cameras: AdminSiteCamera[];
+  perception: { detector: string; pose: string; sample_fps: number; cache: boolean };
+  /** The Module 2 calibration actually loaded, from the newest module_loaded record. */
+  calibration: {
+    loaded_at: number | null;
+    source: string | null;
+    values: Record<string, number>;
+    embedder: string | null;
+    gait: string | null;
+    /** The configured file name on a public site, true on a campus site, null when none is set. */
+    configured_file: string | boolean | null;
+  };
+  agent: { provider: string; model: string | null; fallback: string | null };
+}
+
+export interface KaggleRun {
+  name: string;
+  kernel: string | null;
+  status: string | null;
+  gpu: boolean;
+  accelerator: string | null;
+  started_at: number | null;
+  finished_at: number | null;
+  commit: string | null;
+  datasets: string[];
+  inputs: string[];
+  pushes: number;
+  error: string | null;
+}
+
+// Admin, data and jobs (GET /api/admin/data). Names are null on a campus site.
+export interface AdminData {
+  site: string;
+  data_class: "public" | "campus";
+  recordings: { files: number; present: number; bytes: number; streams: number; missing: string[] | null; days: string[] };
+  perception_cache: { present: boolean; bytes: number | null; modified: number | null; name: string | null } | null;
+  store: { backend: string; counts: Record<string, number> };
+  kaggle_runs: KaggleRun[];
+  checked_at: number;
+}
+
+export type AuditGroup = "sign_in" | "accounts" | "alerts" | "corrections" | "watchlist" | "notifications";
+
+export interface AuditRecord {
+  seq: number;
+  ts: number;
+  kind: string;
+  group: AuditGroup;
+  actor: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AuditPage {
+  site: string;
+  total: number;
+  records: AuditRecord[];
+  groups: AuditGroup[];
+}
+
+export interface PushDevice {
+  token_id: string;
+  platform: string;
+  registered_at: number;
+}
+
+export interface NotifyPreference {
+  kinds: RuleKind[];
+  min_severity: Severity;
+  updated_at?: number;
+}
+
+// Profile, notifications (GET /api/alerts/my-notifications): the caller's own devices and choice on this site.
+export interface MyNotifications {
+  pseudonym: string;
+  site: string;
+  push: { available: boolean; reason: string };
+  devices: PushDevice[];
+  preference: NotifyPreference | null;
+  kinds: RuleKind[];
+  severities: Severity[];
+}
+
 export const api = {
-  playback: (cameraId: string) => request<{ ref: string; url: string }>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
+  playback: (cameraId: string) => request<{ ref: string; url: string } | undefined>(`/api/live/playback?camera_id=${encodeURIComponent(cameraId)}`),
   health: () => request<Health>("/api/health"),
+  sites: () => request<SiteInfo[]>("/api/sites"),
   cameras: () => request<CameraInfo[]>("/api/cameras"),
   events: (p: { status?: string; camera_id?: string; limit?: number } = {}) =>
     request<ParallaxEvent[]>(`/api/events${qs(p)}`),
@@ -711,6 +1255,36 @@ export const api = {
   attireAnalysis: (limit = 96) => request<AttireAnalysis>(`/api/analysis/attire${qs({ limit })}`),
   logVerify: () => request<LogVerify>("/api/log/verify"),
   metrics: () => request<LiveMetrics>("/api/metrics/live"),
+  siteLayout: () => request<SiteLayout>("/api/spatial/layout"),
+  identityPath: (gid: string) => request<IdentityPath>(`/api/identities/${enc(gid)}/path`),
+  alerts: (q: { state?: AlertState; kind?: RuleKind; limit?: number } = {}) => request<SiteAlert[]>(`/api/alerts${qs({ ...q })}`),
+  alertSummary: () => request<AlertSummary>("/api/alerts/summary"),
+  alertStep: (id: string, step: AlertStep, note = "") => request<SiteAlert>(`/api/alerts/${enc(id)}/${step}`, json({ note })),
+  alertRules: () => request<AlertRule[]>("/api/alert-rules"),
+  saveRule: (r: Partial<AlertRule>) =>
+    r.rule_id ? request<AlertRule>(`/api/alert-rules/${enc(r.rule_id)}`, { method: "PUT", body: JSON.stringify(r) }) : request<AlertRule>("/api/alert-rules", json(r)),
+  deleteRule: (id: string) => request<{ deleted: string }>(`/api/alert-rules/${enc(id)}`, { method: "DELETE" }),
+  testSignal: (b: { kind: RuleKind; camera_id?: string | null; subject: string; facts: Record<string, unknown> }) =>
+    request<{ raised: { alert_id: string; rule_id: string; rule_name: string; severity: Severity }[]; rules_checked: string[] }>("/api/alerts/test-signal", json(b)),
+  adminSite: (site?: string) => request<AdminSite>(`/api/admin/site${qs({ site })}`),
+  adminData: () => request<AdminData>("/api/admin/data"),
+  audit: (q: { group?: AuditGroup; q?: string; limit?: number } = {}) => request<AuditPage>(`/api/admin/audit${qs({ ...q })}`),
+  myNotifications: () => request<MyNotifications>("/api/alerts/my-notifications"),
+  saveNotifications: (p: NotifyPreference) =>
+    request<NotifyPreference>("/api/alerts/my-notifications", { method: "PUT", body: JSON.stringify(p) }),
+  removeDevice: (id: string) => request<{ removed: string }>(`/api/alerts/push-tokens/${enc(id)}`, { method: "DELETE" }),
+  labelReleases: () => request<{ releases: LabelRelease[] }>("/api/label/releases"),
+  labelRelease: (id: string) => request<LabelRelease>(`/api/label/releases/${enc(id)}`),
+  labelQuality: () => request<LabelQuality>("/api/label/quality"),
+  timetable: () => request<TimetableOverview>("/api/timetable"),
+  analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
+  analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),
+  watchlist: () => request<Watchlist>("/api/watchlist"),
+  watchlistHistory: () => request<WatchChange[]>("/api/watchlist/history"),
+  watch: (b: { global_id: string; reason: string; expires_at: number; via: "identity" | "photo" }) => request<WatchEntry>("/api/watchlist", json(b)),
+  rewatch: (gid: string, b: { reason?: string; expires_at?: number }) =>
+    request<WatchEntry>(`/api/watchlist/${enc(gid)}`, { method: "PUT", body: JSON.stringify(b) }),
+  unwatch: (gid: string, note = "") => request<{ removed: string }>(`/api/watchlist/${enc(gid)}${qs({ note: note || undefined })}`, { method: "DELETE" }),
 };
 
 export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;

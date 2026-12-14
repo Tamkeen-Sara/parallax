@@ -30,7 +30,8 @@ from typing import Any, Callable, Optional
 import cv2
 import httpx
 
-from parallax.core.schemas import Case, ClaimStatus, Severity, Verdict
+from parallax.core.schemas import Case, Severity, Verdict
+from parallax.core.sitetime import local
 from parallax.modules.base import ToolSpec
 from parallax.orchestrator.board import EvidenceBoard
 from parallax.orchestrator.llm import (
@@ -174,10 +175,12 @@ class Orchestrator:
             ]
         )
 
-    def run(self, event: Optional[dict[str, Any]] = None, question: Optional[str] = None, replay: Optional[dict[str, Any]] = None) -> Case:
-        """Run one case. With ``replay``, model responses and tool results come from the log."""
+    def run(self, event: Optional[dict[str, Any]] = None, question: Optional[str] = None, replay: Optional[dict[str, Any]] = None, case_id: Optional[str] = None) -> Case:
+        """Run one case. With ``replay``, model responses and tool results come from the log.
+        ``case_id`` names the case; the runtime derives it from the event, so the same event always
+        opens the same case. Operator questions get a random id."""
         case = Case(
-            case_id=replay["case_id"] if replay else f"case-{uuid.uuid4().hex[:10]}",
+            case_id=replay["case_id"] if replay else (case_id or f"case-{uuid.uuid4().hex[:10]}"),
             origin="event" if event else "question",
             event_id=event["event_id"] if event else None,
             question=question,
@@ -240,7 +243,7 @@ class Orchestrator:
                     log("tool_call", "orchestrator", {"name": call.name, "arguments": call.arguments, "output": out}, case_id=case.case_id)
                 history.append({"name": call.name, "arguments": call.arguments, "summary": _summary(out)})
                 for cl in out.get("claims", []):
-                    c = board.add(cl["text"], out.get("_source") or call.name, cl.get("topic", ""), cl.get("confidence", 0.5), cl.get("direct_data", False), cl.get("evidence_refs"))
+                    board.add(cl["text"], out.get("_source") or call.name, cl.get("topic", ""), cl.get("confidence", 0.5), cl.get("direct_data", False), cl.get("evidence_refs"))
                     if cl.get("topic", "").startswith(("identity:", "search_rank:")):
                         gid = cl["topic"].split("=")[-1]
                         if gid and gid != "None" and gid not in identities:
@@ -314,6 +317,5 @@ def _summary(out: dict[str, Any]) -> str:
 
 
 def _fmt(ts: float) -> str:
-    import datetime as _dt
 
-    return _dt.datetime.fromtimestamp(ts).strftime("%d %b %Y %H:%M:%S")
+    return local(ts).strftime("%d %b %Y %H:%M:%S")

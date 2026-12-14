@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { annotate, sessionToken, type ReviewItem, type StudySummary } from "../api";
 import { useSession } from "../session";
@@ -25,6 +25,7 @@ const LABEL_NAMES: Record<string, string> = {
   different: "Different people",
   cannot_tell: "Cannot tell",
   bad_tracklet: "Bad tracklet (two people in one track)",
+  not_a_person: "Not a person (an object on one or both sides)",
   normal: "Normal",
   unsure: "Unsure",
 };
@@ -58,10 +59,10 @@ function useAuthedImages(urls: string[]): (string | null)[] {
   return srcs;
 }
 
-export function Strip({ urls, clipUrl, frame, caption, note, playing, onToggle }: { urls: string[]; clipUrl?: string; frame: number; caption: string; note?: string; playing: boolean; onToggle: () => void }) {
+export function Strip({ urls, clipUrl, frame, caption, note, playing, onToggle, closeUps = false }: { urls: string[]; clipUrl?: string; frame: number; caption: string; note?: string; playing: boolean; onToggle: () => void; closeUps?: boolean }) {
   const [clipFailed, setClipFailed] = useState(false);
   const useClip = !!clipUrl && !clipFailed;
-  const srcs = useAuthedImages(useClip ? [] : urls);
+  const srcs = useAuthedImages(useClip && !closeUps ? [] : urls);
   const n = urls.length;
   const i = n ? ((frame % n) + n) % n : 0;
   const src = srcs[i] ?? srcs.find((s) => s) ?? null;
@@ -69,6 +70,12 @@ export function Strip({ urls, clipUrl, frame, caption, note, playing, onToggle }
     return (
       <figure className="review-media">
         <video className="clip" src={clipUrl} autoPlay loop muted playsInline controls onError={() => setClipFailed(true)} aria-label={caption} />
+        {closeUps && n > 0 ? (
+          // In a wide outdoor view a person is a few pixels tall, so their photos sit under the video.
+          <div className="close-ups" role="group" aria-label={`Close-ups, ${caption}`}>
+            {srcs.map((s, k) => (s ? <img key={k} src={s} alt={`Close-up ${k + 1} of ${n}`} /> : <span key={k} className="close-up-wait" />))}
+          </div>
+        ) : null}
         <figcaption>
           {caption}
           {note ? <span className="muted"> {note}</span> : null}
@@ -231,7 +238,9 @@ export default function ReviewPage() {
     if (!session || !hasRole("annotator")) return;
     annotate
       .studies()
-      .then((s) => {
+      .then((all) => {
+        // An administrator also sees studies given to other people; only those with items of one's own can be reviewed.
+        const s = all.filter((x) => x.items > 0);
         setStudies(s);
         const wanted = params.get("study");
         const pick = s.find((x) => x.study_id === wanted) ?? s.find((x) => (x.done ?? 0) < x.items) ?? s[0];
@@ -350,7 +359,9 @@ export default function ReviewPage() {
     else setFrame((f) => f + dir);
   }, []);
 
-  useEffect(() => {
+  // A layout effect runs before the new item is shown, so a key always acts on the item on the screen.
+  // With an ordinary effect, a key pressed as the item appeared still went to the one before it.
+  useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       const typing = target?.tagName === "TEXTAREA" || target?.tagName === "INPUT" || target?.tagName === "SELECT";
@@ -461,6 +472,7 @@ export default function ReviewPage() {
                   key={k}
                   urls={urls}
                   clipUrl={clips[k]}
+                  closeUps={item.view === "identity_pair"}
                   frame={frame}
                   playing={playing}
                   onToggle={togglePlay}
@@ -481,7 +493,7 @@ export default function ReviewPage() {
                   Forward
                 </button>
                 <span className="muted small">
-                  {hasClips ? "Orange box: the person this tracklet is about. Grey boxes: other people in view." : "Plays the crops kept for each track, side by side."}
+                  {hasClips ? "Orange box: the person to judge, shown only while they are in view. Grey boxes: other people." : "Plays the crops kept for each track, side by side."}
                 </span>
               </div>
             ) : null}

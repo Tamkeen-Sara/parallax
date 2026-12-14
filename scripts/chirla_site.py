@@ -64,7 +64,7 @@ def convert_annotations(ann: dict[str, list[dict]], camera_id: str, start: datet
 
 def site_config(recordings: list[dict], detector: str, pose: str) -> dict:
     return {
-        "site": "chirla",
+        "site_id": "chirla_b",  # site B of Phase A
         # CHIRLA is public data, so a hosted model API may be used here as an experiment.
         "data_class": "public",
         "cameras": recordings,
@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
                 "camera_id": camera_id,
                 "name": f"CHIRLA camera {cam_no}",
                 "location": f"Office, camera {cam_no}",
-                "site": "chirla",
+                "site": "chirla_b",
                 "source": local_video.as_posix(),
                 "start_time": start.isoformat(),
             })

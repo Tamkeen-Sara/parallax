@@ -15,7 +15,6 @@ Two backends:
 
 from __future__ import annotations
 
-import datetime as _dt
 import json
 import re
 from pathlib import Path
@@ -24,8 +23,11 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
+from parallax.core.onnx import onnx_providers
+from parallax.core.sitetime import local
 from parallax.modules.base import Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import HistogramEmbedder
+from parallax.modules.search.attributes import OnnxAttributes, attribute_filter, parse_attributes
 from parallax.modules.search.image_query import ImageSearcher, ImageSearchError
 
 # Reference colours in HSV-friendly BGR, named the way operators describe clothing.
@@ -146,10 +148,18 @@ class SearchModule(Module):
                 self.backend = self.text_image.name
             except Exception as e:  # pragma: no cover
                 ctx.log.append("module_warning", "search", {"error": str(e), "fallback": "attribute-baseline"})
+        self.attributes: Optional[OnnxAttributes] = None
+        attr_bundle = ctx.bundle_dir("search", "attributes")
+        if attr_bundle is not None:
+            try:
+                self.attributes = OnnxAttributes(attr_bundle)
+            except Exception as e:  # pragma: no cover
+                ctx.log.append("module_warning", "search", {"error": str(e), "component": "attributes", "fallback": "no attribute filters"})
         self.indexed = 0
         self.reid = None
         self.images = ImageSearcher(ctx, lambda: self.reid.embedder if self.reid is not None else None)
-        ctx.log.append("module_loaded", "search", {"backend": self.backend})
+        ctx.log.append("module_loaded", "search", {"backend": self.backend,
+                                                    "attributes": self.attributes.name if self.attributes is not None else None})
 
     def bind_appearance(self, reid) -> None:
         """Share Module 2's appearance embedder, so a photo and the stored tracklets use one space."""
@@ -160,25 +170,43 @@ class SearchModule(Module):
         attrs = describe(t.crops) if t.crops else {"upper": [], "lower": []}
         doc = self.ctx.store.get("tracklet", r.tracklet_id) or r.model_dump(mode="json")
         doc.setdefault("attributes", {})["appearance_terms"] = attrs
+        if self.attributes is not None and t.crops:
+            doc["attributes"]["pedestrian"] = self.attributes.predict(t.crops[:5])
+            doc["attributes"]["pedestrian_model"] = self.attributes.name
         self.ctx.store.put("tracklet", r.tracklet_id, doc, camera_id=r.camera_id, ts=r.start_ts, global_id=doc.get("global_id"), status=doc.get("verdict"))
         if self.text_image is not None and t.crops:
             v = self.text_image.embed_images(t.crops[:3]).mean(0)
             self.ctx.store.add_vector("search_tracklet", r.tracklet_id, v, owner=doc.get("global_id"), camera_id=r.camera_id, ts=r.start_ts)
         self.indexed += 1
 
-    def search(self, query: str, camera_id: Optional[str] = None, ts_from: Optional[float] = None, ts_to: Optional[float] = None, k: int = 20) -> dict[str, Any]:
+    def search(self, query: str, camera_id: Optional[str] = None, ts_from: Optional[float] = None, ts_to: Optional[float] = None, k: int = 20,
+               attributes: Optional[list[str]] = None) -> dict[str, Any]:
+        """Find tracklets matching a description. ``attributes`` names PA-100K attributes to require
+        (for example ``["Hat"]``); attributes named in the query's own words are added to them."""
         parsed = parse_query(query)
+        terms = self.attributes.search_terms if self.attributes is not None else {}
+        wanted = list(dict.fromkeys([a for a in (attributes or []) if a in terms or self.attributes is None] + parse_attributes(query, terms)))
+        parsed["attributes"] = wanted
         camera_id = camera_id or parsed["camera_id"]
         docs = self.ctx.store.query("tracklet", camera_id=camera_id, ts_from=ts_from, ts_to=ts_to, limit=5000)
         if parsed["day"] is not None and docs:
-            days = sorted({_dt.datetime.fromtimestamp(d["start_ts"]).date() for d in self.ctx.store.query("tracklet", limit=5000)})
+            days = sorted({local(d["start_ts"]).date() for d in self.ctx.store.query("tracklet", limit=5000)})
             if 1 <= parsed["day"] <= len(days):
                 want = days[parsed["day"] - 1]
-                docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).date() == want]
+                docs = [d for d in docs if local(d["start_ts"]).date() == want]
         if parsed["after_hour"] is not None:
-            docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).hour >= parsed["after_hour"]]
+            docs = [d for d in docs if local(d["start_ts"]).hour >= parsed["after_hour"]]
         if parsed["before_hour"] is not None:
-            docs = [d for d in docs if _dt.datetime.fromtimestamp(d["start_ts"]).hour < parsed["before_hour"]]
+            docs = [d for d in docs if local(d["start_ts"]).hour < parsed["before_hour"]]
+        attr_match: dict[str, tuple[float, list[str]]] = {}
+        if wanted:
+            kept = []
+            for d in docs:
+                ok, p, words = attribute_filter(d, wanted, self.attributes)
+                if ok:
+                    kept.append(d)
+                    attr_match[d["tracklet_id"]] = (p, words)
+            docs = kept
         results = []
         if self.text_image is not None:
             q = self.text_image.embed_text(query)
@@ -192,7 +220,8 @@ class SearchModule(Module):
             for d in docs:
                 terms = d.get("attributes", {}).get("appearance_terms", {})
                 if not want:
-                    results.append(self._row(d, 0.5, []))
+                    p, words = attr_match.get(d["tracklet_id"], (0.5, []))
+                    results.append(self._row(d, p, list(words)))
                     continue
                 score, matched = 0.0, []
                 for slot, colour in want:
@@ -204,6 +233,9 @@ class SearchModule(Module):
                 score /= len(want)
                 if score > 0:
                     results.append(self._row(d, score, matched))
+        for r in results:
+            if r["tracklet_id"] in attr_match:
+                r["matched"] = list(dict.fromkeys(r["matched"] + attr_match[r["tracklet_id"]][1]))
         results.sort(key=lambda r: -r["score"])
         # One row per person: keep each person's best sighting, list the others.
         grouped: dict[str, dict[str, Any]] = {}
@@ -214,7 +246,11 @@ class SearchModule(Module):
             else:
                 grouped[key]["other_sightings"].append({"tracklet_id": r["tracklet_id"], "camera_id": r["camera_id"], "ts": r["ts"]})
         rows = list(grouped.values())[:k]
-        out = {"parsed": parsed, "backend": self.backend, "results": rows}
+        out = {"parsed": parsed, "backend": self.backend, "results": rows,
+               "attribute_filters": {"applied": wanted, "model": self.attributes.name if self.attributes is not None else None,
+                                     "thresholds": {n: self.attributes.threshold(n) for n in wanted} if self.attributes is not None else {},
+                                     "note": None if self.attributes is not None or not wanted else
+                                     "no search/attributes bundle is promoted, so no tracklet can pass an attribute filter"}}
         out["rerank"] = self._rerank(query, rows, out)
         return out
 
@@ -227,7 +263,7 @@ class SearchModule(Module):
             return {"status": "failed", "reason": "search.vlm_rerank is on but agent.vlm_base_url is not set"}
         import cv2
 
-        from parallax.modules.search.rerank import RerankError, VlmReranker
+        from parallax.modules.search.rerank import VlmReranker
 
         def load_crop(row: dict[str, Any]):
             ref = row.get("thumb_ref")
@@ -305,7 +341,7 @@ class SearchModule(Module):
             })
         for r in rows[:3]:
             claims.append({
-                "text": f"Tracklet {r['tracklet_id']} on {r['camera_id']} at {_dt.datetime.fromtimestamp(r['ts']).strftime('%d %b %H:%M:%S')} looks similar to tracklet {tracklet_id} in clothing and build (similarity {r['score']:.2f}); this is not a confirmed match.",
+                "text": f"Tracklet {r['tracklet_id']} on {r['camera_id']} at {local(r['ts']).strftime('%d %b %H:%M:%S')} looks similar to tracklet {tracklet_id} in clothing and build (similarity {r['score']:.2f}); this is not a confirmed match.",
                 "topic": f"image_search:{tracklet_id}={r['tracklet_id']}",
                 "confidence": max(0.0, min(1.0, float(r["score"]))),
                 "direct_data": False,
@@ -333,7 +369,7 @@ class SearchModule(Module):
                 continue
             who = r["global_id"] or "an unidentified person"
             claims.append({
-                "text": f"{who} on {r['camera_id']} at {_dt.datetime.fromtimestamp(r['ts']).strftime('%d %b %H:%M:%S')} matches the description (score {r['score']:.2f}; {', '.join(r['matched']) or 'no attribute matched'}).",
+                "text": f"{who} on {r['camera_id']} at {local(r['ts']).strftime('%d %b %H:%M:%S')} matches the description (score {r['score']:.2f}; {', '.join(r['matched']) or 'no attribute matched'}).",
                 "topic": f"search:{description}={who}",
                 "confidence": float(r["score"]),
                 "direct_data": False,
@@ -400,7 +436,7 @@ class OnnxTextImage:
 
         m = json.loads((bundle_dir / "manifest.json").read_text())
         io = m.get("io", {})
-        prov = ort.get_available_providers()
+        prov = onnx_providers()
         self.img = ort.InferenceSession(str(bundle_dir / io.get("image_model", "image.onnx")), providers=prov)
         self.txt = ort.InferenceSession(str(bundle_dir / io.get("text_model", "text.onnx")), providers=prov)
         if io.get("tokenizer_type", "hf_tokenizers") != "hf_tokenizers":

@@ -11,7 +11,7 @@ from typing import Optional
 
 import typer
 
-from parallax.cli.data_cmd import DEFAULT_SITE, load_context
+from parallax.cli.data_cmd import DEFAULT_SITE, load_context, results_sites, site_file
 
 eval_app = typer.Typer(help="Evaluation: run suites, gate releases, read reports.", no_args_is_help=True)
 
@@ -36,15 +36,33 @@ def run(
     suites_dir: Optional[Path] = typer.Option(None, "--suites-dir", help="Folder of suite YAML files"),
     trigger: str = typer.Option("manual", "--trigger", help="Who started the run: manual, schedule, ci"),
     strict: bool = typer.Option(False, "--strict", help="Exit with code 1 when any suite fails, errors or regresses"),
-    site: str = typer.Option(DEFAULT_SITE, "--site"),
+    site: str = typer.Option(DEFAULT_SITE, "--site", help="Site file, or a site id from configs/sites/index.yaml"),
+    write_results: bool = typer.Option(True, "--results/--no-results", help="On a site of configs/sites/index.yaml, write results/eval_<site>.json and its README row"),
 ) -> None:
-    """Run evaluation suites and write runs/eval/<run_id>/report.md and report.json."""
+    """Run evaluation suites and write runs/eval/<run_id>/report.md and report.json.
+
+    On a real site named in ``configs/sites/index.yaml`` the run is also written to ``results/``
+    (task A1), so ``parallax eval run --site meva_a --all`` is the one command per site.
+    """
     from parallax.pipelines.evaluation import filter_suites, load_suites, run_suites
 
     ctx = load_context(site)
     suites = load_suites(suites_dir)
     if not run_all and (suite or module or tag):
         suites = filter_suites(suites, names=suite, module=module, tags=tag)
+    site_id = ctx.settings.site
+    indexed = results_sites().get(site_id)
+    for_results = bool(write_results and indexed and site_file(site) and Path(site_file(site)).resolve() == Path(indexed).resolve())
+    left_out: list[str] = []
+    if for_results:
+        # A run that becomes a site's results never scores synthetic footage or the demo, whose
+        # numbers are not results (CLAUDE.md rule 6), and does not spend hours rendering them.
+        from parallax.pipelines.evaluation.results import NOT_RESULT_TAGS
+
+        left_out = [s["name"] for s in suites if NOT_RESULT_TAGS & set(s.get("tags") or [])]
+        suites = [s for s in suites if s["name"] not in left_out]
+        if left_out:
+            typer.echo(f"left out, synthetic or demo footage: {', '.join(left_out)}")
     if not suites:
         typer.secho("no suites matched", fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(code=2)
@@ -58,8 +76,43 @@ def run(
     s = result["summary"]
     typer.echo(f"run {result['run_id']}: {s['status']} ({s['pass']} pass, {s['fail']} fail, {s['skipped']} skipped, {s['error']} error, {s['regressions']} regressions)")
     typer.echo(f"report: {Path(result['report_dir']) / 'report.md'}")
+    if for_results:
+        from parallax.pipelines.evaluation.results import write_site_results
+
+        out = write_site_results(site_id, result, left_out=left_out)
+        typer.echo(f"results: {out} and results/README.md")
+        if run_all or not (suite or module or tag):
+            _refresh_tables(site_id, result["run_id"])
     if strict and s["status"] == "fail":
         raise typer.Exit(code=1)
+
+
+def _refresh_tables(site_id: str, run_id: str) -> None:
+    """Produce the site's results tables again under ``run_id`` and say what happened to each."""
+    from parallax.pipelines.evaluation.results import code_commit
+    from parallax.pipelines.evaluation.tables import refresh_tables
+
+    for o in refresh_tables(site_id, run_id, code_commit()):
+        colour = {"written": typer.colors.GREEN, "recorded": None}.get(o["status"], typer.colors.YELLOW)
+        typer.secho(f"{o['status']:<8} {o['file']:<36} {o['detail']}", fg=colour)
+
+
+@eval_app.command("tables")
+def tables(site: str = typer.Option(..., "--site", help="Site id from configs/sites/index.yaml")) -> None:
+    """Write every results table of a site with its run id, without scoring the suites again.
+
+    ``parallax eval run --site <id> --all`` does this too, after the suites, and then the
+    tables share the id of that evaluation run. Run alone, this command makes an id of its own, marked
+    ``tables``, so nobody reads it as a run of the suites.
+    """
+    import uuid
+    from datetime import datetime, timezone
+
+    if site not in results_sites():
+        raise typer.BadParameter(f"{site} is not a site of configs/sites/index.yaml, and only those have results")
+    run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-tables-{uuid.uuid4().hex[:6]}"
+    typer.echo(f"run {run_id}")
+    _refresh_tables(site, run_id)
 
 
 @eval_app.command("gate")

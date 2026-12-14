@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { annotate, type Disagreement, type StudySummary } from "../api";
 import { Strip, nice, pairFacts } from "./Review";
 
@@ -59,7 +59,8 @@ export default function AdjudicatePage() {
     }
   }, [item, space, choice, studyId, load]);
 
-  useEffect(() => {
+  // Before the new item is shown, so a key always acts on the item on the screen (as on the review page).
+  useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || !item) return;
@@ -126,6 +127,7 @@ export default function AdjudicatePage() {
                   key={k}
                   urls={urls}
                   clipUrl={clips[k]}
+                  closeUps={item.view === "identity_pair"}
                   frame={frame}
                   playing={playing}
                   onToggle={() => setPlaying((p) => !p)}

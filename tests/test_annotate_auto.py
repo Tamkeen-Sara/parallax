@@ -125,7 +125,8 @@ def test_human_labels_are_kept_apart_from_machine_labels(demo_run, tmp_path):
     _, _, out, _ = demo_run
     assert not (out / "labels" / "human").exists()
     work = out / "work"
-    ctx = Context.from_settings(Settings(store=StoreConfig(url=f"sqlite:///{(work / 'parallax.db').as_posix()}", evidence_dir=str(work / "evidence"),
+    # The auto run stores its rows under its site file's id, so the reviewer opens the same site.
+    ctx = Context.from_settings(Settings(site="auto-test", store=StoreConfig(url=f"sqlite:///{(work / 'parallax.db').as_posix()}", evidence_dir=str(work / "evidence"),
                                                            eventlog_path=str(work / "eventlog.jsonl"), artifacts_dir=str(tmp_path / "art"))))
     spec = load_spec(ROOT / "configs/annotation/tasks/identity_pair.yaml")
     item = items_of(ctx, "identity_pair", "awaiting_review")[0]

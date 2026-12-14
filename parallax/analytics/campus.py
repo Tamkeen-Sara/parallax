@@ -1,0 +1,446 @@
+"""The campus analytics set (Phase A P2), built now on the ground truth label names and tested with
+synthetic records, so Phase B only has to connect campus data.
+
+The inputs are four kinds of stored records, written through the ``record_*`` functions below,
+which accept only the label values of ``parallax/pipelines/gt/labels.py`` (the annotator guide):
+
+* ``behaviour``: one person at one moment on one camera: role (student or teacher), posture,
+  activity (students) or teacher activity (teachers), and the objects with them (bag, backpack,
+  laptop). Written by annotation now and by the behaviour models in Phase B.
+* ``scene_state``: what a room looks like at one moment: room state, lighting and image quality.
+* ``passage``: a person entering or leaving through a camera's view, with the direction.
+* ``notable``: an unusual event a person or model marked, with its family.
+
+Class based analytics read the site timetable (``timetable.timetable_file``) and its room map, so
+"a class" is one occurrence of a timetable slot on one date in the cameras of its room. People are
+pseudonymous ids throughout; roll numbers are never involved. No analytic infers emotion,
+attention or intent: "heads down" and "phone out" are the visible activity labels of the guide,
+counted, and nothing more is read into them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections import Counter, defaultdict
+from typing import Any, Callable, Iterable, Optional
+
+from parallax.analytics import public
+from parallax.core.sitetime import local
+from parallax.core.timetable import Timetable, load_timetable
+from parallax.pipelines.gt.labels import (
+    ACTIVITY,
+    LIGHTING,
+    NOTABLE_FAMILY,
+    OBJECT_CLASS,
+    POSTURE,
+    QUALITY,
+    ROOM_STATE,
+    TEACHER_ACTIVITY,
+)
+
+ROLES = ("student", "teacher")
+DIRECTIONS = ("in", "out")
+PRODUCERS = ("human", "model", "rule", "synthetic")  # synthetic: parallax.demo.classes, never a result
+LIMIT = public.LIMIT
+# The clothing attributes recognition quality is sliced by. Attire is an evaluation slice and a
+# search attribute only; it never feeds an alert rule.
+ATTIRE_KEYS = ("upper_type", "lower_type", "outer_layer", "head_covering", "face_covering")
+
+CAMPUS_TRUTH = "The frozen manual campus ground truth (docs/gt) in Phase B; until then this is computed from the records as given"
+
+CATALOGUE: dict[str, dict[str, str]] = {
+    "attendance": {"title": "Attendance against the timetable", "unit": "people",
+                   "source": "People seen on the cameras of the class room during each timetabled class (tracklets, behaviour and passage records)",
+                   "ground_truth": "Entry and exit sheets and the two minute head counts of the ground truth sprint (Phase B)"},
+    "punctuality": {"title": "Late arrivals and early exits", "unit": "people",
+                    "source": "First and last sighting of each person in the room against the class start and end",
+                    "ground_truth": "Entry and exit sheets with on-screen clock times (Phase B)"},
+    "phones_and_heads_down": {"title": "Phones out and heads down over a class", "unit": "people per time bin",
+                              "source": "Student behaviour records with activity using_phone or head_down, per time bin",
+                              "ground_truth": "The two minute sheet counts of phones visible and heads down (Phase B)"},
+    "activity_mix": {"title": "Activity mix per person", "unit": "share of samples",
+                     "source": "Behaviour records per pseudonymous person", "ground_truth": CAMPUS_TRUTH},
+    "teacher_activity": {"title": "Teacher activity over a class", "unit": "share of samples",
+                         "source": "Teacher behaviour records during each class", "ground_truth": CAMPUS_TRUTH},
+    "room_state": {"title": "Room state over the day", "unit": "seconds",
+                   "source": "Scene state records per camera, compared with what the timetable schedules",
+                   "ground_truth": "The scene tag of each ground truth clip (Phase B)"},
+    "object_share": {"title": "Laptop and bag share", "unit": "share of students",
+                     "source": "Objects on student behaviour records during each class", "ground_truth": CAMPUS_TRUTH},
+    "corridor_flows": {"title": "Corridor flows", "unit": "passages",
+                       "source": "Passage records on corridor and entrance cameras of the room map, and identity moves between them",
+                       "ground_truth": CAMPUS_TRUTH},
+    "unusual_events": {"title": "Unusual events per camera and week", "unit": "events",
+                       "source": "Module 1 events and notable records per camera and ISO week",
+                       "ground_truth": "Notable tags of the ground truth sprint (Phase B)"},
+    "recognition_by_attire": {"title": "Recognition quality by attire", "unit": "share of tracklets",
+                              "source": "Module 2 verdicts on tracklets, sliced by the clothing attributes of each tracklet",
+                              "ground_truth": "Curated identity links of the ground truth sprint (Phase B); with ground truth identities on a tracklet, the correct share is reported"},
+    "camera_health": {"title": "Camera health", "unit": "seconds observed, incidents",
+                      "source": public.CATALOGUE["camera_health"]["source"], "ground_truth": public.CATALOGUE["camera_health"]["ground_truth"]},
+}
+
+
+class RecordError(ValueError):
+    """A record with a value outside the label vocabulary."""
+
+
+def _check(name: str, value: Any, allowed: Iterable[str]) -> None:
+    if value not in allowed:
+        raise RecordError(f"{name} {value!r} is not one of {', '.join(allowed)}")
+
+
+def _rid(*parts: Any) -> str:
+    return hashlib.sha1("|".join(str(p) for p in parts).encode()).hexdigest()[:20]
+
+
+# Writing the records.
+
+
+def record_behaviour(ctx: Any, camera_id: str, ts: float, person: str, role: str, posture: str, activity: str = "none",
+                     teacher_activity: str = "none", objects: Iterable[str] = (), producer: str = "model", ref: Optional[str] = None) -> dict[str, Any]:
+    _check("role", role, ROLES)
+    _check("posture", posture, POSTURE)
+    _check("activity", activity, ACTIVITY)
+    _check("teacher_activity", teacher_activity, TEACHER_ACTIVITY)
+    _check("producer", producer, PRODUCERS)
+    objs = sorted(set(objects))
+    for o in objs:
+        _check("object", o, OBJECT_CLASS)
+    doc = {"id": _rid("b", camera_id, ts, person), "camera_id": camera_id, "ts": float(ts), "person": person, "role": role, "posture": posture,
+           "activity": activity, "teacher_activity": teacher_activity, "objects": objs, "producer": producer, "ref": ref}
+    ctx.store.put("behaviour", doc["id"], doc, camera_id=camera_id, ts=doc["ts"], global_id=person)
+    return doc
+
+
+def record_scene(ctx: Any, camera_id: str, ts: float, room_state: str, lighting: str = "normal", quality: str = "none",
+                 producer: str = "model", ref: Optional[str] = None) -> dict[str, Any]:
+    _check("room_state", room_state, ROOM_STATE)
+    _check("lighting", lighting, LIGHTING)
+    _check("quality", quality, QUALITY)
+    _check("producer", producer, PRODUCERS)
+    doc = {"id": _rid("s", camera_id, ts), "camera_id": camera_id, "ts": float(ts), "room_state": room_state, "lighting": lighting,
+           "quality": quality, "producer": producer, "ref": ref}
+    ctx.store.put("scene_state", doc["id"], doc, camera_id=camera_id, ts=doc["ts"])
+    return doc
+
+
+def record_passage(ctx: Any, camera_id: str, ts: float, person: str, direction: str, producer: str = "model", ref: Optional[str] = None) -> dict[str, Any]:
+    _check("direction", direction, DIRECTIONS)
+    _check("producer", producer, PRODUCERS)
+    doc = {"id": _rid("p", camera_id, ts, person, direction), "camera_id": camera_id, "ts": float(ts), "person": person,
+           "direction": direction, "producer": producer, "ref": ref}
+    ctx.store.put("passage", doc["id"], doc, camera_id=camera_id, ts=doc["ts"], global_id=person)
+    return doc
+
+
+def record_notable(ctx: Any, camera_id: str, ts_start: float, ts_end: float, family: str, producer: str = "human",
+                   ref: Optional[str] = None) -> dict[str, Any]:
+    _check("family", family, NOTABLE_FAMILY)
+    _check("producer", producer, PRODUCERS)
+    if ts_end < ts_start:
+        raise RecordError("a notable record ends before it starts")
+    doc = {"id": _rid("n", camera_id, ts_start, family), "camera_id": camera_id, "ts": float(ts_start), "ts_end": float(ts_end),
+           "family": family, "producer": producer, "ref": ref}
+    ctx.store.put("notable", doc["id"], doc, camera_id=camera_id, ts=doc["ts"])
+    return doc
+
+
+# Reading them back.
+
+
+def data_range(ctx: Any) -> tuple[Optional[float], Optional[float]]:
+    """First and last time of anything the campus analytics read: tracklets and the four record kinds."""
+    lo, hi = public.data_range(ctx)
+    for kind in ("behaviour", "scene_state", "passage", "notable"):
+        first = ctx.store.query(kind, limit=1, newest_first=False)
+        last = ctx.store.query(kind, limit=1, newest_first=True)
+        if first:
+            lo = first[0]["ts"] if lo is None else min(lo, first[0]["ts"])
+            end = last[0].get("ts_end", last[0]["ts"])
+            hi = end if hi is None else max(hi, end)
+    return lo, hi
+
+
+def _q(ctx: Any, kind: str, ts_from: Optional[float], ts_to: Optional[float], camera_id: Optional[str] = None) -> list[dict[str, Any]]:
+    return ctx.store.query(kind, camera_id=camera_id, ts_from=ts_from, ts_to=ts_to, limit=LIMIT, newest_first=False)
+
+
+def timetable_of(ctx: Any) -> Optional[Timetable]:
+    cfg = ctx.settings.timetable
+    if not cfg.timetable_file:
+        return None
+    return load_timetable(cfg.timetable_file, cfg.rooms_file, cfg.timezone)
+
+
+def classes(tt: Timetable, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None) -> list[dict[str, Any]]:
+    """Every timetabled class between two times, with the cameras of its room."""
+    first, last = tt.local(ts_from), tt.local(ts_to)
+    out = []
+    for slot in tt.slots_where(room=room, section=section):
+        for a, b in tt.occurrences(slot, first, last):
+            if b > ts_from and a < ts_to:
+                out.append({"slot": slot, "start": a, "end": b, "room": slot.room, "cameras": tt.rooms.cameras_in(slot.room),
+                            "class": f"{slot.label} {tt.local(a):%Y-%m-%d %H:%M}"})
+    return sorted(out, key=lambda c: (c["start"], c["room"]))
+
+
+def _class_key(c: dict[str, Any]) -> dict[str, Any]:
+    return {"class": c["class"], "room": c["room"], "section": c["slot"].section, "course_code": c["slot"].course_code,
+            "start": c["start"], "end": c["end"], "cameras": c["cameras"]}
+
+
+def _in_class(rows: list[dict[str, Any]], c: dict[str, Any], start_key: str = "ts") -> list[dict[str, Any]]:
+    cams = set(c["cameras"])
+    return [r for r in rows if r["camera_id"] in cams and c["start"] <= r[start_key] < c["end"]]
+
+
+def _frame(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional[float], **extra: Any) -> dict[str, Any]:
+    meta = CATALOGUE[name]
+    return {"analytic": name, "set": "campus", "title": meta["title"], "unit": meta["unit"], "site_id": ctx.settings.site,
+            "ts_from": ts_from, "ts_to": ts_to, "source": meta["source"], "ground_truth": meta["ground_truth"], **extra}
+
+
+def _no_timetable(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional[float]) -> dict[str, Any]:
+    return _frame(ctx, name, ts_from, ts_to, rows=[], rows_note=(
+        "This site has no timetable (timetable.timetable_file), so there are no classes to measure. "
+        "The analytic appears once the timetable and room map are configured."))
+
+
+def _sightings(ctx: Any, c: dict[str, Any]) -> dict[str, list[float]]:
+    """Every moment each person was seen in the class room: tracklet spans, behaviour samples and passages."""
+    seen: dict[str, list[float]] = defaultdict(list)
+    for cam in c["cameras"]:
+        for t in public._tracklets(ctx, c["start"], c["end"], cam):
+            seen[public.person_key(t)] += [max(t["start_ts"], c["start"]), min(t["end_ts"], c["end"])]
+        for kind in ("behaviour", "passage"):
+            for r in _q(ctx, kind, c["start"], c["end"], cam):
+                seen[r["person"]].append(r["ts"])
+    return seen
+
+
+# The analytics. Each takes the context, a range and options, and returns one result frame.
+
+
+def attendance(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None,
+               bin_s: Optional[float] = None) -> dict[str, Any]:
+    tt = timetable_of(ctx)
+    if tt is None:
+        return _no_timetable(ctx, "attendance", ts_from, ts_to)
+    bin_s = float(bin_s or ctx.settings.analytics.class_bin_seconds)
+    rows = []
+    for c in classes(tt, ts_from, ts_to, section, room):
+        seen = _sightings(ctx, c)
+        visible: dict[int, set[str]] = defaultdict(set)
+        for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c):
+            visible[int((r["ts"] - c["start"]) // bin_s)].add(r["person"])
+        rows.append({**_class_key(c), "present": len(seen), "peak_visible": max((len(v) for v in visible.values()), default=0),
+                     "observed": bool(seen)})
+    return _frame(ctx, "attendance", ts_from, ts_to, rows=rows, bin_seconds=bin_s,
+                  rows_note=None if rows else "No timetabled class falls in this range")
+
+
+def punctuality(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None) -> dict[str, Any]:
+    tt = timetable_of(ctx)
+    if tt is None:
+        return _no_timetable(ctx, "punctuality", ts_from, ts_to)
+    late_s, early_s = float(ctx.settings.analytics.late_after_seconds), float(ctx.settings.analytics.early_exit_seconds)
+    rows = []
+    for c in classes(tt, ts_from, ts_to, section, room):
+        seen = _sightings(ctx, c)
+        late = sorted(p for p, ts in seen.items() if min(ts) > c["start"] + late_s)
+        early = sorted(p for p, ts in seen.items() if max(ts) < c["end"] - early_s)
+        rows.append({**_class_key(c), "present": len(seen), "late": late, "early_exit": early,
+                     "late_share": len(late) / len(seen) if seen else None, "early_exit_share": len(early) / len(seen) if seen else None})
+    return _frame(ctx, "punctuality", ts_from, ts_to, rows=rows, late_after_seconds=late_s, early_exit_seconds=early_s)
+
+
+def phones_and_heads_down(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None,
+                          bin_s: Optional[float] = None) -> dict[str, Any]:
+    tt = timetable_of(ctx)
+    if tt is None:
+        return _no_timetable(ctx, "phones_and_heads_down", ts_from, ts_to)
+    bin_s = float(bin_s or ctx.settings.analytics.class_bin_seconds)
+    rows = []
+    for c in classes(tt, ts_from, ts_to, section, room):
+        bins: dict[int, dict[str, set[str]]] = defaultdict(lambda: {"visible": set(), "using_phone": set(), "head_down": set()})
+        for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c):
+            if r["role"] != "student":
+                continue
+            b = bins[int((r["ts"] - c["start"]) // bin_s)]
+            b["visible"].add(r["person"])
+            if r["activity"] in ("using_phone", "head_down"):
+                b[r["activity"]].add(r["person"])
+        series = [{"bin_start": c["start"] + k * bin_s, "visible": len(v["visible"]), "phones": len(v["using_phone"]), "heads_down": len(v["head_down"])}
+                  for k, v in sorted(bins.items())]
+        seen = sum(s["visible"] for s in series)
+        rows.append({**_class_key(c), "series": series,
+                     "phone_share": sum(s["phones"] for s in series) / seen if seen else None,
+                     "heads_down_share": sum(s["heads_down"] for s in series) / seen if seen else None})
+    return _frame(ctx, "phones_and_heads_down", ts_from, ts_to, rows=rows, bin_seconds=bin_s)
+
+
+def activity_mix(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] = None) -> dict[str, Any]:
+    per: dict[str, Counter] = defaultdict(Counter)
+    for r in _q(ctx, "behaviour", ts_from, ts_to, camera_id):
+        if r["role"] == "student":
+            per[r["person"]][r["activity"]] += 1
+    rows = [{"person": p, "samples": sum(c.values()), "shares": {a: c[a] / sum(c.values()) for a in ACTIVITY if c[a]}} for p, c in sorted(per.items())]
+    return _frame(ctx, "activity_mix", ts_from, ts_to, rows=rows)
+
+
+def teacher_activity(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None) -> dict[str, Any]:
+    tt = timetable_of(ctx)
+    if tt is None:
+        return _no_timetable(ctx, "teacher_activity", ts_from, ts_to)
+    rows = []
+    for c in classes(tt, ts_from, ts_to, section, room):
+        n = Counter(r["teacher_activity"] for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c) if r["role"] == "teacher")
+        total = sum(n.values())
+        rows.append({**_class_key(c), "samples": total, "shares": {a: n[a] / total for a in TEACHER_ACTIVITY if n[a]} if total else {},
+                     "shares_note": None if total else "No teacher was recorded during this class"})
+    return _frame(ctx, "teacher_activity", ts_from, ts_to, rows=rows)
+
+
+def room_state(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] = None) -> dict[str, Any]:
+    tt = timetable_of(ctx)
+    hold = float(ctx.settings.analytics.scene_hold_seconds)
+    by_cam: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in _q(ctx, "scene_state", ts_from, ts_to, camera_id):
+        by_cam[r["camera_id"]].append(r)
+    rows = []
+    for cam, recs in sorted(by_cam.items()):
+        recs.sort(key=lambda r: r["ts"])
+        segments: list[dict[str, Any]] = []
+        for r, nxt in zip(recs, recs[1:] + [None]):
+            # A record speaks for the room until the next one, but not across a gap in observation such as a night.
+            end = min(nxt["ts"], r["ts"] + hold) if nxt is not None else r["ts"]
+            if segments and segments[-1]["room_state"] == r["room_state"] and segments[-1]["end"] >= r["ts"]:
+                segments[-1]["end"] = end
+            else:
+                segments.append({"room_state": r["room_state"], "start": r["ts"], "end": end})
+        seconds = Counter()
+        for s in segments:
+            seconds[s["room_state"]] += s["end"] - s["start"]
+        agree = None
+        if tt is not None and tt.rooms.room_of(cam):
+            checks = [(tt.session_for_camera(cam, r["ts"]) is not None) == (r["room_state"] == "class_in_progress") for r in recs]
+            agree = sum(checks) / len(checks)
+        rows.append({"camera_id": cam, "segments": segments, "seconds": dict(seconds), "hold_seconds": hold, "agrees_with_timetable": agree,
+                     "agrees_note": None if agree is not None else "No timetable room is mapped to this camera"})
+    return _frame(ctx, "room_state", ts_from, ts_to, rows=rows)
+
+
+def object_share(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None) -> dict[str, Any]:
+    tt = timetable_of(ctx)
+    if tt is None:
+        return _no_timetable(ctx, "object_share", ts_from, ts_to)
+    rows = []
+    for c in classes(tt, ts_from, ts_to, section, room):
+        has: dict[str, set[str]] = defaultdict(set)
+        for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c):
+            if r["role"] == "student":
+                has[r["person"]].update(r["objects"])
+        n = len(has)
+        rows.append({**_class_key(c), "students": n,
+                     "laptop_share": sum("laptop" in o for o in has.values()) / n if n else None,
+                     "bag_share": sum(bool(o & {"bag", "backpack"}) for o in has.values()) / n if n else None})
+    return _frame(ctx, "object_share", ts_from, ts_to, rows=rows)
+
+
+def corridor_flows(ctx: Any, ts_from: float, ts_to: float, bin_s: Optional[float] = None) -> dict[str, Any]:
+    tt = timetable_of(ctx)
+    kinds = tt.rooms.room_kind if tt is not None else {}
+    cams = sorted(c for c, r in (tt.rooms.camera_room.items() if tt is not None else []) if kinds.get(r) in ("corridor", "entrance"))
+    if not cams:
+        return _frame(ctx, "corridor_flows", ts_from, ts_to, rows=[], moves=[],
+                      rows_note="The room map names no corridor or entrance camera, so there are no corridor flows to count")
+    bin_s = float(bin_s or ctx.settings.analytics.bin_seconds)
+    counts: dict[tuple[str, int], Counter] = defaultdict(Counter)
+    for cam in cams:
+        for r in _q(ctx, "passage", ts_from, ts_to, cam):
+            counts[(cam, int(r["ts"] // bin_s))][r["direction"]] += 1
+    rows = [{"camera_id": cam, "bin_start": b * bin_s, "in": c["in"], "out": c["out"]} for (cam, b), c in sorted(counts.items())]
+    moves = [m for m in public.flows(ctx, ts_from, ts_to)["rows"] if m["from_camera"] in cams and m["to_camera"] in cams]
+    return _frame(ctx, "corridor_flows", ts_from, ts_to, rows=rows, moves=moves, cameras=cams, bin_seconds=bin_s)
+
+
+def unusual_events(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] = None) -> dict[str, Any]:
+    def week(ts: float) -> str:
+        y, w, _ = local(ts).isocalendar()
+        return f"{y}-W{w:02d}"
+
+    events: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    for e in _q(ctx, "event", ts_from, ts_to, camera_id):
+        events[(e["camera_id"], week(e["ts_start"]))][e["kind"]] += 1
+    notable: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    for n in _q(ctx, "notable", ts_from, ts_to, camera_id):
+        notable[(n["camera_id"], week(n["ts"]))][n["family"]] += 1
+    keys = sorted(set(events) | set(notable))
+    rows = [{"camera_id": c, "week": w, "events": dict(events.get((c, w), {})), "notable": dict(notable.get((c, w), {})),
+             "total": sum(events.get((c, w), Counter()).values()) + sum(notable.get((c, w), Counter()).values())} for c, w in keys]
+    return _frame(ctx, "unusual_events", ts_from, ts_to, rows=rows)
+
+
+def recognition_by_attire(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] = None) -> dict[str, Any]:
+    slices: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    truth: dict[tuple[str, str], list[tuple[str, Optional[str]]]] = defaultdict(list)
+    for t in public._tracklets(ctx, ts_from, ts_to, camera_id):
+        attrs = t.get("attributes") or {}
+        for key in ATTIRE_KEYS:
+            value = attrs.get(key)
+            if value in (None, "", "unset", "cannot_see"):
+                continue
+            slices[(key, value)][t.get("verdict") or "undecided"] += 1
+            if t.get("gt_identity"):
+                truth[(key, value)].append((t["gt_identity"], t.get("global_id")))
+    rows = []
+    for (key, value), c in sorted(slices.items()):
+        n = sum(c.values())
+        rows.append({"attribute": key, "value": value, "tracklets": n, "known_share": c["known"] / n, "unknown_share": c["unknown"] / n,
+                     "ambiguous_share": c["ambiguous"] / n, "correct_share": _correct_share(truth.get((key, value), [])),
+                     "correct_note": None if truth.get((key, value)) else "No tracklet in this slice carries a ground truth identity"})
+    return _frame(ctx, "recognition_by_attire", ts_from, ts_to, rows=rows,
+                  rows_note=None if rows else "No tracklet in this range has clothing attributes yet")
+
+
+def _correct_share(pairs: list[tuple[str, Optional[str]]]) -> Optional[float]:
+    """Share of tracklets whose id is the one most often given to their true person (a majority mapping)."""
+    if not pairs:
+        return None
+    best: dict[str, str] = {}
+    for gt in {g for g, _ in pairs}:
+        ids = Counter(p for g, p in pairs if g == gt and p)
+        if ids:
+            best[gt] = ids.most_common(1)[0][0]
+    return sum(1 for g, p in pairs if p and best.get(g) == p) / len(pairs)
+
+
+def camera_health(ctx: Any, ts_from: float, ts_to: float, camera_id: Optional[str] = None) -> dict[str, Any]:
+    out = public.camera_health(ctx, ts_from, ts_to, camera_id)
+    out.update(analytic="camera_health", set="campus")
+    return out
+
+
+ANALYTICS: dict[str, Callable[..., dict[str, Any]]] = {
+    "attendance": attendance, "punctuality": punctuality, "phones_and_heads_down": phones_and_heads_down, "activity_mix": activity_mix,
+    "teacher_activity": teacher_activity, "room_state": room_state, "object_share": object_share, "corridor_flows": corridor_flows,
+    "unusual_events": unusual_events, "recognition_by_attire": recognition_by_attire, "camera_health": camera_health,
+}
+# Analytics over classes take a section or a room; the others take a camera.
+CLASS_BASED = {"attendance", "punctuality", "phones_and_heads_down", "teacher_activity", "object_share"}
+BINNED = {"attendance", "phones_and_heads_down", "corridor_flows"}
+
+
+def compute(ctx: Any, name: str, ts_from: float, ts_to: float, camera_id: Optional[str] = None, section: Optional[str] = None,
+            room: Optional[str] = None, bin_s: Optional[float] = None) -> dict[str, Any]:
+    if name not in ANALYTICS:
+        raise KeyError(name)
+    kw: dict[str, Any] = {}
+    if name in CLASS_BASED:
+        kw.update(section=section, room=room)
+    elif name != "corridor_flows":
+        kw["camera_id"] = camera_id
+    if name in BINNED:
+        kw["bin_s"] = bin_s
+    return ANALYTICS[name](ctx, ts_from, ts_to, **kw)

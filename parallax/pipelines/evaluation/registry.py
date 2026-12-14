@@ -5,7 +5,8 @@ component), on which data, with which evaluator function, which metrics to repor
 pass marks to apply. Adding an experiment means adding a YAML file, not editing the runner.
 
 Required keys: ``name``, ``module``, ``evaluator``. Optional keys: ``component``, ``data``,
-``metrics``, ``pass_marks``, ``gate`` (default false), ``regression_tolerance`` (default 0.01),
+``metrics``, ``pass_marks``, ``pass_mark_reasons`` (one sentence per pass mark saying why it
+sits where it does), ``gate`` (default false), ``regression_tolerance`` (default 0.01),
 ``tags``, ``selector`` (registry version to evaluate when no override is given),
 ``lower_is_better`` (metric names), ``description``.
 """
@@ -41,6 +42,10 @@ def normalise_suite(raw: dict[str, Any], source: Optional[Path] = None) -> dict[
     s.setdefault("data", {})
     s.setdefault("metrics", list((s.get("pass_marks") or {}).keys()))
     s["pass_marks"] = dict(s.get("pass_marks") or {})
+    s["pass_mark_reasons"] = {str(k): str(v) for k, v in (s.get("pass_mark_reasons") or {}).items()}
+    stray = sorted(set(s["pass_mark_reasons"]) - set(s["pass_marks"]))
+    if stray:
+        raise SuiteError(f"suite {source or raw.get('name')} gives reasons for metrics without a pass mark: {stray}")
     s["gate"] = bool(s.get("gate", False))
     s["regression_tolerance"] = float(s.get("regression_tolerance", 0.01))
     s["tags"] = list(s.get("tags") or [])

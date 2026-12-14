@@ -27,7 +27,7 @@ in their own fields instead of `source`.
 | `object` | Module 1 | `bbox`, `object_class` (bag, backpack, suitcase, box, laptop, bicycle, other), optional `owner_tracklet` | Automated, audited |
 | `anomaly` | Module 1 | `class`, `severity`, a range in `source`, optional `actor_tracklets`, `object` reference, `cluster_id` and `operator_name` | Person only |
 | `identity` | Module 2 | pseudonymous `identity` such as `P17` or `CH12`, never a name; optional `outfit_id` | Person |
-| `identity_pair` | Module 2 | two references `a` and `b`, `judgement` same, different, cannot_tell or bad_tracklet | Person |
+| `identity_pair` | Module 2 | two references `a` and `b`, `judgement` same, different, cannot_tell, bad_tracklet or not_a_person | Person |
 | `tracklet_purity` | Module 2 | `source.tracklet_id`, `pure` true or false, `switch_frames` when impure | Person |
 | `attributes` | Modules 2 and 3 | clothing attributes from the table below | Person |
 | `description` | Module 3 | an image-text pair: `text` anchored to a tracklet, a dataset image, or a frame with a `bbox`; `produced_by` is required | Person |
@@ -52,7 +52,8 @@ in their own fields instead of `source`.
 
 - `identity_pair` is what the identity pair review view produces (plan Task 2.3). `cannot_tell`
   is a legitimate answer, so the abstention rate of people can be compared with the model's.
-  `bad_tracklet` flags a track that holds two people.
+  `bad_tracklet` flags a track that holds two people. `not_a_person` flags a detector mistake, where
+  a side is an object; such pairs are counted but never train or score the matching.
 - `tracklet_purity` scores the purity split. It records the frames where the person changes.
 - `outfit_id` marks a change of clothes for the same identity. The outfit cap and season split
   experiments need it, because identity consistency is measured per outfit.

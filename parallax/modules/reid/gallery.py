@@ -31,8 +31,13 @@ from scipy.optimize import linear_sum_assignment
 
 from parallax.core.config import ReIDConfig
 from parallax.core.schemas import ChannelScores, IdentityVerdict, IdentityVerdictKind
+from parallax.core.sitetime import local
 from parallax.modules.base import TrackletData
-from parallax.modules.reid.companion import CompanionGraph, make_trace, shared_walking_seconds
+from parallax.modules.reid.companion import (
+    CompanionGraph,
+    make_trace,
+    shared_walking_seconds,
+)
 from parallax.modules.reid.embedders import l2n
 from parallax.modules.reid.gait import GaitEncoder
 
@@ -55,6 +60,8 @@ class Identity:
     outfits: list[Outfit] = field(default_factory=list)
     gait: Optional[np.ndarray] = None
     gait_count: int = 0
+    face: Optional[np.ndarray] = None
+    face_count: int = 0
     intervals: list[tuple[float, float, str]] = field(default_factory=list)
     sightings: int = 0
     cameras: set[str] = field(default_factory=set)
@@ -86,13 +93,45 @@ class Identity:
             "days": sorted(self.days),
             "outfits": len(self.outfits),
             "has_gait": self.gait is not None,
+            "has_face": self.face is not None,
             "thumb_ref": self.thumb_ref,
             "merged_from": self.merged_from,
             "outfit_vectors": [o.vec.round(5).tolist() for o in self.outfits],
             "outfit_meta": [{"count": o.count, "first_ts": o.first_ts, "last_ts": o.last_ts} for o in self.outfits],
             "gait_vector": self.gait.round(5).tolist() if self.gait is not None else None,
+            "gait_count": self.gait_count,
+            "face_vector": self.face.round(5).tolist() if self.face is not None else None,
+            "face_count": self.face_count,
             "intervals": self.intervals[-200:],
         }
+
+    @classmethod
+    def from_doc(cls, doc: dict[str, Any]) -> "Identity":
+        """Rebuild an identity from the document written by ``to_doc``, so a restart keeps the profile."""
+        vectors = doc.get("outfit_vectors") or []
+        meta = doc.get("outfit_meta") or []
+        outfits = [
+            Outfit(np.asarray(v, dtype=np.float32), int(m.get("count", 1)), float(m.get("first_ts", 0.0)), float(m.get("last_ts", 0.0)))
+            for v, m in zip(vectors, meta)
+        ]
+        gait = doc.get("gait_vector")
+        face = doc.get("face_vector")
+        return cls(
+            gid=doc["global_id"],
+            created_ts=float(doc.get("created_ts", 0.0)),
+            provisional=bool(doc.get("provisional", True)),
+            outfits=outfits,
+            gait=np.asarray(gait, dtype=np.float32) if gait is not None else None,
+            gait_count=int(doc.get("gait_count", 1 if gait is not None else 0)),
+            face=np.asarray(face, dtype=np.float32) if face is not None else None,
+            face_count=int(doc.get("face_count", 1 if face is not None else 0)),
+            intervals=[(float(a), float(b), str(c)) for a, b, c in doc.get("intervals", [])],
+            sightings=int(doc.get("sightings", 0)),
+            cameras=set(doc.get("cameras", [])),
+            days=set(doc.get("days", [])),
+            thumb_ref=doc.get("thumb_ref"),
+            merged_from=list(doc.get("merged_from", [])),
+        )
 
 
 @dataclass
@@ -120,6 +159,8 @@ class Gallery:
         self.group_of = {cam: i for i, group in enumerate(cfg.overlap_groups) for cam in group}
         self.zone_of = {cam: zone for zone, cams in cfg.zones.items() for cam in cams}
         self.companions = CompanionGraph(cfg)
+        # Learned camera to camera transit floors (P3); None until a site has learned them.
+        self.transit = None
 
     def too_far(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """The identity was in another zone too recently (or too soon after) to have walked here."""
@@ -133,9 +174,23 @@ class Gallery:
                 return True
         return False
 
+    def too_fast(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
+        """The identity would have had to cross between two cameras faster than anyone was seen to."""
+        if self.transit is None:
+            return False
+        for s, e, cam in ident.intervals:
+            if cam == camera_id:
+                continue
+            if start >= e and self.transit.impossible(cam, camera_id, start - e):
+                return True
+            if s >= end and self.transit.impossible(camera_id, cam, s - end):
+                return True
+        return False
+
     def feasible(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """Whether this identity could be the person seen on ``camera_id`` between ``start`` and ``end``."""
-        return not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist) and not self.too_far(ident, camera_id, start, end)
+        return (not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist) and not self.too_far(ident, camera_id, start, end)
+                and not self.too_fast(ident, camera_id, start, end))
 
     def coexist(self, cam_a: str, cam_b: str) -> bool:
         """Two different cameras with overlapping views, where one person can appear on both at once."""
@@ -163,20 +218,54 @@ class Gallery:
         s_gait = None
         if t.gait is not None and ident.gait is not None and len(t.gait) == len(ident.gait):
             s_gait = self.gait.similarity(t.gait, ident.gait)
+        s_face = None
+        face = getattr(t, "face", None)
+        if face is not None and ident.face is not None and len(face) == len(ident.face):
+            s_face = float(face @ ident.face)
         dt_h = max(0.0, (r.start_ts - ident.last_ts) / 3600.0)
         w_t = 0.5 ** (dt_h / max(1e-3, self.cfg.routing_half_life_hours))
         a_w = (t.appearance_reliability * max(0.1, w_t)) if s_app is not None else 0.0
         g_w = (t.gait_reliability * self.gait_weight_max * (1.0 - 0.5 * w_t)) if s_gait is not None else 0.0
-        ch.appearance, ch.gait = s_app, s_gait
-        if a_w + g_w < 1e-3:
+        # A face does not change with clothes, so unlike appearance its weight does not fade with
+        # the time since the person was last seen. With face_weight_max at 0 the channel is off.
+        f_w = (float(getattr(t, "face_reliability", 0.0)) * self.cfg.face_weight_max) if s_face is not None else 0.0
+        ch.appearance, ch.gait, ch.face = s_app, s_gait, s_face
+        total = a_w + g_w + f_w
+        if total < 1e-3:
             ch.route = "abstain"
             return Scored(INFEASIBLE / 2, ch)
-        fused = (a_w * (s_app or 0.0) + g_w * (s_gait or 0.0)) / (a_w + g_w)
+        fused = (a_w * (s_app or 0.0) + g_w * (s_gait or 0.0) + f_w * (s_face or 0.0)) / total
         ch.fused = fused
-        ch.appearance_weight = a_w / (a_w + g_w)
-        ch.gait_weight = g_w / (a_w + g_w)
-        ch.route = "appearance" if g_w == 0 else ("gait-led" if g_w > a_w else "appearance-led")
+        ch.appearance_weight = a_w / total
+        ch.gait_weight = g_w / total
+        ch.face_weight = f_w / total
+        if f_w > 0 and f_w >= max(a_w, g_w):
+            ch.route = "face-led"
+        else:
+            ch.route = "appearance" if g_w + f_w == 0 else ("gait-led" if g_w > a_w else "appearance-led")
         return Scored(fused, ch)
+
+    def state_doc(self) -> dict[str, Any]:
+        """What the gallery keeps besides its identities: the id counter and the per-camera means."""
+        return {
+            "next_no": self.next_no,
+            "cam_n": dict(self.cam_n),
+            "cam_mean": {c: m.round(5).tolist() for c, m in self.cam_mean.items()},
+        }
+
+    def restore(self, state: Optional[dict[str, Any]], identities: list[dict[str, Any]], edges: list[dict[str, Any]], used_numbers: int = 0) -> None:
+        """Load a saved gallery. ``used_numbers`` is the highest id number seen anywhere in the store
+        (identities, merged identities, tracklets), so a number once shown to an operator is never
+        handed to a different person, even if the saved counter lags behind."""
+        for doc in identities:
+            if doc.get("merged_into") or "outfit_vectors" not in doc:
+                continue
+            self.ids[doc["global_id"]] = Identity.from_doc(doc)
+        state = state or {}
+        self.cam_n = {c: int(n) for c, n in state.get("cam_n", {}).items()}
+        self.cam_mean = {c: np.asarray(m, dtype=np.float32) for c, m in state.get("cam_mean", {}).items()}
+        self.next_no = max(int(state.get("next_no", 1)), used_numbers + 1, 1)
+        self.companions.restore(edges)
 
     def reserve_gid(self) -> str:
         """Take the next id number now, for a person on screen who is clearly new, without
@@ -220,6 +309,13 @@ class Gallery:
                 k = ident.gait_count
                 ident.gait = (ident.gait * k + t.gait * w) / (k + w)
                 ident.gait_count += 1
+        face = getattr(t, "face", None)
+        if face is not None and learn:
+            if ident.face is None:
+                ident.face, ident.face_count = face.copy(), 1
+            else:
+                ident.face = l2n(ident.face * ident.face_count + face)
+                ident.face_count += 1
         ident.intervals.append((r.start_ts, r.end_ts, r.camera_id))
         ident.sightings += 1
         ident.cameras.add(r.camera_id)
@@ -297,7 +393,7 @@ class Gallery:
             b1 = feas[0][0] if feas else None
             b2 = feas[1][0] if len(feas) > 1 else None
             cands = [(gid, round(float(s), 4)) for s, gid in feas[:5]]
-            day = _day(r.start_ts)
+            _day(r.start_ts)
             if j < m and S[i, j] > INFEASIBLE / 4:
                 ident = ids[j]
                 sc = scored[(i, j)]
@@ -306,9 +402,13 @@ class Gallery:
                 margin = float(S[i, j] - runner_up) if runner_up is not None else 1.0
                 # A near-tie only matters when the runner-up is itself a plausible match.
                 contested = runner_up is not None and runner_up >= self.tau_accept and margin < self.margin
-                if S[i, j] >= self.tau_accept and not contested:
+                thin = self.cfg.min_known_frames > 0 and r.n_frames < self.cfg.min_known_frames
+                if S[i, j] >= self.tau_accept and not contested and not thin:
                     kind = IdentityVerdictKind.known
                     reason = f"{sc.channels.route} match"
+                elif S[i, j] >= self.tau_accept and not contested:
+                    kind = IdentityVerdictKind.ambiguous
+                    reason = f"too little evidence ({r.n_frames} frames, {self.cfg.min_known_frames} needed)"
                 else:
                     kind = IdentityVerdictKind.ambiguous
                     reason = "score between thresholds" if S[i, j] < self.tau_accept else "two candidates too close"
@@ -465,6 +565,9 @@ class Gallery:
         if gone.gait is not None:
             keep.gait = gone.gait if keep.gait is None else (keep.gait * keep.gait_count + gone.gait * gone.gait_count) / (keep.gait_count + gone.gait_count)
             keep.gait_count += gone.gait_count
+        if gone.face is not None:
+            keep.face = gone.face if keep.face is None else l2n(keep.face * keep.face_count + gone.face * gone.face_count)
+            keep.face_count += gone.face_count
         keep.intervals += gone.intervals
         keep.sightings += gone.sightings
         self.companions.remap(gone.gid, keep.gid)
@@ -487,6 +590,5 @@ def _overlap(a0: float, a1: float, b0: float, b1: float, tol: float = 0.2) -> bo
 
 
 def _day(ts: float) -> str:
-    import datetime as _dt
 
-    return _dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+    return local(ts).strftime("%Y-%m-%d")

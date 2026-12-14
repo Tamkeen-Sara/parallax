@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 from parallax.core.schemas import Camera
+from parallax.core.sitetime import local, to_ts
 
 
 @dataclass
@@ -52,7 +53,7 @@ class Feed:
         self.n_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         self.step = max(1, int(round(self.fps / max(0.1, sample_fps))))
         self.clock_offset_s = 0.0 if self.is_stream else float(cam.clock_offset_s or 0.0)
-        recorded = cam.start_time.timestamp() if cam.start_time else (time.time() if self.is_stream else self._start_from_name())
+        recorded = to_ts(cam.start_time) if cam.start_time else (time.time() if self.is_stream else self._start_from_name())
         self.start_ts = recorded + self.clock_offset_s
         self.sidecar = self._load_sidecar()
         self.frame_idx = -1
@@ -62,7 +63,7 @@ class Feed:
         stem = Path(self.cam.source).stem
         for part in stem.split("_"):
             try:
-                return datetime.strptime(part, "%Y%m%dT%H%M%S").timestamp()
+                return to_ts(datetime.strptime(part, "%Y%m%dT%H%M%S"))
             except ValueError:
                 continue
         return time.time()
@@ -95,6 +96,9 @@ class Feed:
             if not ok:
                 self.done = True
                 return None
+        size = self.cam.frame_size
+        if size and (img.shape[1], img.shape[0]) != tuple(size):
+            img = cv2.resize(img, tuple(size), interpolation=cv2.INTER_LINEAR)
         ts = time.time() if self.is_stream else self.start_ts + self.frame_idx / self.fps
         gt = None
         if self.sidecar is not None:
@@ -118,3 +122,37 @@ def merged_feeds(feeds: list[Feed]) -> Iterator[Frame]:
         i = min(live, key=lambda k: live[k].ts)
         yield live[i]
         pending[i] = feeds[i].read()
+
+
+def group_sessions(cameras: list[Camera], sample_fps: float = 5.0, gap_s: float = 120.0) -> list[list[Camera]]:
+    """Recordings grouped into playback sessions, in time order.
+
+    A session is a run of recordings on one day with no stretch longer than ``gap_s`` seconds
+    without footage. Its recordings play together, synchronised; between sessions the clock jumps
+    over the gap. A site recorded continuously gives one session per day; one recorded in short
+    clips spread over the day (MEVA) gives one session per group of clips, so only the recordings
+    of one group are open at a time. Live streams form one session.
+    """
+    spans = []
+    live: list[Camera] = []
+    for c in cameras:
+        f = Feed(c, sample_fps)
+        if f.is_stream:
+            live.append(c)
+        else:
+            spans.append((f.start_ts, f.start_ts + f.duration, c))
+        f.close()
+    sessions: list[list[Camera]] = []
+    end, day = None, None
+    for start, stop, c in sorted(spans, key=lambda s: s[0]):
+        d = local(start).strftime("%Y-%m-%d")
+        if end is None or d != day or start - end > gap_s:
+            sessions.append([])
+            end, day = stop, d
+        sessions[-1].append(c)
+        end = max(end, stop)
+    # Within a session the site file's order is kept: frames with equal times are taken in that
+    # order, so replays stay identical to those made before sessions were split at gaps.
+    order = {id(c): i for i, c in enumerate(cameras)}
+    sessions = [sorted(s, key=lambda c: order[id(c)]) for s in sessions]
+    return sessions + ([live] if live else [])

@@ -9,7 +9,6 @@ they have no clips.
 
 from __future__ import annotations
 
-import datetime as _dt
 import hashlib
 from pathlib import Path
 from typing import Any, Optional
@@ -18,6 +17,7 @@ import cv2
 import numpy as np
 
 from parallax.core.context import Context
+from parallax.core.sitetime import local
 from parallax.perception.video import Feed
 
 MAX_CLIP_SECONDS = 60.0
@@ -83,7 +83,7 @@ def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highli
         last = int((end_ts - feed.start_ts) * feed.fps)
         tracks = _tracks_in(ctx, camera_id, start_ts, end_ts, set(highlight or []), neutral, describe)
         # The name includes what is drawn, so a clip is cut again when identities change.
-        drawn = hashlib.sha1(("|".join(sorted(f"{t['id']}={t['label']}={t['hl']}={t.get('desc')}" for t in tracks)) + f"|{event}").encode()).hexdigest()[:8]
+        drawn = hashlib.sha1(("|".join(sorted(f"{t['id']}={t['label']}={t['hl']}={t.get('desc')}" for t in tracks)) + f"|{event}|{feed.cam.frame_size}|{DRAWING}").encode()).hexdigest()[:8]
         ref = f"clips/{_safe(camera_id)}_{first}_{last}_{int(feed.start_ts)}_{drawn}{'_n' if neutral else ''}.webm"
         path = ctx.store.evidence_path(ref)
         if path.exists() and path.stat().st_size > 0:
@@ -98,13 +98,22 @@ def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highli
                 ok, img = feed.cap.read()
                 if not ok:
                     break
-                scale = 1.0
-                if img.shape[1] > max_w:
-                    scale = max_w / img.shape[1]
-                    img = cv2.resize(img, (max_w, int(img.shape[0] * scale)))
+                # Boxes were measured on the original video. The recording on disk may be a reduced
+                # copy of it (``frame_size`` then holds the original size), so the boxes are scaled
+                # from the original width to the width that is drawn, not from the copy's width.
+                copy_w, copy_h = img.shape[1], img.shape[0]
+                full_w, full_h = feed.cam.frame_size or (copy_w, copy_h)
+                view = _close_view(tracks, full_w, full_h) if neutral else (0.0, 0.0, float(full_w))
+                if view[2] < full_w:
+                    k = copy_w / full_w
+                    x, y, w = int(view[0] * k), int(view[1] * k), int(view[2] * k)
+                    img = cv2.resize(img[y:y + int(w * copy_h / copy_w), x:x + w], (copy_w, copy_h), interpolation=cv2.INTER_CUBIC)
+                if copy_w > max_w:
+                    img = cv2.resize(img, (max_w, int(copy_h * max_w / copy_w)))
+                scale = img.shape[1] / view[2]
                 ts = feed.start_ts + idx / feed.fps
                 active = event if event and _event_active(event, ts) else None
-                _draw_tracks(img, tracks, ts, scale, active)
+                _draw_tracks(img, tracks, ts, scale, active, (view[0], view[1]))
                 _stamp(img, camera_id, ts, active)
                 if writer is None:
                     writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"VP80"), feed.fps, (img.shape[1], img.shape[0]))
@@ -182,6 +191,11 @@ def _tracks_in(ctx: Context, camera_id: str, start_ts: float, end_ts: float, hig
 # Boxes are sampled a few times a second; between samples the box is interpolated, and a box is
 # kept on screen for this long past its last sample so it does not flicker at the sampling rate.
 HOLD_SECONDS = 0.4
+# Pixels between the person in question and their box, and the height from which its line is doubled.
+BOX_GAP = 4
+TALL_BOX = 120
+# Part of every clip's name, raised when the drawing changes, so an old clip is not shown again.
+DRAWING = 2
 
 
 EVENT_RED = (40, 40, 230)
@@ -209,22 +223,45 @@ def _tag(img, text: str, x: int, bottom: int, bg, fg=(20, 20, 20)) -> int:
     return bottom - th - 6
 
 
-def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float, event: Optional[dict[str, Any]] = None) -> None:
+def _close_view(tracks: list[dict[str, Any]], width: float, height: float) -> tuple[float, float, float]:
+    """Left edge, top edge and width of the part of the picture to show, in original pixels.
+
+    A reviewer judges one person, who is often a few dozen pixels tall in a wide outdoor view. The
+    view keeps the picture's shape, holds everywhere that person goes in the clip with room around
+    them, and enlarges the picture at most three times, because more only enlarges the blur."""
+    boxes = [t["boxes"] for t in tracks if t["hl"]]
+    if not boxes:
+        return 0.0, 0.0, float(width)
+    b = np.concatenate(boxes)
+    x1, y1, x2, y2 = b[:, 0].min(), b[:, 1].min(), b[:, 2].max(), b[:, 3].max()
+    w = min(width, max(width / 3, 1.6 * (x2 - x1), 1.6 * (y2 - y1) * width / height))
+    h = w * height / width
+    return (float(np.clip((x1 + x2 - w) / 2, 0, width - w)), float(np.clip((y1 + y2 - h) / 2, 0, height - h)), float(w))
+
+
+def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float, event: Optional[dict[str, Any]] = None,
+                 origin: tuple[float, float] = (0.0, 0.0)) -> None:
     from parallax.live.runtime import id_colour
 
-    for t in tracks:
+    for t in sorted(tracks, key=lambda t: t["hl"]):  # the person in question is drawn last, on top
         times = t["ts"]
         if ts < times[0] - HOLD_SECONDS or ts > times[-1] + HOLD_SECONDS:
             continue
-        box = [float(np.interp(ts, times, t["boxes"][:, k])) * scale for k in range(4)]
+        box = [(float(np.interp(ts, times, t["boxes"][:, k])) - origin[k % 2]) * scale for k in range(4)]
         x1, y1, x2, y2 = (int(v) for v in box)
         marked = event is not None and t["hl"]
         col = EVENT_RED if marked else id_colour(t["gid"])
         if t.get("neutral"):
             col = NEUTRAL_TARGET if t["hl"] else NEUTRAL_OTHER
-        thick = 3 if t["hl"] else 1
+        # In a wide view a person is only a few pixels across, so the line is thin and the box of the
+        # person in question stands a little outside the body: nothing is drawn over the person.
+        if t["hl"]:
+            x1, y1, x2, y2 = x1 - BOX_GAP, y1 - BOX_GAP, x2 + BOX_GAP, y2 + BOX_GAP
+        thick = 2 if t["hl"] and y2 - y1 >= TALL_BOX else 1
         cv2.rectangle(img, (x1, y1), (x2, y2), col, thick)
-        top = _tag(img, t["label"], x1, y1, col, (255, 255, 255) if marked else (20, 20, 20))
+        if t.get("neutral") and not t["hl"]:
+            continue  # A grey box says "someone else" by itself; a label would cover the people behind it.
+        top = _tag(img, t["label"], x1, y1 - 1, col, (255, 255, 255) if marked else (20, 20, 20))
         if t.get("desc"):
             _tag(img, str(t["desc"])[:46], x1, min(img.shape[0] - 2, y2 + 20), col, (20, 20, 20))
         if marked:
@@ -236,7 +273,7 @@ def _draw_tracks(img, tracks: list[dict[str, Any]], ts: float, scale: float, eve
 
 
 def _stamp(img, camera_id: str, ts: float, event: Optional[dict[str, Any]] = None) -> None:
-    text = f"{camera_id}  {_dt.datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S')}"
+    text = f"{camera_id}  {local(ts).strftime('%Y-%m-%d %H:%M:%S')}"
     cv2.rectangle(img, (0, 0), (img.shape[1], 22), EVENT_RED if event else (20, 20, 20), -1)
     if event:
         text += f"   {_event_label(event)}"

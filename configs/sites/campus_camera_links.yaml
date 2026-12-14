@@ -1,12 +1,20 @@
 # Which cameras people walk between, for the trajectory windows of the ground truth (docs/gt/BUILD_SPEC.md, T5).
-# The team fills these in. Codes are the F01 to F10 camera codes of the footage index; F01 to F07 are CR1 to CR7.
-# Nothing is guessed: while these lists are empty, no trajectory window is proposed.
+# Codes are the F01 to F10 camera codes of the footage index; F01 to F07 are CR1 to CR7.
 #
-# To add the classrooms that open off the corridor: corridor_doors: {F10: [F01, F02]}
-# Confirmed by the team on 4 December 2026: F08 and F09 are the two entrances and F10 is the ground floor corridor.
+# Layout confirmed by the team on 5 December 2026 (floor plan sketch):
+#   F08 "SEECS CR Outside" is entrance 1. Entering there, the main corridor runs straight to the corridor camera.
+#   Along it: CR1 on the left and CR2 on the right, then two side corridors (CR1's second door, possibly CR6's,
+#   on the CR1 side; CR3 and CR4 doors on the CR2 side), then CR5 (CR2 side) and CR6 (CR1 side).
+#   F10 "UG CR GF" sits at the far end and looks back up the main corridor toward entrance 1.
+#   Past F10 a small door, out of F10's view, leads to the stairs, the labs, or entrance 2.
+#   F09 "SEECS UG Outside" is entrance 2.
+# Classroom cameras sit at the front of each room, on one side; whether each door is in view is still to be checked.
 entrance: [F08, F09]
 corridor: [F10]
-# Which classroom doors open off the corridor is not confirmed yet, so no classroom pair is listed.
+# Classrooms whose doors open onto the corridor F10 watches. CR1, CR2, CR5 open straight onto it; CR3 and CR4 reach it
+# through their side corridor and appear at the junction. CR6 and CR7 are out of scope.
 corridor_doors:
-  F10: []
+  F10: [F01, F02, F03, F04, F05]
+# F08 to F10 is the main corridor walk. F10 to F09 passes the small door first, so that link is indirect and
+# people leaving F10 may instead take the stairs or go to the labs.
 extra_pairs: []

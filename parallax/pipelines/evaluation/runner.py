@@ -169,6 +169,7 @@ def run_one(ctx: Any, suite: dict[str, Any], overrides: Optional[dict[str, Any]]
         "gate": suite.get("gate", False),
         "evaluator": suite["evaluator"],
         "pass_marks": suite.get("pass_marks", {}),
+        "pass_mark_reasons": suite.get("pass_mark_reasons", {}),
     }
     try:
         bundle_dir = resolve_bundle(ctx, suite, overrides)
@@ -209,6 +210,10 @@ def run_one(ctx: Any, suite: dict[str, Any], overrides: Optional[dict[str, Any]]
         checks=checks,
         details=clean(out.get("details", {})),
         baseline_run=baseline.get("run_id") if baseline else None,
+        # The pinned version's own numbers travel with the result, so the interface can show the
+        # change of every metric and not only of those that regressed past the tolerance.
+        baseline_version=baseline.get("bundle_version") if baseline else None,
+        baseline_metrics=dict(baseline.get("metrics") or {}) if baseline else None,
         regressions=regressions,
         seconds=round(time.time() - t0, 3),
     )

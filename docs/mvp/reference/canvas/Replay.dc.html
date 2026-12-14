@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trajectory replay</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#47524a}
+a{color:#6e1f2e}
+@keyframes walk{from{stroke-dashoffset:40}to{stroke-dashoffset:0}}
+@keyframes pulse{0%,100%{r:7}50%{r:11}}
+.path{stroke-dasharray:6 6;animation:walk 1.6s linear infinite}
+.dot{animation:pulse 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1000px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #2a2622; background: #47524a">
+<nav aria-label="Areas" style="flex: 1 1 220px; max-width: 232px; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; color: #e9eee8; box-sizing: border-box">
+<div style="font-family: 'Source Serif 4', serif; font-size: 20px; font-weight: 600; padding: 4px 8px 18px">Parallax</div>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Monitor</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; background: #6e1f2e; color: #fbf7ee; text-decoration: none; font-weight: 600; font-size: 15px">Investigate</a>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 8px 14px; font-size: 14px">
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Cases</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Events</a>
+<a href="#" style="color: #fbf7ee; text-decoration: none; padding: 6px 10px; border-left: 2px solid #f2d29b">People</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Search</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Watchlist</a>
+</div>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Insights</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Label</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Admin</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; background: #f4eee2; border-radius: 18px 0 0 18px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="font-size: 13px; color: #6b665d"><a href="#">People</a> / <a href="#">P42</a> / Replay</div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: end">
+<div><h1 style="margin: 0 0 6px; font-family: 'Source Serif 4', serif; font-size: 34px; line-height: 1.1">Where P42 went today</h1><p style="margin: 0; color: #6b665d; font-size: 15px">Four cameras, 10:58 to 11:46, played on the site model. Drag the timeline or pick a segment.</p></div>
+<span style="font-size: 13px; font-weight: 600; color: #8a5200; background: #f6e6c8; border-radius: 99px; padding: 6px 12px">On the watchlist</span>
+</div>
+<p style="margin: -8px 0 0; font-size: 12px; color: #6b665d">Sample person and path for the mockup.</p>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+<section aria-label="Path on the site" style="flex: 3 1 560px; min-width: 0; background: #2f3833; border-radius: 16px; position: relative; overflow: hidden; min-height: 470px">
+<svg viewBox="0 0 760 470" role="img" aria-label="Path of P42 across four cameras on the site model" style="position: absolute; inset: 0; width: 100%; height: 100%">
+<rect width="760" height="470" fill="#2f3833"/>
+<polygon points="380,70 700,230 380,400 60,230" fill="#3a453f" stroke="#5d6a61"/>
+<polygon points="240,170 340,120 430,165 330,215" fill="#4a564d"/><polygon points="240,170 330,215 330,250 240,205" fill="#3f4a43"/><polygon points="330,215 430,165 430,200 330,250" fill="#36403a"/>
+<polygon points="450,240 540,195 620,235 530,280" fill="#4a564d"/><polygon points="450,240 530,280 530,305 450,265" fill="#3f4a43"/><polygon points="530,280 620,235 620,260 530,305" fill="#36403a"/>
+<polygon points="150,250 220,215 285,248 215,283" fill="#4a564d"/><polygon points="150,250 215,283 215,303 150,270" fill="#3f4a43"/>
+<polyline points="120,300 210,310 300,290 360,300 430,280 510,320 600,300" fill="none" stroke="#f2d29b" stroke-width="2" opacity=".35"/>
+<polyline class="path" points="120,300 210,310 300,290 360,300 430,280" fill="none" stroke="#f2d29b" stroke-width="3.5"/>
+<circle class="dot" cx="430" cy="280" r="8" fill="#f2d29b"/>
+<g font-family="IBM Plex Mono, monospace" font-size="11" fill="#fbf7ee">
+<rect x="96" y="312" width="58" height="20" rx="4" fill="#6e1f2e"/><text x="104" y="326">1 F05</text>
+<rect x="276" y="300" width="58" height="20" rx="4" fill="#6e1f2e"/><text x="284" y="314">2 F08</text>
+<rect x="406" y="250" width="58" height="20" rx="4" fill="#6e1f2e"/><text x="414" y="264">3 F10</text>
+<rect x="576" y="312" width="58" height="20" rx="4" fill="#47524a"/><text x="584" y="326">4 F03</text>
+</g>
+</svg>
+<div style="position: absolute; top: 14px; left: 16px; color: #e9eee8; font-size: 13px">Site in 3D, path projected on the ground plane</div>
+</section>
+
+<aside aria-label="Identity evidence" style="flex: 1 1 280px; min-width: 0; background: #fbf7ee; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; gap: 12px; align-items: center"><img src="/_blob/d69e8c6a871282f295369519ac151874" alt="P42 crop" style="width: 64px; height: 80px; border-radius: 10px; object-fit: cover; flex: none"><div><div style="font-family: 'Source Serif 4', serif; font-size: 24px; font-weight: 600">P42</div><div style="font-size: 13px; color: #6b665d">Grey jacket, black trousers, backpack</div></div></div>
+<div><div style="font-size: 13px; font-weight: 600; margin-bottom: 8px">Why each segment is the same person</div>
+<sc-for list="{{ch}}" as="c" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr) 40px; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 6px"><span>{{c.name}}</span><span style="height: 8px; border-radius: 4px; background: #eee7da; overflow: hidden"><span style="display: block; height: 8px; width: {{c.w}}; background: #6e1f2e"></span></span><span style="text-align: right; font-family: 'IBM Plex Mono', monospace">{{c.v}}</span></div>
+</sc-for>
+<p style="margin: 6px 0 0; font-size: 12px; color: #6b665d">Face decided segments 2 and 3. Segment 4 relies on appearance and gait because the face was not visible.</p></div>
+<button style="font: inherit; font-size: 14px; min-height: 44px; border-radius: 10px; border: 1px solid #b9ad97; background: transparent">Open the 4 clips side by side</button>
+</aside>
+</div>
+
+<section aria-label="Timeline" style="background: #fbf7ee; border-radius: 16px; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; font-size: 13px"><b>Timeline</b><span style="font-family: 'IBM Plex Mono', monospace; color: #6b665d">11:19:42</span></div>
+<div style="position: relative; height: 34px; border-radius: 8px; background: #eee7da">
+<span style="position: absolute; left: 0; width: 18%; top: 6px; bottom: 6px; background: #8c9a8e; border-radius: 5px"></span>
+<span style="position: absolute; left: 24%; width: 22%; top: 6px; bottom: 6px; background: #8c9a8e; border-radius: 5px"></span>
+<span style="position: absolute; left: 51%; width: 17%; top: 6px; bottom: 6px; background: #6e1f2e; border-radius: 5px"></span>
+<span style="position: absolute; left: 76%; width: 24%; top: 6px; bottom: 6px; background: #d5ccbb; border-radius: 5px"></span>
+<span style="position: absolute; left: 60%; top: -4px; bottom: -4px; width: 3px; background: #2a2622; border-radius: 2px"></span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 12px; color: #6b665d"><span>1 Classroom 5</span><span>2 Entrance 1</span><span>3 Main corridor</span><span>4 Classroom 3</span></div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return { ch: [ { name: 'Face', w: '91%', v: '0.91' }, { name: 'Appearance', w: '84%', v: '0.84' }, { name: 'Gait', w: '62%', v: '0.62' } ] };
+}
+}
+</script>
+</body>
+</html>

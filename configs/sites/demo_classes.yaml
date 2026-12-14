@@ -1,0 +1,31 @@
+# Synthetic classes site: an invented week of classes in two rooms, for building and showing the
+# Insights classes screen before campus data is connected (Phase A P2). Nothing here comes from
+# footage. Create the timetable, room map and records with:
+#   parallax demo classes
+# Serve it beside another site with: parallax serve --site <first site> --site configs/sites/demo_classes.yaml --no-live
+site: demo-classes
+data_class: public
+timezone: Asia/Karachi
+strict_models: false
+cameras:
+  - {camera_id: demo_r1_front, name: Room 1 front, location: Room 1, site: demo-classes, source: synthetic}
+  - {camera_id: demo_r1_back, name: Room 1 back, location: Room 1, site: demo-classes, source: synthetic}
+  - {camera_id: demo_r2_front, name: Room 2 front, location: Room 2, site: demo-classes, source: synthetic}
+  - {camera_id: demo_corridor, name: Corridor, location: Corridor, site: demo-classes, source: synthetic}
+  - {camera_id: demo_entrance, name: Entrance, location: Entrance, site: demo-classes, source: synthetic}
+timetable:
+  timetable_file: data/demo_classes/timetable.csv
+  rooms_file: data/demo_classes/rooms.csv
+  timezone: Asia/Karachi
+analytics:
+  synthetic: true
+agent:
+  provider: scripted
+  fallback_provider: null
+store:
+  url: sqlite:///runs/demo_classes/parallax.db
+  evidence_dir: runs/demo_classes/evidence
+  eventlog_path: runs/demo_classes/eventlog.jsonl
+  artifacts_dir: artifacts
+auth:
+  required: true

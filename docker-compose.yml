@@ -1,5 +1,6 @@
-# Development stack. The platform runs with SQLite by default; the postgres service is ready
-# for the move to PostgreSQL with pgvector (set PARALLAX__STORE__URL to the commented value).
+# Development stack. The platform runs with SQLite by default. For PostgreSQL with pgvector, start
+# the postgres profile (docker compose --profile postgres up -d) and set PARALLAX__STORE__URL to the
+# commented value; the store creates and migrates its tables itself.
 services:
   parallax:
     build: .
@@ -16,7 +17,7 @@ services:
       # - ${PARALLAX_FOOTAGE:-./data/Footage}:/app/data/Footage:ro
     environment:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
-      # - PARALLAX__STORE__URL=postgresql+psycopg://parallax:parallax@postgres:5432/parallax
+      # - PARALLAX__STORE__URL=postgresql://parallax:parallax@postgres:5432/parallax
   postgres:
     image: pgvector/pgvector:pg16
     environment:
@@ -25,7 +26,29 @@ services:
       POSTGRES_DB: parallax
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parallax -d parallax"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     profiles: [postgres]
+  # The reasoning agent's local model server (OpenAI compatible at http://localhost:11434/v1). Start it with
+  # docker compose --profile agent up -d ollama, then pull the model once:
+  # docker compose exec ollama ollama pull qwen3:1.7b (a laptop CPU; qwen3:8b on the lab workstation).
+  # Models stay in the named volume, so a restart keeps them. Without an NVIDIA GPU it runs on the CPU,
+  # which is slow (about 6 tokens a second for qwen3:1.7b on the laptop) but keeps every prompt here.
+  ollama:
+    image: ollama/ollama:0.12.6
+    ports: ["11434:11434"]
+    volumes: [ollama:/root/.ollama]
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    profiles: [agent]
   prometheus:
     image: prom/prometheus:latest
     command: ["--config.file=/etc/prometheus/prometheus.yml"]
@@ -34,3 +57,4 @@ services:
     profiles: [monitoring]
 volumes:
   pgdata:
+  ollama:

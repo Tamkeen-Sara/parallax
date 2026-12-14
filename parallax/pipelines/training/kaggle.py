@@ -44,6 +44,43 @@ class KaggleError(RuntimeError):
     pass
 
 
+class KaggleQueued(KaggleError):
+    """A kernel stayed queued past its limit; the runner may push it again on another GPU."""
+
+
+# The GPU types a kernel can ask for, in the order the runner tries them. Without an explicit type
+# Kaggle assigned its default, and those kernels sat queued for hours while a T4 started at once.
+ACCELERATORS = ("NvidiaTeslaT4", "NvidiaTeslaP100")
+
+
+def with_accelerator(args: Sequence[str]) -> list[str]:
+    """Add ``--accelerator`` with the first GPU type to a ``kernels push`` whose metadata enables a
+    GPU and that names no type itself, so every push in the code base (the runner, the training
+    backend, the annotation batches and the module scripts) avoids Kaggle's default GPU queue."""
+    a = list(args)
+    if a[:2] != ["kernels", "push"] or "--accelerator" in a:
+        return a
+    folder = Path(a[a.index("-p") + 1]) if "-p" in a and a.index("-p") + 1 < len(a) else Path(".")
+    try:
+        meta = json.loads((folder / "kernel-metadata.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return a
+    if meta.get("enable_gpu") and not meta.get("enable_tpu") and not meta.get("machine_shape"):
+        a += ["--accelerator", ACCELERATORS[0]]
+    return a
+
+
+def gpu_quota_left(cli: "KaggleCLI") -> Optional[tuple[float, str]]:
+    """Hours of weekly GPU quota left and when it refreshes, from ``kaggle quota``; ``None`` when
+    the output cannot be read, so an unreadable answer never blocks a run."""
+    try:
+        out = cli.run("quota")
+    except KaggleError:
+        return None
+    m = re.search(r"^\s*GPU\s+([\d.]+)h\s+([\d.]+)h\s+([\d.]+)h\s+(\S+)", out, re.MULTILINE)
+    return (float(m.group(2)), m.group(4)) if m else None
+
+
 def _default_runner(args: Sequence[str], timeout: float) -> subprocess.CompletedProcess:
     # UTF-8 mode for the kaggle CLI: on Windows Python otherwise writes files in the legacy code
     # page, and saving a kernel log that contains any non-ASCII character fails, losing the log.
@@ -110,7 +147,7 @@ class KaggleCLI:
 
     def run(self, *args: str, timeout: Optional[float] = None) -> str:
         self.ensure_available()
-        cmd = [*self._prefix, *args]
+        cmd = [*self._prefix, *with_accelerator(args)]
         try:
             proc = self.runner(cmd, timeout or self.timeout)
         except FileNotFoundError as e:
@@ -193,6 +230,29 @@ def _git_state(repo_root: Path) -> dict[str, Any]:
     return {"commit": git("rev-parse", "HEAD") or None, "uncommitted_changes": bool(git("status", "--porcelain"))}
 
 
+def wait_dataset_ready(dataset_slug: str, cli: KaggleCLI, poll_seconds: float = 10.0, timeout: float = 900.0,
+                       sleep: Callable[[float], None] = time.sleep, required: bool = True) -> Optional[str]:
+    """Wait until Kaggle has processed a dataset. A kernel pushed while one of its datasets is still
+    being processed can sit queued for hours with no error (D2, 8 December 2026). With
+    ``required`` false, a dataset whose status cannot be read (another owner's public dataset) is
+    skipped and None returned."""
+    start = time.monotonic()
+    while True:
+        try:
+            st = cli.run("datasets", "status", dataset_slug).strip().lower()
+        except KaggleError:
+            if required:
+                raise
+            return None
+        if "ready" in st:
+            return st
+        if "error" in st:
+            raise KaggleError(f"Kaggle could not process the dataset {dataset_slug}: {st}")
+        if time.monotonic() - start > timeout:
+            raise KaggleError(f"the dataset {dataset_slug} was still '{st}' after {timeout:.0f} seconds")
+        sleep(poll_seconds)
+
+
 def publish_code(
     dataset_slug: str,
     cli: Optional[KaggleCLI] = None,
@@ -203,15 +263,24 @@ def publish_code(
     poll_seconds: float = 10.0,
     timeout: float = 900.0,
     sleep: Callable[[float], None] = time.sleep,
+    source: str = "working_tree",
+    settle_seconds: float = 90.0,
 ) -> dict[str, Any]:
     """Upload a wheel of the local code as a new version of a private Kaggle dataset.
+
+    ``source`` says what the builder built from: ``working_tree`` (the default builder, edits
+    included) or ``commit`` (a builder that exports the commit, so the wheel is exactly that commit
+    whatever the working tree holds).
 
     The kernel attaches this dataset and installs the wheel, so a run on Kaggle uses exactly the
     code on this machine, committed or not, and the repository can stay private. ``BUILD.json``
     beside the wheel records the commit and whether there were uncommitted changes, and the
     notebook prints it, so every training log says which code produced the bundle. The dataset is
     created private on first use. Pushing waits until Kaggle has processed the new version, since
-    a kernel started earlier would attach the previous one.
+    a kernel started earlier would attach the previous one. Right after an upload Kaggle still
+    reports the previous version as ``ready``, so the first status check comes only after
+    ``settle_seconds``. Without that pause a kernel pushed at once sat queued for hours (D2, 8
+    December 2026).
     """
     if not DATASET_SLUG_RE.match(dataset_slug or ""):
         raise KaggleError(f"invalid code dataset slug '{dataset_slug}'. Use owner/name with a lowercase name of 5 to 50 letters, digits and hyphens, for example tamkeensara/parallax-code.")
@@ -222,7 +291,9 @@ def publish_code(
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
     wheel = (builder or _build_wheel)(folder, root)
-    build = {"wheel": wheel.name, "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **_git_state(root)}
+    build = {"wheel": wheel.name, "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **_git_state(root), "source": source}
+    if source == "commit":
+        build["uncommitted_changes"] = False
     (folder / "BUILD.json").write_text(json.dumps(build, indent=2))
     name = dataset_slug.split("/", 1)[1]
     (folder / "dataset-metadata.json").write_text(json.dumps({"title": name, "id": dataset_slug, "licenses": [{"name": "other"}]}, indent=2))
@@ -242,16 +313,8 @@ def publish_code(
     else:
         out = cli.run("datasets", "create", "-p", str(folder))
     if wait_ready:
-        start = time.monotonic()
-        while True:
-            st = cli.run("datasets", "status", dataset_slug).strip().lower()
-            if "ready" in st:
-                break
-            if "error" in st:
-                raise KaggleError(f"Kaggle could not process the code dataset {dataset_slug}: {st}")
-            if time.monotonic() - start > timeout:
-                raise KaggleError(f"the code dataset {dataset_slug} was still '{st}' after {timeout:.0f} seconds")
-            sleep(poll_seconds)
+        sleep(settle_seconds)
+        wait_dataset_ready(dataset_slug, cli, poll_seconds, timeout, sleep)
     return {"dataset": dataset_slug, "created": not exists, "folder": str(folder), "build": build, "output": out.strip()}
 
 
@@ -351,8 +414,14 @@ def wait(
     clock: Callable[[], float] = time.monotonic,
     on_status: Optional[Callable[[str, float], None]] = None,
     max_transient_failures: int = 10,
+    queued_limit: Optional[float] = 3600.0,
 ) -> str:
-    """Poll until the kernel completes. Returns ``complete``; raises ``KaggleError`` on failure or timeout."""
+    """Poll until the kernel completes. Returns ``complete``; raises ``KaggleError`` on failure or timeout.
+
+    A kernel that is still ``queued`` after ``queued_limit`` seconds is reported as stuck rather
+    than waited on for the whole timeout. The two causes seen so far are a kernel pushed before
+    its code dataset version finished processing, and stale queued versions holding the
+    account's two GPU sessions. ``None`` waits on a queue without limit."""
     cli = cli or KaggleCLI()
     start = clock()
     last = ""
@@ -377,6 +446,13 @@ def wait(
         last = st
         if st in DONE:
             return st
+        if st == "queued" and queued_limit is not None and elapsed >= queued_limit:
+            raise KaggleQueued(
+                f"kernel {slug} is still queued after {elapsed / 60:.0f} minutes. Check Your Work on kaggle.com for other "
+                "queued or running GPU versions (the account holds at most two GPU sessions, queued ones included). "
+                f"If none, delete the kernel (kaggle kernels delete -y {slug}) and push its push folder again with "
+                "kaggle kernels push -p <run dir>/push once the code dataset shows ready."
+            )
         if st in FAILED:
             raise KaggleError(
                 f"kernel {slug} finished with status '{st}'. Download its log with: "

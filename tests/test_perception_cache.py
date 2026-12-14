@@ -54,12 +54,11 @@ def test_cached_perception_matches_live_perception(tmp_path):
 
 def test_cache_built_in_another_time_zone_still_matches(tmp_path):
     import pickle
-    import time
 
     src = _recording(tmp_path)
     settings = Settings(site="t", cameras=[Camera(camera_id="cam01", name="Gate", source=str(src), start_time=datetime(2026, 9, 1, 9))], perception=PerceptionConfig(detector="sidecar", pose="none", sample_fps=FPS))
     path = build_cache(settings, tmp_path / "tz.pkl", log_every=0)
-    # Rewrite it as if a machine five hours behind this one had built it (Kaggle in UTC, laptop in UTC+5).
+    # Rewrite it as if a machine five hours behind the site's clock had built it (Kaggle in UTC, site in UTC+5).
     data = pickle.load(open(path, "rb"))
     shift = 5 * 3600
     for s in data["sessions"]:
@@ -67,7 +66,9 @@ def test_cache_built_in_another_time_zone_still_matches(tmp_path):
             f["ts"] += shift
             for p in f["persons"]:
                 p["ts"] += shift
-    data["meta"]["utc_offset_s"] = time.localtime().tm_gmtoff - shift
+    # Caches from before the site time zone stored the building machine's UTC offset and no zone.
+    data["meta"].pop("timezone", None)
+    data["meta"]["utc_offset_s"] = 5 * 3600 - shift  # the site is at UTC+5
     other = tmp_path / "tz_shifted.pkl"
     pickle.dump(data, open(other, "wb"))
     from parallax.perception.cache import PerceptionCache
@@ -90,3 +91,17 @@ def test_unknown_frames_are_counted_as_misses(tmp_path):
     other = Camera(camera_id="cam09", name="Other", source=str(src), start_time=datetime(2026, 9, 1, 9))
     fr = Feed(other, FPS).read()
     assert cached(fr).persons == [] and cached.misses == 1
+
+
+def test_a_start_time_without_a_zone_is_read_on_the_site_clock(tmp_path):
+    from zoneinfo import ZoneInfo
+
+    from parallax.core import sitetime
+
+    start = datetime(2026, 9, 1, 9)
+    token = sitetime.bind("Etc/GMT+4")  # neither the laptop's zone nor the zone of the CI machine
+    try:
+        feed = Feed(Camera(camera_id="cam01", name="Gate", source=str(_recording(tmp_path)), start_time=start), FPS)
+    finally:
+        sitetime.unbind(token)
+    assert feed.start_ts == start.replace(tzinfo=ZoneInfo("Etc/GMT+4")).timestamp()

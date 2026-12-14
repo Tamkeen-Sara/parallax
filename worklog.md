@@ -1,0 +1,615 @@
+# Work log
+
+One entry per finished task, newest at the bottom. Each entry gives the date and time, the task, and two
+or three plain sentences on the problem and what was done about it, in conceptual terms rather than
+code details.
+
+## 2026-12-07 00:25 - F1 Persistent identities
+
+Every time the server started, it forgot everyone and began numbering people from P1 again, so the
+same person could get a different id after a restart and an old id could be handed to someone new.
+Now the system saves what it knows about each person (how they look, how they walk, when and where
+they were seen, who they walk with, and the id counter) and reloads it on start, so people keep their
+ids and new people always get a number that was never used. Wiping the data is now a deliberate step
+that asks for confirmation.
+
+## 2026-12-07 01:16 - F1 follow-up: memory after a restart and replayed footage
+
+Two gaps were left. After a restart, the background step that tidies up identities had forgotten the
+individual sightings from before, and playing the same recording again made the system think each
+person was in two places at once, so it gave them new ids. Now the old sightings are reloaded (the last
+24 hours), and the system recognises a replay because it is the same camera, at the same moment, with
+the person in the same place, so it reuses the stored id and records nothing twice.
+
+## 2026-12-07 01:49 - F2 Deterministic replay
+
+Running the same footage twice could give different results: event and case ids were random, and
+the agent's investigations ran on a separate thread racing the video, so what it saw depended on
+timing. Now ids are derived from what was seen, every frame is processed in order, and
+investigations happen at a fixed point in the footage, so two runs give exactly the same people and
+events, which a fingerprint of each run proves. Replaying stored footage is now harmless everywhere,
+not only in Re-ID: events, alerts, cases and activity summaries are recognised and not repeated. The
+activity log was also fixed to count people who were still in view when its window closed. The live
+wall now shows the server's frame and its time instead of a clip playing on its own in the browser.
+
+## 2026-12-07 02:20 - F3 Site id everywhere and roles per site
+
+The platform assumed one site, so two sites sharing a database would mix their people and events,
+and an account was either allowed everything or nothing. Now every stored record says which site it
+belongs to and each site only ever reads its own, old databases are converted on first open, and one
+server can serve several sites with a site picker in the web app. Roles are held per site, with two
+new ones (a read only viewer and a site administrator), so an operator of one site sees nothing of
+another, and the screens hide the actions a role may not take.
+
+## 2026-12-07 02:46 - F4 PostgreSQL with pgvector
+
+The store only ever ran on a single SQLite file, and its schema changes were patched in by hand
+when a database was opened. Now the same store also runs on PostgreSQL with pgvector, where
+similarity search happens inside the database, and every schema change is a numbered migration that
+is applied automatically, so old databases of either kind are brought up to date safely. The whole
+test suite runs on both databases, which also caught a search bug where vectors of different sizes
+in one collection crashed the SQLite search.
+
+## 2026-12-07 04:40 - F5 Kaggle runner for any notebook
+
+Only training configs could run on Kaggle, and every other notebook was pushed and fetched by hand
+with nothing recording which code it ran. Now one command ships the code exactly as committed,
+runs any notebook or script on Kaggle with the chosen datasets and GPU, brings the results back and
+writes a record of the run (commit, datasets, duration, status, files); large outputs can stay on
+Kaggle. Public derived datasets can be published privately, and campus data is refused.
+
+## 2026-12-07 04:42 - F6 Licence register and site config skeletons
+
+Phase A brings in new datasets and models, and the licence register did not list them, so nobody
+could tell which ones a product build may use. The register now has every Phase A dataset (MEVA,
+MEVID, the gait, face and attribute benchmarks) and every candidate model (face, attribute,
+anomaly, fall, the model server), each tagged for research or product use, with unknown terms
+marked to verify rather than guessed. Site A has a configuration skeleton that loads, ready for D1.
+
+## 2026-12-07 05:05 - F5 fix: kernel names and following a run later
+
+The first site A run was created on Kaggle under a different name from the one requested, because
+Kaggle names a run after its title, so the laptop lost track of it. The runner now makes the title
+match the requested name, and a new command picks up any run already on Kaggle (for example after
+the laptop was switched off), waits for it and completes its record.
+
+## 2026-12-07 13:15 - D1 complete: MEVA site A is on Kaggle
+
+The site A download ran to the end on Kaggle while the laptop was off: 145 clips from 12 cameras
+over two March days, with their activity annotations, GPS logs, camera models, MEVID annotations
+and the site model, 629 files and 17.2 GB in all. Its manifest lists every file with its size and
+checksum, the CC BY 4.0 licence and the selection seed, and it matches the committed selection
+exactly, so later Kaggle runs such as the perception cache can attach this run as their input.
+
+## 2026-12-07 16:40 - P1: the alert engine
+
+Alerts used to come straight from Module 1, with no rules, no way to close an alert and no phone
+delivery. Now every module and two new monitors (movement in zones, camera health) send signals to
+one engine that applies each site's rules for five kinds of alert: anomaly, watchlist identity,
+movement, analytics threshold and system health. Rules that mention attire are refused; every
+alert moves through raised, acknowledged, resolved or false alarm with each step logged, a false
+alarm becomes feedback for the module that raised it, and delivery goes to the web app and, once
+the team creates a Firebase project, to phones. On a campus site, push is off by default and
+carries no text derived from footage.
+
+## 2026-12-07 17:05 - P1 follow-up: campus push decided
+
+The team decided that phone notifications may be sent for campus alerts as long as they carry
+nothing from the footage. Push is now on by default for campus sites when push is enabled, and the
+notification there is always a fixed message with the alert id, which the phone opens on the lab
+server; a site can still switch it off.
+
+## 2026-12-07 23:45 - D2: smoke run passed, ready for the full site A run
+
+The first test runs stalled because Kaggle allows two GPU sessions per account and two stuck
+queued runs held both, so every new GPU run waited without an error; deleting the stuck kernel
+freed them. The two clip smoke run then built a complete cache with tracks, poses, appearance,
+SigLIP 2 and face records and the display proxies, but showed that pose and appearance ran on the
+CPU, which would take a day for all of site A. The notebook now loads the GPU libraries for those
+models and stops if they still miss the GPU, and site A is split into one run per day that are
+joined on the laptop.
+
+## 2026-12-08 00:18 - Kaggle runner: stuck queued kernels
+
+The two site A cache runs sat in Kaggle's queue for hours even with both GPU slots free. The cause
+was that each kernel had been pushed while its fresh code upload was still being processed, because
+Kaggle briefly keeps reporting the previous upload as ready. The runner now pauses before trusting
+that status and reports a kernel that stays queued for an hour as stuck with the recovery steps;
+both day runs were pushed again from their saved folders and started at once.
+
+## 2026-12-08 12:12 - Module 2: live labels no longer rerun the gait model every second
+
+Replaying site A on the laptop covered only about three minutes of footage in half an hour, and a
+profile showed almost all the time going into the gait model. The provisional id shown on a person
+still in view is refreshed every second, and each refresh ran the gait model over that person's
+whole, growing keypoint sequence. The live label now reuses its last gait result until the sequence
+has grown by half, while the final decision when a person leaves still uses the full sequence.
+Even so the gait model needs about four seconds per sequence on the laptop, so a Kaggle GPU run now
+replays the site once, writes the calibration and records every gait vector in a memo that the
+laptop reads back; calibration also covers the whole first day again instead of its first session.
+
+## 2026-12-08 12:11 - P2: public analytics
+
+Site analytics now come from what the pipeline already stores: occupancy per camera with peak hours,
+flows between cameras, dwell time per zone, activity counts, the unknown person rate and camera
+health, each served by its own route with the records it was computed from and the ground truth it
+is checked against. On MEVA site A the Kitware activity labels give true activity counts and a lower
+bound on how many people each clip holds, so the occupancy numbers are checked clip by clip; flows
+and dwell wait for the GPS comparison in P3 and say so.
+
+## 2026-12-08 12:42 - S1: the remaining stand-ins are checked, sites A and B move to PostgreSQL
+
+Strict mode already refused stand-in detectors, appearance, gait and the scripted planner, but it
+said nothing when the fall rule, colour based search or the SQLite development database ran in
+place of the real components. It now names all three, and a real site that would use one refuses
+to start unless its site file allows it on purpose. Sites A and B now use PostgreSQL with pgvector
+in Docker, so site A runs without any database stand-in; the older development sites allow SQLite
+explicitly.
+
+## 2026-12-08 12:42 - Kaggle runner: every attached dataset is ready before a push
+
+The site A replay sat queued for half an hour because it was pushed minutes after its new bundles
+dataset was uploaded, the same trap as the code dataset earlier. The runner now waits until every
+attached dataset of ours shows ready before it pushes, and skips public datasets of other owners
+whose status cannot be read.
+
+## 2026-12-08 15:46 - P2: campus analytics on synthetic records
+
+The campus analytics are built now so that Phase B only has to connect campus data: attendance and
+late arrivals or early exits against the timetable, phones out and heads down per two minutes of a
+class, each person's activity mix, teacher activity, room state over the day against the schedule,
+laptop and bag share, corridor flows, unusual events per camera and week, and recognition quality
+sliced by attire. They read four record kinds that accept only the label values of the annotator
+guide, and every analytic is tested on a synthetic class with known answers; none infers emotion or
+attention, and attire is only an evaluation slice.
+
+## 2026-12-08 21:00 - Kaggle runner: unfinished kernel sources are refused
+
+The full site A replay sat in the Kaggle queue for hours because one of its inputs was an earlier run
+that had ended in an error, which Kaggle cannot attach and drops at push time with only a warning.
+The runner now checks that every earlier run it attaches finished successfully before it uploads or
+pushes anything, and it treats that warning as a failure instead of letting the kernel wait.
+
+## 2026-12-08 21:27 - Kaggle runner: no more hours in the queue
+
+Our GPU runs kept waiting in Kaggle's queue for hours. Three causes were found: the kernels never
+named a GPU type, so they waited in the queue of Kaggle's default GPU (the same kernel on a T4
+started in 30 seconds); an earlier run with an error was attached as an input; and nothing checked
+the weekly GPU quota. Every GPU push now asks for a T4, the runner refuses a failed input or a
+nearly spent quota before it uploads anything, and a run still queued after ten minutes is pushed
+again on the other GPU type, up to three times, without ever deleting a kernel that has older versions.
+
+## 2026-12-08 21:33 - ONNX models use the GPU on Kaggle's new image
+
+The full site A replay ran on Kaggle but its gait model had silently fallen back to the CPU. Kaggle's
+new image advertises TensorRT without the libraries it needs, and our models asked for every
+advertised provider, so onnxruntime gave up on the GPU altogether. All ONNX models now ask for CUDA
+and then the CPU through one shared helper, never TensorRT, and a test reproduces the Kaggle case.
+
+## 2026-12-08 21:41 - P3: ground paths and the trajectory API
+
+To show where a person actually walked, and not only which cameras saw them, each sighting on a
+camera with a public camera model is now projected onto the ground: the bottom of the person's box
+becomes a point in metres on the site, and with the model origin a latitude and longitude. One
+identity's path is served as its sightings in time order, each with its clip and ground path, plus
+the moves between cameras with their transit times. Six of site A's twelve cameras have models.
+
+## 2026-12-08 22:20 - P3: camera transition times and the check against GPS
+
+Module 2 now learns how long people take to walk between each pair of cameras and refuses a match
+that would need a crossing much faster than anyone was seen to make. The ground paths were checked
+against the public GPS tracks of the MEVA actors: as published, the camera models' frame is turned
+half a circle from true north, and once corrected the paths meet the GPS tracks; matching each path
+to its nearest logger is only about twice as likely as chance, so both numbers are reported together.
+
+## 2026-12-09 09:40 (PKT): One time zone per site
+
+Recording start times carry no time zone, so the same recording became Unix times five hours apart on a Kaggle machine and a Pakistan laptop, which broke cache matching and would have broken GPS comparison. Each site now declares its time zone, naive times are read in it when the site file loads, and every wall clock reading (days, hours, clip labels, after hours rules) uses the site clock; old caches still match through the offset they stored. The site A database needs a fresh replay because it was written under the old rule.
+
+## 2026-12-09 09:49 (PKT): U2 step 1, the five area shell
+
+The console had two navigations and features hidden inside other pages, so it now follows the approved information architecture: a rail with Monitor, Investigate, Insights, Label and Admin, each opening on a landing page with one line on its purpose, its screens and a small live summary from the server. Every old address redirects to its new place with its parameters, Photo search, Ask and Alerts became their own screens, the admin tab bar is gone, and the theme choice moved to the profile with Sage as the default.
+
+## 2026-12-09 22:48 (PKT): U2 step 2, 3D libraries loaded only where used
+
+The 3D views need three.js and the React Three libraries, which are large, and the audit asked that working screens never wait on 3D. They are now a separate download that a 3D page starts only after it has painted once, and never on a browser without WebGL, where the page keeps its flat layout; a test checks both cases.
+
+## 2026-12-09 22:52 (PKT): U2 step 3, the 3D landing hero
+
+The home page opened on a flat mock of the console and still said the platform uses no face recognition, which is no longer true. It now opens on a 3D miniature of a site rebuilt from the approved reference: the camera flies in and orbits, cameras sweep their view cones, people walk with ids, an alert pulses, and floating screens show the active site's live camera streams for a signed in account, with live counts of cameras, open alerts and identities from the server. The model and walkers are labelled as an illustration, "Open the live view" flies down and opens the live wall (through sign in for a visitor), and the words stay readable before the scene loads and without WebGL.
+
+## 2026-12-09 23:06 (PKT): U2 step 4, Monitor, Site in 3D
+
+Operators had no view of the site as a whole, so Monitor gained a 3D view that draws any site from one layout: site A from its KRTD camera models, the campus from a SEECS floor plan file until the phone scans arrive. People stand where their camera's model puts their feet (the live feed now carries that ground position), cameras without a model show how many people they see, cameras with an open alert pulse, and clicking a camera flies to it and opens its live stream; without WebGL the page shows the same site from above. The 3D scene colours moved into the theme file with every other colour.
+
+## 2026-12-09 23:57 (PKT): Campus site view with the right camera ids
+
+The SEECS floor plan names its cameras by folder code (F01 and so on), while the local campus sites name the same camera cr01, so the 3D view could not connect the plan to the site's live feed. A site can now map its own ids onto the plan's ids, and the plan marks which of its cameras the site actually streams: those open a feed, the rest are drawn faded with a note. A mapping to a camera the plan does not have is refused instead of silently ignored.
+
+## 2026-12-10 00:19 (PKT): A local reasoning model that runs on the laptop
+
+The 8B Qwen3 model needed more memory than the laptop's Docker allowance, so the agent could not run here. Site A now uses qwen3:1.7b in the local Ollama container, which answered a realistic two-tool reasoning step correctly in 71 seconds on the CPU (about 6 tokens a second); the agent's per-answer and per-case time limits were raised to match, and the lab workstation keeps the 8B model.
+
+## 2026-12-10 00:27 (PKT): Site A buildings in the 3D view
+
+The site A view showed cameras over an empty ground because MEVA's building model is 83 MB, too large for git or a browser. A Kaggle kernel now downloads the public model, confirms that every KRTD camera stands a few metres above the model's surface (so both share one frame), cuts it to the area around the cameras, turns it by the same 180 degrees as the ground paths and reduces it to a 1 MB file kept in the data folder. The server offers that file to the 3D view, which draws the buildings, stands each person on the ground under them, and says plainly when the file is missing or fails to load.
+
+## 2026-12-10 00:27 (PKT): C1, CLIP-ReID with both training stages
+
+Our appearance model only had CLIP-ReID's second stage, which reached Rank-1 93.9 on Market-1501, below the paper. The first stage is now in the training code: with both CLIP towers frozen it learns a short text description for every training identity, and the second stage then also pulls each image towards its identity's description. Tests check the prompt layout, that the stage learns descriptions that tell identities apart, and a full two-stage run on a tiny model; the real run is configured for a free Kaggle GPU and its number will go in the components table once it finishes.
+
+## 2026-12-10 00:30 (PKT): C10, the local reasoning model served on Kaggle
+
+The site A replay on Kaggle always used the scripted planner because the kernel had no model server, so the real agent had never decided a site A case. The replay script can now start Qwen3 with vLLM on the kernel's two GPUs, in a separate environment so it cannot disturb the perception libraries, send every uncertain case to it, and score evidential soundness and exact replay on those cases at the end. The run is pushed; its numbers go in the components table when it finishes.
+
+## 2026-12-10 00:32 (PKT): C6, text person search with IRRA's losses
+
+The text search model reached person Rank-1 57.6 on RSTPReid, below the 60.2 that IRRA reports for the same CLIP backbone, because it was trained with plain contrastive learning. A third version of the notebook adds two of IRRA's training signals: matching the whole distribution of caption and image similarities in a batch to the true matches, and an identity classifier on both the image and the caption features; a dry run on a tiny model checked that both losses train. IRRA's masked word reasoning and its 384 by 128 input are left out and will be named as the remaining differences when the result is recorded.
+
+## 2026-12-10 00:34 (PKT): Kaggle queue retries refused pushes
+
+The helper that waits for a free Kaggle GPU slot gave up after the first try, because the Kaggle command line reports success even when it refuses a push for having no free GPU session, and a quoted program path could not be started on Windows. It now decides from the refusal message instead of the exit code and removes the quotes, and a test checks that a refused push is retried until it is accepted.
+
+## 2026-12-10 00:46 (PKT): C10 run fixes for Kaggle
+
+The first Qwen3 agent run on Kaggle failed in under two minutes: Kaggle's Python cannot create a plain virtual environment and vLLM has no build for that Python, and the runner had moved the job to a single older GPU that vLLM cannot use. The model server now gets a Python 3.12 environment made with uv, and an agent run waits for the two T4 GPUs instead of failing over to another card.
+
+## 2026-12-10 00:56 (PKT): U2 step 5, Monitor, one camera
+
+There was no page for a single camera: an operator could see it only as one tile among many, with no history of what it had raised. The new camera page shows its live feed, its health from the running pipeline (frame rate, frames processed, newest footage time, processing time per frame) and every event it raised on a timeline and in a list that open the evidence. Live tiles and the 3D view link to it, and it links back to the 3D view with that camera in focus.
+
+## 2026-12-10 01:00 (PKT): U2 step 5, Investigate, the events list
+
+The audit found no way to browse past events: they could only be reached one at a time from an alert or a camera. Investigate now has an events list, newest first, filtered by kind, status, camera and footage time, with each row opening the event's evidence or its camera page and an empty state that says whether nothing exists yet or the filters are too narrow. The time input helper that two search pages had each copied now lives in one shared place.
+
+## 2026-12-10 01:46 (PKT): Footage times in each site's own time zone
+
+The web app showed every time in the viewer's zone, so site A, recorded at UTC minus four hours, appeared about nine hours off from what its cameras recorded when opened in Pakistan. The server now tells the app each site's zone, and the app shows footage times in it, reads typed times on the site's clock, groups by the site's calendar day and shows the zone as a UTC offset beside the footage clock; tests check the conversions for site A and Pakistan. The Kaggle job queue also now retries a job stopped by a dropped connection instead of giving up.
+
+## 2026-12-10 01:52 (PKT): Trajectory replay of one identity on the site
+
+An operator could see the cameras where a person was seen, but not the path they walked across the site. A new replay screen, opened from the identity page, plays the path in the 3D site view (or a flat plan when the browser has no WebGL): a marker walks along the ground where the camera model can place it, the camera lights up where it cannot, and the gaps between cameras are shown as moves with their transit times. The operator can play at several speeds, scrub, jump to any sighting and open its clip.
+
+## 2026-12-10 02:00 (PKT): Watchlist of identities to be alerted about
+
+Until now the only watchlist was a fixed list of ids typed into an alert rule, with no reason, no end date and no record of who added whom. The watchlist is now its own list: an operator adds an identity from its page, from a photo search result or by its id, gives a reason (never attire) and a period of at most 90 days, and every addition, change and removal is logged with who made it; viewers cannot see it. A new default rule alerts on confident sightings of anyone listed whose entry has not run out, and the screen warns when no rule uses the list.
+
+## 2026-12-10 02:11 (PKT): Licence register entry for the small local agent model
+
+When site A switched its agent to the smaller Qwen3 1.7B model so it runs on a laptop, the licence register was not updated, and the check that every model named in a config has a licence tag failed. The register now lists it under the Qwen3 family, which is Apache 2.0 and tagged for the product build.
+
+## 2026-12-10 02:16 (PKT): C1 result, CLIP-ReID with both training stages on Market-1501
+
+The appearance model had been trained with only the second stage of CLIP-ReID and sat 1.5 points of Rank-1 and 2.7 of mAP below the paper. With the prompt learning stage added, the Kaggle run reached Rank-1 95.2 and mAP 89.2 against the paper's 95.4 and 90.5; the time box (one run plus one fix) is used, so the remaining gap is recorded in a new components results table and the task is closed. The bundle is staged in site A's registry but not promoted yet.
+
+## 2026-12-10 02:16 (PKT): C10 agent run, reasoning parser for vLLM 0.8.5
+
+The Kaggle agent run stopped at start because the pinned vLLM version does not know the Qwen3 reasoning parser by name. It now uses the DeepSeek R1 parser, which reads the same thinking tags, with reasoning turned on, and the run is queued again.
+
+## 2026-12-10 02:22 (PKT): C10 agent run, transformers pinned for vLLM 0.8.5
+
+The second attempt got past the parser but vLLM stopped while loading the Qwen3 tokenizer, because the install pulled the newest transformers, which no longer has an attribute that this vLLM version reads. The run now installs the transformers release from vLLM 0.8.5's own time beside it and is queued again.
+
+## 2026-12-10 02:33 (PKT): Insights analytics screen
+
+The site analytics (occupancy, flows between cameras, dwell, activity counts, unknown person rate and camera health) were computed by the server but had no screen. Insights now has one: a choice of footage day on the site's own clock, camera and bin size, four headline figures, a small chart per camera of people in view over time with the peak hours of the day, and a table for each other analytic, each block naming the records that produced it and the ground truth it is checked against. The charts use a single colour because every mark counts one thing, and each has its numbers in a table as well.
+
+## 2026-12-10 13:58 (PKT): Insights classes screen on a synthetic week of classes
+
+The class analytics (attendance against the timetable, late arrivals, early exits, phones and heads down, teacher activity, room state, corridor flows) had no screen and no data to show before campus data is connected. A new command writes an invented week of classes for pseudonymous synthetic students into a site marked synthetic, and the new classes screen lists every class with its figures, opens one to show what was visible over the class, and says on every view that these records are invented and are not results. Room state also no longer counts an unobserved night as an empty room.
+
+## 2026-12-10 14:19 (PKT): Serving without the live pipeline needs no footage
+
+The server refused to start for a site whose footage was not on this machine even when asked not to run the live pipeline, which blocked showing a stored site or the synthetic classes site. The footage check now runs only when the live pipeline will read footage.
+
+## 2026-12-10 14:32 (PKT): C10 agent run, thinking model and tool choice
+
+The third Kaggle run started vLLM correctly, but every request was rejected because the client demanded a tool call, which vLLM enforces as strict JSON, and Qwen3 opens every answer with its thinking; each case then fell back to the scripted planner, so that run's numbers are not agent results and are not recorded. The client now lets the model choose its tool calls, gives it room to think, reads tool calls written in the reply text when the server does not parse them, and keeps the thinking out of the logged reply.
+
+## 2026-12-10 14:36 (PKT): Sign in page no longer says there is no face recognition
+
+The sign in page still promised no face recognition and no names, which stopped being true when the team allowed face recognition as a pseudonymous identity channel on 6 December. The line now only says that an administrator approves accounts.
+
+## 2026-12-10 14:43 (PKT): Label releases and pipeline quality screens
+
+Label releases and the annotation pipeline's measured quality could only be read from files and the command line. The Label area now has a releases screen, listing each frozen release with what it holds, whether its sources may be shared and the models trained on it, with its datasheet one click away, and a pipeline quality screen with proposer and judge accuracy per label type, which judges may auto accept and why, the refinement loop's findings, and the state of the retraining loop. Review numbers that came from the simulated annotator are shown in their own marked table so they are never read as annotation results.
+
+## 2026-12-10 14:50 (PKT): Alert rules screen
+
+Alert rules existed on the server but could only be changed through the API, so a site administrator had no way to see what raises an alert or who receives it. The Admin area now has an alert rules screen that states each rule in a plain sentence, turns rules on and off, and edits them with condition fields that follow the rule's kind, together with recipients, channels and severity. When the server refuses a rule, for example one that mentions attire, the screen shows its reason, which is now a single readable sentence instead of the validator's raw output.
+
+## 2026-12-10 15:55 (PKT): C1 kept as a reproduction result, C6 runs recorded
+
+The two stage CLIP-ReID reproduction matched the paper on Market-1501, but it was trained on that benchmark alone, so the team kept the CHIRLA tuned appearance model in production on site A and recorded C1 only as the reproduction result. Both text to person search runs are now in the component table beside IRRA's 60.2 rank-1 on RSTPReid: version 2 reached 57.6 and stays in production, and version 3, which added IRRA's extra losses, reached 54.8 and was not imported.
+
+## 2026-12-10 16:04 (PKT): First real run of the local reasoning agent (C10)
+
+After the tool call fix, Qwen3-8B on a Kaggle GPU decided all ten uncertain cases on MEVA site A, with no failed request and no fallback to the scripted planner. It abstained on half of them, two of its eleven explanation sentences cited claims that were not verified and were removed by the guardrail, and all ten cases replayed exactly from the log. The files first read for this run were left over from the previous failed run, so this run's outputs were downloaded again into their own folder before anything was recorded.
+
+## 2026-12-10 17:06 (PKT): Local models no longer charged against the cost budget
+
+The agent's cost budget priced every token at hosted API rates by default, so a local model that costs nothing per token could still be stopped, which happened to one case in the first real run on site A. Token prices now default to zero and only a site that uses a hosted API sets them, so local runs are bounded by their round and time limits.
+
+## 2026-12-10 17:27 (PKT): Keypoint gap measurement for the gait model (C5)
+
+The gait model is OpenGait's published SkeletonGait checkpoint, trained on GREW keypoints from HRNet, while Parallax feeds it RTMPose keypoints, and GREW itself needs a licence agreement. The team chose to measure the gap on public CHIRLA instead: a new pose backend runs any exported heatmap model, and a Kaggle job exports HRNet, builds the CHIRLA cache once with each pose model on the same boxes, and compares joint positions, the keypoint shift report and gait-only cross-camera retrieval. The result will be our own measurement and is not compared with the paper's GREW number.
+
+## 2026-12-10 17:56 (PKT): Results screen
+
+The project's recorded results lived in JSON files that only the training page partly showed, and the component table, which compares each reproduction with the paper, was not shown at all because it was stored in a different shape. The API now gives every results file the same shape, and the Admin area has a results screen that lists every table, puts the component reproductions first with their gap to the paper marked, shows numbers exactly as recorded, and keeps each report's limiting notes beside its numbers.
+
+## 2026-12-10 19:05 (PKT): Each site keeps its own clock, path answers open the replay, footage plays beside a records-only site
+
+When one server held two sites with different time zones, the site loaded last set the clock for both, so the agent told site A's times in Pakistan time. Each request and background thread now reads the zone of its own site. An answer about where someone went now opens the replay of that path across cameras instead of a clip from one camera, and a records-only site such as the invented week of classes no longer stops the other site's footage from playing.
+
+## 2026-12-10 20:06 (PKT): C5 keypoint gap measured on CHIRLA
+
+The gait model was trained on keypoints from HRNet, while Parallax feeds it keypoints from RTMPose, so we ran the published SkeletonGait checkpoint on the same CHIRLA people with both estimators. RTMPose joints sit about 2 percent of body height away from HRNet's, which costs gait about 9 points of same-day Rank-1, but gait is near chance across days with either estimator and the fusion gives it no weight, so on CHIRLA the identity decision rests on appearance alone. The demo site called campus is also now described as what it is, public CHIRLA and Avenue footage.
+
+## 2026-12-10 21:14 (PKT): Sharper person pictures, and the crowding limit as a setting
+
+Every person picture kept for review was squashed to 64 by 128 pixels, which threw away the detail a reviewer needs to tell two people apart and stretched short crops out of shape. Pictures now keep their own shape and are only shrunk when taller than 256 pixels, never enlarged. How much another person may overlap a box before that frame stops counting toward someone's enrolment picture is now a setting rather than a fixed number, so it can be tested against identity truth.
+
+## 2026-12-10 21:53 (PKT): Full-size person pictures for site A, cut on Kaggle
+
+The laptop replays site A from half-size copies of the recordings, so the pictures of each person were small and blurred, and enlarging them cannot bring back detail. A new job chooses up to eight uncrowded frames of every tracklet from the stored boxes, cuts those boxes from the full-size originals on Kaggle, and puts the sharper pictures in place under the same names, keeping a copy of every picture it replaces. Local runs of the agent on site A now use the small Qwen3 model in its Ollama container instead of the scripted planner whenever that container is running.
+
+## 2026-12-10 23:01 (PKT): Sites, data and jobs, audit log and notification screens
+
+Four screens of the new layout were still missing. Site administrators can now see each site they run with its cameras, models and the identity calibration actually loaded; the data behind a site and every Kaggle run with its status; and a read-only audit log of what people did, taken from the tamper-evident event log. Every person can also choose which kinds and severities of alert reach them on each site and remove a registered phone, and alert delivery honours that choice; on a campus site none of these screens shows a recording or file name.
+
+## 2026-12-10 23:01 (PKT): Tested a minimum of frames before a person is called known
+
+Person 3 on site A had been matched to strangers from glimpses of one or two seconds, so Module 2 gained an option that leaves such a short match ambiguous until the person has been seen for enough frames. On CHIRLA, with an appearance model that never saw that footage, a 15 frame minimum did not lower the wrong identity rate (0.533 against 0.547), so the option stays off everywhere. The run also showed that more than half of the identity decisions are wrong on footage the appearance model has not seen, which is the real cause to work on.
+
+## 2026-12-10 23:58 (PKT): Telling merged identities from split ones, and a Kaggle sweep of Module 2 settings
+
+The wrong identity rate counted two different failures together: one person given several ids, and two people given one id, which is what showed strangers as person 3. The identity metrics now report both shares apart, and site calibration can be told how much worse a wrong id is than a missing one. A Kaggle job replays Module 2 on the CHIRLA cache with several settings at once, running the gait model once on the GPU and reusing its output, so a comparison that took three hours per setting on the laptop runs in one job.
+
+## 2026-12-11 00:04 (PKT): Demo script for site A, a test button per alert kind, and an index of the results
+
+The demo script still described the old campus site and screens from before the redesign. It now walks through the five areas on MEVA site A, restarts the server halfway to show that identities survive, and raises one alert of each kind from a new "Test the rules" panel on the Alert rules screen, which sends a scripted signal made to meet the first rule of each kind that is on. A new results/README.md lists every results table with the run that produced it.
+
+## 2026-12-11 00:18 (PKT): A page audit that opens every screen as every role
+
+A new script signs in as each role, opens every page of the web app with real ids filled in, and records placeholder text, stand-in banners, console errors, failed API calls and empty tables, with a screenshot of each page. Its first run on site A found four problems: an annotator was refused their own notification settings, the training page printed a bare "None" where a sentence belonged, and the 3D replay page timed out on a full-page screenshot. All four are fixed.
+
+## 2026-12-11 00:44 (PKT): A field map of every screen, and plain words where the interface showed raw values
+
+Every page of the web app is now mapped to the route that serves each field and the code that produces it, with each producer marked real or stand-in. The event page described an alert as raw JSON and now lists what the detector measured in labelled sentences; the evaluation page gives each pass mark the reason it sits where it does, separates gated metrics from the rest, and opens each run with what passed, what failed and what moved since the pinned version. Cameras whose recording has not started yet no longer fill the browser console with errors, and the last bare "None" and "n/a" values became sentences.
+
+## 2026-12-11 00:45 (PKT): Site B moves off ground truth boxes and onto the local agent
+
+Site B still drew its people from the dataset's own ground truth boxes and keypoints and asked a hosted model for its reasoning, both of which Phase A counts as stand-ins. The site now names RF-DETR, RTMPose and the local Qwen3 model like site A, and a Kaggle job builds its perception cache on a GPU so the laptop replays it without running the detector. The ground truth stays on disk as what the identity suite scores against.
+
+## 2026-12-11 00:51 (PKT): A link that names a site now opens that site
+
+The server tells people to add ?site= to the address to choose a site, but the web app ignored it and kept whichever site the browser had chosen last, so the page audit of site B had mostly been looking at site A. The web app now takes the site from the address when one is named, for its API calls and for the cookie that images and clips follow.
+
+## 2026-12-11 01:15 (PKT): Pages paint before three.js arrives, and the 3D scenes guard their frame rate
+
+The 3D libraries were meant to load only on 3D pages after the first paint, but the build had put React and a small loader helper inside the 3D bundle, so every page downloaded about a megabyte of three.js before it could show anything. React and the helper now have their own bundle and a measurement script confirms the 3D bundle arrives after the first paint. The default Sage theme no longer runs a bloom pass it barely showed, and a scene whose frame rate keeps falling lowers its resolution and drops bloom.
+
+## 2026-12-11 01:35 (PKT): One evaluation command per site that writes its own results table
+
+Phase A asks for a single command per real site that runs every evaluation suite and records the numbers where the Results page and the report can find them. Sites A and B are now listed by id, so the command accepts the site's name, and a run on either writes a results table and keeps one line per site in the results index with the run id and the code commit. The orchestrator suite now leaves out cases closed by the scripted planner, since those are not the reasoning agent and must never be reported as results.
+
+## 2026-12-11 01:40 (PKT): A face channel for Module 2, off until it is measured
+
+Module 2 matched people on clothing and gait only, although the perception cache already held a face vector whenever a clear face was visible. Each tracklet now keeps the mean of its clear, unoverlapped faces, each identity learns a face profile that survives a restart, and a match can weigh the face beside appearance and gait, without fading over time because a face does not change with clothes. The weight stays at zero until a replay on site B shows the channel helps, which is the next measurement.
+
+## 2026-12-11 01:40 (PKT): Site B replays from its own RF-DETR cache
+
+A Kaggle GPU ran RF-DETR, RTMPose, the clean appearance model, SigLIP 2 and the face channel over the six site B recordings in twelve minutes, and the site now replays that cache. Site B reports no stand-ins, and the cache carries ground truth identities on almost every person, which the identity suite and the face measurement need.
+
+## 2026-12-11 01:43 (PKT): Wrong identities cut by a third with a stricter calibration
+
+A Kaggle sweep replayed Module 2 on the CHIRLA site with one setting changed at a time, to find what drives the wrong identities behind the person 3 problem. Making a wrong id cost four times a missing one when the site calibrates its thresholds halved the share of people shown under someone else's id (0.30 to 0.17), lowered the wrong identity rate from 0.53 to 0.37 and raised IDF1 from 0.42 to 0.52, while about five points more of live sightings wait for an id. That cost is now the default; stricter overlap rules, provisional merging and switching off consolidation did not help as much or made things worse.
+
+## 2026-12-11 01:47 (PKT): Site results never include synthetic footage
+
+The first run of the per-site evaluation command spent ninety minutes rendering synthetic video for the companion prior suite, whose numbers could never be reported as results anyway. A run that becomes a site's results now leaves out every suite tagged synthetic or demo before it starts, and the results file names what was left out and why.
+
+## 2026-12-11 02:10 (PKT): Face channel measured on site B and turned on there
+
+The face channel had been wired into Module 2 with weight 0, so it could not change any decision until it was measured. A sweep on site B's real perception cache showed that a face weight of 2 cuts identities that mix two people from 26 percent to about 2 percent and raises IDF1 from 0.57 to 0.60, at the cost of a few more split identities. Site B now uses weight 2, site A stays at 0 until it has identity truth, and the results file records that no setting yet keeps a person's id from one day to the next.
+
+## 2026-12-11 02:16 (PKT): Site B pages stop describing site A
+
+The audit of site B found pages that still spoke as if every site had a floor plan and identity truth: catalogue texts began with the word None, the analytics pages said ground truth was missing on a site that has it, and the replay map drew an empty square. These texts now follow the site that is open, the replay page explains in one sentence why no map can be drawn, and site calibration can use its own throwaway database even when the site forbids development stand-ins.
+
+## 2026-12-11 02:20 (PKT): C4 face models checked against their published number
+
+Before trusting the face channel, the face detector and face embedding it uses had to be shown to work as their authors report. Run on the standard LFW face verification benchmark on a Kaggle machine, with our own detector finding every face instead of the benchmark's ready-made boxes, the pair reached 99.47 percent accuracy against a published 99.40, so C4 is done and recorded in the components table.
+
+## 2026-12-11 02:55 (PKT): CHIRLA licence row checked against its dataset card
+
+The licence register named the wrong authors for CHIRLA and had never been checked against the source. The row now cites the paper correctly, is dated as read, and is tagged for research only, because the dataset card rules out deployments that watch real people without consent. A note explains why training, the official benchmark and the replayed demo site are inside that limit and what a product must never do with this dataset.
+
+## 2026-12-11 02:56 (PKT): Site B passes the page audit with no findings
+
+On site B the live wall asked each finished camera for a stored recording and got an error back, because that site has none yet, so every visit logged three failures. A known camera without a recording now gets an empty answer, the same rule the camera snapshots already follow, while an unknown camera is still an error. With this and the earlier wording fixes, the audit of every page under all four roles found nothing on site B.
+
+## 2026-12-11 02:58 (PKT): C2 recorded for Celeb-reID from the existing clothing change model
+
+The clothing change appearance model trained in October had been scored on the official Celeb-reID test split but never entered in the components table. It reaches 65.6 percent Rank-1 against the 51.2 the plan asks for, so that half of C2 is recorded, with a note that the same kind of training hurt identity on CHIRLA and that the MEVID half is still to run.
+
+## 2026-12-11 03:28 (PKT): Licences of the C7 and C9 components recorded
+
+C7 and C9 needed models whose terms had never been read. The anomaly method's authors release their code under a research only university licence, so it is tagged research and only ever run inside a Kaggle kernel, while our own reimplementation is recorded with each of its parts; the optical flow weights are research only because they were trained partly on a non-commercial dataset. The attribute baseline's repository has no licence at all, so C9 is built from the paper alone, and PA-100K is recorded as CC BY 4.0.
+
+## 2026-12-11 03:32 (PKT): C8 fall model set against a published Le2i protocol
+
+The fall model had only been measured on rooms we chose to hold out, with no published number beside it. OmniFall publishes a Le2i split that tests on exactly those Home rooms, so the existing scores were restated in its terms: the production model finds 65 percent of falls with no false alarms (F1 0.79), against 0.96 for OmniFall's video model, which trains on far more data. The gap and the difference in training data are recorded with the row.
+
+## 2026-12-11 04:14 (PKT): P2 occupancy check fixed and P3 measured on site A
+
+The occupancy check counted MEVA actor ids as people, but those ids are track fragments and can include doors and vehicles, so 85 percent of clips looked as if people were missed. The bound is now the most labelled people at a single moment, and clips the pipeline has not processed are left out instead of counted as failures: 1 of 101 checked clips falls below it. The trajectory check against GPS was run as well; its matches barely beat a shifted clock control, so the 5.7 metre path error is recorded with that warning, and transition times wait for the second day of site A to be processed.
+
+## 2026-12-11 04:30 (PKT): U3 checked on every page by the page audit
+
+Self explaining pages were a checklist item with no way to tell whether every page met it. The page audit now fails any page that has no heading or no sentence under it saying what the page is for, and it waits for the sign in check to finish so a slow server cannot make a page look empty. The live wall and the case page gained their purpose sentences, and both sites pass with no findings.
+
+## 2026-12-11 04:49 (PKT): C7 reproduced with the authors' own anomaly pipeline
+
+The chosen anomaly method reports 93.7 percent frame AUC on Avenue, and its authors publish code under a research only licence together with their precomputed features. Run inside a Kaggle kernel as a separate program, with frame labels built from the official Avenue masks, it reached 93.3 micro and 96.3 macro AUC, matching the paper within half a point. Our open licence reimplementation of the same method is still running and will be recorded beside it as the product path.
+
+## 2026-12-11 06:20 (PKT): P3 result shown as tables
+
+The trajectory result for site A held its numbers only as nested fields, so the results page had nothing to draw and a results check failed. The evaluation now also writes a table of path error per camera that ends with the shifted clock control, so the reader sees how many matches happen by chance, and a table of transition error per camera pair once held out moves exist.
+
+## 2026-12-11 06:24 (PKT): C9 pedestrian attributes on PA-100K
+
+Module 3 needs attire attributes for search, so we reimplemented the ResNet-50 strong baseline for pedestrian attributes and trained it on PA-100K on a Kaggle GPU. It reached 79.1 mA against the paper's 80.4, with example based F1 within a third of a point. Hat, the head covering attribute, is the weakest attire attribute at 68.3 mA, so a head covering filter will need its own threshold and its own reported number.
+
+## 2026-12-11 06:48 (PKT): C3 appearance model scored on the CHIRLA benchmark
+
+The checklist asked how our appearance model compares on CHIRLA's own long term re-identification protocol. We downloaded the benchmark crops, scored the four scenarios the way the leaderboard does, and ran two models: one trained on Market-1501 only, which is the fair comparison, and the production model, which was fine tuned on CHIRLA people and is labelled as not comparable. The clean model beats both ResNet leaderboard baselines in every scenario but trails SapiensID on the two long term scenarios, which is where clothing changes make appearance alone weak.
+
+## 2026-12-11 07:05 (PKT): One event log chain with several writers
+
+Replay on site A failed for every case although each replayed verdict matched, because the hash-chained log had forked: a bundle import wrote a record while the server was running, and the server then chained its next record onto the head it remembered from start up. Each append now takes a lock shared across processes and chains onto the last record actually in the file, and a test with two writers on one file holds the case. The fork already in the site A log is left untouched, since the log is append only.
+
+## 2026-12-11 07:08 (PKT): Evaluation suites on site A
+
+The single evaluation command ran every suite that has data on this machine against site A: Market-1501, CHIRLA long term, RSTPReid search and the live monitors pass, three suites are listed as not scored with the reason, and the orchestrator suite fails. That failure is the forked event log, not the agent, since every case replayed to the same verdict, and the result file says so.
+
+## 2026-12-11 17:08 (PKT): Site A event log archived and a new chain started
+
+The site A log stayed broken at record 2444 even after appends were fixed, and an append only log must never be rewritten, so every replay on site A would keep failing. A new command closes a log unchanged under a dated name and starts a new chain whose first record holds the old file's name, its checksum, its last hash and where it broke. Site A now runs on the new chain, and the archived file is kept as it was.
+
+## 2026-12-11 18:05 (PKT): Attribute filters in person search
+
+Module 3 could search by text and by photo but not by what a person wears or carries, which the Phase A search item asks for. The C9 model now has a bundle type of its own: it scores every closed tracklet for attire and carried objects, and a search that says "hat" or "long coat", or names an attribute directly, keeps only the people above that attribute's threshold, chosen on held out data. Sex and age are deliberately not offered for search, attire never raises an alert, and without the bundle an attribute search returns nobody and says why.
+
+## 2026-12-11 18:43 (PKT): Open licence C7 anomaly model on Avenue
+
+The authors' code for the attribute based anomaly detector reached the paper on Avenue but carries a research only licence, so the product needs its own version built from open parts. The reimplementation with Mask R-CNN, RAFT flow, keypoint R-CNN and CLIP scores 0.786 micro AUC against the 0.857 the paper itself reports with RAFT, so it is recorded as not reached. Motion alone comes close to the target while the pose and appearance channels pull the total down, which points to the pose model as the next thing to fix.
+
+## 2026-12-11 18:45 (PKT): Evaluation suites on site B
+
+Site A had a full evaluation record but site B, the CHIRLA site, did not. The single evaluation command now has a record for site B as well: Market-1501, the CHIRLA long term table, RSTPReid text search and the live monitors pass, while Avenue, the fall set and Celeb-reID are listed as not scored because their data is not on this machine. The agent suite is also not scored, because every case on site B was closed by the scripted planner, and that is not the reasoning agent.
+
+## 2026-12-11 19:02 (PKT): Second run of the local agent on site A
+
+A single run of the local reasoning model could not show whether its verdicts hold when the model is run again, and the first run had one case cut short by a cost budget meant for paid models. The same site A replay was run a second time on a teammate's Kaggle account with the current code. All ten verdicts matched the first run, the guardrail stepped in on the same two cases, every kept sentence cites verified evidence, and all ten cases replay exactly from the log.
+
+## 2026-12-11 19:20 (PKT): Release gate for the attribute filters
+
+The attribute model for person search came back from Kaggle as a bundle, but the registry refused to promote it because no evaluation existed that could judge an attribute bundle. A new gate suite scores a candidate on the PA-100K test images through the same image preparation the live search uses, and decides every attribute at the bundle's own threshold, so its numbers say what a filter such as "hat" will really keep. A bundle now reaches production only if its average attribute accuracy and F1 clear marks set against the published recipe.
+
+## 2026-12-11 19:58 (PKT): Anomaly cascade on site A (M2)
+
+Site A has no labelled falls or abandoned packages, so the anomaly module cannot be scored there on finding real incidents, and the team agreed to measure its false alarm load there instead and take precision and recall from the public benchmarks. Over 12 camera hours the object rule raised 10 flags, all passed to the agent, which confirmed 5 as alerts, about 0.4 per camera hour; only 3 of the 10 flags sit next to a labelled put down or pick up, so most flags have no labelled object event behind them. The fall path never fired on site A, and the fall and video anomaly models are judged on Le2i and Avenue in the same table.
+
+## 2026-12-11 20:08 (PKT): Attribute filters in production
+
+The attribute model for person search had been exported but not yet allowed into production. It passed its new release check on the PA-100K test images with the same scores the Kaggle export reported, which shows the live image preparation matches the one used in training, and it is now the production attribute model. Clothing such as trousers and sleeves is recognised well, a hat or a long coat less well, and boots and "holding something" poorly; the team chose to keep all of them searchable with their scores on record.
+
+## 2026-12-11 20:34 (PKT): False frozen camera alerts
+
+The site A replay raised 68 "camera picture frozen" alerts although every one of those cameras was showing a live scene. The check treated a picture as frozen when it changed by less than a quarter of a grey level a second, assuming sensor noise keeps live video above that, but compressed video of a quiet scene changes less: on site A almost half of all seconds fell under the old limit, while no second came near zero. The limit now sits below every live second measured, and a test shows that a truly frozen feed is still caught after video compression.
+
+## 2026-12-11 22:12 (PKT): Clothing change Re-ID on MEVID (C2)
+
+The second half of C2, the MEVID video benchmark, had never been run, so it was unknown how our appearance models cope with people seen on many cameras over days in different clothes. All three models were scored on the official MEVID test protocol without any MEVID training, and overall they beat the paper's best baseline that was trained on MEVID. That figure is carried by people who kept the same clothes: once the query's own outfit is removed, the right person comes first in only about one query in twenty, which is the clearest evidence yet that appearance alone cannot follow a person through a change of clothes and the face and gait channels have to carry it.
+
+## 2026-12-11 23:29 (PKT): Outer layer proposals measured against PA-100K long coat labels
+
+The annotation engine's outer layer task had never been checked against a gold label, so it was run on 100 public PA-100K images with a long coat and 100 without, on Sana's Kaggle GPU. The proposer named a long garment for 68 of the 100 long coats and for 5 of the 100 others, and it called a quarter of the long coats a jacket, so garment length is its main confusion; the second model accepted 5 of the 6 clearly wrong proposals, so for this attribute it is not a useful check. Label sources from public still images now use the camera:track:frame form the label schema requires, and the recorded answers were replayed against the corrected records instead of running the GPU job again.
+
+## 2026-12-11 23:40 (PKT): Description and attribute proposals measured on RSTPReid
+
+The search description and the two attribute tasks of the annotation engine were run on 200 public RSTPReid images on Sana's Kaggle GPU, and the recorded answers were replayed locally against records with corrected label sources. The generated descriptions share more colour and garment words with the image's own human captions than with other people's captions (word overlap is higher with its own captions for 168 of 200 images; the commit message said 84, which was the percentage), which shows they describe the right person, though overlap is only a rough proxy for quality. The second model accepted 197 of 199 outer layer proposals and 199 of 200 coverage proposals; together with the PA-100K result where it accepted 5 of 6 wrong outer layer labels, this says it agrees almost always and cannot be counted as a check on attributes.
+
+## 2026-12-12 00:21 (PKT): The P4 retraining loop on site A, prepared for review
+
+Phase A P4 asks for one full loop on a site: proposals, a person's review, a frozen release, one model refitted on it and the measured gain, and none of it had run. A new script samples 150 identity pairs on public site A (pieces of one track, pairs Module 2 joined into one person across cameras, and pairs spread over the upper similarity range), records Module 2's own same or different decision for each with the production bundle's thresholds, and opens a review study in the app with every pair sent to a person. Once the review is done, its second step freezes the labels into a release, refits the accept and reject thresholds on one half and tests them on the other, and records the before and after wrong identity rates as the loop's result; only the decision thresholds are refitted, because 150 pairs cannot retrain the network itself.
+
+## 2026-12-12 15:10 (PKT): Results index brought up to date
+
+The list of results still to come named C2 on MEVID, the open C7 reimplementation, C9 and M2, which are all recorded now. It now lists only what is truly open: M1 on site A, which waits for per clip identity truth that MEVID does not give, attribute retrieval on site A, which has no attribute labels, and the P4 loop, which waits for a person's review of 150 identity pairs.
+
+## 2026-12-12 18:22 (PKT): Transition time error measured on site A
+
+The trajectory table said transition times could not be scored because the second day of site A had not been processed; the store now holds both days, so the evaluation was run again. Transition times learned from 64 moves on the first day predict the 3 moves of the second day with a median error of 23 seconds, but three moves are far too few to read as accuracy, none is confirmed by GPS, and the largest error looks like a wrong identity link, which the notes now say plainly.
+
+## 2026-12-12 19:16 (PKT): Replay reads cases from an archived event log
+
+Site A's agent replay scored 0 of 4 because the event log was archived on 11 December after a forked chain, and replay only read the current file, so it found no records for cases closed before that. Replay now follows the archive record back to the earlier file, checks that its bytes still match the digest the new chain vouches for, and trusts a case only if all its records come before the break. All four cases replay to the same verdict and explanation; two lie before the break and count as replayed, and two lie after it and are reported as not vouched for, with the reason, instead of failing silently.
+
+## 2026-12-12 19:16 (PKT): Avenue suite scored from the C7 open features
+
+The Avenue anomaly suite was never scored on either site because no per frame scores existed on the laptop. A new script repeats the C7 kernel's scoring on the CPU from the object features the Kaggle run saved, writes the scores file the suite reads, and refuses to pass unless its AUC equals the kernel's; it gives 0.7861, the same as on Kaggle. The suite counts these scores as a research comparison, not as gate evidence, since they do not come from a registered bundle.
+
+## 2026-12-12 19:59 (PKT): Proposed decisions for the site A module tasks
+
+Three Phase A items cannot be done on site A as written: M1 needs identity truth per clip that MEVID does not give, M3 needs attribute labels site A does not have, and P3's transition times rest on only three moves. Each now has an entry in the blockers file saying what was measured instead and a proposed decision for the team to accept or change.
+
+## 2026-12-13 00:03 (PKT): Evaluation rerun on both sites
+
+The results table still showed older runs that scored only half the suites on each site. Both sites were evaluated again with every suite: site A now scores all nine, and its orchestrator replay counts cases from the archived log, so two of its four cases replay from a chain that vouches for them. Site B scores eight of nine; its orchestrator suite stays unscored until the reasoning agent closes its cases, since the scripted planner's cases are never counted.
+
+## 2026-12-13 00:04 (PKT): Site replay on Kaggle from a dataset
+
+The Kaggle site replay could only read its perception cache from earlier notebook runs, and site B's cache run is private to another account. The replay now also accepts datasets that carry the cache, the display videos and the site calibration; a shipped calibration is used as is instead of being refitted. This is how site B's agent run was submitted on the shared account.
+
+## 2026-12-13 01:17 (PKT): Local reasoning agent on site B
+
+Site B had no measure of the reasoning agent, because every case on the laptop was closed by the scripted stand-in. The site B replay ran on Kaggle with Qwen3-8B served locally in the run: all three escalated cases were decided by the model, every kept sentence cites verified evidence, two cases abstained, and all three replay exactly from the log. Three cases is a small sample, and the result file says so.
+
+## 2026-12-13 18:20 (PKT): Alert centre built on the alert engine
+
+The alert screen only listed anomaly events, so alerts about watched people, movement, measured limits and camera health never appeared, and nobody could close an alert or mark a false one. It now shows every alert the rules raise, following the approved phone design, with one tap to take an alert and a note when closing it, and new alerts pop up on every screen. Taking an event on the live wall now takes its alert too, under the name of the person signed in.
+
+## 2026-12-13 18:20 (PKT): M1 and M3 decisions accepted for site A
+
+Site A has no truth for who each person is in a clip and no attribute labels, so two module measures could not be made there as written. The team decided, through Tamkeen as its leader, to measure the face channel on site B and the attribute search on PA-100K instead, and the blockers file records this. It also now says what was really missing from the alert screens and that they are built.
+
+## 2026-12-13 18:20 (PKT): Every results table names its run, and the page audit leaves a record
+
+Most results tables did not say which run produced them, and the page audit kept its report only on the laptop, so there was no proof it had passed. A catalogue now lists every table with the command that makes it or the run it came from, and the one evaluation command per site refreshes them and writes the run id into each file. A table that cannot be produced keeps its old run id, and an id that was never recorded is said to be missing rather than invented.
+
+## 2026-12-13 18:20 (PKT): Run ids written into the recorded tables
+
+The new command went through every table that comes from a Kaggle or earlier local run and wrote the run id and code commit into each file and into the results index. Five older local tables and the annotation table never had a run id recorded, and they now say so. The site A tables that are made from its database still wait for the database to be started.
+
+## 2026-12-13 19:21 (PKT): Site A tables written again under one run id
+
+With the database running, the one command produced the site A tables again and wrote its run id into them. The occupancy check now covers the second day too, so 136 labelled clips are checked instead of 101, and 2 of them show fewer people than the labels prove were there. The path, transition and anomaly numbers did not change.
+
+## 2026-12-13 19:39 (PKT): Page audit findings fixed, and the app made usable on a phone
+
+The page audit of site A found that the review page opened a study holding nothing for that person, and that the studies page drew empty tables instead of saying no review exists yet. Looking at the new alert screen in a browser also showed that the menu covered half of a phone screen and that camera notices came before serious alerts, so the menu is now one row and the most severe alerts come first. Alerts also name who decided them, because two of the four on site A came from the offline script and not from the reasoning agent.
+
+## 2026-12-13 20:33 (PKT): The app could hand out any file on its machine, now closed
+
+While preparing a public link for the app, the part that sends the web pages was found to accept any path, so a visitor without an account could have read any file on the computer running it, keys included. It now sends only the built web app, and the stored evidence folder has the same stricter check. The link had been open for a few minutes and its own record shows only our test requests; the server had also been reachable from the local network before, so it now runs for this laptop only. The app files are also sent compressed, because the link was too slow without it.
+
+## 2026-12-13 20:33 (PKT): Page audit passes on both sites, and old false camera alerts closed
+
+Every page of the web app was opened as every role on site A and site B, and both came out with no findings, so checklist item A0 is met and its two records are stored with the results. The 68 frozen camera alerts on site A, raised by a wrong threshold that has since been fixed, were closed as false alarms with a note saying why. The demo accounts also got a new strong password before the app was shared.
+
+## 2026-12-13 22:21 (PKT): Review shown in the menu for administrators
+
+An administrator can be given pairs to review, but the Review page was listed only for annotator accounts, so the 150 waiting pairs could not be found from the menu. The page is now listed for administrators too.
+
+## 2026-12-13 23:07 (PKT): Clips show the person they are about
+
+On site A the boxes were measured on the full size video but drawn on half size copies, so every clip marked an empty spot, both in the review pairs and in the clips opened from a person's path. Boxes are now scaled to the copy, drawn as a thin line outside the body, and the review video is enlarged around the person, with their stored close-ups under it. One clip from each of the 12 cameras was looked at and each showed the right person.
+
+## 2026-12-13 23:32 (PKT): "Not a person" added to the pair review
+
+During the review of the site A pairs, one pair turned out to be a fire hydrant and a parked bicycle that the detector had taken for people, and no answer fitted it. Reviewers can now say "Not a person". Such pairs are counted as detector mistakes and are kept out of the matching scores and the retraining.
+
+## 2026-12-14 13:44 (PKT): Workstation move guide, GPU model servers and frontend speed committed
+
+The guide and scripts for moving the platform to the lab workstation existed only on the laptop, so nobody else could use them. They are now in the repository with the Docker file that runs the two local models on the GPU; the campus script takes the recording and its start time from the person running it, so no recording name is stored. The web app speed measurement of 11 December is also kept: pages load the 3D part only after the first paint, but the 3D scenes run at 13 to 30 frames per second on the laptop, below the target of 50.
+
+## 2026-12-14 14:05 (PKT): Tests no longer depend on the laptop's time zone
+
+GitHub ran the whole test suite on this branch for the first time and 16 tests failed. Most of them compared the site's clock with the clock of the machine running the test, which only agrees in Pakistan; they now use the site's clock, and so do the two places in the platform that still read a start time on the machine's clock. The rest were a test that looked for the old thick box, a command message hidden by colour codes, and the frontend speed table missing from the results catalogue.
+
+## 2026-12-14 14:48 (PKT): A key pressed as a review item opens is no longer lost
+
+A web test failed only now and then, and the cause was real: for a moment after the first item of a review appeared, the page did not listen to the keyboard yet, so an arrow key pressed in that instant was ignored and Enter then saved the choice that was still highlighted. The review and adjudication pages now listen before the item is shown. The last places that read a recording's start time on the machine's clock were corrected at the same time.

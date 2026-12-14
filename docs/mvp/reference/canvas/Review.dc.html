@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Label review</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#47524a}
+a{color:#6e1f2e}
+kbd{font-family:'IBM Plex Mono',monospace;font-size:12px;border:1px solid #b9ad97;border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#fbf7ee;color:#2a2622}
+@keyframes fill{from{width:0}}
+.prog{animation:fill .8s ease-out both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1000px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #2a2622; background: #47524a">
+<nav aria-label="Areas" style="flex: 1 1 220px; max-width: 232px; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; color: #e9eee8; box-sizing: border-box">
+<div style="font-family: 'Source Serif 4', serif; font-size: 20px; font-weight: 600; padding: 4px 8px 18px">Parallax</div>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Monitor</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Investigate</a>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Insights</a>
+<a href="#" style="padding: 10px 12px; border-radius: 8px; background: #6e1f2e; color: #fbf7ee; text-decoration: none; font-weight: 600; font-size: 15px">Label</a>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 8px 14px; font-size: 14px">
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">My queue</a>
+<a href="#" style="color: #fbf7ee; text-decoration: none; padding: 6px 10px; border-left: 2px solid #f2d29b">Review</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Adjudicate</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Studies</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Releases</a>
+<a href="#" style="color: #cdd5cc; text-decoration: none; padding: 6px 10px">Pipeline quality</a>
+</div>
+<a href="#" style="padding: 10px 12px; color: #e9eee8; text-decoration: none; font-size: 15px">Admin</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; background: #f4eee2; border-radius: 18px 0 0 18px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: end">
+<div><h1 style="margin: 0 0 6px; font-family: 'Source Serif 4', serif; font-size: 34px; line-height: 1.1">Review</h1><p style="margin: 0; color: #6b665d; font-size: 15px">A model proposed a label and a second model checked it. Accept it, fix it, or say you are not sure.</p></div>
+<div style="min-width: 260px"><div style="display: flex; justify-content: space-between; font-size: 13px; color: #6b665d"><span>Study: events, site A</span><span>38 of 120</span></div><div style="height: 8px; border-radius: 4px; background: #e3dccd; margin-top: 6px; overflow: hidden"><div class="prog" style="height: 8px; width: 32%; background: #6e1f2e"></div></div></div>
+</div>
+<p style="margin: -8px 0 0; font-size: 12px; color: #6b665d">Sample item for the mockup.</p>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: start">
+<section aria-label="Clip" style="flex: 3 1 560px; min-width: 0; background: #fbf7ee; border-radius: 16px; overflow: hidden">
+<div style="aspect-ratio: 16 / 9; background: #2a2622; position: relative; overflow: hidden"><img src="/_blob/5dac393c510107e883cc76e9930d1fb3" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+<span style="position: absolute; left: 61.6%; top: 36.8%; width: 38.3%; height: 63.2%; border: 2px solid #f2d29b; border-radius: 3px"></span>
+<span style="position: absolute; left: 61.6%; top: calc(36.8% - 24px); font-family: 'IBM Plex Mono', monospace; font-size: 12px; background: #f2d29b; color: #2a2622; padding: 2px 6px; border-radius: 3px">track 7</span>
+<span style="position: absolute; top: 12px; left: 12px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #fbf7ee; background: rgba(42,38,34,.6); padding: 3px 8px; border-radius: 4px">F03 classroom 3, 09:12:44</span>
+</div>
+<div style="padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+<button aria-label="Play" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #6e1f2e; color: #fbf7ee; font-size: 16px">&#9654;</button>
+<div style="flex: 1 1 300px; position: relative; height: 26px; border-radius: 6px; background: #eee7da"><span style="position: absolute; left: 38%; width: 30%; top: 0; bottom: 0; background: rgba(110,31,46,.22); border-left: 2px solid #6e1f2e; border-right: 2px solid #6e1f2e"></span><span style="position: absolute; left: 47%; top: -4px; bottom: -4px; width: 3px; background: #2a2622"></span></div>
+<span style="font-size: 13px; color: #6b665d">Event range 4.1 s to 7.3 s, <kbd>,</kbd> <kbd>.</kbd> step a frame</span>
+</div>
+</section>
+
+<aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<section style="background: #fbf7ee; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 13px; color: #6b665d">The models propose</div>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-family: 'Source Serif 4', serif; font-size: 26px; font-weight: 600">Fall</span><span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px">0.86</span></div>
+<div style="font-size: 14px; display: flex; flex-direction: column; gap: 4px"><span>Proposer: pose window model</span><span>Judge: agrees, "lying still after a fast drop"</span></div>
+<p style="margin: 4px 0 0; font-size: 12px; color: #6b665d">You see the proposal because this study tests assisted review. In the blind condition this box is hidden.</p>
+</section>
+<section style="background: #fbf7ee; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 13px; font-weight: 600">Your label</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button style="font: inherit; font-size: 15px; min-height: 48px; border-radius: 10px; border: 2px solid #6e1f2e; background: #6e1f2e; color: #fbf7ee; display: flex; justify-content: space-between; align-items: center; padding: 0 12px">Fall <kbd>1</kbd></button>
+<button style="font: inherit; font-size: 15px; min-height: 48px; border-radius: 10px; border: 1px solid #d5ccbb; background: transparent; display: flex; justify-content: space-between; align-items: center; padding: 0 12px">Sitting down <kbd>2</kbd></button>
+<button style="font: inherit; font-size: 15px; min-height: 48px; border-radius: 10px; border: 1px solid #d5ccbb; background: transparent; display: flex; justify-content: space-between; align-items: center; padding: 0 12px">Fight <kbd>3</kbd></button>
+<button style="font: inherit; font-size: 15px; min-height: 48px; border-radius: 10px; border: 1px solid #d5ccbb; background: transparent; display: flex; justify-content: space-between; align-items: center; padding: 0 12px">Nothing <kbd>4</kbd></button>
+</div>
+<div style="display: flex; gap: 8px"><button style="flex: 1; font: inherit; font-size: 15px; font-weight: 600; min-height: 48px; border-radius: 10px; border: 0; background: #2a2622; color: #fbf7ee">Submit <kbd style="background: transparent; color: #fbf7ee; border-color: #6b665d">Enter</kbd></button><button style="font: inherit; font-size: 14px; min-height: 48px; padding: 0 14px; border-radius: 10px; border: 1px solid #d5ccbb; background: transparent">Not sure <kbd>N</kbd></button></div>
+<button style="font: inherit; font-size: 13px; border: 0; background: none; color: #6e1f2e; text-align: left; padding: 6px 0; min-height: 32px">Undo the last item <kbd>U</kbd></button>
+</section>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

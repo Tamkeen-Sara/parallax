@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import datetime as _dt
 import queue
 import threading
 import time
@@ -14,13 +13,40 @@ from typing import Any, Optional
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
+from parallax.core.sitetime import in_zone
 from parallax.core.strict import strict_enabled
 from parallax.core.context import Context
-from parallax.core.schemas import Correction, EventStatus
+from parallax.core.schemas import Correction
+from parallax.core.store import path_inside
 from parallax.live.runtime import Runtime
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def result_report(name: str, doc: dict[str, Any]) -> dict[str, Any]:
+    """One file of ``results/`` in the shape the web app reads: ``tables`` is always a list.
+
+    Most reports already hold ``tables``; the component table (``components.json``) keeps one table
+    as top level ``columns`` and ``rows``, which becomes the only entry of ``tables``. ``notes`` is
+    always a list of sentences.
+    """
+    out = {k: v for k, v in doc.items() if k not in ("columns", "rows")}
+    tables = list(doc.get("tables") or [])
+    if not tables and isinstance(doc.get("columns"), list) and isinstance(doc.get("rows"), list):
+        tables = [{"columns": doc["columns"], "rows": doc["rows"]}]
+    notes = doc.get("notes") or []
+    return {**out, "file": name, "tables": tables, "notes": [notes] if isinstance(notes, str) else list(notes)}
+
+
+class _BuiltFiles(StaticFiles):
+    """The built scripts and styles. A new build gives them new names, so browsers may keep them."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        r = super().file_response(*args, **kwargs)
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return r
 
 
 def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool = True) -> FastAPI:
@@ -31,7 +57,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     @app.on_event("startup")
     def _start() -> None:
         if start_live and not rt.running and not rt.finished:
-            t = threading.Thread(target=rt.run, daemon=True, name="live")
+            t = threading.Thread(target=in_zone(ctx.settings.timezone, rt.run), daemon=True, name="live")
             t.start()
             state["thread"] = t
 
@@ -48,13 +74,66 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     app.include_router(account_router(ctx))
     app.include_router(annotation_router(ctx))
+    from parallax.api.admin_routes import admin_router
+
+    app.include_router(admin_router(ctx))
     from parallax.api.pipeline_routes import pipeline_router
 
     app.include_router(pipeline_router(ctx))
     from parallax.api.timetable_routes import load_for, timetable_router
 
     app.include_router(timetable_router(ctx, lambda: rt.sim_time))
+    from parallax.api.alert_routes import alert_router
+
+    def caller(request) -> str:
+        """The signed in account, for the log; ``operator`` when the site runs without sign in."""
+        if not ctx.settings.auth.required:
+            return "operator"
+        sess = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
+        return sess["pseudonym"] if sess else "operator"
+
+    from parallax.alerts.engine import AlertEngine
+
+    # A runtime always has its engine; a stand-in runtime (tests, tools) gets one of its own. An
+    # app built without a site (stream tests) has no alerts.
+    if ctx is not None:
+        engine = getattr(rt, "alerts", None) or AlertEngine(ctx)
+
+        def take_event(event_id: str, who: str) -> Optional[dict[str, Any]]:
+            """Mark an anomaly event as taken by ``who``; None when the site has no such event."""
+            doc = ctx.store.get("event", event_id)
+            if not doc:
+                return None
+            taken = {"acked_by": who, "acked_at": time.time()}
+            doc["payload"].update(taken)
+            ev = rt.anomaly.events.get(event_id) if getattr(rt, "anomaly", None) else None
+            if ev is not None:
+                ev.payload.update(taken)
+            ctx.store.put("event", event_id, doc, camera_id=doc["camera_id"], ts=doc["ts_start"], status=doc["status"])
+            audit("alert_acknowledged", who, {"event_id": event_id})
+            ctx.bus.publish("event_update", doc)
+            return doc
+
+        app.include_router(alert_router(ctx, engine, caller, lambda: getattr(rt, "sim_time", None), take_event))
+        from parallax.api.analytics_routes import analytics_router
+
+        app.include_router(analytics_router(ctx))
+        from parallax.api.label_routes import label_router
+
+        app.include_router(label_router(ctx))
+        from parallax.api.spatial_routes import spatial_router
+
+        app.include_router(spatial_router(ctx))
     timetable, _timetable_error = load_for(ctx)
+
+    @app.middleware("http")
+    async def one_site(request, call_next):
+        """This application holds one site. A request that names another site is refused, so a
+        misrouted request can never be answered with this site's data."""
+        wanted = request.query_params.get("site")
+        if wanted is not None and wanted != ctx.settings.site:
+            return JSONResponse({"detail": f"No site {wanted!r} here; this server holds {ctx.settings.site!r}."}, status_code=404)
+        return await call_next(request)
 
     @app.middleware("http")
     async def require_sign_in(request, call_next):
@@ -67,8 +146,8 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
         if s is None:
             return JSONResponse({"detail": "Sign in first. Your session may have expired."}, status_code=401)
-        if not ({"admin", *roles} & set(s["roles"])):
-            return JSONResponse({"detail": "Your role does not allow this screen."}, status_code=403)
+        if not auth_mod.permitted(s["roles"], roles, request.url.path, request.method):
+            return JSONResponse({"detail": "Your role on this site does not allow this screen."}, status_code=403)
         return await call_next(request)
 
     # Health and cameras.
@@ -77,6 +156,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return {
             "status": "ok",
             "site": ctx.settings.site,
+            "site_id": ctx.settings.site,
+            "data_class": ctx.settings.data_class,
+            # Footage times are shown in the site's own zone, not the viewer's (Settings.timezone).
+            "timezone": ctx.settings.timezone,
             "cameras": len(rt.cameras),
             "uptime_s": round(time.time() - state["started"], 1),
             "running": rt.running,
@@ -93,7 +176,8 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def cameras() -> list[dict[str, Any]]:
         out = []
         for c in rt.cameras.values():
-            row = {"camera_id": c.camera_id, "name": c.name, "location": c.location, "site": c.site, "fps": rt.metrics["fps"].get(c.camera_id, 0.0), "frames": rt.metrics["frames"].get(c.camera_id, 0), "running": rt.running}
+            row = {"camera_id": c.camera_id, "name": c.name, "location": c.location, "site": c.site, "fps": rt.metrics["fps"].get(c.camera_id, 0.0), "frames": rt.metrics["frames"].get(c.camera_id, 0), "running": rt.running,
+                   "frame_ts": rt.latest_ts.get(c.camera_id), "frame_idx": rt.latest_frame_idx.get(c.camera_id), "mode": rt.mode}
             if timetable is not None:
                 # The session label follows the footage clock, so a replay of Monday 9 a.m. shows that class.
                 room = timetable.rooms.room_of(c.camera_id)
@@ -108,8 +192,15 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def snapshot(camera_id: str) -> Response:
         jpg = rt.latest_jpeg.get(camera_id)
         if jpg is None:
-            raise HTTPException(404, "no frame yet")
-        return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+            if camera_id not in rt.cameras:
+                raise HTTPException(404, "unknown camera")
+            # A known camera whose first recording has not started yet is not an error: the wall
+            # shows "Waiting for footage" and asks again, so it gets an empty answer, not a 404.
+            return Response(status_code=204, headers={"Cache-Control": "no-store", "X-Frame-State": "waiting"})
+        # The footage time of this frame, from the server's clock, for any client that wants it.
+        ts, idx = rt.latest_ts.get(camera_id), rt.latest_frame_idx.get(camera_id)
+        headers = {"Cache-Control": "no-store", "X-Frame-Ts": "" if ts is None else f"{ts:.3f}", "X-Frame-Idx": "" if idx is None else str(idx)}
+        return Response(jpg, media_type="image/jpeg", headers=headers)
 
     @app.get("/api/stream/{camera_id}")
     def stream(camera_id: str) -> StreamingResponse:
@@ -153,19 +244,16 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return doc
 
     @app.post("/api/events/{event_id}/ack")
-    def ack(event_id: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-        doc = ctx.store.get("event", event_id)
-        if not doc:
+    def ack(event_id: str, request: Request) -> dict[str, Any]:
+        """Take an event. The alerts raised for it are taken by the same person, so the live wall and
+        the alert centre never disagree on who is handling it."""
+        who = caller(request)
+        doc = take_event(event_id, who)
+        if doc is None:
             raise HTTPException(404, "unknown event")
-        operator = body.get("operator", "operator")
-        doc["payload"]["acked_by"] = operator
-        doc["payload"]["acked_at"] = time.time()
-        ev = rt.anomaly.events.get(event_id)
-        if ev is not None:
-            ev.payload.update({"acked_by": operator, "acked_at": doc["payload"]["acked_at"]})
-        ctx.store.put("event", event_id, doc, camera_id=doc["camera_id"], ts=doc["ts_start"], status=doc["status"])
-        audit("alert_acknowledged", operator, {"event_id": event_id})
-        ctx.bus.publish("event_update", doc)
+        for a in ctx.store.query("alert", status="raised", limit=10_000):
+            if a["kind"] == "anomaly" and a["subject"] == event_id:
+                engine.transition(a["alert_id"], "acknowledged", who)
         return doc
 
     # Cases.
@@ -178,7 +266,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         doc = ctx.store.get("case", case_id)
         if not doc:
             raise HTTPException(404, "unknown case")
-        return {"case": doc, "log": ctx.log.records(case_id=case_id)}
+        return {"case": doc, "log": ctx.log.case_records(case_id)["records"]}
 
     @app.post("/api/cases/{case_id}/correct")
     def correct(case_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -250,7 +338,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         q = (body.get("query") or "").strip()
         if not q:
             raise HTTPException(400, "query is empty")
-        out = rt.search.search(q, body.get("camera_id") or None, body.get("ts_from"), body.get("ts_to"), int(body.get("k") or 20))
+        attrs = body.get("attributes") or []
+        if not isinstance(attrs, list) or not all(isinstance(x, str) for x in attrs):
+            raise HTTPException(400, "attributes must be a list of attribute names")
+        out = rt.search.search(q, body.get("camera_id") or None, body.get("ts_from"), body.get("ts_to"), int(body.get("k") or 20), attributes=attrs)
         audit("search", "operator", {"query": q, "results": len(out["results"])})
         return out
 
@@ -294,13 +385,17 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return ctx.store.query("activity", camera_id=camera_id, limit=limit)
 
     @app.get("/api/live/playback")
-    def live_playback(camera_id: str) -> dict[str, str]:
+    def live_playback(camera_id: str) -> Any:
         """The newest stored evidence clip of a camera, so a wall with no live feed can still show the footage."""
         folder = Path(ctx.settings.store.evidence_dir) / "clips"
         prefix = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in camera_id) + "_"
         found = sorted(folder.glob(f"{prefix}*.webm"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.is_dir() else []
         if not found:
-            raise HTTPException(404, "no stored clip for this camera")
+            if camera_id not in rt.cameras:
+                raise HTTPException(404, "unknown camera")
+            # A known camera with no stored clip yet is not an error: the wall simply offers no
+            # recording, so it gets an empty answer instead of a 404.
+            return Response(status_code=204, headers={"Cache-Control": "no-store"})
         return {"ref": f"clips/{found[0].name}", "url": f"/api/live/playback/file?ref=clips/{found[0].name}"}
 
     @app.get("/api/live/playback/file")
@@ -336,7 +431,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         except ClipError as e:
             raise HTTPException(e.status, str(e))
         audit("footage_viewed", "operator", {"ref": clip_ref, "subject": w["subject"], "camera_id": w["camera_id"]})
-        return FileResponse(ctx.store.evidence_path(clip_ref), media_type="video/webm")
+        return FileResponse(ctx.store.evidence_path(clip_ref), media_type="video/webm", headers={"Cache-Control": "no-store"})
 
     # Admin.
     @app.get("/api/registry")
@@ -396,7 +491,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         for p in sorted(results_dir.glob("*.json")) if results_dir.is_dir() else []:
             doc = read(p)
             if isinstance(doc, dict):
-                reports.append({"file": p.name, **doc})
+                reports.append(result_report(p.name, doc))
         return {"models": models, "reports": reports}
 
     @app.get("/api/eval/runs")
@@ -433,7 +528,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
                 job["finished"] = time.time()
                 eval_lock.release()
 
-        threading.Thread(target=go, name=f"eval-{job['job_id']}", daemon=True).start()
+        threading.Thread(target=in_zone(ctx.settings.timezone, go), name=f"eval-{job['job_id']}", daemon=True).start()
         audit(f"{kind}_started", "operator", {"job_id": job["job_id"], "label": label})
         return job
 
@@ -441,7 +536,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     def eval_suites() -> list[dict[str, Any]]:
         from parallax.pipelines.evaluation import load_suites
 
-        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "metrics", "pass_marks")} for s in load_suites()]
+        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "metrics", "pass_marks", "pass_mark_reasons")} for s in load_suites()]
 
     @app.post("/api/eval/run")
     def eval_start(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
@@ -513,9 +608,13 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     # WebSocket fan-out of the bus.
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:
+        wanted = sock.query_params.get("site")
+        if wanted is not None and wanted != ctx.settings.site:
+            await sock.close(code=4404)
+            return
         if ctx is not None and ctx.settings.auth.required:
             s = auth_mod.session_for(ctx, sock.query_params.get("token") or sock.cookies.get(auth_mod.cookie_name(ctx)))
-            if s is None or not ({"admin", "operator"} & set(s["roles"])):
+            if s is None or not auth_mod.permitted(s["roles"], ("operator",), "/ws", "GET"):
                 await sock.close(code=4401)
                 return
         await sock.accept()
@@ -537,16 +636,18 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     # Web application.
     if FRONTEND_DIST.exists():
-        app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+        # The built files are text that compresses to about a third, and their names change with
+        # their content, so a browser on a slow link downloads each of them once.
+        app.mount("/assets", GZipMiddleware(_BuiltFiles(directory=FRONTEND_DIST / "assets")), name="assets")
 
         @app.get("/{full_path:path}")
         def spa(full_path: str):
             if full_path.startswith(("api/", "ws", "metrics")):
                 raise HTTPException(404)
-            f = FRONTEND_DIST / full_path
-            if full_path and f.is_file():
-                return FileResponse(f)
-            return FileResponse(FRONTEND_DIST / "index.html")
+            # The path comes from the request and may hold "..", a drive letter or a backslash, so
+            # it is checked first and only a file inside the built web app is ever sent.
+            f = path_inside(FRONTEND_DIST, full_path)
+            return FileResponse(f if f is not None and f.is_file() else FRONTEND_DIST / "index.html")
     else:
 
         @app.get("/")
@@ -568,4 +669,4 @@ def _summary(run: dict[str, Any]) -> dict[str, Any]:
 
 def _small_metrics(rt: Runtime) -> dict[str, Any]:
     m = rt.live_metrics()
-    return {k: m[k] for k in ("fps", "tier_counts", "escalation_rate", "latency_ms", "api_cost_usd", "queue", "sim_time", "running")}
+    return {k: m[k] for k in ("fps", "tier_counts", "escalation_rate", "latency_ms", "api_cost_usd", "queue", "sim_time", "running", "dropped", "mode")}

@@ -1014,3 +1014,133 @@
     opacity: 1;
   }
 }
+
+/* The 3D hero (U2 step 3). The scene fills the section; the words sit bottom left over a scrim made
+   from the hero ground, so they stay readable on every theme and without the scene. */
+.hero3d {
+  position: relative;
+  min-height: min(100svh, 920px);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: var(--hero);
+  color: var(--hero-text);
+}
+
+.hero3d-canvas,
+.hero3d-flat {
+  position: absolute !important;
+  inset: 0;
+}
+
+.hero3d-flat {
+  background:
+    radial-gradient(70% 60% at 70% 30%, var(--hero-raised), transparent 70%),
+    linear-gradient(180deg, var(--hero), var(--hero-raised));
+}
+
+.hero3d-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(85% 100% at 0% 100%, var(--hero) 30%, transparent 70%);
+  transition: opacity 0.6s var(--ease-out);
+}
+
+.hero3d-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 640px;
+  padding: 0 clamp(16px, 5vw, 64px) clamp(28px, 8vh, 88px);
+  pointer-events: none;
+  transition:
+    opacity 0.6s var(--ease-out),
+    transform 0.6s var(--ease-out);
+}
+
+.hero3d-copy a,
+.hero3d-copy button {
+  pointer-events: auto;
+}
+
+.hero3d.live .hero3d-copy {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+.hero3d.live .hero3d-copy a,
+.hero3d.live .hero3d-copy button {
+  pointer-events: none;
+}
+
+.hero3d.live .hero3d-scrim {
+  opacity: 0;
+}
+
+.hero3d-title {
+  margin: 12px 0 14px;
+  font-size: clamp(36px, 5.4vw, 68px);
+  line-height: 1.03;
+  text-wrap: balance;
+}
+
+.hero3d-word {
+  display: inline-block;
+  white-space: pre;
+  opacity: 0;
+  transform: translateY(18px);
+  animation: hero3d-in 0.7s var(--ease-out) forwards;
+}
+
+@keyframes hero3d-in {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hero3d-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.hero3d-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  margin: 26px 0 0;
+  font-size: 13px;
+  color: var(--hero-muted);
+}
+
+.hero3d-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.hero3d-stats dd {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 28px;
+  color: var(--hero-text);
+}
+
+.hero3d-note {
+  margin-top: 18px;
+  color: var(--hero-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero3d-word {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .hero3d-copy,
+  .hero3d-scrim {
+    transition: none;
+  }
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Alerts on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+@keyframes slide{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.slide{animation:slide .3s ease-out both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #f4eee2; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #2a2622; display: flex; flex-direction: column; overflow: hidden">
+<header style="background: #47524a; color: #f4eee2; padding: 18px 18px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-family: 'Source Serif 4', serif; font-size: 22px; font-weight: 600">Alerts</span><span style="font-size: 13px; opacity: .85">meva_a</span></div>
+<div role="tablist" aria-label="Filter" style="display: flex; gap: 6px">
+<button role="tab" aria-selected="true" style="font: inherit; font-size: 14px; min-height: 36px; padding: 0 14px; border-radius: 99px; border: 0; background: #f4eee2; color: #2a2622">Open 3</button>
+<button role="tab" aria-selected="false" style="font: inherit; font-size: 14px; min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid #8c9a8e; background: transparent; color: #f4eee2">Mine</button>
+<button role="tab" aria-selected="false" style="font: inherit; font-size: 14px; min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid #8c9a8e; background: transparent; color: #f4eee2">Resolved</button>
+</div>
+</header>
+
+<div style="padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: auto">
+<article class="slide" style="background: #fbf7ee; border-radius: 14px; overflow: hidden; border: 1px solid #d5ccbb">
+<div style="height: 150px; background: #2a2622; position: relative; overflow: hidden"><img src="/_blob/55f1b73b753170e5af1a51d514aaa42d" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><span style="position: absolute; left: 55.8%; top: 4.5%; width: 5.4%; height: 22.2%; border: 2px solid #f2d29b; border-radius: 3px"></span><span style="position: absolute; top: 10px; left: 10px; font-size: 12px; font-weight: 600; color: #fbf7ee; background: #6e1f2e; border-radius: 99px; padding: 3px 10px">Critical</span><span style="position: absolute; bottom: 10px; right: 10px; font-size: 12px; color: #fbf7ee; background: rgba(42,38,34,.6); border-radius: 6px; padding: 3px 8px">Play 8 s clip</span></div>
+<div style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div><div style="font-size: 18px; font-weight: 600">Person down</div><div style="font-size: 14px; color: #6b665d">Main corridor, camera F10, 40 s ago</div></div>
+<div style="font-size: 14px; line-height: 1.45">A fall was flagged and confirmed by the second look. Nobody has acknowledged it yet.</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button style="font: inherit; font-size: 15px; font-weight: 600; min-height: 48px; border-radius: 10px; border: 0; background: #6e1f2e; color: #fbf7ee">I'm on it</button>
+<button style="font: inherit; font-size: 15px; min-height: 48px; border-radius: 10px; border: 1px solid #b9ad97; background: transparent; color: #2a2622">False alarm</button>
+</div>
+</div>
+</article>
+
+<article class="slide" style="background: #fbf7ee; border-radius: 14px; padding: 14px 16px; border: 1px solid #d5ccbb; display: flex; gap: 12px; align-items: center; animation-delay: .06s">
+<img src="/_blob/d69e8c6a871282f295369519ac151874" alt="" style="width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none">
+<div style="flex: 1"><div style="display: flex; justify-content: space-between; gap: 6px"><strong style="font-size: 16px">Watchlist match</strong><span style="font-size: 12px; font-weight: 600; color: #8a5200">High</span></div><div style="font-size: 13px; color: #6b665d">P42, admin entrance, 3 min ago</div></div>
+</article>
+
+<article class="slide" style="background: #fbf7ee; border-radius: 14px; padding: 14px 16px; border: 1px solid #d5ccbb; display: flex; gap: 12px; align-items: center; animation-delay: .12s">
+<img src="/_blob/2c68f0cb0d6dbe00deaa02e36fbd7c51" alt="" style="width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none">
+<div style="flex: 1"><div style="display: flex; justify-content: space-between; gap: 6px"><strong style="font-size: 16px">Loitering, bus stop</strong><span style="font-size: 12px; font-weight: 600; color: #4d6757">Medium</span></div><div style="font-size: 13px; color: #6b665d">Movement rule, 6 min ago</div></div>
+</article>
+
+<p style="margin: 4px 4px 0; font-size: 13px; color: #6b665d; line-height: 1.45">Alerts arrive here and as phone notifications for the kinds and severities you chose in Profile, Notifications.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -211,7 +211,7 @@ def study_cmd(
 @annotate_app.command("add-user")
 def add_user_cmd(
     pseudonym: str = typer.Option(..., "--pseudonym", help="One word such as ann03; never a real name"),
-    roles: str = typer.Option("annotator", "--roles", help="Comma separated: operator, annotator, adjudicator, admin"),
+    roles: str = typer.Option("annotator", "--roles", help="Comma separated: viewer, operator, annotator, adjudicator, site_admin, admin"),
     password_env: str = typer.Option("PARALLAX_NEW_PASSWORD", "--password-env", help="Environment variable holding the password"),
     site: str = typer.Option(DEFAULT_SITE, "--site"),
 ) -> None:
@@ -411,7 +411,9 @@ def render_video_cmd(
         raise typer.Exit(code=2)
     import datetime as _dt
 
-    start_ts = _dt.datetime.fromisoformat(str(cam.start_time)).timestamp() + cam.clock_offset_s
+    from parallax.core.sitetime import to_ts
+
+    start_ts = to_ts(_dt.datetime.fromisoformat(str(cam.start_time))) + cam.clock_offset_s
     descriptions: dict[str, str] = {}
     if run is not None and (Path(run) / "labels" / "machine" / "description.jsonl").exists():
         for line in (Path(run) / "labels" / "machine" / "description.jsonl").read_text(encoding="utf-8").splitlines():

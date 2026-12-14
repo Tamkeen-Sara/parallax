@@ -21,6 +21,10 @@ pass_marks:
   window_auc: ">=0.85"
   video_precision: ">=0.90"
   video_recall: ">=0.55"
+pass_mark_reasons:
+  window_auc: "A fall model must separate fall windows from ordinary movement clearly before its score is worth calibrating."
+  video_precision: "A false fall alarm interrupts an operator, so nine in ten raised falls must be real."
+  video_recall: "Tier 2 only rescores what Tier 1 flagged, so a recall above one half on held-out scenes already adds value; the cascade keeps confident harm alerts regardless."
 gate: true
 regression_tolerance: 0.02
 tags: [anomaly, fall, public]

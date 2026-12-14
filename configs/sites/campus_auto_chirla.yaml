@@ -5,7 +5,7 @@
 # from data/chirla, and the stores are written under the output folder of the run.
 site: campus-auto-chirla
 # The detector is ground truth boxes by protocol and the agent is the scripted planner, named here on purpose.
-allow_standins: [detector:sidecar, agent:scripted]
+allow_standins: [detector:sidecar, agent:scripted, store:sqlite]
 data_class: public
 cameras:
 - {camera_id: cam01, name: CHIRLA camera 1, location: Office camera 1, site: campus, source: data/chirla/videos/seq_000/camera_1_2023-06-02-11-14-25.avi, start_time: '2023-06-02T11:14:25'}

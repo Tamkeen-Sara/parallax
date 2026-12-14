@@ -1,0 +1,94 @@
+{
+  "title": "M1: the face channel of Module 2 on site B (CHIRLA)",
+  "module": "reid",
+  "description": "Module 2 replayed on site B's perception cache (RF-DETR, RTMPose, CLIP-ReID 2026.11.10-181557, YuNet and SFace faces) with the face channel's largest weight changed per row. Calibration on the first day only, every day scored against the CHIRLA identity truth. Merged share: observations under an id that mostly belongs to someone else. Split share: observations of a person outside their main id.",
+  "source": "Kaggle kernel tamkeensara/reid-sweep-chirla-b (scripts/kaggle_reid_sweep.py), code commit 44bfb52, cache data/chirla/cache/chirla_b_cache.pkl, 11 December 2026",
+  "notes": [
+    "One site and one run per setting. Faces were seen on 1,301 of 13,606 person observations, once a second per track at most.",
+    "The face channel removes almost all merged identities (0.26 to 0.02) and raises split share (0.27 to 0.34): a face that disagrees now holds back a match that clothing alone would have made.",
+    "Cross day consistency is 0 in every row: no person kept one id from the first recording day to the second on this site, with or without faces. This is the next problem to work on.",
+    "Face weight 2 is turned on for site B only. Site A has no identity truth per clip yet (docs/mvp/BLOCKERS.md), so the channel stays off there until it can be measured.",
+    "The wrong identity cost of calibration was 4 in every row (results/reid_wrong_id_sweep_chirla.json)."
+  ],
+  "tables": [
+    {
+      "title": "Face weight per row",
+      "columns": [
+        "Setting",
+        "IDF1",
+        "Wrong id rate",
+        "Merged share",
+        "Split share",
+        "Majority accuracy",
+        "New people given a new id",
+        "Cross day consistency",
+        "Live label accuracy",
+        "Live, no id yet"
+      ],
+      "rows": [
+        [
+          "Appearance and gait (face weight 0)",
+          0.569,
+          0.37,
+          0.259,
+          0.272,
+          0.611,
+          1.0,
+          0.0,
+          0.343,
+          0.302
+        ],
+        [
+          "Face weight 1",
+          0.573,
+          0.366,
+          0.024,
+          0.354,
+          0.805,
+          1.0,
+          0.0,
+          0.403,
+          0.284
+        ],
+        [
+          "Face weight 2",
+          0.596,
+          0.35,
+          0.023,
+          0.337,
+          0.827,
+          1.0,
+          0.0,
+          0.423,
+          0.284
+        ],
+        [
+          "Face weight 4",
+          0.589,
+          0.366,
+          0.026,
+          0.35,
+          0.844,
+          1.0,
+          0.0,
+          0.414,
+          0.292
+        ],
+        [
+          "Face weight 2, at least 3 faces per tracklet",
+          0.593,
+          0.355,
+          0.044,
+          0.342,
+          0.814,
+          1.0,
+          0.0,
+          0.41,
+          0.296
+        ]
+      ]
+    }
+  ],
+  "run_id": "kaggle tamkeensara/reid-sweep-chirla-b",
+  "code_commit": "44bfb52"
+}

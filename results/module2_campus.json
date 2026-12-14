@@ -141,5 +141,7 @@
         ]
       ]
     }
-  ]
+  ],
+  "run_id": "not recorded; local runs of scripts/module2/reid_lab.py, 7 October 2026",
+  "code_commit": "6844e14 (commit that recorded the file)"
 }

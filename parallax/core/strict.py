@@ -58,6 +58,15 @@ def find_standins(settings: Settings, ctx: Optional[Any] = None) -> list[StandIn
         if ctx.bundle_dir("reid", "gait") is None:
             found.append(StandIn("gait:heuristic", "Body proportion heuristic instead of SkeletonGait",
                                  "promote a reid/gait bundle, or allow gait:heuristic while pose is off"))
+        if ctx.bundle_dir("anomaly", "fall") is None:
+            found.append(StandIn("fall:rule", "A persistence rule on pose instead of the trained fall model",
+                                 "run parallax bundle import <zip> --promote with the anomaly/fall bundle"))
+        if ctx.bundle_dir("search", "text_image") is None:
+            found.append(StandIn("search:colour", "Colour attributes from a foreground mask instead of the text to image model",
+                                 "run parallax bundle import <zip> --promote with the search/text_image bundle"))
+    if settings.store.url.startswith("sqlite"):
+        found.append(StandIn("store:sqlite", "SQLite, the development database, instead of PostgreSQL with pgvector",
+                             "start PostgreSQL (docker compose --profile postgres up -d) and set store.url to postgresql://..."))
     if settings.agent.provider == "scripted":
         found.append(StandIn("agent:scripted", "The scripted planner instead of a reasoning model",
                              "set agent.provider to openai_compatible and serve a local Qwen3 model"))

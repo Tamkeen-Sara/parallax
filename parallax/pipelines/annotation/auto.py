@@ -44,12 +44,23 @@ from parallax import __version__
 from parallax.core.config import Settings, load_settings
 from parallax.core.context import Context
 from parallax.core.footage import FootageGuard
-from parallax.core.labels import LABEL_TYPES, NORMAL, SCHEMA_VERSION, label_severity, validate_label_file
+from parallax.core.labels import (
+    LABEL_TYPES,
+    NORMAL,
+    SCHEMA_VERSION,
+    label_severity,
+    validate_label_file,
+)
 from parallax.core.schemas import Camera
+from parallax.core.sitetime import local
 from parallax.orchestrator.llm import check_egress
 from parallax.pipelines.annotation.backends import OpenAICompatBackend
 from parallax.pipelines.annotation.engine import final_label_of, label_record, run_task
-from parallax.pipelines.annotation.event_record import build_record, scene_summary, track_summary
+from parallax.pipelines.annotation.event_record import (
+    build_record,
+    scene_summary,
+    track_summary,
+)
 from parallax.pipelines.annotation.queue import QueueError, build_queue
 from parallax.pipelines.annotation.spec import LabelTaskSpec, load_spec
 from parallax.pipelines.annotation.study import items_of
@@ -245,12 +256,12 @@ class _Capture:
 def run_perception(ctx: Context, opts: AutoOptions, windows: dict[str, tuple[float, Optional[float]]], st: _Stages,
                    skipped_videos: list[dict[str, str]]) -> tuple[_Capture, Any, Any, Any]:
     """Frames in, perception, Module 2 and the cascade. Returns the capture and the three modules."""
+    from parallax.core.strict import check_models
     from parallax.modules.anomaly.module import AnomalyModule
     from parallax.modules.base import FrameContext
     from parallax.modules.reid.module import ReIDModule
     from parallax.modules.search.module import SearchModule
     from parallax.perception.pipeline import Perception
-    from parallax.core.strict import check_models
     from parallax.perception.video import merged_feeds
 
     s = ctx.settings
@@ -278,8 +289,8 @@ def run_perception(ctx: Context, opts: AutoOptions, windows: dict[str, tuple[flo
     # (a long-stay chunk always remembers the chunk before it).
     original_update = reid.builder.update
 
-    def update_and_note(obs, crops, embs):
-        closed = original_update(obs, crops, embs)
+    def update_and_note(obs, crops, embs, faces=None):
+        closed = original_update(obs, crops, embs, faces)
         for seg in closed:
             nxt = reid.builder.active.get((seg.camera_id, seg.local_track_id))
             if nxt is not None and nxt.prev_tracklet is None:
@@ -300,7 +311,7 @@ def run_perception(ctx: Context, opts: AutoOptions, windows: dict[str, tuple[flo
             skipped_videos.append({"item": f"video {vid}", "reason": str(e)})
             ctx.log.append("feed_dropped", ACTOR_AUTO, {"camera_id": cam.camera_id, "reason": str(e)})
             continue
-        day = dt.datetime.fromtimestamp(f.start_ts).strftime("%Y-%m-%d")
+        day = local(f.start_ts).strftime("%Y-%m-%d")
         groups.setdefault(day, []).append((f, cam))
         cap.sources.append(_Source(cam.camera_id, vid, f.start_ts, f.fps, window=windows.get(vid, (opts.start_s, opts.end_s))))
     last_ts = 0.0
@@ -414,7 +425,7 @@ def build_event_records(ctx: Context, cap: _Capture, opts: AutoOptions) -> dict[
         src = cap.source_for(cam, first["ts"])
         t0, t1 = n * opts.chunk_s, (n + 1) * opts.chunk_s
         ref = {"video_id": vid, "clip_id": f"{vid}#c{n}", "start_s": float(t0), "end_s": float(t1)}
-        start_time = dt.datetime.fromtimestamp(src.start_ts + t0).isoformat() if src else None
+        start_time = local(src.start_ts + t0).isoformat() if src else None
         summaries = []
         for tid, ps in tracks.items():
             attrs = {} if tid in doc_by_id else {"tracklet": False}
@@ -429,7 +440,7 @@ def build_event_records(ctx: Context, cap: _Capture, opts: AutoOptions) -> dict[
         src = cap.source_for(d["camera_id"], d["start_ts"])
         attrs = {k: v for k, v in (d.get("attributes") or {}).items() if k in ("crop_quality", "appearance_terms")}
         ref = {"tracklet_id": tid, "video_id": ps[0]["video_id"], "start_s": min(q["t_s"] for q in ps), "end_s": max(q["t_s"] for q in ps)}
-        start_time = dt.datetime.fromtimestamp(d["start_ts"]).isoformat()
+        start_time = local(d["start_ts"]).isoformat()
         rec = build_record("tracklet", [ref], scene_summary(d["camera_id"], s.site, start_time, s.annotation.camera_profiles.get(d["camera_id"])),
                            [track_summary(tid, d["camera_id"], rows_of(ps), ps[0]["fps"] or 1.0, attrs)], dc, s.site,
                            built_by={"perception": "annotate_auto"})

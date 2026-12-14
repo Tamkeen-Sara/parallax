@@ -233,11 +233,16 @@ def build_inventory(root: Path, out_dir: str | Path, cameras: Optional[str | Pat
     cache: dict[str, dict] = {}
     if cache_path.exists():
         for line in cache_path.read_text(encoding="utf-8").splitlines():
-            item = json.loads(line)
+            try:
+                item = json.loads(line)
+            except ValueError:  # a run stopped mid write leaves a half line; that file is simply scanned again
+                continue
             cache[item["key"]] = item
     todo = [r for r in wanted if _cache_key(r, sample_seconds) not in cache]
     workers = workers or max(1, (os.cpu_count() or 2) // 2)
     with open(cache_path, "a", encoding="utf-8") as log:
+        if cache_path.stat().st_size and not cache_path.read_bytes().endswith(b"\n"):
+            log.write("\n")
         def record(r: dict, kf: Keyframes) -> None:
             item = {"key": _cache_key(r, sample_seconds), "kf": kf.__dict__}
             cache[item["key"]] = item

@@ -147,7 +147,7 @@ def test_the_admin_endpoint_serves_reports_and_is_admin_only(tmp_path):
     assert any(p == "/api/analysis" for p, _, _ in ROUTE_ROLES)
 
 
-DECISION_CODE = ["parallax/modules", "parallax/live", "parallax/perception", "parallax/orchestrator", "parallax/api", "parallax/core"]
+DECISION_CODE = ["parallax/modules", "parallax/live", "parallax/perception", "parallax/orchestrator", "parallax/api", "parallax/core", "parallax/alerts"]
 # The only decision folder file allowed to name the stratum is the schema that derives it.
 ALLOWED = {"parallax/core/labels.py"}
 FORBIDDEN = re.compile(r"concealing|attire_tag|analysis_report|pipelines\.evaluation\.attire\.(set_tag|stratum_of)", re.IGNORECASE)

@@ -105,3 +105,13 @@ def test_tampered_log_fails_replay(tmp_path):
     p.write_text(p.read_text().replace("a stored fact", "an altered fact", 1))
     res = replay_case(ctx, case.case_id, orch)
     assert res["chain_ok"] is False and res["ok"] is False
+
+
+def test_a_local_model_is_never_stopped_by_the_cost_budget():
+    # A local model costs nothing per token; only a hosted API site sets prices. A long case on the
+    # default settings therefore stays inside the cost budget and is bounded by rounds and time.
+    from parallax.core.config import AgentConfig
+
+    cfg = AgentConfig(provider="openai_compatible")
+    cost = (2_000_000 * cfg.input_cost_per_mtok + 500_000 * cfg.output_cost_per_mtok) / 1e6
+    assert cost == 0 and cost <= cfg.max_cost_usd

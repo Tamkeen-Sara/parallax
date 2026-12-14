@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type Tracklet } from "../api";
 import { useSite } from "../cameras";
+import { useSession } from "../session";
 import { AsyncBlock, ClipButton, ClipPlayer, Empty, GidChip, IdVerdictDot, Lightbox, PageHeader, Thumb } from "../components/ui";
 import { dayKey, fmtDateTime, fmtDay, fmtDuration, fmtPct, fmtShortTime, fmtTime, humanize, useAsync } from "../util";
 import { dayCount, outfitCount } from "./People";
@@ -10,10 +11,25 @@ export default function IdentityPage() {
   const { gid = "" } = useParams();
   const state = useAsync(() => api.identity(gid), [gid]);
   const { cameraName } = useSite();
+  const { canAct } = useSession();
 
   return (
     <div className="page">
-      <PageHeader title="Identity" sub={<Link to="/people">All people</Link>} />
+      <PageHeader
+        title="Identity"
+        sub={
+          <>
+            <Link to="/investigate/people">All people</Link> <span aria-hidden="true">|</span>{" "}
+            <Link to={`/investigate/people/${encodeURIComponent(gid)}/replay`}>Replay this path on the site</Link>
+            {canAct ? (
+              <>
+                {" "}
+                <span aria-hidden="true">|</span> <Link to={`/investigate/watchlist?add=${encodeURIComponent(gid)}`}>Add to the watchlist</Link>
+              </>
+            ) : null}
+          </>
+        }
+      />
       <AsyncBlock state={state} empty={<Empty title={`No identity named ${gid} was found.`} />} isEmpty={(d) => !d || !d.identity}>
         {(d) => {
           const traj = [...(d.trajectory ?? [])].sort((a, b) => a.start_ts - b.start_ts);

@@ -9,7 +9,7 @@ import { SessionProvider } from "../session";
 
 type View = "identity_pair" | "attribute" | "event_clip" | "description";
 const SPACES: Record<View, string[]> = {
-  identity_pair: ["same", "different", "cannot_tell", "bad_tracklet"],
+  identity_pair: ["same", "different", "cannot_tell", "bad_tracklet", "not_a_person"],
   attribute: ["none", "jacket", "coat", "shawl"],
   event_clip: ["fall", "fight", "running", "normal"],
   description: [],
@@ -65,6 +65,34 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+// Runs first on purpose: once a page has been drawn in this file the gap it checks no longer shows.
+describe("a key pressed the moment an item appears", () => {
+  it("acts on the item on the screen", async () => {
+    queue = makeItems("identity_pair").slice(0, 2);
+    // The observer runs as soon as the item is drawn, before the browser does anything else.
+    const pressed: string[] = [];
+    const seen = new MutationObserver(() => {
+      const shown = document.querySelector(".review-counter")?.textContent?.match(/Item (\d+)/)?.[1];
+      if (!shown || pressed.includes(shown)) return;
+      pressed.push(shown);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    });
+    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+    render(
+      <MemoryRouter>
+        <SessionProvider>
+          <ReviewPage />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(pressed).toContain("1"));
+    await press("Enter");
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    seen.disconnect();
+    expect(submitted[0]).toMatchObject({ item_id: "identity_pair:0", final_label: "different" });
+  });
 });
 
 describe.each(["identity_pair", "attribute", "event_clip", "description"] as View[])("keyboard only, %s view", (view) => {

@@ -38,6 +38,9 @@ class FrameContext:
     persons: list[Observation]
     objects: list[ObjectObservation]
     track_labels: dict[int, dict[str, Any]] = field(default_factory=dict)
+    # Extra per-person channels of the frame, such as face, by name: {"rows": indices into
+    # ``persons``, "vecs": a vector per row, "scores": the detector score per row}.
+    channels: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -53,6 +56,10 @@ class TrackletData:
     keypoints: list[Optional[np.ndarray]]
     boxes: list[list[float]]
     timestamps: list[float]
+    # The face channel: the mean of the tracklet's face embeddings, and how far it can be trusted
+    # (0 when no usable face was seen, which is the usual case on outdoor cameras).
+    face: Optional[np.ndarray] = None
+    face_reliability: float = 0.0
 
 
 class Module:

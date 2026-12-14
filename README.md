@@ -60,6 +60,11 @@ PARALLAX_NEW_PASSWORD='a long passphrase' parallax annotate add-user --pseudonym
 PARALLAX_NEW_PASSWORD='another passphrase' parallax annotate add-user --pseudonym admin01 --roles admin
 ```
 
+Roles are held per site: `parallax users approve op01 --roles operator --on meva_a` makes op01 an
+operator of site `meva_a` only, and leaving out `--on` gives the roles on every site. The roles are
+`viewer` (read only), `operator`, `annotator`, `adjudicator`, `site_admin` (everything on one site
+except accounts) and `admin` (every site and the accounts). See `docs/CONTRACTS.md`, section 5.
+
 ## Quick start
 
 ```bash
@@ -86,19 +91,41 @@ setup, accounts, model servers and troubleshooting, are in `running instructions
 | `configs/sites/campus_real.yaml` | `runs/auto_campus_real_v3/work` | The real campus recording: labelling results, review pages and the live wall, all from one perception cache and one store. Local only, not in git. |
 
 ```bash
-# the public datasets with the live wall (wipes events and studies, keeps accounts)
-python -m parallax.cli.main serve --site configs/sites/campus.yaml --speed 2 --port 8000
+# the public datasets with the live wall, starting from an empty store (keeps accounts)
+python -m parallax.cli.main serve --site configs/sites/campus.yaml --reset --speed 2 --port 8000
 # the public datasets, stored results only (keeps data; the Live wall stays off)
-python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-reset --no-live --port 8000
+python -m parallax.cli.main serve --site configs/sites/campus.yaml --no-live --port 8000
 # the real campus recording: stored results and the live wall replaying the same footage
-python -m parallax.cli.main serve --site configs/sites/campus_real.yaml --no-reset --speed 1 --port 8001
+python -m parallax.cli.main serve --site configs/sites/campus_real.yaml --speed 1 --port 8001
+# two sites from one server; the web app has a site picker, and the API takes ?site=<site id>
+python -m parallax.cli.main serve --site configs/sites/demo.yaml --site configs/sites/chirla.yaml --port 8000
 # local vision and reasoning models in Docker (CPU)
 docker compose -f docker-compose.models.yml up -d vlm llm
 ```
 
-`--no-reset` keeps the store and `--no-live` skips the replay. Without `--no-reset` a server wipes its
-store on start and keeps only the accounts. Login cookies are shared between ports on one host name,
-so use a second browser profile when two stores are open.
+The store is SQLite by default. For PostgreSQL with pgvector, install the driver
+(`pip install -e '.[postgres]'`), start the database (`docker compose --profile postgres up -d
+postgres`) and set `store.url: postgresql://parallax:parallax@localhost:5432/parallax` in the site file
+or `PARALLAX__STORE__URL` in the environment. The store creates and migrates its tables itself with
+Alembic; `parallax db current --site <site>` shows the schema revision and `parallax db upgrade`
+applies it ahead of time. Several sites may point at the same database, since every row carries its
+site. `make test-postgres` runs the whole test suite on PostgreSQL.
+
+A server keeps its store across restarts: identities, their ids and the companion graph are reloaded, and
+new people get the next unused id number. Playing a recording that is already in the store again is
+recognised (same camera, same recorder times, same boxes): those people keep their stored ids and nothing is
+stored twice; the same holds for events, alerts, cases and the activity log.
+
+Recorded footage runs in `live.mode: replay` (the default): every frame is processed in order and agent
+cases run in footage order, so two runs of the same footage, bundles and config give the same ids and
+events. `parallax log digest --site <site>` prints a fingerprint of both to compare runs. Live cameras use
+`live.mode: realtime`, which skips frames when processing falls behind. Pass `--reset` to wipe the store on start (accounts are kept), or
+run `parallax reset --site <site>`, which asks for confirmation. `--no-live` skips the replay. Each separate server
+uses its own sign in cookie, so two servers on one machine do not sign each other out.
+
+Every row in the store carries the id of its site, and each site reads and writes only its own rows,
+so sites may share one database. Sites served together by one server share the accounts of the first
+site, and each account sees only the sites it holds a role on.
 
 The real recording lives in `data/Footage`, which is read only and ignored by git. Build the
 perception cache with `scripts/build_window_cache.py`, label it with `parallax annotate auto`, and
@@ -119,7 +146,7 @@ machine.
 | Timetable | Imported from the university workbook for CR1 to CR7 (122 weekly classes, 17 sections), linked to cameras, shown on the live wall |
 | Sampling plan | `parallax data sample` chooses the windows of the two weeks that get manual ground truth, in three tiers, reproducibly |
 | Section prior | Designed and approved, not built yet |
-| Database | SQLite by default; PostgreSQL with pgvector is not done yet |
+| Database | SQLite by default; PostgreSQL with pgvector works (`store.url: postgresql://...`) and the full suite passes on both |
 
 All four production bundles carry the `research` licence tag, so a product build would refuse them.
 

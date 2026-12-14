@@ -11,6 +11,7 @@ appearance-only label is shown so the operator sees ids live.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -20,12 +21,15 @@ import cv2
 import numpy as np
 
 from parallax.core.schemas import IdentityVerdict, IdentityVerdictKind
+from parallax.core.sitetime import local
 from parallax.modules.base import FrameContext, Module, ToolSpec, TrackletData
 from parallax.modules.reid.consolidate import Seen, assign_unassigned, find_merges
 from parallax.modules.reid.embedders import build_embedder
 from parallax.modules.reid.gait import build_gait
 from parallax.modules.reid.gallery import Gallery, _day
+from parallax.modules.reid.replay_match import best_repeat
 from parallax.modules.reid.tracklets import TrackletBuilder
+from parallax.spatial.transitions import TransitPrior
 
 
 def safe_ref(tracklet_id: str) -> str:
@@ -64,6 +68,36 @@ def crop(image: np.ndarray, box: list[float], pad: float = 0.05) -> np.ndarray:
     return image[y1:y2, x1:x2].copy()
 
 
+def evidence_crop(image: np.ndarray, max_height: int) -> np.ndarray:
+    """A person picture for review: its own shape kept, shrunk to ``max_height`` if taller, never enlarged.
+
+    Squashing every crop to a fixed small size threw away detail a reviewer needs to tell two people
+    apart, and stretched short crops out of shape. Enlarging adds no detail, so a small crop is kept
+    as it is and the screen scales it.
+    """
+    h, w = image.shape[:2]
+    if max_height <= 0 or h <= max_height:
+        return image
+    scale = max_height / h
+    return cv2.resize(image, (max(1, round(w * scale)), max_height), interpolation=cv2.INTER_AREA)
+
+
+
+def frame_faces(fc) -> Optional[list]:
+    """The face channel of a frame as one (unit vector, score) pair or None per person, or None when
+    the frame carries no face records at all (no face channel, or nobody's face was found)."""
+    rec = (fc.channels or {}).get("face")
+    if not rec:
+        return None
+    out: list = [None] * len(fc.persons)
+    scores = rec.get("scores") or [1.0] * len(rec["rows"])
+    for row, vec, score in zip(rec["rows"], rec["vecs"], scores):
+        if 0 <= int(row) < len(out):
+            v = np.asarray(vec, np.float32)
+            out[int(row)] = (v / max(float(np.linalg.norm(v)), 1e-9), float(score))
+    return out
+
+
 class ReIDModule(Module):
     name = "reid"
 
@@ -87,6 +121,12 @@ class ReIDModule(Module):
             app_bundle = ctx.bundle_dir("reid", "appearance") if cfg.embedder != "histogram" else None
             self.embedder = build_embedder(cfg.embedder, app_bundle)
         self.gait = build_gait(gait_bundle)
+        if cfg.gait_memo and hasattr(self.gait, "memo"):
+            from parallax.modules.reid.gait import GaitMemo
+
+            self.gait.memo = GaitMemo(cfg.gait_memo, self.gait.name, record=cfg.gait_memo_record)
+            if self.gait.memo.ignored_reason:
+                ctx.log.append("gait_memo_ignored", "reid", {"path": cfg.gait_memo, "reason": self.gait.memo.ignored_reason})
         calibration = dict(self.embedder.calibration)
         self.calibration_source = ("bundle" if self.embedder.name.startswith("onnx:") else "embedder default") if calibration else "config"
         if cfg.site_calibration and Path(cfg.site_calibration).exists():
@@ -98,9 +138,23 @@ class ReIDModule(Module):
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
                 self.gait.set_calibration(site_cal["gait_centre"], site_cal["gait_scale"])
         self.gallery = Gallery(cfg, self.gait, calibration)
+        sp = ctx.settings.spatial
+        self.gallery.transit = TransitPrior.load(sp.transitions_file, sp.transition_slack_s)
+        if self.gallery.transit is not None:
+            # The hash ties every later decision to the exact floors used, for replay.
+            digest = hashlib.sha1(Path(sp.transitions_file).read_bytes()).hexdigest()[:16]  # type: ignore[arg-type]
+            ctx.log.append("reid_transit_prior", "reid", {"file": sp.transitions_file, "sha1": digest, "pairs": len(self.gallery.transit.floors),
+                                                          "slack_s": sp.transition_slack_s})
+        self.seen: dict[str, Seen] = {}  # every decided tracklet with appearance, for consolidation
+        # Latest end time of the tracklets stored before this run, per camera: a new tracklet can
+        # only repeat stored footage if it starts before this.
+        self._stored_until: dict[str, float] = {}
+        self._replay_cache: dict[str, tuple[float, float, list[dict[str, Any]]]] = {}
+        restored = self._restore_gallery(ctx)
         self.builder = TrackletBuilder(cfg, self.gait, ctx.settings.perception.sample_fps)
         self.pending: list[tuple[TrackletData, Optional[np.ndarray], float]] = []
         self.listeners: list = []  # callables receiving (TrackletData) after a verdict
+        self.decision_listeners: list = []  # callables receiving (tracklet, the logged decision), such as the alert engine
         self.closed_count = 0
         self.stats = {"tracklets": 0, "known": 0, "unknown": 0, "ambiguous": 0, "purity_splits": 0, "merges": 0, "embed_ms": 0.0}
         self.live_labels: dict[tuple[str, int], dict[str, Any]] = {}
@@ -111,9 +165,93 @@ class ReIDModule(Module):
         self._frames_seen: dict[tuple[str, int], int] = {}
         self._due: list[int] = []
         self.last_segment: dict[tuple[str, int], str] = {}
-        self.seen: dict[str, Seen] = {}  # every decided tracklet with appearance, for consolidation
         self._last_consolidation: Optional[float] = None
-        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}})
+        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}, "restored_identities": restored, "restored_tracklets": len(self.seen), "next_id_number": self.gallery.next_no})
+
+    @staticmethod
+    def _id_number(gid: Optional[str]) -> int:
+        digits = str(gid or "")[1:]
+        return int(digits) if str(gid or "").startswith("P") and digits.isdigit() else 0
+
+    def _restore_gallery(self, ctx) -> int:
+        """Reload identities, the companion graph and the id counter that an earlier run saved, so a
+        restart carries on with the same people instead of starting again at P1. Returns how many
+        identities were restored."""
+        store = ctx.store
+        identities = store.query("identity", limit=1_000_000)
+        state = store.get("gallery_state", "reid")
+        if not identities and state is None:
+            return 0
+        used = max((self._id_number(d.get("global_id")) for d in identities), default=0)
+        tracklets = store.query("tracklet", limit=1_000_000)
+        for d in tracklets:
+            used = max(used, self._id_number(d.get("global_id")))
+            cam, end = d.get("camera_id"), d.get("end_ts")
+            if cam is not None and end is not None:
+                self._stored_until[cam] = max(self._stored_until.get(cam, float("-inf")), float(end))
+        self.gallery.restore(state, identities, store.query("companion_edge", limit=1_000_000), used)
+        self._restore_seen(tracklets)
+        return len(self.gallery.ids)
+
+    def _restore_seen(self, tracklets: list[dict[str, Any]]) -> None:
+        """Rebuild the consolidation pool from the stored tracklets and their saved embeddings (the
+        normalised vectors that ``_apply`` wrote to ``reid_tracklet``), so consolidation after a
+        restart still compares against what was seen before it. The id comes from the tracklet
+        document, which merges and consolidation keep current."""
+        if not tracklets:
+            return
+        vecs = self.ctx.store.vectors("reid_tracklet")
+        hours = float(self.cfg.restore_seen_hours)
+        latest = max(float(d.get("end_ts") or d.get("start_ts") or 0.0) for d in tracklets)
+        since = latest - hours * 3600.0 if hours > 0 else float("-inf")
+        for d in sorted(tracklets, key=lambda d: (float(d.get("start_ts") or 0.0), str(d.get("tracklet_id")))):
+            tid = d.get("tracklet_id")
+            vec = vecs.get(tid)
+            if vec is None or float(d.get("end_ts") or 0.0) < since:
+                continue
+            gid = d.get("global_id")
+            self.seen[tid] = Seen(
+                vec,
+                d["camera_id"],
+                float(d["start_ts"]),
+                float(d["end_ts"]),
+                gid if gid in self.gallery.ids else None,
+                float((d.get("attributes") or {}).get("crop_quality", 1.0)),
+            )
+
+    # Footage played again.
+    def _stored_tracks(self, camera_id: str, start: float, end: float) -> list[dict[str, Any]]:
+        """Stored ``track_boxes`` of one camera that may overlap [start, end], cached by window."""
+        cached = self._replay_cache.get(camera_id)
+        if cached is None or start < cached[0] or end > cached[1]:
+            lo, hi = start - 3600.0, end + 600.0  # a stay rarely lasts an hour; the window is reloaded when left
+            docs = self.ctx.store.query("track_boxes", camera_id=camera_id, ts_from=lo, ts_to=hi, limit=100_000)
+            cached = (lo, hi, docs)
+            self._replay_cache[camera_id] = cached
+        return [d for d in cached[2] if d.get("ts") and d["ts"][0] <= end and d["ts"][-1] >= start]
+
+    def _repeat_of(self, camera_id: str, times: list[float], boxes: list[list[float]]) -> Optional[tuple[str, int]]:
+        """The stored tracklet these boxes repeat, if the footage is being played again."""
+        if not self.cfg.recognise_replays or not times or times[0] > self._stored_until.get(camera_id, float("-inf")):
+            return None
+        tol = 0.5 / max(0.1, float(self.ctx.settings.perception.sample_fps))
+        return best_repeat(times, boxes, self._stored_tracks(camera_id, times[0], times[-1]), tol)
+
+    def _replay_gid(self, tracklet_id: str) -> Optional[str]:
+        doc = self.ctx.store.get("tracklet", tracklet_id)
+        gid = (doc or {}).get("global_id")
+        return gid if gid in self.gallery.ids else None
+
+    def _apply_replay(self, t, original: str, frames: int) -> None:
+        """A tracklet that repeats stored footage takes the stored tracklet's id. Nothing is stored
+        again and the gallery learns nothing, because this observation is already in it."""
+        r = t.record
+        gid = self._replay_gid(original)
+        if gid:
+            self.track_to_gid[(r.camera_id, r.local_track_id)] = gid
+            self.tracklet_gid[r.tracklet_id] = gid
+        self.stats["replayed"] = self.stats.get("replayed", 0) + 1
+        self.ctx.log.append("reid_replay_recognised", "reid", {"tracklet_id": r.tracklet_id, "repeats": original, "global_id": gid, "frames_matched": frames})
 
     # Tier 1, every frame.
     def on_frame(self, fc: FrameContext) -> list:
@@ -139,7 +277,7 @@ class ReIDModule(Module):
             for j, i in enumerate(due):
                 embs[i] = got[j]
             self.stats["embed_ms"] = (time.perf_counter() - t0) * 1000
-            split = self.builder.update(fc.persons, crops, embs)
+            split = self.builder.update(fc.persons, crops, embs, frame_faces(fc))
             self.stats["purity_splits"] += len(split)
             closed += split
         closed += self.builder.expire(now, self.ctx.settings.perception.track_lost_seconds + 0.5, fc.camera_id)
@@ -174,6 +312,17 @@ class ReIDModule(Module):
             return
         batch = [(t, app) for t, app, _ in self.pending]
         self.pending = []
+        # Footage played again is recognised first: those tracklets keep the stored id and are not
+        # matched, because the gallery would rule out the stored person (already seen at this time).
+        n_closed = len(batch)
+        rest = []
+        for t, app in batch:
+            hit = self._repeat_of(t.record.camera_id, list(t.timestamps), [list(b) for b in t.boxes])
+            if hit:
+                self._apply_replay(t, *hit)
+            else:
+                rest.append((t, app))
+        batch = rest
         # A chunk that continues a decided chunk of the same stay is the same person on the same
         # track (a track swap is caught earlier by the purity check), so it inherits that id
         # rather than being matched against the gallery again, which could relabel one person.
@@ -201,7 +350,7 @@ class ReIDModule(Module):
             items = [fresh[k] for k in comp]
             for (t, app), v in zip(items, self.gallery.assign(items)):
                 self._apply(t, app, v)
-        self.closed_count += len(batch)
+        self.closed_count += n_closed
         self._after_batch(now)
 
     def _apply(self, t, app, v: IdentityVerdict) -> None:
@@ -210,12 +359,12 @@ class ReIDModule(Module):
         thumb_ref = None
         if t.crops:
             thumb_ref = f"thumbs/{safe_ref(r.tracklet_id)}.jpg"
-            self.ctx.store.save_image(thumb_ref, cv2.resize(t.crops[0], (64, 128)))
+            self.ctx.store.save_image(thumb_ref, evidence_crop(t.crops[0], self.cfg.evidence_crop_height))
         # A short strip of the kept crops, so a reviewer can play the tracklet instead of judging one still.
         crop_refs = []
         for i, crop in enumerate(_spread(t.crops, MAX_STRIP)):
             ref = f"thumbs/{safe_ref(r.tracklet_id)}_f{i}.jpg"
-            self.ctx.store.save_image(ref, cv2.resize(crop, (96, 192)))
+            self.ctx.store.save_image(ref, evidence_crop(crop, self.cfg.evidence_crop_height))
             crop_refs.append(ref)
         r.crop_refs = crop_refs
         day = _day(r.start_ts)
@@ -251,14 +400,13 @@ class ReIDModule(Module):
         if app is not None:
             self.ctx.store.add_vector("reid_tracklet", r.tracklet_id, app, owner=r.global_id, camera_id=r.camera_id, ts=r.start_ts)
             self.seen[r.tracklet_id] = Seen(app, r.camera_id, r.start_ts, r.end_ts, v.global_id, float(r.attributes.get("crop_quality", 1.0)))
-        self.ctx.log.append(
-            "reid_verdict",
-            "reid",
-            {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3], "reliability": v.reliability, "companion_supported": v.companion_supported, "companion": v.companion},
-        )
+        decision = {"tracklet_id": r.tracklet_id, "verdict": v.verdict.value, "global_id": v.global_id, "score": round(v.score, 4), "margin": round(v.margin, 4), "route": v.channels.route, "candidates": v.candidates[:3], "reliability": v.reliability, "companion_supported": v.companion_supported, "companion": v.companion}
+        self.ctx.log.append("reid_verdict", "reid", decision)
         self.gallery.note_decision(t, v)
         for fn in self.listeners:
             fn(t)
+        for fn in self.decision_listeners:
+            fn(t, decision)
 
     def _consolidate(self, now: float) -> list[tuple[str, str, float]]:
         """Revisit past decisions (see consolidate.py); returns the identity merges it made."""
@@ -322,6 +470,7 @@ class ReIDModule(Module):
             self.ctx.store.put("identity", ident.gid, doc, ts=ident.first_ts, global_id=ident.gid, status="provisional" if ident.provisional else "confirmed")
         for gone in [g for _, g, _ in merges]:
             self.ctx.store.put("identity", gone, {"global_id": gone, "merged_into": True}, global_id=gone, status="merged")
+        self.ctx.store.put("gallery_state", "reid", self.gallery.state_doc())
         self.ctx.bus.publish("identity", {"count": len(self.gallery.ids), "stats": dict(self.stats)})
 
     def _live_labels(self, fc: FrameContext) -> None:
@@ -338,7 +487,7 @@ class ReIDModule(Module):
                 if seg.tentative is not None and fc.ts - seg.last_label_ts < self.cfg.live_label_interval_seconds:
                     label = seg.tentative
                 else:
-                    label = self._live_verdict(seg, o.camera_id, reserved, seg.tentative)
+                    label = self._live_replay(seg) or self._live_verdict(seg, o.camera_id, reserved, seg.tentative)
                     seg.tentative, seg.last_label_ts = label, fc.ts
             fc.track_labels[o.local_track_id] = label
         self._one_id_per_person(fc)
@@ -371,6 +520,16 @@ class ReIDModule(Module):
                     if seg is not None and seg.tentative and seg.tentative.get("global_id") == gid:
                         seg.tentative = None
 
+    def _live_replay(self, seg) -> Optional[dict[str, Any]]:
+        """While footage is played again, show the stored id at once, so no new number is reserved."""
+        if len(seg.ts) < 3:
+            return None
+        hit = self._repeat_of(seg.camera_id, seg.ts, seg.boxes)
+        gid = self._replay_gid(hit[0]) if hit else None
+        if not gid:
+            return None
+        return {"global_id": gid, "label": gid, "verdict": "known", "tentative": False}
+
     def _live_verdict(self, seg, camera_id: str, reserved: Optional[str], previous: Optional[dict[str, Any]]) -> dict[str, Any]:
         """The label for a person still in view, from the evidence gathered so far.
 
@@ -380,7 +539,7 @@ class ReIDModule(Module):
         person who matches nobody gets a reserved new id. Otherwise the previous label stays, so
         the id on screen does not flicker on borderline evidence.
         """
-        t = self.builder.finalize(seg) if seg.clean_n >= 3 else None
+        t = self.builder.finalize(seg, live=True) if seg.clean_n >= 3 else None
         if t is None:
             return previous or {"global_id": reserved, "label": reserved or "...", "verdict": "unknown" if reserved else None, "tentative": not reserved}
         app = self.gallery.normalise(t.appearance, camera_id, update=False) if t.appearance is not None else None
@@ -558,6 +717,5 @@ class ReIDModule(Module):
 
 
 def _fmt(ts: float) -> str:
-    import datetime as _dt
 
-    return _dt.datetime.fromtimestamp(ts).strftime("%d %b %H:%M:%S")
+    return local(ts).strftime("%d %b %H:%M:%S")

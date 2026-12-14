@@ -30,10 +30,11 @@ def main() -> int:
     ap.add_argument("--out", default="runs/gt/clips")
     ap.add_argument("--items", default="", help="only these item ids, comma separated")
     ap.add_argument("--force", action="store_true", help="cut again even if the clip exists")
+    ap.add_argument("--fps", type=float, default=5.0, help="frame rate of the clips (team rule: 5); 0 keeps the source rate")
     args = ap.parse_args()
     try:
         only = {x.strip() for x in args.items.split(",") if x.strip()} or None
-        report = cut_schedule(read_csv(args.schedule), read_csv(args.inventory), footage_root(args.footage), args.out, only=only, force=args.force)
+        report = cut_schedule(read_csv(args.schedule), read_csv(args.inventory), footage_root(args.footage), args.out, only=only, force=args.force, fps=args.fps or None)
     except (GtError, FootageWriteRefused, FileNotFoundError) as e:
         print(f"Error: {e}")
         return 2

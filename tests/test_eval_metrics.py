@@ -81,6 +81,14 @@ def test_identity_merge_and_misses():
     assert m["idp"] == pytest.approx(2 / 3) and m["idr"] == pytest.approx(2 / 3)
 
 
+def test_wrong_ids_are_told_apart_as_merges_and_splits():
+    split = M.identity_metrics(["A"] * 10, ["1"] * 5 + ["2"] * 5)
+    assert split["wrong_id_rate"] == pytest.approx(0.5)
+    assert split["split_share"] == pytest.approx(0.5) and split["merged_share"] == pytest.approx(0.0), "one person, two ids: nobody is misnamed"
+    merge = M.identity_metrics(["A"] * 6 + ["B"] * 4, ["1"] * 10)
+    assert merge["merged_share"] == pytest.approx(0.4) and merge["split_share"] == pytest.approx(0.0), "B is shown with A's id"
+
+
 def test_identity_weights_equal_expansion():
     gt, pred, w = ["A", "A", "B"], ["1", "2", "2"], [3, 1, 4]
     expanded_gt = ["A"] * 3 + ["A"] + ["B"] * 4

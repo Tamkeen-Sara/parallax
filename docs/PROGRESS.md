@@ -36,7 +36,7 @@ not started. Update it in the same commit as the work. Last updated 15 November 
 | --- | --- |
 | 1.1 to 1.5 on real bundles | Appearance and gait bundles are promoted. The Module 1 bundles (Sana) are not. The Module 3 v2 bundle is promoted; Furqan's own export is still to come |
 | 1.9, 1.14 | Rehearsal datasets and proposer fine tuning on Kaggle |
-| 2.4 | PostgreSQL with pgvector (SQLite is the development default) |
+| 2.4 | The store runs on PostgreSQL with pgvector, with Alembic migrations, and the suite passes on both backends (Phase A F4). The rest of the Compose stack (Redis, Nginx, MLflow, Grafana) is not done |
 | 2.8, 2.9 | New evaluation suites, coverage view |
 | 3.1 to 3.3, phase 4 | Swap test, readiness report, one command evaluation, the campus run |
 

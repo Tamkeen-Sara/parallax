@@ -1,0 +1,1201 @@
+/*
+ * The five area shell (docs/mvp/IA.md, board Main). Colours come only from the theme tokens in
+ * themes.css: the rail sits on --base, the open area is a pill in --base-hover with a count badge,
+ * and its current screen carries a --pop rule on the left.
+ */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rail .brand {
+  padding: 4px 8px 18px;
+}
+
+.rail-area {
+  display: flex;
+  flex-direction: column;
+}
+
+.rail-area-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--base-muted);
+  font-size: 15px;
+  text-decoration: none;
+  transition:
+    background-color 0.2s var(--ease-out),
+    color 0.2s var(--ease-out);
+}
+
+.rail-area-link:hover {
+  color: var(--base-text);
+  background: color-mix(in srgb, var(--base-hover) 45%, transparent);
+}
+
+.rail-area-link.active {
+  background: var(--base-hover);
+  color: var(--base-text);
+  font-weight: 600;
+}
+
+.rail-area-link .nav-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--base-text);
+  color: var(--base-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rail-screens {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 8px 14px;
+  animation: rail-open 0.22s var(--ease-out);
+}
+
+.rail-screen {
+  padding: 6px 10px;
+  border-left: 2px solid transparent;
+  color: var(--base-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.rail-screen:hover {
+  color: var(--base-text);
+}
+
+.rail-screen.active {
+  border-left-color: var(--pop);
+  color: var(--base-text);
+}
+
+.rail-group {
+  padding: 10px 10px 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--base-muted);
+}
+
+.rail-note {
+  margin: auto 0 0;
+  padding: 14px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--base-muted);
+}
+
+@keyframes rail-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Area landing pages: a serif title with one line beside it, a row of live numbers, the screens. */
+
+.area-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin-bottom: 20px;
+}
+
+.area-head h1 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.area-lede {
+  margin: 0;
+  max-width: 65ch;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.area-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.area-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 84px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  text-decoration: none;
+  transition: transform 0.2s var(--ease-out);
+}
+
+a.area-stat:hover {
+  transform: translateY(-2px);
+}
+
+.area-stat.accent {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.area-stat-value {
+  font-family: var(--font-title);
+  font-size: 30px;
+  font-weight: 600;
+}
+
+.area-stat-label {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.area-screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.area-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color 0.2s var(--ease-out),
+    transform 0.2s var(--ease-out);
+}
+
+.area-screen:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.area-screen span {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.area-landing .status-lights {
+  margin-bottom: 16px;
+}
+
+.my-work,
+.admin-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rise {
+  animation: area-rise 0.32s var(--ease-out) both;
+}
+
+@keyframes area-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .rail-screens {
+    animation: none;
+  }
+
+  .area-stat,
+  .area-screen,
+  .rail-area-link {
+    transition: none;
+  }
+}
+
+/* Monitor, Site in 3D. The scene is the leading panel; alerts and cameras are quieter beside it. */
+
+.site3d-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.site3d-stage {
+  position: relative;
+  flex: 3 1 560px;
+  min-width: 0;
+  min-height: 520px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--deep-raised);
+}
+
+.site3d-canvas,
+.site3d-flat {
+  position: absolute !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.site3d-flat {
+  background: var(--deep-raised);
+}
+
+.site3d-flat-room {
+  fill: color-mix(in srgb, var(--deep-text) 10%, transparent);
+  stroke: var(--deep-line);
+  stroke-width: 0.2;
+}
+
+.site3d-flat-wall {
+  stroke: var(--deep-muted);
+  stroke-width: 0.4;
+}
+
+.site3d-flat-cam {
+  cursor: pointer;
+  fill: var(--deep-accent);
+  stroke: var(--deep-accent);
+  stroke-width: 0.5;
+}
+
+.site3d-flat-cam text {
+  stroke: none;
+  fill: var(--deep-text);
+  font-family: var(--font-mono);
+}
+
+.site3d-flat-cam.off {
+  opacity: 0.4;
+}
+
+.site3d-flat-cam.alert circle {
+  fill: var(--status-error);
+}
+
+.site3d-flat-cam.on circle {
+  stroke: var(--deep-text);
+  stroke-width: 0.8;
+}
+
+.site3d-overlay {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--deep-text);
+  pointer-events: none;
+}
+
+.site3d-feed {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: min(420px, calc(100% - 28px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 12px 32px var(--overlay);
+  animation: area-rise 0.3s var(--ease-out) both;
+}
+
+.site3d-feed-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.site3d-feed-img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--media-ground);
+}
+
+.site3d-side {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.site3d-side h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+.site3d-alerts,
+.site3d-cams {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.site3d-alerts li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  animation: area-rise 0.25s var(--ease-out) both;
+}
+
+.site3d-alert,
+.site3d-cams button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.site3d-alert-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.site3d-cams button {
+  padding: 6px 10px;
+  border-left: 2px solid transparent;
+  border-radius: 0 8px 8px 0;
+}
+
+.site3d-cams button[aria-pressed="true"] {
+  border-left-color: var(--accent);
+  background: var(--surface-sunk);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site3d-feed,
+  .site3d-alerts li {
+    animation: none;
+  }
+}
+
+
+/* Monitor, one camera (/monitor/cameras/:id). */
+.cam-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+@media (max-width: 900px) {
+  .cam-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cam-feed-img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: var(--surface-sunk);
+  border-radius: 6px;
+}
+.cam-timeline {
+  margin: 0 0 12px;
+  overflow-x: auto;
+}
+.cam-timeline svg {
+  width: 100%;
+  min-width: 360px;
+  height: auto;
+}
+.cam-timeline-axis {
+  stroke: var(--rule-strong);
+  stroke-width: 2;
+}
+.cam-timeline-dot {
+  fill: var(--severity-low);
+  stroke: var(--surface);
+  stroke-width: 2;
+  cursor: pointer;
+}
+.cam-timeline-dot.sev-medium {
+  fill: var(--severity-medium);
+}
+.cam-timeline-dot.sev-high,
+.cam-timeline-dot.sev-critical {
+  fill: var(--severity-high);
+}
+.cam-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+/* The site's time zone beside the footage clock. */
+.topbar-zone {
+  margin-left: 6px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+/* Investigate, trajectory replay (/investigate/people/:gid/replay). */
+.replay-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.replay-controls input[type="range"] {
+  width: 100%;
+}
+.replay-segs {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.replay-segs li.on {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+}
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.replay-flat-all,
+.replay-flat-walked {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.replay-flat-all {
+  stroke: var(--rule-strong);
+  stroke-width: 0.8;
+}
+.replay-flat-walked {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+.replay-flat-marker {
+  fill: var(--accent);
+}
+
+/* Investigate, watchlist. */
+.watch-reason {
+  flex: 2 1 260px;
+}
+.watch-help {
+  flex-basis: 100%;
+  margin: 0;
+}
+.watch-warn,
+.watch-error {
+  border-left: 3px solid var(--severity-medium);
+  padding: 8px 12px;
+  background: var(--surface-sunk);
+}
+.watch-error {
+  flex-basis: 100%;
+  margin: 0;
+  border-left-color: var(--severity-high);
+}
+.watch-table tr.expired td {
+  opacity: 0.6;
+}
+.watch-expired {
+  color: var(--severity-high);
+  font-weight: 600;
+}
+.watch-actions {
+  white-space: nowrap;
+}
+.watch-actions .btn + .btn {
+  margin-left: 6px;
+}
+.watch-confirm {
+  border-color: var(--severity-high);
+  color: var(--severity-high);
+}
+.watch-edit {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.watch-edit input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.watch-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+/* Insights, analytics. One hue: every mark is a count or a share of one thing. */
+.an-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.an-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  min-width: 0;
+}
+.an-tile-label {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.an-tile-value {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.an-block {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.an-block h2,
+.an-block h3 {
+  margin: 0;
+}
+.an-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.an-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 140px) minmax(0, 1fr) 96px;
+  gap: 10px;
+  align-items: end;
+}
+.an-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.an-spark {
+  width: 100%;
+  height: 44px;
+  display: block;
+}
+.an-hours {
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  display: block;
+}
+.an-base {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.an-col {
+  fill: var(--secondary);
+}
+.an-col.peak {
+  fill: var(--accent);
+}
+.an-col:hover {
+  fill: var(--text);
+}
+.an-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+.an-readout {
+  min-height: 1.4em;
+  margin: 0;
+}
+.an-cellbar {
+  display: inline-block;
+  width: 64px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-sunk);
+  vertical-align: middle;
+  overflow: hidden;
+}
+.an-cellbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.an-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.an-pair > div {
+  min-width: 0;
+}
+.an-trouble {
+  color: var(--status-error);
+  font-weight: 600;
+}
+.an-prov {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  color: var(--text-muted);
+}
+.an-prov dt {
+  font-weight: 600;
+}
+.an-prov dd {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .an-row {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+  .an-row .an-spark {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+/* Insights, classes. */
+.cls-synthetic {
+  border-left: 3px solid var(--severity-medium);
+  padding: 8px 12px;
+  background: var(--surface-sunk);
+}
+.cls-table tr.on td {
+  background: var(--surface-sunk);
+}
+.cls-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.cls-over {
+  margin: 0;
+  min-width: 0;
+}
+.cls-visible {
+  fill: var(--surface-sunk);
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.cls-lane {
+  fill: var(--surface-sunk);
+}
+.cls-lane-label {
+  fill: var(--text);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--surface-raised);
+  stroke-width: 3px;
+}
+.cls-room h3 {
+  margin: 0 0 6px;
+}
+
+/* Label, releases and pipeline quality. */
+.rel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.rel-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.rel-item p,
+.rel-item h2 {
+  margin: 0;
+}
+.rel-item code {
+  overflow-wrap: anywhere;
+}
+.rel-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: start;
+}
+.rel-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--status-ok);
+  color: var(--status-ok);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.rel-tag.working {
+  border-color: var(--status-warn);
+  color: var(--status-warn);
+}
+.rel-model {
+  display: inline-block;
+  margin-right: 10px;
+}
+.rel-sheet {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.rel-sheet dt {
+  font-weight: 600;
+}
+.rel-sheet dd {
+  margin: 0;
+  min-width: 0;
+}
+.rel-sheet pre {
+  margin: 0;
+  overflow-x: auto;
+  max-height: 240px;
+}
+.q-judge h3 {
+  margin: 0 0 4px;
+}
+
+/* Admin, alert rules. */
+.rule-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.rule-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.rule-grid .field {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.rule-grid .rule-name,
+.rule-grid .rule-wide {
+  flex: 2 1 280px;
+}
+.rule-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rule-fieldset {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.rule-recipient {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rule-recipient input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.rule-buttons {
+  display: flex;
+  gap: 8px;
+}
+.rule-table tr.rule-off td {
+  opacity: 0.6;
+}
+
+/* Admin, results. A gap below the paper reads in the warning hue, at or above it in the accent. */
+.res-description {
+  max-width: 75ch;
+}
+.res-table td,
+.res-table th {
+  vertical-align: top;
+}
+.res-gap-below {
+  color: var(--severity-medium);
+  font-weight: 600;
+}
+.res-gap-above {
+  color: var(--accent);
+  font-weight: 600;
+}
+.res-notes {
+  margin: 8px 0 0;
+  padding: 8px 12px 8px 28px;
+  border-left: 3px solid var(--severity-medium);
+  background: var(--surface-sunk);
+}
+.res-contents ol {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+
+/* Admin, sites and data and jobs: a row of fact blocks under each panel's table. */
+.site-admin-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.site-class-public {
+  color: var(--status-ok);
+}
+
+.site-class-campus {
+  color: var(--accent);
+}
+
+.job-status {
+  font-weight: 600;
+}
+
+.job-ok {
+  color: var(--status-ok);
+}
+
+.job-active {
+  color: var(--status-warn);
+}
+
+.job-failed {
+  color: var(--status-error);
+}
+
+.job-error {
+  max-width: 48ch;
+  overflow-wrap: anywhere;
+}
+
+/* Admin, audit log. */
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.audit-filters input[type="search"] {
+  min-width: 24ch;
+}
+
+.audit-details {
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+
+/* Profile, notifications. */
+.notify-choice fieldset {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.notify-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.notify-devices {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.notify-device,
+.notify-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notify-remove {
+  color: var(--status-error);
+  border-color: var(--status-error);
+}
+
+/* Admin, alert rules: one scripted signal per kind. */
+.rule-test-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.rule-test-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Monitor, alerts: one card per alert. Phones come first, so the two actions are 48 pixels tall and
+   share the width; a wide screen puts the same cards in columns. */
+.alert-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alert-bar {
+  margin-bottom: 14px;
+}
+
+.alert-bar .seg button {
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+.alert-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alert-kind select {
+  min-height: 36px;
+}
+
+.alert-cards {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.alert-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 4px solid var(--rule-strong);
+}
+
+.alert-card.sevline-critical,
+.alert-card.sevline-high {
+  border-left-color: var(--severity-high);
+}
+
+.alert-card.sevline-medium {
+  border-left-color: var(--severity-medium);
+}
+
+/* The grid sets the space between cards, so the margin stacked panels carry is removed. */
+.alert-cards > .alert-card {
+  margin: 0;
+}
+
+.alert-card p {
+  margin: 0;
+}
+
+.alert-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.alert-top h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.alert-state {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.alert-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.alert-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.alert-actions .btn {
+  min-height: 48px;
+  justify-content: center;
+}
+
+.alert-close {
+  display: grid;
+  gap: 8px;
+}
+
+.alert-close textarea {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .alert-card.fresh {
+    animation: x-rise 0.3s var(--ease-out) both;
+  }
+}
+
+/* Tablets and phones: the rail becomes one row above the page that scrolls sideways, so the page
+   itself starts near the top of the screen. */
+@media (max-width: 1100px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .workspace {
+    margin: 0 8px 8px;
+  }
+
+  .rail {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .rail .brand {
+    flex: none;
+    padding: 0 8px 0 0;
+  }
+
+  .rail .brand-name,
+  .rail-note,
+  .rail-group {
+    display: none;
+  }
+
+  .rail-area,
+  .rail-screens {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .rail-screens {
+    padding: 0 8px 0 4px;
+  }
+
+  .rail-badge {
+    margin-left: 0;
+  }
+
+  .rail-screen {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+  }
+
+  .rail-screen.active {
+    border-bottom-color: var(--pop);
+  }
+}

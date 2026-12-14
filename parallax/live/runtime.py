@@ -9,9 +9,9 @@ the clock jumps across the gap between sessions.
 
 from __future__ import annotations
 
-import datetime as _dt
 import hashlib
 import queue
+import random
 import threading
 import time
 from collections import defaultdict
@@ -21,17 +21,26 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
+from parallax.core.sitetime import in_zone
+from parallax.alerts.engine import AlertEngine, HealthMonitor, MovementMonitor, Signal
 from parallax.core.context import Context
+from parallax.core.ids import stable_id
 from parallax.core.schemas import Camera, Event, EventStatus, Verdict
+from parallax.core.sitetime import local
 from parallax.live.activity import ActivityLog
 from parallax.modules.anomaly.module import AnomalyModule
 from parallax.modules.base import FrameContext, ToolSpec
-from parallax.modules.reid.module import ReIDModule, safe_ref
+from parallax.modules.reid.module import ReIDModule
 from parallax.modules.search.module import SearchModule
 from parallax.orchestrator.agent import Orchestrator
 from parallax.perception.pipeline import Perception
-from parallax.perception.video import Feed, merged_feeds
+from parallax.perception.video import Feed, group_sessions, merged_feeds
 from parallax.pipelines.evaluation.attire import AttireAnalysis
+
+# Realtime mode skips frames once processing is this many wall seconds behind the footage clock.
+REALTIME_LAG_S = 0.5
+# A case waits at most this many seconds of footage for the people involved to be identified.
+CASE_WAIT_FOOTAGE_S = 25.0
 
 SEVERITY_BGR = {"critical": (40, 40, 230), "high": (40, 60, 230), "medium": (30, 160, 240), "low": (160, 160, 160), "info": (160, 160, 160)}
 
@@ -48,6 +57,11 @@ def id_colour(gid: Optional[str]) -> tuple[int, int, int]:
 class Runtime:
     def __init__(self, ctx: Context):
         self.ctx = ctx
+        # Every random number generator starts from the run's seed, so a replay is repeatable.
+        self.seed = int(ctx.settings.live.seed)
+        random.seed(self.seed)
+        np.random.seed(self.seed)
+        self.mode = ctx.settings.live.mode
         from parallax.core.strict import check_models
 
         # Stops here when a stand-in would run without being allowed; the allowed ones are logged and reported.
@@ -94,11 +108,22 @@ class Runtime:
         self.cameras: dict[str, Camera] = {}
         for c in s.cameras:
             self.cameras.setdefault(c.camera_id, c)
+        # P1: every alert goes through the engine and the site's rules.
+        self.alerts = AlertEngine(ctx, location_of=self._location)
+        self.alerts.rules.seed(s.alerts.rules)
+        self.movement = MovementMonitor(self.alerts.rules, s.alerts.movement_track_ttl_s)
+        self.health = HealthMonitor(s.alerts.health_check_every_s)
+        self.reid.decision_listeners.append(self._identity_signal)
+        self.spatial = self._spatial_site()
         self.latest_jpeg: dict[str, bytes] = {}
+        # Footage time and frame number of the newest processed frame per camera: the web app shows
+        # these, so the operator always sees the server's own clock.
+        self.latest_ts: dict[str, float] = {}
+        self.latest_frame_idx: dict[str, int] = {}
         self.latest_frame: dict[str, np.ndarray] = {}
         self.frame_cond = threading.Condition()
         self.cases: "queue.Queue[tuple[str, Optional[str]]]" = queue.Queue()
-        self.metrics: dict[str, Any] = {"fps": {}, "frames": defaultdict(int), "latency_ms": {}, "tier_counts": {}, "api_cost_usd": 0.0, "queue": 0, "sim_time": None, "cases": 0, "alerts": 0}
+        self.metrics: dict[str, Any] = {"fps": {}, "frames": defaultdict(int), "latency_ms": {}, "tier_counts": {}, "api_cost_usd": 0.0, "queue": 0, "sim_time": None, "cases": 0, "alerts": 0, "dropped": 0, "mode": self.mode}
         self._fps_t: dict[str, float] = {}
         self.running = False
         self.finished = False
@@ -106,22 +131,21 @@ class Runtime:
         self.started_at = time.time()
         self.sim_time: Optional[float] = None
         self.banner: dict[str, tuple[float, str, str]] = {}
-        self._worker = threading.Thread(target=self._case_worker, daemon=True, name="case-worker")
-        self._worker.start()
+        # In replay mode cases wait here and run on the playback loop, in footage order, once the
+        # people involved have been identified. In realtime mode a worker thread takes them.
+        self._pending_cases: list[str] = []
+        if self.mode == "realtime":
+            self._worker = threading.Thread(target=in_zone(self.ctx.settings.timezone, self._case_worker), daemon=True, name="case-worker")
+            self._worker.start()
 
     # Playback.
     def sessions(self) -> list[list[Camera]]:
-        groups: dict[str, list[Camera]] = defaultdict(list)
-        for c in self.ctx.settings.cameras:
-            f = Feed(c, self.ctx.settings.perception.sample_fps)
-            day = _dt.datetime.fromtimestamp(f.start_ts).strftime("%Y-%m-%d") if not f.is_stream else "live"
-            f.close()
-            groups[day].append(c)
-        return [groups[k] for k in sorted(groups)]
+        s = self.ctx.settings
+        return group_sessions(s.cameras, s.perception.sample_fps, s.live.session_gap_s)
 
     def run(self) -> None:
         self.running = True
-        self.ctx.log.append("live_start", "live", {"cameras": sorted(self.cameras), "recordings": len(self.ctx.settings.cameras)})
+        self.ctx.log.append("live_start", "live", {"cameras": sorted(self.cameras), "recordings": len(self.ctx.settings.cameras), "mode": self.mode, "seed": self.seed})
         live_cfg = self.ctx.settings.live
         passes = 0
         try:
@@ -133,7 +157,11 @@ class Runtime:
         finally:
             self.running = False
             self.finished = True
-            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes})
+            memo = getattr(getattr(getattr(self, "reid", None), "gait", None), "memo", None)
+            memo_stats = memo.stats() if memo is not None else None
+            if memo is not None and memo.record and memo.path is not None:
+                memo.save()
+            self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes, "gait_memo": memo_stats})
 
     def _play_once(self, live_cfg, passes: int) -> None:
         """One pass over the footage. On a looped replay each later pass is shifted in time, so the modules
@@ -156,6 +184,7 @@ class Runtime:
                             feeds.append(Feed(c, self.ctx.settings.perception.sample_fps))
                     except RuntimeError as e:
                         self.ctx.log.append("feed_dropped", "live", {"camera_id": c.camera_id, "reason": str(e)})
+                        self._signals([HealthMonitor.offline(c.camera_id, self.sim_time or time.time(), str(e))])
                 wall0, sim0 = time.time(), None
                 last_ts = 0.0
                 for fr in merged_feeds(feeds):
@@ -171,13 +200,20 @@ class Runtime:
                         delay = (fr.ts - sim0) / max(0.05, live_cfg.speed) - (time.time() - wall0)
                         if delay > 0:
                             time.sleep(min(delay, 1.0))
+                        elif self.mode == "realtime" and delay < -REALTIME_LAG_S:
+                            # Behind the clock on a live feed: skip to stay current. Replay mode never does this.
+                            self.metrics["dropped"] += 1
+                            self._signals(self.health.on_drop(fr.camera_id, fr.ts))
+                            continue
                     self.process(fr)
+                    self._run_ready_cases(fr.ts)
                     last_ts = fr.ts
                 for f in feeds:
                     f.close()
                 self.reid.flush(last_ts + 1)
                 for ev in self.anomaly.due_second_looks(last_ts + 60):
                     self._after_tier2(ev)
+                self._run_ready_cases(last_ts, force=True)
                 for s in self.activity.tick(last_ts, force=True):
                     pass
                 self.analysis.tick(last_ts, force=True)
@@ -190,7 +226,7 @@ class Runtime:
     def process(self, fr) -> None:
         t0 = time.perf_counter()
         res = self.perception(fr)
-        fc = FrameContext(fr.camera_id, fr.frame_idx, fr.ts, fr.image, res.persons, res.objects)
+        fc = FrameContext(fr.camera_id, fr.frame_idx, fr.ts, fr.image, res.persons, res.objects, channels=res.channels)
         t1 = time.perf_counter()
         self.reid.on_frame(fc)
         t2 = time.perf_counter()
@@ -201,9 +237,16 @@ class Runtime:
             self._after_tier2(ev)
         t3 = time.perf_counter()
         self.activity.observe_camera(fr.camera_id, fr.ts)
-        self.activity.tick(fr.ts)
+        for summary in self.activity.tick(fr.ts) or []:
+            self._signals([Signal("analytics", summary.camera_id, summary.window_end, f"{summary.camera_id}:{metric}", "activity",
+                                  {"metric": metric, "value": value, "window_start": summary.window_start, "window_end": summary.window_end})
+                           for metric, value in (("occupancy", summary.persons), ("events", summary.events))])
+        self._signals(self.movement.on_frame(fr.camera_id, fr.ts, [(o.local_track_id, o.bbox.as_list()) for o in res.persons]))
+        self._signals(self.health.on_frame(fr.camera_id, fr.ts, fr.image))
         self.analysis.tick(fr.ts)
         self.sim_time = fr.ts
+        self.latest_ts[fr.camera_id] = fr.ts
+        self.latest_frame_idx[fr.camera_id] = fr.frame_idx
         jpeg = self._render(fr, fc, res)
         t4 = time.perf_counter()
         with self.frame_cond:
@@ -233,9 +276,43 @@ class Runtime:
                     "camera_id": fr.camera_id,
                     "ts": fr.ts,
                     "frame_idx": fr.frame_idx,
-                    "tracks": [{"local_track_id": o.local_track_id, "bbox": [round(v, 1) for v in o.bbox.as_list()], **fc.track_labels.get(o.local_track_id, {})} for o in res.persons],
+                    "tracks": [
+                        {"local_track_id": o.local_track_id, "bbox": [round(v, 1) for v in o.bbox.as_list()], **fc.track_labels.get(o.local_track_id, {}), **g}
+                        for o, g in zip(res.persons, self._ground(fr.camera_id, res.persons))
+                    ],
                 },
             )
+
+    def _spatial_site(self):
+        """The site's camera models, for placing live tracks on the ground; None without any."""
+        if not self.ctx.settings.spatial.camera_models:
+            return None
+        from parallax.spatial.trajectory import SpatialSite
+
+        try:
+            return SpatialSite.from_settings(self.ctx.settings)
+        except Exception as e:  # noqa: BLE001 - a broken model file must not stop the live pipeline.
+            self.ctx.log.append("spatial_models_unreadable", "live", {"error": str(e)})
+            return None
+
+    def _ground(self, camera_id: str, persons) -> list[dict[str, Any]]:
+        """For each person, ``{"ground": [east, north]}`` in metres where the camera has a model and the
+        foot point lands on the ground, else ``{}``; the 3D view places live tracks with it."""
+        site = self.spatial
+        if site is None or camera_id not in site.models or not persons:
+            return [{} for _ in persons]
+        from parallax.spatial.ground import foot_points
+
+        cfg = site.cfg
+        en = site.models[camera_id].ground_points(foot_points([o.bbox.as_list() for o in persons]), cfg.ground_z_m, cfg.max_range_m)
+        out: list[dict[str, Any]] = []
+        for row in en:
+            if np.isnan(row).any():
+                out.append({})
+            else:
+                e, n = site.to_enu(row[None, :])[0]
+                out.append({"ground": [round(float(e), 2), round(float(n), 2)]})
+        return out
 
     def _new_event(self, ev: Event, image: np.ndarray, res) -> None:
         ref = f"events/{ev.event_id}.jpg"
@@ -251,36 +328,104 @@ class Runtime:
         self.ctx.store.save_image(ref, img)
         ev.evidence_refs.append(ref)
         self._save_event(ev, "event")
-        self.activity.on_event(ev.model_dump(mode="json"))
         self.banner[ev.camera_id] = (ev.ts_start, f"{ev.kind.replace('_', ' ')} flagged", ev.severity.value)
         self.ctx.log.append("event_flagged", "anomaly", {"event_id": ev.event_id, "kind": ev.kind, "camera_id": ev.camera_id, "score": ev.score})
 
     def _save_event(self, ev: Event, topic: str) -> None:
         self.ctx.store.put("event", ev.event_id, ev, camera_id=ev.camera_id, ts=ev.ts_start, status=ev.status.value)
         self.ctx.bus.publish(topic, ev.model_dump(mode="json"))
+        if ev.status != EventStatus.confirmed:
+            # Confirmed events reach the engine through _alert; other statuses may match a rule an
+            # administrator wrote (for example every flagged fall).
+            self._anomaly_signal(ev, ev.status.value)
 
     def _after_tier2(self, ev: Event) -> None:
         self.ctx.log.append("tier2", "anomaly", {"event_id": ev.event_id, "status": ev.status.value, "score": ev.score, "tier2": ev.payload.get("tier2")})
         if ev.status == EventStatus.confirmed:
             self._alert(ev, "Tier 2 confident")
-            self.cases.put(("event", ev.event_id))
+            self._queue_case(ev.event_id)
         elif ev.status == EventStatus.escalated:
-            self.cases.put(("event", ev.event_id))
+            self._queue_case(ev.event_id)
         self._save_event(ev, "event_update")
-        self.metrics["queue"] = self.cases.qsize()
+        self.metrics["queue"] = self._queued()
 
     def _alert(self, ev: Event, why: str) -> None:
+        """A confident anomaly outcome (Tier 2 confirmed, or the agent's abnormal verdict) goes to the
+        alert engine; the site's anomaly rules decide whether it alerts."""
         if ev.payload.get("alerted"):
             return
+        outcome = "abnormal" if why.startswith("agent") else "confirmed"
+        raised = self._anomaly_signal(ev, outcome, why)
+        if not raised:
+            return
         ev.payload["alerted"] = True
-        cam = self.cameras.get(ev.camera_id)
-        alert = {"event_id": ev.event_id, "kind": ev.kind, "severity": ev.severity.value, "camera_id": ev.camera_id, "location": cam.location or cam.name if cam else ev.camera_id, "ts": ev.ts_start, "why": why}
-        self.metrics["alerts"] += 1
+        alert = {"site_id": self.ctx.settings.site, "event_id": ev.event_id, "kind": ev.kind, "severity": ev.severity.value, "camera_id": ev.camera_id,
+                 "location": self._location(ev.camera_id), "ts": ev.ts_start, "why": why, "alert_ids": [a["alert_id"] for a in raised]}
+        # The live wall's queue listens to this message, keyed by the event.
         self.ctx.bus.publish("alert", alert)
         self.ctx.log.append("alert_sent", "live", alert)
         self.banner[ev.camera_id] = (ev.ts_start, f"ALERT {ev.kind.replace('_', ' ')}", ev.severity.value)
 
+    def _anomaly_signal(self, ev: Event, outcome: str, why: str = "") -> list[dict[str, Any]]:
+        sig = Signal("anomaly", ev.camera_id, ev.ts_start, ev.event_id, ev.source_module,
+                     {"event_kind": ev.kind, "outcome": outcome, "score": round(float(ev.score), 4), "event_severity": ev.severity.value, "why": why},
+                     [ev.event_id, *ev.tracklet_ids])
+        return self._signals([sig])
+
+    def _identity_signal(self, t, decision: dict[str, Any]) -> None:
+        if decision.get("verdict") != "known" or not decision.get("global_id"):
+            return
+        tracklet = t.record
+        self._signals([Signal("identity", tracklet.camera_id, tracklet.end_ts, f"{decision['global_id']}:{tracklet.tracklet_id}", "reid",
+                              {"global_id": decision["global_id"], "verdict": decision["verdict"], "score": decision["score"], "route": decision["route"]},
+                              [tracklet.tracklet_id])])
+
+    def _signals(self, signals: list[Signal]) -> list[dict[str, Any]]:
+        raised: list[dict[str, Any]] = []
+        for sig in signals:
+            raised += self.alerts.signal(sig)
+        self.metrics["alerts"] += len(raised)
+        return raised
+
+    def _location(self, camera_id: Optional[str]) -> str:
+        cam = self.cameras.get(camera_id or "")
+        return (cam.location or cam.name) if cam else (camera_id or "")
+
     # Tier 3.
+    def _queue_case(self, event_id: str) -> None:
+        if self.mode == "realtime":
+            self.cases.put(("event", event_id))
+        else:
+            self._pending_cases.append(event_id)
+
+    def _queued(self) -> int:
+        return self.cases.qsize() if self.mode == "realtime" else len(self._pending_cases)
+
+    def _case_ready(self, ev: Event, now: float) -> bool:
+        """The people involved have left the camera and been identified, or 25 s of footage have
+        passed since the event, whichever comes first. Both are read on the footage clock."""
+        return now - ev.ts_end >= CASE_WAIT_FOOTAGE_S or all(self.ctx.store.get("tracklet", t) is not None for t in ev.tracklet_ids)
+
+    def _run_ready_cases(self, now: float, force: bool = False) -> None:
+        """Replay mode: run the waiting cases that are ready, in the order their events were queued."""
+        if not self._pending_cases:
+            return
+        still = []
+        for eid in self._pending_cases:
+            ev = self.anomaly.events.get(eid)
+            if ev is None:
+                continue
+            if force or self._case_ready(ev, now):
+                try:
+                    self.ctx.bus.publish("event_update", ev.model_dump(mode="json"))
+                    self.run_case(event=ev)
+                except Exception as e:  # one failing case must not stop playback; it is logged
+                    self.ctx.log.append("case_error", "orchestrator", {"ref": eid, "error": f"{type(e).__name__}: {e}"})
+            else:
+                still.append(eid)
+        self._pending_cases = still
+        self.metrics["queue"] = len(still)
+
     def _case_worker(self) -> None:
         while True:
             kind, ref = self.cases.get()
@@ -292,12 +437,7 @@ class Runtime:
                     # Wait until the people involved have left the camera and been identified, so
                     # the agent investigates resolved identities rather than people still in view.
                     waited = 0.0
-                    while (
-                        self.running
-                        and any(self.ctx.store.get("tracklet", t) is None for t in ev.tracklet_ids)
-                        and waited < 30.0
-                        and (self.sim_time or 0) - ev.ts_end < 25.0
-                    ):
+                    while self.running and not self._case_ready(ev, self.sim_time or 0) and waited < 30.0:
                         time.sleep(0.2)
                         waited += 0.2
                     self.ctx.bus.publish("event_update", ev.model_dump(mode="json"))
@@ -310,7 +450,8 @@ class Runtime:
 
     def run_case(self, event: Optional[Event] = None, question: Optional[str] = None):
         snap = event.model_dump(mode="json") if event else None
-        case = self.orchestrator.run(event=snap, question=question)
+        # The same event always opens the same case, so a second run is comparable with the first.
+        case = self.orchestrator.run(event=snap, question=question, case_id=stable_id("case", event.event_id) if event else None)
         doc = case.model_dump(mode="json")
         doc["event_snapshot"] = snap
         # Index cases on the footage clock, like events, so time windows line up for replayed footage.
@@ -341,7 +482,8 @@ class Runtime:
         return self.run_case(question=question)
 
     def drain_cases(self, timeout: float = 300.0) -> None:
-        """Wait until the case worker has finished every queued case."""
+        """Finish every queued case: in replay mode run them now, in realtime mode wait for the worker."""
+        self._run_ready_cases(self.sim_time or 0.0, force=True)
         t0 = time.time()
         while self.cases.unfinished_tasks and time.time() - t0 < timeout:
             time.sleep(0.1)
@@ -392,7 +534,7 @@ class Runtime:
             b = [int(v) for v in ob.bbox.as_list()]
             cv2.rectangle(img, (b[0], b[1]), (b[2], b[3]), (0, 165, 255), 1)
         cam = self.cameras.get(fr.camera_id)
-        stamp = _dt.datetime.fromtimestamp(fr.ts).strftime("%Y-%m-%d %H:%M:%S")
+        stamp = local(fr.ts).strftime("%Y-%m-%d %H:%M:%S")
         cv2.rectangle(img, (0, 0), (img.shape[1], 22), (20, 20, 20), -1)
         cv2.putText(img, f"{fr.camera_id}  {cam.name if cam else ''}", (6, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1, cv2.LINE_AA)
         cv2.putText(img, stamp, (img.shape[1] - 150, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1, cv2.LINE_AA)

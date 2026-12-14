@@ -96,7 +96,7 @@ export default function PeoplePage() {
                 </thead>
                 <tbody>
                   {sorted.map((i) => (
-                    <tr key={i.global_id} className="row-link" onClick={() => navigate(`/people/${encodeURIComponent(i.global_id)}`)}>
+                    <tr key={i.global_id} className="row-link" onClick={() => navigate(`/investigate/people/${encodeURIComponent(i.global_id)}`)}>
                       <td className="col-thumb">
                         <Thumb refId={i.thumb_ref} alt={`Crop of ${i.global_id}`} className="thumb-person" />
                       </td>

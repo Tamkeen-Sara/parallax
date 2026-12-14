@@ -20,6 +20,9 @@ metrics: [rank1, rank5, mAP, far, frr]
 pass_marks:
   rank1: ">=0.55"
   mAP: ">=0.20"
+pass_mark_reasons:
+  rank1: "Celeb-reID changes clothes between photos; Rank-1 above 0.55 shows the model uses more than clothing colour."
+  mAP: "Clothes-change mean average precision is low for every published model, so 0.20 marks a working model rather than a strong one."
 gate: true
 regression_tolerance: 0.015
 tags: [reid, public, cross_clothes]

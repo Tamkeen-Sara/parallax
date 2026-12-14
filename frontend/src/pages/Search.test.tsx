@@ -3,16 +3,19 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import SearchPage from "./Search";
+import SearchPage, { PhotoSearchPage } from "./Search";
 import { SiteProvider } from "../cameras";
+import { SessionProvider } from "../session";
 
 let posted: { url: string; form: FormData } | null = null;
+let signedInRoles: string[] = ["operator"];
 
 function mockFetch() {
   return vi.fn(async (url: string, init?: RequestInit) => {
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     if (url.startsWith("/api/cameras")) return ok([{ camera_id: "cam01", name: "Library gate", location: "", site: "s", fps: 0, frames: 0, running: false }]);
     if (url.startsWith("/api/health")) return ok({ status: "ok" });
+    if (url.startsWith("/api/auth/me")) return ok({ pseudonym: "op01", roles: signedInRoles, site_roles: { "*": signedInRoles } });
     if (url === "/api/search/image") {
       posted = { url, form: init?.body as FormData };
       return ok({
@@ -33,6 +36,7 @@ function mockFetch() {
 
 beforeEach(() => {
   posted = null;
+  signedInRoles = ["operator"];
   vi.stubGlobal("fetch", mockFetch());
 });
 afterEach(() => {
@@ -40,18 +44,41 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const show = () =>
+  render(
+    <MemoryRouter>
+      <SessionProvider>
+        <SiteProvider>
+          <SearchPage />
+        </SiteProvider>
+      </SessionProvider>
+    </MemoryRouter>,
+  );
+
 const open = async () => {
   render(
     <MemoryRouter>
-      <SiteProvider>
-        <SearchPage />
-      </SiteProvider>
+      <SessionProvider>
+        <SiteProvider>
+          <PhotoSearchPage />
+        </SiteProvider>
+      </SessionProvider>
     </MemoryRouter>,
   );
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "By photo" }));
-  });
+  await screen.findByRole("button", { name: "Search by photo" });
 };
+
+describe("search for a viewer", () => {
+  it("offers text search but not search by photo", async () => {
+    signedInRoles = ["viewer"];
+    show();
+    await waitFor(() => expect(screen.queryAllByRole("button").length).toBeGreaterThan(0));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.queryByRole("button", { name: "By photo" })).toBeNull();
+  });
+});
 
 describe("search by photo", () => {
   it("says faces are hidden and the search is logged, and blocks a search without reason or window", async () => {

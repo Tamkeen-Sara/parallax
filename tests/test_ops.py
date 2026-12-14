@@ -59,6 +59,7 @@ def test_retention_deletes_old_work_files_and_keeps_referenced_ones(tmp_path):
     assert fresh.exists(), "a dry run deletes nothing"
 
 
+@pytest.mark.sqlite_only
 def test_snapshot_and_restore_round_trip(tmp_path):
     ctx = make_ctx(tmp_path)
     ctx.store.put("note", "a", {"v": 1})
@@ -76,7 +77,7 @@ def test_snapshot_and_restore_round_trip(tmp_path):
     assert res["log_ok"]
     from parallax.core.store import Store
 
-    assert Store(ctx.settings.store.url, ctx.settings.store.evidence_dir).get("note", "a") == {"v": 2}
+    assert Store(ctx.settings.store.url, ctx.settings.store.evidence_dir, site_id=ctx.settings.site).get("note", "a")["v"] == 2
 
 
 def test_nightly_logs_every_job_and_continues_after_a_failure(tmp_path):

@@ -25,13 +25,14 @@ import importlib.util
 import inspect
 import json
 import math
-import uuid
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 import numpy as np
 
+from parallax.core.ids import stable_id
+from parallax.core.onnx import onnx_providers
 from parallax.core.schemas import Event, EventStatus, Severity
 from parallax.modules.base import FrameContext, Module, ToolSpec
 
@@ -107,6 +108,12 @@ def load_sklearn_model(path: str | Path) -> Any:
         return joblib.load(path)
 
 
+def _cell(box: list[float], size: float = 16.0) -> str:
+    """The box centre on a coarse grid. With the camera and the footage time it names an event
+    without the tracker's numbering, which depends on where playback started."""
+    return f"{int((box[0] + box[2]) / 2 // size)}:{int((box[1] + box[3]) / 2 // size)}"
+
+
 def persisted_max(p: list[float] | np.ndarray, k: int) -> float:
     """Highest score that k consecutive windows all reach: max over i of min(p[i:i+k]).
 
@@ -157,7 +164,7 @@ class FallSpecialist:
             import onnxruntime as ort
 
             f = next(k for k in m["files"] if k.endswith(".onnx"))
-            self.model = ("onnx", ort.InferenceSession(str(bundle_dir / f), providers=ort.get_available_providers()))
+            self.model = ("onnx", ort.InferenceSession(str(bundle_dir / f), providers=onnx_providers()))
         self.name = f"bundle:{m['name']}@{m['version']}"
 
     def probability(self, kps: list[Optional[np.ndarray]], boxes: list[list[float]], fps: float, frame_h: Optional[int] = None) -> tuple[float, dict[str, Any]]:
@@ -311,7 +318,7 @@ class AnomalyModule(Module):
         self.flagged_tracks[key] = fc.ts
         tracklet = self.tracklet_resolver(key[0], key[1])
         ev = Event(
-            event_id=f"ev-{uuid.uuid4().hex[:10]}",
+            event_id=stable_id("ev", key[0], "fall", float(ts), _cell(box)),
             kind="fall",
             camera_id=key[0],
             ts_start=ts,
@@ -324,8 +331,7 @@ class AnomalyModule(Module):
             source_module="anomaly",
             payload={"local_track_id": key[1], "torso_angle_deg": None if ang is None else round(ang, 1), "aspect": round(aspect, 2), "hip_drop": round(float(drop), 2), "seconds_since_upright": round(ts - t_up, 1), "tier1": "fast drop from upright to lying"},
         )
-        self._register(ev, due=fc.ts + 2.0)
-        return ev
+        return ev if self._register(ev, due=fc.ts + 2.0) else None
 
     def _object_check(self, ob, fc: FrameContext, persons_now) -> Optional[Event]:
         key = (ob.camera_id, ob.local_track_id)
@@ -360,7 +366,7 @@ class AnomalyModule(Module):
         if st["owner_track"] is not None and not st.get("owner_tracklet"):
             st["owner_tracklet"] = self.tracklet_resolver(ob.camera_id, st["owner_track"])
         ev = Event(
-            event_id=f"ev-{uuid.uuid4().hex[:10]}",
+            event_id=stable_id("ev", ob.camera_id, "abandoned_object", float(st["first_ts"]), _cell(ob.bbox.as_list())),
             kind="abandoned_object",
             camera_id=ob.camera_id,
             ts_start=st["first_ts"],
@@ -374,13 +380,21 @@ class AnomalyModule(Module):
             source_module="anomaly",
             payload={"object_label": ob.label, "still_seconds": round(fc.ts - st["first_ts"], 1), "owner_tracklet": st.get("owner_tracklet"), "bbox": ob.bbox.as_list(), "tier1": "track rule: object still, owner moved away"},
         )
-        self._register(ev, due=fc.ts + 0.5)
-        return ev
+        return ev if self._register(ev, due=fc.ts + 0.5) else None
 
-    def _register(self, ev: Event, due: float) -> None:
+    def _register(self, ev: Event, due: float) -> bool:
+        """Keep a new Tier 1 flag and schedule its second look. Returns False when the same event
+        is already stored: the footage is being played again, so it is not flagged, looked at,
+        alerted or investigated a second time."""
+        store = getattr(self.ctx, "store", None)  # None when Tier 1 runs on its own, as in unit tests
+        if store is not None and store.get("event", ev.event_id) is not None:
+            self.counters["replayed"] = self.counters.get("replayed", 0) + 1
+            self.ctx.log.append("event_replay_recognised", "anomaly", {"event_id": ev.event_id, "kind": ev.kind, "camera_id": ev.camera_id})
+            return False
         self.events[ev.event_id] = ev
         self.tier2_due.append((due, ev.event_id))
         self.counters["tier1"] += 1
+        return True
 
     # Tier 2.
     def due_second_looks(self, now: float) -> list[Event]:

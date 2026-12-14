@@ -2,11 +2,19 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, sentenceCites, sentenceText, type Case, type Claim, type LogRecord, type ReplayResult, type Verdict } from "../api";
 import { fmtDateTime, fmtDuration, fmtPct, fmtUsd, humanize } from "../util";
+import { useSession } from "../session";
 import { ClaimStatusBadge, ClipButton, ClipPlayer, Empty, Lightbox, Thumb, VerdictBadge } from "./ui";
 
 // The clip for a claim: the event it rests on if there is one, otherwise its first sighting.
 function clipRef(refs: string[]): string | undefined {
   return refs.find((r) => r.startsWith("events/")) ?? refs[0];
+}
+
+// A claim about where someone went is a path across cameras, so it opens the replay of that path
+// instead of the clip of one sighting.
+function trajectoryOf(c: Claim): string | null {
+  const m = /^trajectory:(.+)$/.exec(c.topic ?? "");
+  return m ? m[1] : null;
 }
 
 const VERDICTS: Verdict[] = ["normal", "abnormal", "insufficient", "unknown_kind", "answer"];
@@ -54,7 +62,7 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
             <p className="case-question">{data.question}</p>
           ) : data.event_id ? (
             <p className="case-question">
-              Raised by event <Link to={`/events/${encodeURIComponent(data.event_id)}`}>{data.event_id}</Link>
+              Raised by event <Link to={`/investigate/events/${encodeURIComponent(data.event_id)}`}>{data.event_id}</Link>
             </p>
           ) : null}
         </div>
@@ -219,13 +227,17 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
                     <td>
                       <div className="evidence-cell">
                         <div className="thumb-row">
-                          {c.evidence_refs.length === 0 ? <span className="muted small">None</span> : null}
+                          {c.evidence_refs.length === 0 ? <span className="muted small">No frame backs this claim, so it cannot count as verified</span> : null}
                           {c.evidence_refs.slice(0, 4).map((r) => (
                             <Thumb key={r} refId={r} alt={`Evidence for ${labels.get(c.claim_id)}`} className="thumb-sm" onClick={() => setLightbox({ ref: r, caption: `${labels.get(c.claim_id)}: ${c.text}` })} />
                           ))}
                           {c.evidence_refs.length > 4 ? <span className="muted small">+{c.evidence_refs.length - 4}</span> : null}
                         </div>
-                        {clipRef(c.evidence_refs) ? (
+                        {trajectoryOf(c) ? (
+                          <Link className="btn btn-small" to={`/investigate/people/${encodeURIComponent(trajectoryOf(c) as string)}/replay`} onClick={(e) => e.stopPropagation()}>
+                            Replay the path of {trajectoryOf(c)}
+                          </Link>
+                        ) : clipRef(c.evidence_refs) ? (
                           <span onClick={(e) => e.stopPropagation()}>
                             <ClipButton onClick={() => setClip({ ref: clipRef(c.evidence_refs) as string, caption: `${labels.get(c.claim_id)}: ${c.text}` })} />
                           </span>
@@ -242,6 +254,8 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
 }
 
 function CaseActions({ data }: { data: Case }) {
+  // A viewer may replay a case to check it, but correcting a verdict is a change.
+  const { canAct } = useSession();
   const [replay, setReplay] = useState<ReplayResult | null>(null);
   const [replayErr, setReplayErr] = useState<string | null>(null);
   const [replaying, setReplaying] = useState(false);
@@ -300,6 +314,7 @@ function CaseActions({ data }: { data: Case }) {
           </div>
         ) : null}
       </div>
+      {canAct ? (
       <form className="panel correction" onSubmit={submit}>
         <h2 className="panel-title">Correct this verdict</h2>
         <label className="field">
@@ -323,6 +338,9 @@ function CaseActions({ data }: { data: Case }) {
         {saveErr ? <p className="form-error">{saveErr}</p> : null}
         {saved ? <p className="form-ok">{saved}</p> : null}
       </form>
+      ) : (
+        <p className="muted small">Your role on this site is to view; an operator can correct this verdict.</p>
+      )}
     </section>
   );
 }

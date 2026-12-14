@@ -1,0 +1,231 @@
+{
+  "site_id": "meva_a",
+  "tracklets": 4436,
+  "on_modelled_cameras": 3376,
+  "with_ground_path": 2873,
+  "modelled_cameras": [
+    "G339",
+    "G340",
+    "G341",
+    "G424",
+    "G505",
+    "G506"
+  ],
+  "path_error": {
+    "method": "each ground path against the GPS logger nearest to it over the path; error in the ground plane",
+    "match_radius_m": 10.0,
+    "loggers": 104,
+    "matched": 1139,
+    "matched_share": 0.3964,
+    "control_shift_s": 300.0,
+    "control_matched": 1025,
+    "control_matched_share": 0.3568,
+    "error_m": {
+      "n": 1139,
+      "median": 5.76,
+      "p90": 9.09,
+      "mean": 5.69
+    },
+    "error_m_by_camera": {
+      "G339": {
+        "n": 34,
+        "median": 6.06,
+        "p90": 9.13,
+        "mean": 6.29
+      },
+      "G340": {
+        "n": 4,
+        "median": 4.39,
+        "p90": 6.81,
+        "mean": 4.21
+      },
+      "G341": {
+        "n": 768,
+        "median": 5.82,
+        "p90": 9.04,
+        "mean": 5.71
+      },
+      "G424": {
+        "n": 68,
+        "median": 5.0,
+        "p90": 9.33,
+        "mean": 5.28
+      },
+      "G505": {
+        "n": 66,
+        "median": 6.09,
+        "p90": 9.25,
+        "mean": 6.2
+      },
+      "G506": {
+        "n": 199,
+        "median": 5.37,
+        "p90": 9.09,
+        "mean": 5.53
+      }
+    },
+    "note": "matching to the nearest logger flatters the error; the control share shows how often a path lies near some logger by chance"
+  },
+  "transition_error": {
+    "split_ts": 1520740800.0,
+    "learned_moves": 64,
+    "learned_pairs": 29,
+    "held_out_moves": 3,
+    "predicted_moves": 3,
+    "abs_error_s": {
+      "n": 3,
+      "median": 23.2,
+      "p90": 230.88,
+      "mean": 108.13
+    },
+    "by_pair": [
+      {
+        "from_camera": "G339",
+        "to_camera": "G341",
+        "n": 1,
+        "median": 282.8,
+        "p90": 282.8,
+        "mean": 282.8,
+        "bias_s": 282.8
+      },
+      {
+        "from_camera": "G339",
+        "to_camera": "G424",
+        "n": 1,
+        "median": 18.4,
+        "p90": 18.4,
+        "mean": 18.4,
+        "bias_s": -18.4
+      },
+      {
+        "from_camera": "G341",
+        "to_camera": "G339",
+        "n": 1,
+        "median": 23.2,
+        "p90": 23.2,
+        "mean": 23.2,
+        "bias_s": -23.2
+      }
+    ],
+    "gps_confirmed_moves": 0,
+    "note": "a move counts as confirmed by GPS when both of its sightings matched the same logger"
+  },
+  "source": "the site's stored tracklets and boxes, its KRTD camera models and the public MEVA GPS truth",
+  "tables": [
+    {
+      "title": "Path error against GPS within 10 m",
+      "columns": [
+        "Camera",
+        "Matched paths",
+        "Median error (m)",
+        "P90 error (m)",
+        "Mean error (m)"
+      ],
+      "rows": [
+        [
+          "G339",
+          34,
+          6.06,
+          9.13,
+          6.29
+        ],
+        [
+          "G340",
+          4,
+          4.39,
+          6.81,
+          4.21
+        ],
+        [
+          "G341",
+          768,
+          5.82,
+          9.04,
+          5.71
+        ],
+        [
+          "G424",
+          68,
+          5.0,
+          9.33,
+          5.28
+        ],
+        [
+          "G505",
+          66,
+          6.09,
+          9.25,
+          6.2
+        ],
+        [
+          "G506",
+          199,
+          5.37,
+          9.09,
+          5.53
+        ],
+        [
+          "all",
+          1139,
+          5.76,
+          9.09,
+          5.69
+        ],
+        [
+          "control, GPS clock shifted 300 s",
+          1025,
+          null,
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "title": "Transition time error on held out moves",
+      "columns": [
+        "From camera",
+        "To camera",
+        "Moves",
+        "Median abs error (s)",
+        "P90 abs error (s)",
+        "Bias (s)"
+      ],
+      "rows": [
+        [
+          "G339",
+          "G341",
+          1,
+          282.8,
+          282.8,
+          282.8
+        ],
+        [
+          "G339",
+          "G424",
+          1,
+          18.4,
+          18.4,
+          -18.4
+        ],
+        [
+          "G341",
+          "G339",
+          1,
+          23.2,
+          23.2,
+          -23.2
+        ]
+      ]
+    }
+  ],
+  "title": "P3: ground paths and camera transitions on meva_a against GPS",
+  "description": "Ground paths of the site's tracks, projected through its KRTD camera models, scored against the public MEVA GPS loggers; transition times scored on moves after the split.",
+  "notes": [
+    "1139 of 2873 ground paths (39.6%) lie within 10 m of a GPS logger, and 35.7% do with the GPS clock shifted by 300 s. Most matches are therefore by chance, and the median error of 5.76 m does not yet show path accuracy.",
+    "Transition times were learned from 64 moves and tested on 3 of 3 held out moves: median absolute error 23.2 s. 0 of them were confirmed by GPS; an unconfirmed move may join two different people. This is far too few moves to read as an accuracy.",
+    "The largest error is 282.8 s, on G339 to G341 (1 held out moves).",
+    "A move is two sightings that Module 2 gave the same person id on two cameras, so the transition measure depends on Module 2's identities as much as on the transition model."
+  ],
+  "run_id": "20261213T141630Z-tables-963cf2",
+  "code_commit": "31ce24c"
+}

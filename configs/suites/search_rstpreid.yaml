@@ -24,6 +24,9 @@ metrics: [recall_at_1, recall_at_5, recall_at_10, mrr]
 pass_marks:
   recall_at_1: ">=0.45"
   recall_at_10: ">=0.80"
+pass_mark_reasons:
+  recall_at_1: "IRRA-style text to person matchers report Rank-1 near one half on RSTPReid, so 0.45 keeps the export close to that."
+  recall_at_10: "An operator reads the first ten results, so the right person should be among them four times in five."
 gate: true
 regression_tolerance: 0.01
 tags: [search, public]

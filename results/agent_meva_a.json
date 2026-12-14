@@ -1,0 +1,96 @@
+{
+  "title": "Reasoning agent on MEVA site A with the local model (C10)",
+  "module": "orchestrator",
+  "description": "Qwen/Qwen3-8B served by vLLM 0.8.5 on a Kaggle GPU (Hermes tool parser, deepseek_r1 reasoning parser), run over the full site A replay (145 recordings, 12 cameras, public MEVA data). Every case names Qwen/Qwen3-8B; none fell back to the scripted planner, and no model request failed. Evidential soundness is the share of kept explanation sentences that cite only verified claims, measured after the guardrail removes unsupported sentences; the guardrail's removals are listed beside it so the two are read together. Replay: cases re-run from the hash-chained log alone.",
+  "source": "Kaggle kernels tamkeensara/site-replay-meva-a-agent (run 1, commit 42569b0, outputs in runs/kaggle/site-replay-meva-a-agent/output_run4) and sanakhitran/site-replay-meva-a-agent (run 2, commit d9c2cf5, outputs in runs/kaggle/site-replay-meva-a-agent-sana/output), both Qwen/Qwen3-8B on vLLM 0.8.5",
+  "tables": [
+    {
+      "columns": [
+        "Measure",
+        "Run 1, commit 42569b0",
+        "Run 2, commit d9c2cf5"
+      ],
+      "rows": [
+        [
+          "Agent cases (uncertain events escalated from Tier 2)",
+          10,
+          10
+        ],
+        [
+          "Cases decided by the local model",
+          "10 of 10",
+          "10 of 10"
+        ],
+        [
+          "Model requests / failed requests",
+          "36 / 0",
+          "37 / 0"
+        ],
+        [
+          "Tool calls",
+          32,
+          32
+        ],
+        [
+          "Verdicts",
+          "5 abnormal, 5 insufficient",
+          "5 abnormal, 5 insufficient"
+        ],
+        [
+          "Abstention (insufficient) rate",
+          0.5,
+          0.5
+        ],
+        [
+          "Explanation sentences proposed by the model",
+          11,
+          13
+        ],
+        [
+          "Sentences removed by the guardrail for citing unverified or missing claims",
+          2,
+          2
+        ],
+        [
+          "Evidential soundness of kept sentences (after the guardrail)",
+          1.0,
+          1.0
+        ],
+        [
+          "Sentences sound as the model wrote them (before the guardrail)",
+          "9 of 11 (0.818)",
+          "11 of 13 (0.846)"
+        ],
+        [
+          "Verdicts changed by the guardrail (no supported sentence left)",
+          1,
+          1
+        ],
+        [
+          "Cases stopped by the nominal cost budget",
+          1,
+          0
+        ],
+        [
+          "Cases replayed exactly",
+          "10 of 10",
+          "10 of 10"
+        ],
+        [
+          "Same verdict as run 1 on the same event",
+          "",
+          "10 of 10"
+        ]
+      ],
+      "title": "Two runs of the same replay"
+    }
+  ],
+  "notes": [
+    "The spec's acceptance (within 5 points of a hosted model run) cannot be checked yet: no hosted model run exists on site A.",
+    "Run 1: one case stopped at the $0.05 cost budget, which applies default per-token prices to a local model that costs nothing per token. That case is counted as it ran. Run 2 used fewer tokens on that case and was not stopped; the budget code did not change between the runs.",
+    "Run 2 repeats the replay on a second Kaggle account to check that the verdicts hold across model runs. The model is not deterministic, so its sentences differ, yet all 10 verdicts and both guardrail interventions are the same. Exact replay itself comes from the hash-chained log, not from the model.",
+    "Run 2's log records that the camera models of site A were not found in the kernel (a relative path), so the spatial prior was off in that run; run 1 did not record this either way. No agent tool reads the camera models directly, but identities returned by the Re-ID tools may differ without the spatial prior; this was not checked."
+  ],
+  "run_id": "kaggle tamkeensara/site-replay-meva-a-agent and sanakhitran/site-replay-meva-a-agent",
+  "code_commit": "42569b0 and d9c2cf5"
+}

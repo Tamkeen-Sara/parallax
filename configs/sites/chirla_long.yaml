@@ -4,7 +4,8 @@
 # identity numbers measure Re-ID rather than detector errors. CHIRLA has no keypoints, so the
 # gait channel abstains here. On the GPU workstation, set detector: rfdetr and pose: rtmpose for
 # the full perception stack; the sidecar files still supply ground truth for the identity suite.
-site: chirla
+# Site B of Phase A. Both CHIRLA site files share one store and are one site.
+site_id: chirla_b
 # CHIRLA ships ground truth boxes and keypoints, the standard ground truth protocol. The site names this on purpose;
 # the health endpoint and the web app report it.
 allow_standins: [detector:sidecar, pose:sidecar]
@@ -15,91 +16,91 @@ cameras:
 - camera_id: cam01
   name: CHIRLA camera 1
   location: Office, camera 1
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_000/camera_1_2023-06-02-11-14-25.avi
   start_time: '2023-06-02T11:14:25'
 - camera_id: cam02
   name: CHIRLA camera 2
   location: Office, camera 2
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_000/camera_2_2023-06-02-11-14-26.avi
   start_time: '2023-06-02T11:14:26'
 - camera_id: cam03
   name: CHIRLA camera 3
   location: Office, camera 3
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_000/camera_3_2023-06-02-11-14-26.avi
   start_time: '2023-06-02T11:14:26'
 - camera_id: cam01
   name: CHIRLA camera 1
   location: Office, camera 1
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_002/camera_1_2023-06-02-12-09-07.avi
   start_time: '2023-06-02T12:09:07'
 - camera_id: cam02
   name: CHIRLA camera 2
   location: Office, camera 2
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_002/camera_2_2023-06-02-12-09-07.avi
   start_time: '2023-06-02T12:09:07'
 - camera_id: cam03
   name: CHIRLA camera 3
   location: Office, camera 3
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_002/camera_3_2023-06-02-12-09-07.avi
   start_time: '2023-06-02T12:09:07'
 - camera_id: cam01
   name: CHIRLA camera 1
   location: Office, camera 1
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_004/camera_1_2023-06-08-12-29-08.avi
   start_time: '2023-06-08T12:29:08'
 - camera_id: cam02
   name: CHIRLA camera 2
   location: Office, camera 2
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_004/camera_2_2023-06-08-12-29-08.avi
   start_time: '2023-06-08T12:29:08'
 - camera_id: cam03
   name: CHIRLA camera 3
   location: Office, camera 3
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_004/camera_3_2023-06-08-12-29-08.avi
   start_time: '2023-06-08T12:29:08'
 - camera_id: cam01
   name: CHIRLA camera 1
   location: Office, camera 1
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_006/camera_1_2023-06-13-13-24-46.avi
   start_time: '2023-06-13T13:24:46'
 - camera_id: cam02
   name: CHIRLA camera 2
   location: Office, camera 2
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_006/camera_2_2023-06-13-13-24-46.avi
   start_time: '2023-06-13T13:24:46'
 - camera_id: cam03
   name: CHIRLA camera 3
   location: Office, camera 3
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_006/camera_3_2023-06-13-13-24-46.avi
   start_time: '2023-06-13T13:24:46'
 - camera_id: cam01
   name: CHIRLA camera 1
   location: Office, camera 1
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_007/camera_1_2023-06-13-13-31-40.avi
   start_time: '2023-06-13T13:31:40'
 - camera_id: cam02
   name: CHIRLA camera 2
   location: Office, camera 2
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_007/camera_2_2023-06-13-13-31-40.avi
   start_time: '2023-06-13T13:31:40'
 - camera_id: cam03
   name: CHIRLA camera 3
   location: Office, camera 3
-  site: chirla
+  site: chirla_b
   source: data/chirla/videos/seq_007/camera_3_2023-06-13-13-31-40.avi
   start_time: '2023-06-13T13:31:40'
 perception:
@@ -125,8 +126,10 @@ agent:
   output_cost_per_mtok: 0.0
   fallback_provider: groq
   fallback_model: qwen/qwen3.8-27b
+# PostgreSQL with pgvector (docker compose --profile postgres up -d). SQLite is a stand-in on this
+# site (S1); sites share the database and are kept apart by site id.
 store:
-  url: sqlite:///runs/chirla/parallax.db
+  url: postgresql://parallax:parallax@localhost:5432/parallax
   evidence_dir: runs/chirla/evidence
   eventlog_path: runs/chirla/eventlog.jsonl
   artifacts_dir: artifacts
