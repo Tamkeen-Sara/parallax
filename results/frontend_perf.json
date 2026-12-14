@@ -1,0 +1,73 @@
+{
+  "title": "Web app loading order and 3D frame rate",
+  "module": "frontend",
+  "description": "First paint, whether the 3D chunk waits for it, and the 3D frame rate per route (U2a target: 50 frames per second).",
+  "source": "scripts/frontend_perf.py on site meva_a, code commit 8f16ab9, 2026-12-11",
+  "notes": [
+    "Measured on development laptop, Windows 10, WebGL renderer ANGLE (Intel, Intel(R) UHD Graphics (0x00009B41) Direct3D11 vs_5_0 ps_5_0, D3D11), at 1440 by 900 pixels.",
+    "Frames per second are counted with requestAnimationFrame over a fixed window after the scene has settled."
+  ],
+  "tables": [
+    {
+      "title": "development laptop, Windows 10",
+      "columns": [
+        "Route",
+        "First paint, ms",
+        "3D chunk fetched",
+        "Frames per second",
+        "95th percentile frame, ms",
+        "Result"
+      ],
+      "rows": [
+        [
+          "/",
+          1526,
+          "after",
+          29.6,
+          83.3,
+          "30 frames per second, below 50"
+        ],
+        [
+          "/monitor/site",
+          614,
+          "after",
+          12.8,
+          133.4,
+          "13 frames per second, below 50"
+        ],
+        [
+          "/investigate/people/P1/replay",
+          271,
+          "after",
+          15.1,
+          33.3,
+          "15 frames per second, below 50"
+        ],
+        [
+          "/monitor/live",
+          567,
+          "no",
+          "no 3D scene",
+          "",
+          "meets U2a"
+        ],
+        [
+          "/investigate/people",
+          620,
+          "no",
+          "no 3D scene",
+          "",
+          "meets U2a"
+        ],
+        [
+          "/admin/evaluation",
+          238,
+          "no",
+          "no 3D scene",
+          "",
+          "meets U2a"
+        ]
+      ]
+    }
+  ]
+}

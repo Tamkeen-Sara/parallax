@@ -601,3 +601,7 @@ On site A the boxes were measured on the full size video but drawn on half size 
 ## 2026-12-13 23:32 (PKT): "Not a person" added to the pair review
 
 During the review of the site A pairs, one pair turned out to be a fire hydrant and a parked bicycle that the detector had taken for people, and no answer fitted it. Reviewers can now say "Not a person". Such pairs are counted as detector mistakes and are kept out of the matching scores and the retraining.
+
+## 2026-12-14 13:44 (PKT): Workstation move guide, GPU model servers and frontend speed committed
+
+The guide and scripts for moving the platform to the lab workstation existed only on the laptop, so nobody else could use them. They are now in the repository with the Docker file that runs the two local models on the GPU; the campus script takes the recording and its start time from the person running it, so no recording name is stored. The web app speed measurement of 11 December is also kept: pages load the 3D part only after the first paint, but the 3D scenes run at 13 to 30 frames per second on the laptop, below the target of 50.
