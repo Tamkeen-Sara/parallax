@@ -54,7 +54,7 @@ trained on the same site it is scored on.
 | `ui_audit_chirla_b.json` | A0: the same on site B, 0 findings | `scripts/ui_audit.py --site chirla_b --results`, 13 December 2026 |
 | `frontend_perf.json` | U2a: loading order and 3D frame rate on the development laptop; loading meets the target, 3D runs at 13 to 30 frames per second against a target of 50 | `scripts/frontend_perf.py --site meva_a`, 11 December 2026 |
 
-## Still to come
+## Scope of the site A measures
 
 By the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`), M1's face channel is measured on site B
 (`m1_face_channel_chirla_b.json`) and on MEVID's protocol (`components.json`, C2). Site A reports only
