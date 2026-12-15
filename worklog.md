@@ -653,3 +653,7 @@ The first two dense ground truth clips could not yet be used to measure the pipe
 ## 2026-12-16 02:21 (PKT): V-JEPA campus normality script for the lab GPU
 
 The V-JEPA work needed a way to run on campus classrooms without uploading footage anywhere. A new script reads the footage drive directly on the lab GPU, samples short clips inside the usable parts of CR1 to CR4 recordings from the training weeks, and keeps only frozen V-JEPA 2 feature vectors, checking that the footage folder is untouched. It then learns what normal looks like for each camera, checks that on a held-back day, and measures how far the held-out room CR5, each left-out room and the later test week sit from that normality.
+
+## 2026-12-16 02:24 (PKT): README brought up to date, with setup with and without Docker
+
+The README still described the October rules and status: no face channel, Kaggle for public data only, and no push or monitoring. It now gives the project status as of the week before the mid defense, the production bundles and how to read the results, and the current rules. Setup is now in two paths, with and without Docker, covering the optional PostgreSQL, local agent model and monitoring services, plus accounts, browser push and the lab workstation.
