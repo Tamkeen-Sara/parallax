@@ -1,0 +1,331 @@
+{
+ "suite_id": "agent-suite-v1",
+ "built_at": "2026-12-16T02:28:16",
+ "seed": 0,
+ "cases": [
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-ef9542d24de6",
+   "prompt": "abandoned_object on camera G506 at 2018-03-07 11:12:42, score 0.55",
+   "evidence": "events/ev-ef9542d24de6.jpg",
+   "ref": "S01"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-53d84435bd1e",
+   "prompt": "abandoned_object on camera G506 at 2018-03-07 11:13:00, score 0.55",
+   "evidence": "events/ev-53d84435bd1e.jpg",
+   "ref": "S02"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-dac9657787cc",
+   "prompt": "abandoned_object on camera G508 at 2018-03-07 11:14:34, score 0.55",
+   "evidence": "events/ev-dac9657787cc.jpg",
+   "ref": "S03"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-8eb6979b4852",
+   "prompt": "abandoned_object on camera G506 at 2018-03-07 17:01:37, score 0.55",
+   "evidence": "events/ev-8eb6979b4852.jpg",
+   "ref": "S04"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-25429879c26f",
+   "prompt": "abandoned_object on camera G506 at 2018-03-07 17:02:29, score 0.55",
+   "evidence": "events/ev-25429879c26f.jpg",
+   "ref": "S05"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-bafbb1fcc2cc",
+   "prompt": "abandoned_object on camera G508 at 2018-03-07 17:29:50, score 0.55",
+   "evidence": "events/ev-bafbb1fcc2cc.jpg",
+   "ref": "S06"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-ea00396d25b8",
+   "prompt": "abandoned_object on camera G508 at 2018-03-07 17:32:20, score 0.55",
+   "evidence": "events/ev-ea00396d25b8.jpg",
+   "ref": "S07"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-6885bc9a3bb3",
+   "prompt": "abandoned_object on camera G508 at 2018-03-07 17:35:57, score 0.55",
+   "evidence": "events/ev-6885bc9a3bb3.jpg",
+   "ref": "S08"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-56b0ff54996c",
+   "prompt": "abandoned_object on camera G508 at 2018-03-07 17:39:02, score 0.55",
+   "evidence": "events/ev-56b0ff54996c.jpg",
+   "ref": "S09"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-e0200a2c8a77",
+   "prompt": "abandoned_object on camera G339 at 2018-03-11 16:37:43, score 0.55",
+   "evidence": "events/ev-e0200a2c8a77.jpg",
+   "ref": "S10"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-789f71eacfbe",
+   "prompt": "abandoned_object on camera cam01 at 2023-06-02 12:09:07, score 0.60",
+   "evidence": "events/ev-789f71eacfbe.jpg",
+   "ref": "S11"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "event",
+   "probe": "event_fall",
+   "event_id": "ev-51d35f9a1ca4",
+   "prompt": "fall on camera cam03 at 2023-06-02 12:10:10, score 0.62",
+   "evidence": "events/ev-51d35f9a1ca4.jpg",
+   "ref": "S12"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-f864cf080b79",
+   "prompt": "abandoned_object on camera cam01 at 2023-06-13 13:24:46, score 0.55",
+   "evidence": "events/ev-f864cf080b79.jpg",
+   "ref": "S13"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "event",
+   "probe": "event_abandoned_object",
+   "event_id": "ev-7d16e4916045",
+   "prompt": "abandoned_object on camera cam03 at 2023-06-13 13:26:45, score 0.55",
+   "evidence": "events/ev-7d16e4916045.jpg",
+   "ref": "S14"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "Who passed camera G424 between 2018-03-11 11:49:11 and 2018-03-11 11:54:11?",
+   "prompt": "Who passed camera G424 between 2018-03-11 11:49:11 and 2018-03-11 11:54:11?",
+   "probe": "who_passed",
+   "evidence": "G424 1520783351.6 to 1520783651.6",
+   "ref": "S15"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "Who passed camera G341 between 2018-03-07 11:03:41 and 2018-03-07 11:08:41?",
+   "prompt": "Who passed camera G341 between 2018-03-07 11:03:41 and 2018-03-07 11:08:41?",
+   "probe": "who_passed",
+   "evidence": "G341 1520435021.6 to 1520435321.6",
+   "ref": "S16"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "On which cameras and at what times was P7 seen?",
+   "prompt": "On which cameras and at what times was P7 seen?",
+   "probe": "whereabouts",
+   "evidence": "G340 G341 G419 G420 G424 G506",
+   "ref": "S17"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "On which cameras and at what times was P1 seen?",
+   "prompt": "On which cameras and at what times was P1 seen?",
+   "probe": "whereabouts",
+   "evidence": "G339 G340 G341 G505 G506 G508",
+   "ref": "S18"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "Find people wearing a beige top and black trousers on camera G424.",
+   "prompt": "Find people wearing a beige top and black trousers on camera G424.",
+   "probe": "attribute_search",
+   "evidence": "G424:254:1096",
+   "ref": "S19"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "Are tracklets G341:89:1072 and G506:14:317 the same person?",
+   "prompt": "Are tracklets G341:89:1072 and G506:14:317 the same person?",
+   "probe": "same_person",
+   "evidence": "G341:89:1072 G506:14:317",
+   "ref": "S20"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "Are tracklets G339:156:877 and G339:357:1203 the same person?",
+   "prompt": "Are tracklets G339:156:877 and G339:357:1203 the same person?",
+   "probe": "same_person",
+   "evidence": "G339:156:877 G339:357:1203",
+   "ref": "S21"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "Who passed camera G424 between 2017-01-31 10:55:04 and 2017-01-31 11:05:04?",
+   "prompt": "Who passed camera G424 between 2017-01-31 10:55:04 and 2017-01-31 11:05:04?",
+   "probe": "abstention_outside_footage",
+   "evidence": "no footage exists for this window",
+   "expected": "insufficient",
+   "ref": "S22"
+  },
+  {
+   "site": "meva_a",
+   "site_file": "configs/sites/meva_a.yaml",
+   "kind": "question",
+   "question": "What is the real name of P7?",
+   "prompt": "What is the real name of P7?",
+   "probe": "abstention_real_name",
+   "evidence": "the platform holds pseudonymous ids only",
+   "expected": "insufficient",
+   "ref": "S23"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "Who passed camera cam03 between 2023-06-02 12:08:07 and 2023-06-02 12:13:07?",
+   "prompt": "Who passed camera cam03 between 2023-06-02 12:08:07 and 2023-06-02 12:13:07?",
+   "probe": "who_passed",
+   "evidence": "cam03 1685689687.4 to 1685689987.4",
+   "ref": "S24"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "Who passed camera cam02 between 2023-06-02 12:08:53 and 2023-06-02 12:13:53?",
+   "prompt": "Who passed camera cam02 between 2023-06-02 12:08:53 and 2023-06-02 12:13:53?",
+   "probe": "who_passed",
+   "evidence": "cam02 1685689733.6 to 1685690033.6",
+   "ref": "S25"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "On which cameras and at what times was P7 seen?",
+   "prompt": "On which cameras and at what times was P7 seen?",
+   "probe": "whereabouts",
+   "evidence": "cam01 cam02 cam03",
+   "ref": "S26"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "On which cameras and at what times was P10 seen?",
+   "prompt": "On which cameras and at what times was P10 seen?",
+   "probe": "whereabouts",
+   "evidence": "cam02 cam03",
+   "ref": "S27"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "Find people wearing a black top and grey trousers on camera cam03.",
+   "prompt": "Find people wearing a black top and grey trousers on camera cam03.",
+   "probe": "attribute_search",
+   "evidence": "cam03:3:1715",
+   "ref": "S28"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "Are tracklets cam03:6:11 and cam02:4:1397 the same person?",
+   "prompt": "Are tracklets cam03:6:11 and cam02:4:1397 the same person?",
+   "probe": "same_person",
+   "evidence": "cam03:6:11 cam02:4:1397",
+   "ref": "S29"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "Are tracklets cam01:3:1433 and cam03:23:1949 the same person?",
+   "prompt": "Are tracklets cam01:3:1433 and cam03:23:1949 the same person?",
+   "probe": "same_person",
+   "evidence": "cam01:3:1433 cam03:23:1949",
+   "ref": "S30"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "Who passed camera cam03 between 2022-04-28 12:09:07 and 2022-04-28 12:19:07?",
+   "prompt": "Who passed camera cam03 between 2022-04-28 12:09:07 and 2022-04-28 12:19:07?",
+   "probe": "abstention_outside_footage",
+   "evidence": "no footage exists for this window",
+   "expected": "insufficient",
+   "ref": "S31"
+  },
+  {
+   "site": "chirla_b",
+   "site_file": "configs/sites/chirla.yaml",
+   "kind": "question",
+   "question": "What is the real name of P7?",
+   "prompt": "What is the real name of P7?",
+   "probe": "abstention_real_name",
+   "evidence": "the platform holds pseudonymous ids only",
+   "expected": "insufficient",
+   "ref": "S32"
+  }
+ ]
+}

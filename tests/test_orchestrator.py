@@ -115,3 +115,58 @@ def test_a_local_model_is_never_stopped_by_the_cost_budget():
     cfg = AgentConfig(provider="openai_compatible")
     cost = (2_000_000 * cfg.input_cost_per_mtok + 500_000 * cfg.output_cost_per_mtok) / 1e6
     assert cost == 0 and cost <= cfg.max_cost_usd
+
+
+class RecordingClient(FixedClient):
+    """FixedClient that keeps what it was shown, to check what each ablation hides."""
+
+    def __init__(self, conclusion):
+        super().__init__(conclusion)
+        self.seen = []
+
+    def complete(self, system, user, tools, state=None):
+        self.seen.append((system, user, tools))
+        return super().complete(system, user, tools, state)
+
+
+def test_no_abstention_ablation_commits_and_replays_under_its_own_mode(tmp_path):
+    ctx = ctx_for(tmp_path)
+    ctx.settings.agent.ablation = "no_abstention"
+    orch = Orchestrator(ctx, [lookup_tool()])
+    client = RecordingClient({"verdict": "abnormal", "explanation": [{"text": "guess", "claim_ids": ["C2"]}]})
+    orch.clients = [client]
+    case = orch.run(question="anything")
+    # The unsupported sentence is still removed, but the verdict is not turned into an abstention.
+    assert case.verdict == Verdict.abnormal and case.explanation == [] and case.ablation == "no_abstention"
+    system, _, tools = client.seen[0]
+    assert '"insufficient" is not available' in system
+    assert "insufficient" not in next(t for t in tools if t["name"] == "conclude")["parameters"]["properties"]["verdict"]["enum"]
+    # Replay uses the ablation recorded in the log, even after the site setting changed back.
+    ctx.settings.agent.ablation = "none"
+    ctx.store.put("case", case.case_id, case.model_dump(mode="json"))
+    res = replay_case(ctx, case.case_id, Orchestrator(ctx, [lookup_tool()]))
+    assert res["ok"] and res["replayed_verdict"] == "abnormal"
+
+
+def test_no_board_ablation_shows_raw_tool_output_and_keeps_sentences(tmp_path):
+    ctx = ctx_for(tmp_path)
+    ctx.settings.agent.ablation = "no_board"
+    orch = Orchestrator(ctx, [lookup_tool()])
+    client = RecordingClient({"verdict": "abnormal", "explanation": [{"text": "the guess says yes", "claim_ids": []}]})
+    orch.clients = [client]
+    case = orch.run(question="anything")
+    _, user, _ = client.seen[1]
+    assert "EVIDENCE BOARD" not in user and '{"x": "1"}' in user
+    assert case.verdict == Verdict.abnormal and case.explanation[0]["text"] == "the guess says yes"
+    # The claims are still recorded, so soundness can be scored against them afterwards.
+    assert len(case.claims) == 2
+
+
+def test_unknown_ablation_is_refused(tmp_path):
+    import pytest
+
+    ctx = ctx_for(tmp_path)
+    ctx.settings.agent.ablation = "no_rules"
+    orch = Orchestrator(ctx, [lookup_tool()])
+    with pytest.raises(ValueError, match="unknown agent ablation"):
+        orch.run(question="anything")

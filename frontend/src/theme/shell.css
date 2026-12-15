@@ -901,6 +901,40 @@ a.area-stat:hover {
   color: var(--accent);
   font-weight: 600;
 }
+.res-plot {
+  margin: 8px 0 12px;
+  max-width: 420px;
+}
+.res-plot svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.res-plot-grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.res-plot-tick,
+.res-plot-axis {
+  fill: currentColor;
+  font-size: 11px;
+}
+.res-plot-line {
+  fill: none;
+  stroke: var(--secondary);
+  stroke-width: 1.5;
+}
+.res-plot-interval {
+  stroke: var(--secondary);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.res-plot-point {
+  fill: var(--secondary);
+}
+.res-plot-point.marked {
+  fill: var(--accent);
+}
 .res-notes {
   margin: 8px 0 0;
   padding: 8px 12px 8px 28px;
@@ -983,6 +1017,14 @@ a.area-stat:hover {
   align-items: center;
   gap: 12px;
   margin-top: 12px;
+}
+
+.notify-turn-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
 }
 
 .notify-devices {

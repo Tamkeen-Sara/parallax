@@ -212,6 +212,14 @@ class AgentConfig(BaseModel):
     vlm_base_url: Optional[str] = Field(default=None, description="OpenAI-compatible endpoint serving Qwen3-VL-2B")
     vlm_model: str = "Qwen/Qwen3-VL-2B-Instruct"
     llm_timeout_s: float = Field(default=90.0, description="Seconds to wait for one answer from the reasoning model. A 4B model on a CPU needs several minutes for a long prompt")
+    ablation: str = Field(
+        default="none",
+        description=(
+            "none | no_abstention | no_board. An evaluation switch for the agent case suite, never for a live site: "
+            "no_abstention removes 'insufficient' from the verdicts and keeps an unsupported verdict; no_board hides the "
+            "evidence board from the model, which then sees raw tool output, and the citation guardrail cannot apply"
+        ),
+    )
     max_rounds: int = 8
     max_seconds: float = 60.0
     max_cost_usd: float = 0.05
@@ -420,6 +428,10 @@ class AlertsConfig(BaseModel):
     )
     fcm_project_id: str = Field(default="", description="Firebase project id; empty disables push")
     fcm_credentials_file: Optional[str] = Field(default=None, description="Firebase service account JSON. Never committed")
+    web_base_url: str = Field(
+        default="",
+        description="Public HTTPS address of the web app, such as the tunnel; a push opens the alert there. FCM accepts only an HTTPS link, so with none the push has no link",
+    )
     movement_track_ttl_s: float = 10.0
     health_check_every_s: float = 1.0
     watchlist_max_days: int = Field(default=90, ge=1, le=365, description="Longest an operator may put an identity on the watchlist before it must be renewed")

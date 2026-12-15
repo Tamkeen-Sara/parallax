@@ -617,3 +617,47 @@ A web test failed only now and then, and the cause was real: for a moment after 
 ## 2026-12-15 12:24 (PKT): P4 retraining loop measured on 150 reviewed site A pairs
 
 All 150 identity pairs of site A were reviewed by a person, so the loop could finally be closed. On the 79 pairs the reviewer called same or different, Module 2's shipped thresholds were wrong on 47 percent, mostly by calling strangers the same person; thresholds refitted on one half and tested on the other cut that to 8 percent, at the cost of abstaining on almost half the pairs. The refitted thresholds are reported but not applied to the site, which stays a team decision.
+
+## 2026-12-15 (PKT): Decisions recorded: Kaggle for campus batch jobs, ethics, licences, second institution
+
+Dr. Fraz agreed that batch jobs on campus footage may run on Kaggle in private datasets deleted after use; CLAUDE.md rule 3 now says so, while the live platform and agent still refuse outside model hosts on campus sites. The ethics approval covers faces, the face channel, photo search and annotation. The project is not being promoted to a product for now, so research licences are acceptable. The second institution is the generalisation test set, labelled after the mid defense with the semi-automatic and automatic pipeline. Ground truth release v1 is frozen in January 2027, and global identity linking starts on D001 and D006.
+
+## 2026-12-15 21:45 (PKT): P3 decision accepted and P4 thresholds applied to site A with their trade-off curve
+
+The team accepted the P3 decision, so the travel time error on site A is reported with its count of 3 moves and the travel time hint stays off in Module 2. The thresholds refitted on the 150 reviewed pairs are now Module 2's thresholds on site A, and the P4 result shows how wrong identities trade against abstentions over ten costs of a wrong identity, each point scored on pairs it was not fitted on, so the committee sees a curve with the chosen point and its interval rather than a single number. The Results page now draws such a curve above its table.
+
+## 2026-12-15 22:37 (PKT): Agent ablations for the case suite
+
+The agent case suite has to show what abstention and the evidence board each add, so the agent can now run in two ablated modes for evaluation only: one where "insufficient" is not offered and an unsupported verdict is kept, and one where the model never sees the evidence board and reads the raw tool output instead. The mode is written into the log with each case, so a replay always reruns a case under the mode it was decided in, and a live site always runs the normal mode.
+
+## 2026-12-15 22:40 (PKT): Browser push for alerts through Firebase
+
+The server could already send alerts through Firebase, but no browser could register to receive them. The Notifications page now has a "Turn on notifications" button that asks the browser for permission, starts a Firebase service worker, gets the browser's push token and registers it for the signed in person; the Firebase web settings come from a local environment file that git now ignores. Firebase only accepts a web push whose link is a full HTTPS address, so a push now links to the alert through the site's public address and carries no link without one, and a setup script gives every alert kind on a site a rule that pushes to administrators, so the acceptance can raise one alert of each kind.
+
+## 2026-12-16 00:15 (PKT): Celeb-reID's low mAP checked and found to be a real result
+
+The Celeb-reID suite gave the production appearance model Rank-1 0.52 but mAP 0.08, which looked like an evaluation bug. Both appearance models were scored with the suite's own code on the same split: the clothing change model, which was trained on Celeb-reID, reproduced its training record of 0.66 and 0.28 exactly, and the split itself checked out, so the protocol is right. The production model simply never saw Celeb-reID, and with a median of 38 true matches per query, mostly in other clothes, one same outfit hit lifts Rank-1 while mAP stays low; the suite keeps failing honestly.
+
+## 2026-12-16 02:16 (PKT): Prometheus and Grafana for the live pipeline
+
+The metrics page put camera names inside metric names, carried no model versions and needed a signed in operator, which Prometheus cannot be. It now gives labelled samples per site, camera and pipeline stage, the tier counts, the escalation rate, Module 2's thresholds and an info metric naming every model version, and Prometheus reaches it with a scrape token kept in a git ignored file. Docker compose gains Prometheus and Grafana on this machine only, with a provisioned dashboard for frame rate, latency per stage, tiers, escalation and model versions.
+
+## 2026-12-16 02:16 (PKT): Tool to run a site's agent cases again on an intact log
+
+Site A's replay score was held at one half because two of its cases sit in an archived log after the point where it broke. A script now opens each case of a site again with the local model, writing to the current intact chain, keeps the old case document under its own kind, and marks a replaced case so the orchestrator suite counts it as superseded instead of scoring it. The archived log is untouched, and its break detection stays covered by the event log tests.
+
+## 2026-12-16 02:16 (PKT): Pilot scoring against the first ground truth clips
+
+The first two dense ground truth clips could not yet be used to measure the pipeline. A scoring script runs the campus detector and tracker on every frame of each 30 second clip, which lines up one to one with the annotated frames, and reports precision and recall by visibility and for the back rows, identity consistency within the clip, agreement of the attribute model and the colour naming with the annotated attire, and a split by derived coverage level, where a level with fewer than five people is reported as insufficient.
+
+## 2026-12-16 02:21 (PKT): V-JEPA campus normality script for the lab GPU
+
+The V-JEPA work needed a way to run on campus classrooms without uploading footage anywhere. A new script reads the footage drive directly on the lab GPU, samples short clips inside the usable parts of CR1 to CR4 recordings from the training weeks, and keeps only frozen V-JEPA 2 feature vectors, checking that the footage folder is untouched. It then learns what normal looks like for each camera, checks that on a held-back day, and measures how far the held-out room CR5, each left-out room and the later test week sit from that normality.
+
+## 2026-12-16 02:24 (PKT): README brought up to date, with setup with and without Docker
+
+The README still described the October rules and status: no face channel, Kaggle for public data only, and no push or monitoring. It now gives the project status as of the week before the mid defense, the production bundles and how to read the results, and the current rules. Setup is now in two paths, with and without Docker, covering the optional PostgreSQL, local agent model and monitoring services, plus accounts, browser push and the lab workstation.
+
+## 2026-12-16 02:28 (PKT): Agent case suite of 32 cases with a verdict sheet for two people
+
+RQ3 needed one fixed set of agent cases, so that soundness, abstention and replay can be compared across runs. The suite holds the 14 stored events of the two public sites, 14 operator questions written from their stores, and 4 probes that the footage cannot answer: a time before any recording, and a real name, which the platform never holds. A runner plays the cases with the local model in three modes (normal, without abstention, without the evidence board), replays them from the log as the fourth run, and scores them against a blank sheet that two people fill in independently. Suite cases are kept out of the live soundness measure.

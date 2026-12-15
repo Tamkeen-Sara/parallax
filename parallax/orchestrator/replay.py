@@ -39,7 +39,8 @@ def replay_case(ctx, case_id: str, orchestrator=None) -> dict[str, Any]:
     case = orchestrator.run(
         event=event,
         question=opened["payload"].get("question"),
-        replay={"case_id": case_id, "opened_at": opened["ts"], "closed_at": verdict["ts"], "client": ReplayClient(responses), "tool_results": tools},
+        replay={"case_id": case_id, "opened_at": opened["ts"], "closed_at": verdict["ts"], "client": ReplayClient(responses), "tool_results": tools,
+                "ablation": opened["payload"].get("ablation") or "none"},
     )
     original = verdict["payload"]
     same_verdict = (case.verdict.value if case.verdict else None) == original.get("verdict")

@@ -57,3 +57,7 @@ configs/timetable/seecs_*
 
 # TypeScript build cache, rebuilt on every machine.
 /frontend/*.tsbuildinfo
+
+# Frontend environment files hold the Firebase web config and VAPID key; never commit them.
+/frontend/.env.local
+/frontend/.env.*.local

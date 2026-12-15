@@ -1,0 +1,11 @@
+{
+ "tau_accept": 0.8779,
+ "tau_reject": 0.7208,
+ "embedder": "onnx:clip-reid-vitb16-chirla-disjoint@2026.11.10-181557",
+ "source": "scripts/p4_site_a_loop.py finish",
+ "study_id": "s-p4-site-a-1797016880625",
+ "release_id": "lrel-7bc7ec3fed5b52a1",
+ "wrong_cost": 3.0,
+ "reviewed_pairs": 79,
+ "note": "Only the accept and reject thresholds are refitted; the margin, camera normalisation and gait weight come from the bundle."
+}

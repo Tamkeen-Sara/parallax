@@ -563,10 +563,21 @@ export interface TrainedModel {
   licence: Record<string, string>;
 }
 
+/** Columns of a results table to draw as points: x against y, with an optional interval and a marked row. */
+export interface ResultChart {
+  x: string;
+  y: string;
+  /** A column holding "low to high", drawn as a vertical bar on each point. */
+  interval?: string;
+  /** A column whose non-empty value marks the chosen row. */
+  mark?: string;
+}
+
 export interface ResultTable {
   title?: string;
   columns: string[];
   rows: (string | number | null)[][];
+  chart?: ResultChart;
 }
 
 export interface ResultReport {
@@ -1273,6 +1284,7 @@ export const api = {
   saveNotifications: (p: NotifyPreference) =>
     request<NotifyPreference>("/api/alerts/my-notifications", { method: "PUT", body: JSON.stringify(p) }),
   removeDevice: (id: string) => request<{ removed: string }>(`/api/alerts/push-tokens/${enc(id)}`, { method: "DELETE" }),
+  registerPushToken: (token: string, platform = "web") => request<PushDevice>("/api/alerts/push-tokens", json({ token, platform })),
   labelReleases: () => request<{ releases: LabelRelease[] }>("/api/label/releases"),
   labelRelease: (id: string) => request<LabelRelease>(`/api/label/releases/${enc(id)}`),
   labelQuality: () => request<LabelQuality>("/api/label/quality"),

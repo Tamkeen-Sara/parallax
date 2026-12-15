@@ -25,6 +25,7 @@ the date. Do not rely on an unverified row for a product decision.
 | `siglip2`, `siglip2-base-16` | SigLIP 2 base/16 (Google) | base/16 | Apache 2.0 | product | Shared embeddings, search baseline | unverified |
 | `clip-vit-b16`, `clip-vit-b32`, `openai-clip` | OpenAI CLIP ViT-B/16 and ViT-B/32 weights | original | MIT | product | Module 2 appearance backbone, Module 3 search baseline | unverified |
 | `clip-reid` | CLIP-ReID recipe and code (Li et al.) | repository | MIT (verify the code repository) | product | Module 2 appearance training recipe | unverified |
+| `vjepa2`, `facebook/vjepa2-vitl-fpc64-256` | V-JEPA 2 ViT-L video encoder (Meta) | fpc64-256 | MIT for code and weights (verify on the model card) | product | Frozen video features for campus normality and the held-out room gap (`scripts/jepa/vjepa_campus.py`) | unverified |
 | `ultralytics`, `yolo11-pose`, `yolo11m-pose` | Ultralytics YOLO11 pose | 11 | AGPL 3.0 | research | Keypoints behind the Module 1 fall classifier v2 features; not run by the platform | unverified |
 
 ## Module models and training code
@@ -77,8 +78,8 @@ the date. Do not rely on an unverified row for a product decision.
 | `google-auth` | Google Auth Library for Python | 2.20 or later | Apache 2.0 | product | Signs Firebase Cloud Messaging requests for alert push (P1); optional extra `alerts` | unverified |
 | `redis` | Redis | to pin | BSD 3 up to 7.2; RSALv2 or SSPL from 7.4; AGPL 3.0 option from 8.0 | research | Cache and queue; pin 7.2 or use Valkey (BSD 3) for a product build | unverified |
 | `mlflow` | MLflow | current | Apache 2.0 | product | Training run tracking | unverified |
-| `prometheus` | Prometheus | current | Apache 2.0 | product | Metrics | unverified |
-| `grafana` | Grafana | current | AGPL 3.0 | research | Dashboards, run as a separate program for internal use | unverified |
+| `prometheus` | Prometheus | 2.54.1 | Apache 2.0 | product | Metrics | unverified |
+| `grafana` | Grafana OSS | 11.2.0 | AGPL 3.0 | research | Dashboards, run as a separate program for internal use | unverified |
 | `nginx` | Nginx | current | BSD 2 | product | Serves the built web app | unverified |
 | `fastapi` | FastAPI | current | MIT | product | API | unverified |
 | `react`, `vite`, `typescript` | React, Vite and TypeScript | current | MIT, MIT and Apache 2.0 | product | Web app | unverified |

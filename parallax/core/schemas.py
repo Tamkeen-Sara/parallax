@@ -226,6 +226,7 @@ class Case(BaseModel):
     cost_usd: float = 0.0
     model: str = ""
     guardrail_notes: list[str] = Field(default_factory=list)
+    ablation: str = Field(default="none", description="The agent ablation the case ran under (AgentConfig.ablation); none on a live site")
     log_head: Optional[str] = Field(default=None, description="Hash of the last log record of the case")
 
 

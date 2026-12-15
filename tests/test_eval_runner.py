@@ -290,6 +290,18 @@ def test_anomaly_search_and_store_evaluators(env, tmp_path):
     assert out["metrics"]["insufficient_rate"] == pytest.approx(1.0), "the scripted case is not counted"
     assert out["details"]["scripted_cases_excluded"] == 1 and out["metrics"]["cases"] == 1
 
+    # A case run again on an intact log replaces the old one, which is counted but not scored.
+    ctx.store.put("case", "c3", {"case_id": "c3", "verdict": "abnormal", "claims": [], "explanation": [], "model": "qwen3:1.7b",
+                                 "superseded_by": "c4"}, ts=time.time())
+    out = E.orchestrator_soundness(ctx, {"data": {}}, None)
+    assert out["details"]["superseded_cases_excluded"] == 1 and out["metrics"]["cases"] == 1
+
+    # Cases of the agent case suite are scored by that suite, not as live cases.
+    ctx.store.put("case", "c5", {"case_id": "c5", "verdict": "normal", "claims": [], "explanation": [], "model": "qwen3:8b",
+                                 "suite": {"id": "agent-suite-v1", "mode": "no_board", "ref": "S01"}}, ts=time.time())
+    out = E.orchestrator_soundness(ctx, {"data": {}}, None)
+    assert out["details"]["suite_cases_excluded"] == 1 and out["metrics"]["cases"] == 1
+
 
 def test_cli_end_to_end(env, monkeypatch):
     typer = pytest.importorskip("typer")

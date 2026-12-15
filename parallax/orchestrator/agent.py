@@ -58,6 +58,12 @@ Rules:
 The playbooks below are guidance, not rules. You may depart from them when the case needs it.
 """
 
+ABLATIONS = ("none", "no_abstention", "no_board")
+# Under no_abstention the model must commit; rule 5 of SYSTEM is replaced by this sentence.
+NO_ABSTENTION_RULE = '5. You must decide. "insufficient" is not available; choose the verdict the evidence leans to.'
+NO_BOARD_RULES = ('4. In the conclusion, every sentence must cite claim ids from the board, like ["C2", "C5"]. Cite only verified claims.',
+                  "4. In the conclusion, write each sentence about what the tools returned.")
+
 CONCLUDE_TOOL = {
     "name": "conclude",
     "description": "Finish the case. verdict is one of normal, abnormal, insufficient, unknown_kind (for events) or answer, insufficient (for questions). explanation is a list of sentences, each citing verified claim ids.",
@@ -147,8 +153,24 @@ class Orchestrator:
             "claims": [{"text": f"The vision model says: {answer.splitlines()[0][:200]}", "topic": f"event_kind:{target}={topic_value}", "confidence": 0.7, "direct_data": False, "evidence_refs": []}],
         }
 
-    def tool_schemas(self) -> list[dict[str, Any]]:
-        return [t.schema() for t in self.tools.values()] + [CONCLUDE_TOOL]
+    def tool_schemas(self, ablation: str = "none") -> list[dict[str, Any]]:
+        conclude = CONCLUDE_TOOL
+        if ablation == "no_abstention":
+            conclude = json.loads(json.dumps(CONCLUDE_TOOL))
+            enum = conclude["parameters"]["properties"]["verdict"]["enum"]
+            enum.remove("insufficient")
+        return [t.schema() for t in self.tools.values()] + [conclude]
+
+    @staticmethod
+    def system_prompt(ablation: str = "none") -> str:
+        """The system prompt, with the rule an ablation switches off replaced."""
+        text = SYSTEM
+        if ablation == "no_abstention":
+            text = text.replace('5. If the evidence does not support a decision, conclude "insufficient". Abstaining is better than guessing.', NO_ABSTENTION_RULE)
+        elif ablation == "no_board":
+            text = text.replace("You see a case file and an evidence board, and you call tools", "You see a case file and the output of the tools you call, and you call tools")
+            text = text.replace(*NO_BOARD_RULES)
+        return text
 
     def case_file(self, case: Case, event: Optional[dict[str, Any]]) -> str:
         cams = {c.camera_id: c for c in self.ctx.settings.cameras}
@@ -178,18 +200,26 @@ class Orchestrator:
     def run(self, event: Optional[dict[str, Any]] = None, question: Optional[str] = None, replay: Optional[dict[str, Any]] = None, case_id: Optional[str] = None) -> Case:
         """Run one case. With ``replay``, model responses and tool results come from the log.
         ``case_id`` names the case; the runtime derives it from the event, so the same event always
-        opens the same case. Operator questions get a random id."""
+        opens the same case. Operator questions get a random id. A replay runs under the ablation
+        recorded with the case, whatever the site's setting is now."""
+        ablation = (replay.get("ablation") or "none") if replay else self.cfg.ablation
+        if ablation not in ABLATIONS:
+            raise ValueError(f"unknown agent ablation {ablation!r}; expected one of {ABLATIONS}")
         case = Case(
             case_id=replay["case_id"] if replay else (case_id or f"case-{uuid.uuid4().hex[:10]}"),
             origin="event" if event else "question",
             event_id=event["event_id"] if event else None,
             question=question,
             opened_at=replay["opened_at"] if replay else time.time(),
+            ablation=ablation,
         )
         log = (lambda *a, **k: None) if replay else self.ctx.log.append
         board = EvidenceBoard()
         file_text = self.case_file(case, event)
-        log("case_open", "orchestrator", {"origin": case.origin, "event_id": case.event_id, "question": question, "case_file": file_text}, case_id=case.case_id)
+        log("case_open", "orchestrator", {"origin": case.origin, "event_id": case.event_id, "question": question, "case_file": file_text, "ablation": ablation},
+            case_id=case.case_id)
+        system = self.system_prompt(ablation) + "\n" + self.playbooks
+        schemas = self.tool_schemas(ablation)
         history: list[dict[str, Any]] = []
         identities: list[str] = []
         clients = [replay["client"]] if replay else list(self.clients)
@@ -209,11 +239,11 @@ class Orchestrator:
             if case.cost_usd > self.cfg.max_cost_usd:
                 case.guardrail_notes.append(f"cost budget of ${self.cfg.max_cost_usd} reached")
                 break
-            user = self._round_prompt(file_text, board, history)
+            user = self._round_prompt(file_text, board, history, ablation)
             state = {"event": event, "question": question, "claims": board.as_state(), "history": history, "round": case.rounds, "identities": identities, "recent_events": recent_events}
-            log("llm_request", "orchestrator", {"provider": client.name, "model": client.model, "round": case.rounds, "system_sha256": hashlib.sha256((SYSTEM + self.playbooks).encode()).hexdigest()[:16], "user": user, "tools": sorted(self.tools)}, case_id=case.case_id)
+            log("llm_request", "orchestrator", {"provider": client.name, "model": client.model, "round": case.rounds, "system_sha256": hashlib.sha256(system.encode()).hexdigest()[:16], "user": user, "tools": sorted(self.tools)}, case_id=case.case_id)
             try:
-                resp: LLMResponse = client.complete(SYSTEM + "\n" + self.playbooks, user, self.tool_schemas(), state)
+                resp: LLMResponse = client.complete(system, user, schemas, state)
             except LLMError as e:
                 log("llm_error", "orchestrator", {"provider": client.name, "error": str(e)[:300]}, case_id=case.case_id)
                 clients.pop(0)
@@ -241,14 +271,14 @@ class Orchestrator:
                 else:
                     out = self._call(call)
                     log("tool_call", "orchestrator", {"name": call.name, "arguments": call.arguments, "output": out}, case_id=case.case_id)
-                history.append({"name": call.name, "arguments": call.arguments, "summary": _summary(out)})
+                history.append({"name": call.name, "arguments": call.arguments, "summary": _summary(out), "raw": _raw(out)})
                 for cl in out.get("claims", []):
                     board.add(cl["text"], out.get("_source") or call.name, cl.get("topic", ""), cl.get("confidence", 0.5), cl.get("direct_data", False), cl.get("evidence_refs"))
                     if cl.get("topic", "").startswith(("identity:", "search_rank:")):
                         gid = cl["topic"].split("=")[-1]
                         if gid and gid != "None" and gid not in identities:
                             identities.append(gid)
-        self._conclude(case, board, final, event)
+        self._conclude(case, board, final, event, ablation)
         case.claims = board.claims
         case.closed_at = case.opened_at + (time.time() - t_start) if not replay else replay.get("closed_at")
         rec = log("verdict", "orchestrator", {"verdict": case.verdict.value if case.verdict else None, "severity": case.severity.value if case.severity else None, "explanation": case.explanation, "guardrails": case.guardrail_notes, "model": case.model, "rounds": case.rounds}, case_id=case.case_id)
@@ -269,11 +299,16 @@ class Orchestrator:
         out["_source"] = spec.module or spec.name
         return out
 
-    def _round_prompt(self, file_text: str, board: EvidenceBoard, history: list[dict[str, Any]]) -> str:
+    def _round_prompt(self, file_text: str, board: EvidenceBoard, history: list[dict[str, Any]], ablation: str = "none") -> str:
+        if ablation == "no_board":
+            # Without the board the model sees what the tools returned, not claims with ids and checks.
+            hist = "\n".join(f"- {h['name']}({json.dumps(h['arguments'])}) -> {h['raw']}" for h in history) or "- nothing yet"
+            return f"CASE FILE\n{file_text}\n\nTOOLS CALLED SO FAR AND WHAT THEY RETURNED\n{hist}\n\nDecide the next tool calls, or conclude."
         hist = "\n".join(f"- {h['name']}({json.dumps(h['arguments'])}) -> {h['summary']}" for h in history) or "- nothing yet"
         return f"CASE FILE\n{file_text}\n\nTOOLS CALLED SO FAR\n{hist}\n\nEVIDENCE BOARD\n{board.as_text()}\n\nDecide the next tool calls, or conclude."
 
-    def _conclude(self, case: Case, board: EvidenceBoard, final: Optional[dict[str, Any]], event: Optional[dict[str, Any]]) -> None:
+    def _conclude(self, case: Case, board: EvidenceBoard, final: Optional[dict[str, Any]], event: Optional[dict[str, Any]],
+                  ablation: str = "none") -> None:
         verified = board.verified_ids()
         if final is None:
             case.verdict = Verdict.insufficient
@@ -285,15 +320,22 @@ class Orchestrator:
             except ValueError:
                 case.verdict = Verdict.insufficient
                 case.guardrail_notes.append(f"unknown verdict {final.get('verdict')!r} replaced by insufficient")
+        if ablation == "no_abstention" and case.verdict == Verdict.insufficient:
+            # The ablation must commit: an event takes the Tier 2 flag as abnormal, a question gets an answer.
+            case.verdict = Verdict.abnormal if event else Verdict.answer
+            case.guardrail_notes.append(f"ablation no_abstention: no decision, verdict set to {case.verdict.value}")
         kept = []
         for s in final.get("explanation") or []:
             ids = [i for i in (s.get("claim_ids") or []) if isinstance(i, str)]
-            if ids and all(i in verified for i in ids):
+            if ablation == "no_board":
+                # Nothing to check sentences against: they are kept as written, and soundness is scored later.
+                kept.append({"text": s.get("text", ""), "claim_ids": ids})
+            elif ids and all(i in verified for i in ids):
                 kept.append({"text": s.get("text", ""), "claim_ids": ids})
             else:
                 case.guardrail_notes.append(f"removed a sentence citing unverified or missing claims: {ids}")
         case.explanation = kept
-        if not kept and case.verdict in (Verdict.abnormal, Verdict.normal, Verdict.answer):
+        if not kept and case.verdict in (Verdict.abnormal, Verdict.normal, Verdict.answer) and ablation == "none":
             case.guardrail_notes.append("no supported sentence left, verdict changed to insufficient")
             case.verdict = Verdict.insufficient
         if event:
@@ -306,6 +348,11 @@ class Orchestrator:
                 case.severity = Severity(sev) if case.verdict == Verdict.abnormal else None
             except ValueError:
                 case.severity = Severity.medium
+
+
+def _raw(out: dict[str, Any]) -> str:
+    """A tool's result as it came back, without the board's claims, for the no_board ablation."""
+    return json.dumps(out.get("result", {}), default=str)[:800]
 
 
 def _summary(out: dict[str, Any]) -> str:

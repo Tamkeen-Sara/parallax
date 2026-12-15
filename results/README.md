@@ -44,7 +44,7 @@ trained on the same site it is scored on.
 | File | What it holds | Produced by |
 | --- | --- | --- |
 | `annotation_engine.json` | Proposer and judge accuracy per label type against public ground truth; shown in full on Label, Pipeline quality | The annotation engine's evaluation runs; simulated reviews are marked as such inside the file |
-| `p4_retraining_loop_meva_a.json` | P4 and M1 on site A: Module 2's same or different decision on 150 reviewed identity pairs, 79 of them called same or different, before and after a held out refit of its two thresholds; also how often Module 2's person ids agree with the reviewer | `scripts/p4_site_a_loop.py finish`, study `s-p4-site-a-1797016880625`, label release `lrel-7bc7ec3fed5b52a1`, one reviewer (adm01), 15 December 2026 |
+| `p4_retraining_loop_meva_a.json` | P4 and M1 on site A: Module 2's same or different decision on 150 reviewed identity pairs, 79 of them called same or different, before and after a held out refit of its two thresholds, the held out curve of wrong identities against abstentions over ten costs of a wrong identity, and the refit thresholds now applied to site A; also how often Module 2's person ids agree with the reviewer | `scripts/p4_site_a_loop.py finish`, study `s-p4-site-a-1797016880625`, label release `lrel-7bc7ec3fed5b52a1`, one reviewer (adm01), 15 December 2026 |
 
 ## Web app
 
@@ -54,6 +54,25 @@ trained on the same site it is scored on.
 | `ui_audit_chirla_b.json` | A0: the same on site B, 0 findings | `scripts/ui_audit.py --site chirla_b --results`, 13 December 2026 |
 | `frontend_perf.json` | U2a: loading order and 3D frame rate on the development laptop; loading meets the target, 3D runs at 13 to 30 frames per second against a target of 50 | `scripts/frontend_perf.py --site meva_a`, 11 December 2026 |
 
+## Celeb-reID suite: a model result, not a protocol bug
+
+The `reid-retrieval-celebreid` suite fails with Rank-1 0.519 and mAP 0.080 for the production
+appearance model (2026.11.10-181557). This was checked on 16 December 2026 by scoring both appearance
+bundles with the suite's own code on the same official split (2,972 queries, 11,006 gallery images):
+
+| Bundle | Trained on Celeb-reID | Rank-1 | mAP | True matches in the top 10, mean |
+|---|---|---|---|---|
+| 2026.11.10-181557 (production) | no | 0.519 | 0.080 | 1.86 |
+| 2026.10.07-061608 (clothing change) | yes | 0.658 | 0.280 | 4.20 |
+
+The suite reproduces the clothing change bundle's own training record (Rank-1 0.657, mAP 0.280), so the
+evaluation is correct. The protocol was checked as well: no query identity is missing from the gallery,
+the same camera rule removes nothing (Celeb-reID has no camera labels), and only 8 query images also
+appear in the gallery. Each query has a median of 38 true matches, most of them in other clothes, so a
+model that finds one same outfit image first scores Rank-1 while its mAP stays low. The production model
+never saw Celeb-reID in training, and published clothing change results on this split are of the same
+order (Rank-1 51.2, mAP 9.8 for the paper C2 compares with). The suite stays failing honestly.
+
 ## Scope of the site A measures
 
 By the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`), M1's face channel is measured on site B
@@ -61,6 +80,14 @@ By the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`), M1's face channel 
 the wrong identity rate on the P4 reviewed pairs (`p4_retraining_loop_meva_a.json`).
 
 M3's attribute measure is the PA-100K suite, by the same decision. No attribute score is claimed for site A.
+
+P3's transition time error on site A is reported with its count: 3 held out moves, none confirmed by GPS,
+so it is not read as accuracy. The travel time prior stays off in Module 2 (decision of 15 December 2026).
+
+Module 2 on site A uses the accept and reject thresholds refitted on the P4 review
+(`configs/calibration/meva_a_reid_p4.json`, decision of 15 December 2026). The P4 file reports the whole
+trade-off, not one number: on 79 held out pairs the chosen point gives 7.6% wrong identities with 46.8%
+abstention, and the curve shows what a lower or higher cost of a wrong identity would give instead.
 
 A new table is added as one JSON file with `title`, `module`, `description`, `source` (the run that
 produced it), `tables` (each with `columns` and `rows`) and `notes`. In the same commit it gets a row

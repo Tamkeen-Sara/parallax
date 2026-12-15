@@ -228,6 +228,14 @@ def test_a_campus_push_carries_nothing_from_footage(tmp_path):
         assert "image" not in str(m).lower()
 
 
+def test_a_push_links_to_the_alert_only_through_an_https_address(tmp_path):
+    # FCM refuses a web push link that is not absolute HTTPS, so a relative or plain HTTP link is left out.
+    assert "webpush" not in push_message(_ctx(tmp_path / "a"), _alert(), "tok")["message"]
+    assert "webpush" not in push_message(_ctx(tmp_path / "b", web_base_url="http://localhost:8000"), _alert(), "tok")["message"]
+    link = push_message(_ctx(tmp_path / "c", web_base_url="https://example.test/"), _alert(), "tok")["message"]["webpush"]["fcm_options"]["link"]
+    assert link == "https://example.test/monitor/alerts?site=meva_a&alert=al-1"
+
+
 def test_campus_push_is_content_free_and_can_be_turned_off_and_dead_tokens_are_forgotten(tmp_path):
     sent = []
     sender = FcmSender("proj", post=lambda url, body, headers: sent.append(body) or (410 if body["message"]["token"] == "gone" else 200), token=lambda: "t")
