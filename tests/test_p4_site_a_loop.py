@@ -55,3 +55,18 @@ def test_sample_takes_each_stratum_and_never_pairs_two_places_at_once():
             a, b = docs[i], docs[j]
             assert a["camera_id"] != b["camera_id"]
             assert not (min(a["end_ts"], b["end_ts"]) > max(a["start_ts"], b["start_ts"]))
+
+
+def test_the_result_carries_tables_for_the_results_page():
+    side = {"pairs": 10, "wrong": 2, "abstained": 1, "wrong_identity_rate": 0.2, "wrong_identity_ci95": [0.05, 0.5], "abstention_rate": 0.1}
+    result = {"study_id": "s1", "release_id": "r1", "measured_at": "now", "reviewed_labels": {"same": 4, "different": 6, "not_a_person": 2},
+              "not_sure": 3, "pending": 0, "pooled_held_out": {"before": side, "after": {**side, "wrong": 0, "wrong_identity_rate": 0.0}},
+              "module2_person_ids": {"pairs_linked": 3, "linked_but_reviewer_says_different": 1, "pairs_not_linked": 7, "not_linked_but_reviewer_says_same": 2},
+              "notes": ["n"]}
+    out = loop.with_tables(result)
+    assert out["title"] and out["source"].startswith("scripts/p4_site_a_loop.py") and out["notes"] == ["n"]
+    for t in out["tables"]:
+        assert all(len(r) == len(t["columns"]) for r in t["rows"])
+    assert out["tables"][0]["rows"][1][2] == 0
+    # "Not sure" is reported as its own answer, apart from pairs nobody has answered.
+    assert ["not sure", 3] in out["tables"][1]["rows"] and ["not answered yet", 0] in out["tables"][1]["rows"]

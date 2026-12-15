@@ -111,6 +111,34 @@ def fit_thresholds(rows: list[tuple[float, str]], wrong_cost: float = WRONG_COST
     return round(best[2], 4), round(best[3], 4)
 
 
+def with_tables(result: dict[str, Any]) -> dict[str, Any]:
+    """The result with a title, a source and tables, so the Results page can show it."""
+    pooled = result["pooled_held_out"]
+    ids = result["module2_person_ids"]
+    ci = lambda v: f"{v[0]:.3f} to {v[1]:.3f}" if v else ""
+    rate_rows = [[name, pooled[k]["pairs"], pooled[k]["wrong"], pooled[k]["wrong_identity_rate"], ci(pooled[k]["wrong_identity_ci95"]),
+                  pooled[k]["abstained"], pooled[k]["abstention_rate"]]
+                 for k, name in (("before", "Bundle thresholds"), ("after", "Thresholds refitted on the other half"))]
+    answers = [[k.replace("_", " "), v] for k, v in sorted(result["reviewed_labels"].items(), key=lambda kv: -kv[1])]
+    answers += [["not sure", result.get("not_sure", 0)], ["not answered yet", result["pending"]]]
+    return {
+        "title": "P4 retraining loop on site A: reviewed identity pairs",
+        "module": "annotation",
+        "description": "Module 2's same or different decision on reviewed tracklet pairs of site A, before and after refitting its two thresholds on the review.",
+        "source": f"scripts/p4_site_a_loop.py finish, study {result['study_id']}, label release {result['release_id']}, {result['measured_at']}",
+        **result,
+        "tables": [
+            {"title": "Held out decisions on the pairs the reviewer called same or different",
+             "columns": ["Thresholds", "Pairs", "Wrong", "Wrong identity rate", "95% interval", "Abstained", "Abstention rate"], "rows": rate_rows},
+            {"title": "The reviewer's answers", "columns": ["Answer", "Pairs"], "rows": answers},
+            {"title": "Module 2 person ids against the reviewer",
+             "columns": ["Module 2", "Pairs", "Reviewer disagrees"],
+             "rows": [["Same person id", ids["pairs_linked"], ids["linked_but_reviewer_says_different"]],
+                      ["Different person ids", ids["pairs_not_linked"], ids["not_linked_but_reviewer_says_same"]]]},
+        ],
+    }
+
+
 def fold_of(item_id: str) -> int:
     """A fixed half for each item, from a hash of its id, so the split does not depend on order."""
     return int(hashlib.sha256(item_id.encode()).hexdigest(), 16) % 2
@@ -259,11 +287,15 @@ def finish(args: argparse.Namespace) -> int:
     rows: dict[str, tuple[float, str]] = {}
     linked_rows: list[tuple[bool, str]] = []
     labels: dict[str, int] = {}
-    pending = 0
+    pending = not_sure = 0
     for iid in item_ids:
         final, how = final_label_of(ctx, iid)
         if final is None:
-            pending += 1
+            # Answered "Not sure" is a decision to give no label; no answer at all is still pending.
+            if active_reviews(ctx, iid):
+                not_sure += 1
+            else:
+                pending += 1
             continue
         labels[final] = labels.get(final, 0) + 1
         if final not in LABELS:
@@ -297,7 +329,7 @@ def finish(args: argparse.Namespace) -> int:
     result = {
         "site": ctx.settings.site, "study_id": plan["study_id"], "release_id": release["release_id"],
         "model": "Module 2 pairwise appearance decision (reid/appearance thresholds); the network weights are unchanged",
-        "bundle": plan["bundle_thresholds"]["bundle"], "reviewed_labels": labels, "pending": pending,
+        "bundle": plan["bundle_thresholds"]["bundle"], "reviewed_labels": labels, "not_sure": not_sure, "pending": pending,
         "simulated_reviews": simulated, "strata": plan["strata"], "wrong_cost": WRONG_COST,
         "before_thresholds": {"accept": accept, "reject": reject}, "folds": folds,
         "pooled_held_out": {"before": pooled("before"), "after": pooled("after")},
@@ -316,6 +348,7 @@ def finish(args: argparse.Namespace) -> int:
     }
     if simulated:
         result["notes"].insert(0, "SIMULATED reviews: this run tests the loop and is not a result.")
+    result = with_tables(result)
     ctx.store.put("retraining_loop", f"p4-{plan['study_id']}", result, ts=time.time())
     ctx.log.append("annotation.retraining_loop", "annotation_engine", {"study_id": plan["study_id"], "release_id": release["release_id"],
                                                                        "before": result["pooled_held_out"]["before"]["wrong_identity_rate"],

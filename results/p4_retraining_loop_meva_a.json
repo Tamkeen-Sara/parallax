@@ -1,0 +1,246 @@
+{
+ "title": "P4 retraining loop on site A: reviewed identity pairs",
+ "module": "annotation",
+ "description": "Module 2's same or different decision on reviewed tracklet pairs of site A, before and after refitting its two thresholds on the review.",
+ "source": "scripts/p4_site_a_loop.py finish, study s-p4-site-a-1797016880625, label release lrel-7bc7ec3fed5b52a1, 2026-12-15 12:24:05",
+ "site": "meva_a",
+ "study_id": "s-p4-site-a-1797016880625",
+ "release_id": "lrel-7bc7ec3fed5b52a1",
+ "model": "Module 2 pairwise appearance decision (reid/appearance thresholds); the network weights are unchanged",
+ "bundle": "artifacts\\reid\\appearance\\2026.11.10-181557",
+ "reviewed_labels": {
+  "cannot_tell": 33,
+  "different": 61,
+  "same": 18,
+  "not_a_person": 19,
+  "bad_tracklet": 11
+ },
+ "not_sure": 8,
+ "pending": 0,
+ "simulated_reviews": 0,
+ "strata": {
+  "module2_linked_cross_camera": 30,
+  "same_track_continuation": 30,
+  "similarity_q0.5_0.9": 15,
+  "similarity_q0.97_0.99": 15,
+  "similarity_q0.997_0.999": 15,
+  "similarity_q0.999_1": 15,
+  "similarity_q0.99_0.997": 15,
+  "similarity_q0.9_0.97": 15
+ },
+ "wrong_cost": 3.0,
+ "before_thresholds": {
+  "accept": 0.398542,
+  "reject": 0.365539
+ },
+ "folds": [
+  {
+   "fit_on": 44,
+   "tested_on": 35,
+   "refit": {
+    "accept": 0.8598,
+    "reject": 0.4929
+   },
+   "before": {
+    "pairs": 35,
+    "correct": 16,
+    "wrong": 16,
+    "abstained": 3,
+    "false_same": 16,
+    "false_different": 0,
+    "wrong_identity_rate": 0.4571,
+    "wrong_identity_ci95": [
+     0.3047,
+     0.6181
+    ],
+    "false_same_rate_of_different": 0.5926,
+    "abstention_rate": 0.0857
+   },
+   "after": {
+    "pairs": 35,
+    "correct": 11,
+    "wrong": 2,
+    "abstained": 22,
+    "false_same": 1,
+    "false_different": 1,
+    "wrong_identity_rate": 0.0571,
+    "wrong_identity_ci95": [
+     0.0158,
+     0.1861
+    ],
+    "false_same_rate_of_different": 0.037,
+    "abstention_rate": 0.6286
+   }
+  },
+  {
+   "fit_on": 35,
+   "tested_on": 44,
+   "refit": {
+    "accept": 0.8779,
+    "reject": 0.7162
+   },
+   "before": {
+    "pairs": 44,
+    "correct": 23,
+    "wrong": 21,
+    "abstained": 0,
+    "false_same": 21,
+    "false_different": 0,
+    "wrong_identity_rate": 0.4773,
+    "wrong_identity_ci95": [
+     0.3375,
+     0.6206
+    ],
+    "false_same_rate_of_different": 0.6176,
+    "abstention_rate": 0.0
+   },
+   "after": {
+    "pairs": 44,
+    "correct": 25,
+    "wrong": 4,
+    "abstained": 15,
+    "false_same": 0,
+    "false_different": 4,
+    "wrong_identity_rate": 0.0909,
+    "wrong_identity_ci95": [
+     0.0359,
+     0.2116
+    ],
+    "false_same_rate_of_different": 0.0,
+    "abstention_rate": 0.3409
+   }
+  }
+ ],
+ "pooled_held_out": {
+  "before": {
+   "pairs": 79,
+   "wrong": 37,
+   "abstained": 3,
+   "wrong_identity_rate": 0.4684,
+   "wrong_identity_ci95": [
+    0.3624,
+    0.5773
+   ],
+   "abstention_rate": 0.038
+  },
+  "after": {
+   "pairs": 79,
+   "wrong": 6,
+   "abstained": 37,
+   "wrong_identity_rate": 0.0759,
+   "wrong_identity_ci95": [
+    0.0353,
+    0.156
+   ],
+   "abstention_rate": 0.4684
+  }
+ },
+ "refit_on_all": {
+  "accept": 0.8779,
+  "reject": 0.7208
+ },
+ "module2_person_ids": {
+  "pairs_linked": 13,
+  "linked_but_reviewer_says_different": 9,
+  "pairs_not_linked": 66,
+  "not_linked_but_reviewer_says_same": 14
+ },
+ "applied_to_site": false,
+ "notes": [
+  "Held out figures: each half is scored with thresholds fitted on the other half, so no pair is scored by thresholds fitted on it.",
+  "Pairs were sampled by stratum, not at random, so the rates describe this reviewed sample, not all pairs on the site.",
+  "The refitted thresholds are not written into the site file; using them is a team decision."
+ ],
+ "measured_at": "2026-12-15 12:24:05",
+ "tables": [
+  {
+   "title": "Held out decisions on the pairs the reviewer called same or different",
+   "columns": [
+    "Thresholds",
+    "Pairs",
+    "Wrong",
+    "Wrong identity rate",
+    "95% interval",
+    "Abstained",
+    "Abstention rate"
+   ],
+   "rows": [
+    [
+     "Bundle thresholds",
+     79,
+     37,
+     0.4684,
+     "0.362 to 0.577",
+     3,
+     0.038
+    ],
+    [
+     "Thresholds refitted on the other half",
+     79,
+     6,
+     0.0759,
+     "0.035 to 0.156",
+     37,
+     0.4684
+    ]
+   ]
+  },
+  {
+   "title": "The reviewer's answers",
+   "columns": [
+    "Answer",
+    "Pairs"
+   ],
+   "rows": [
+    [
+     "different",
+     61
+    ],
+    [
+     "cannot tell",
+     33
+    ],
+    [
+     "not a person",
+     19
+    ],
+    [
+     "same",
+     18
+    ],
+    [
+     "bad tracklet",
+     11
+    ],
+    [
+     "not sure",
+     8
+    ],
+    [
+     "not answered yet",
+     0
+    ]
+   ]
+  },
+  {
+   "title": "Module 2 person ids against the reviewer",
+   "columns": [
+    "Module 2",
+    "Pairs",
+    "Reviewer disagrees"
+   ],
+   "rows": [
+    [
+     "Same person id",
+     13,
+     9
+    ],
+    [
+     "Different person ids",
+     66,
+     14
+    ]
+   ]
+  }
+ ]
+}
