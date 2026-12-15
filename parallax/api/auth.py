@@ -42,6 +42,7 @@ import secrets
 import smtplib
 import time
 from email.message import EmailMessage
+from pathlib import Path
 from typing import Any, Callable, Optional
 
 ROLES = ("viewer", "operator", "annotator", "adjudicator", "site_admin", "admin")
@@ -480,6 +481,25 @@ ROUTE_ROLES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("/ws", "*", ("operator",)),
     ("/metrics", "*", ("operator",)),
 )
+
+
+def metrics_token_ok(header: Optional[str]) -> bool:
+    """Whether a request carries the scrape token as a bearer token.
+
+    The token is PARALLAX_METRICS_TOKEN, or the first line of the file PARALLAX_METRICS_TOKEN_FILE
+    names (the file Prometheus also reads). With neither set, no token opens /metrics and a signed
+    in operator is still needed.
+    """
+    want = os.environ.get("PARALLAX_METRICS_TOKEN", "")
+    path = os.environ.get("PARALLAX_METRICS_TOKEN_FILE", "")
+    if not want and path:
+        try:
+            want = Path(path).read_text(encoding="utf-8").strip().splitlines()[0].strip()
+        except (OSError, IndexError):
+            want = ""
+    if not want or not header or not header.lower().startswith("bearer "):
+        return False
+    return hmac.compare_digest(header[7:].strip().encode(), want.encode())
 
 
 def allowed_roles(path: str, method: str) -> Optional[tuple[str, ...]]:

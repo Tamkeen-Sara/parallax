@@ -49,12 +49,38 @@ services:
       timeout: 5s
       retries: 10
     profiles: [agent]
+  # Monitoring of the live pipeline: docker compose --profile monitoring up -d, after
+  # python scripts/monitoring_token.py and with the server started with
+  # PARALLAX_METRICS_TOKEN_FILE=runs/monitoring/metrics_token. Prometheus at http://localhost:9090,
+  # Grafana at http://localhost:3001 with the dashboard "Parallax live pipeline". Both listen on this
+  # machine only.
   prometheus:
-    image: prom/prometheus:latest
-    command: ["--config.file=/etc/prometheus/prometheus.yml"]
-    volumes: [./configs/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
-    ports: ["9090:9090"]
+    image: prom/prometheus:v2.54.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./configs/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./runs/monitoring/metrics_token:/etc/prometheus/metrics_token:ro
+      - prometheus:/prometheus
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:9090:9090"]
+    profiles: [monitoring]
+  grafana:
+    image: grafana/grafana-oss:11.2.0
+    depends_on: [prometheus]
+    environment:
+      # Read only dashboards for anyone on this machine; editing needs the admin login below.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/parallax_live.json
+    volumes:
+      - ./configs/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:3001:3000"]
     profiles: [monitoring]
 volumes:
   pgdata:
   ollama:
+  prometheus:
+  grafana:

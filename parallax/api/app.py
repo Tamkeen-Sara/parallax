@@ -143,6 +143,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         roles = auth_mod.allowed_roles(request.url.path, request.method)
         if roles is None:
             return await call_next(request)
+        # Prometheus cannot sign in: it scrapes /metrics with the token from PARALLAX_METRICS_TOKEN.
+        if request.url.path == "/metrics" and auth_mod.metrics_token_ok(request.headers.get("authorization")):
+            return await call_next(request)
         s = auth_mod.session_for(ctx, auth_mod.token_from(request.headers.get("authorization"), request.cookies.get(auth_mod.cookie_name(ctx))))
         if s is None:
             return JSONResponse({"detail": "Sign in first. Your session may have expired."}, status_code=401)
@@ -588,22 +591,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     @app.get("/metrics")
     def prometheus() -> PlainTextResponse:
-        from parallax.pipelines.evaluation import prometheus_text
-        from parallax.pipelines.evaluation.evaluators import compute_live_monitors
+        from parallax.api.metrics import site_metrics_text
 
-        m = rt.live_metrics()
-        flat: dict[str, Any] = {"escalation_rate": m["escalation_rate"], "api_cost_usd": m["api_cost_usd"], "case_queue": m["queue"], "alerts_total": m["alerts"]}
-        for cam, v in m["fps"].items():
-            flat[f"fps_{cam}"] = v
-        for k, v in m["latency_ms"].items():
-            flat[f"latency_ms_{k}"] = v
-        for k, v in m["tier_counts"].items():
-            flat[f"tier_{k}_total"] = v
-        try:
-            flat.update({k: v for k, v in compute_live_monitors(ctx).items() if isinstance(v, (int, float))})
-        except Exception:
-            pass
-        return PlainTextResponse(prometheus_text(flat))
+        return PlainTextResponse(site_metrics_text(ctx, rt), media_type="text/plain; version=0.0.4")
 
     # WebSocket fan-out of the bus.
     @app.websocket("/ws")

@@ -1,6 +1,19 @@
+# Prometheus for the Parallax server (docker compose --profile monitoring up -d). The server runs on
+# the host, so Prometheus reaches it at host.docker.internal. Each site is scraped on its own with
+# ?site=<id>, and every sample also carries a site label. The bearer token is the file
+# runs/monitoring/metrics_token, which the server reads through PARALLAX_METRICS_TOKEN_FILE;
+# scripts/monitoring_token.py writes it. Add a job here when the server gains a live site.
 global:
-  scrape_interval: 5s
+  scrape_interval: 15s
+  evaluation_interval: 15s
 scrape_configs:
-  - job_name: parallax
-    static_configs:
-      - targets: ["parallax:8000"]
+  - job_name: meva_a
+    metrics_path: /metrics
+    params: {site: [meva_a]}
+    authorization: {type: Bearer, credentials_file: /etc/prometheus/metrics_token}
+    static_configs: [{targets: ["host.docker.internal:8000"]}]
+  - job_name: chirla_b
+    metrics_path: /metrics
+    params: {site: [chirla_b]}
+    authorization: {type: Bearer, credentials_file: /etc/prometheus/metrics_token}
+    static_configs: [{targets: ["host.docker.internal:8000"]}]

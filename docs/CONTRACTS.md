@@ -127,7 +127,7 @@ regression_tolerance: 0.01
 | `GET /api/analysis/attire?limit=` (administrators only) | `{interval_minutes, limit_note, reports: [analysis_report]}` newest first |
 | `GET /api/log/verify` | `{ok, records, broken_at}` |
 | `GET /api/metrics/live` | `{fps, frames, tier_counts, escalation_rate, latency_ms, api_cost_usd, queue, dropped, mode}`; `dropped` counts frames skipped in realtime mode and is always 0 in replay mode |
-| `GET /metrics` | Prometheus text format |
+| `GET /metrics` | Prometheus text format for one site (`?site=<id>`): `parallax_up`, `parallax_camera_fps{camera}`, `parallax_camera_frames_total{camera}`, `parallax_stage_latency_ms{stage}`, `parallax_tier_total{tier}`, `parallax_escalation_rate`, `parallax_case_queue`, `parallax_cases_total`, `parallax_alerts_total`, `parallax_reid_threshold{which}`, `parallax_reid_identities`, `parallax_model_info{module,component,name,version,licence,source}` (always 1) and `parallax_monitor{name}`, each with a `site` label. Opens to an operator session or to the bearer token of `PARALLAX_METRICS_TOKEN` or `PARALLAX_METRICS_TOKEN_FILE` |
 
 ### Sites and roles
 

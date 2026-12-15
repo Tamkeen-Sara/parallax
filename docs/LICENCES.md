@@ -77,8 +77,8 @@ the date. Do not rely on an unverified row for a product decision.
 | `google-auth` | Google Auth Library for Python | 2.20 or later | Apache 2.0 | product | Signs Firebase Cloud Messaging requests for alert push (P1); optional extra `alerts` | unverified |
 | `redis` | Redis | to pin | BSD 3 up to 7.2; RSALv2 or SSPL from 7.4; AGPL 3.0 option from 8.0 | research | Cache and queue; pin 7.2 or use Valkey (BSD 3) for a product build | unverified |
 | `mlflow` | MLflow | current | Apache 2.0 | product | Training run tracking | unverified |
-| `prometheus` | Prometheus | current | Apache 2.0 | product | Metrics | unverified |
-| `grafana` | Grafana | current | AGPL 3.0 | research | Dashboards, run as a separate program for internal use | unverified |
+| `prometheus` | Prometheus | 2.54.1 | Apache 2.0 | product | Metrics | unverified |
+| `grafana` | Grafana OSS | 11.2.0 | AGPL 3.0 | research | Dashboards, run as a separate program for internal use | unverified |
 | `nginx` | Nginx | current | BSD 2 | product | Serves the built web app | unverified |
 | `fastapi` | FastAPI | current | MIT | product | API | unverified |
 | `react`, `vite`, `typescript` | React, Vite and TypeScript | current | MIT, MIT and Apache 2.0 | product | Web app | unverified |

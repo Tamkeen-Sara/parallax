@@ -637,3 +637,7 @@ The server could already send alerts through Firebase, but no browser could regi
 ## 2026-12-16 00:15 (PKT): Celeb-reID's low mAP checked and found to be a real result
 
 The Celeb-reID suite gave the production appearance model Rank-1 0.52 but mAP 0.08, which looked like an evaluation bug. Both appearance models were scored with the suite's own code on the same split: the clothing change model, which was trained on Celeb-reID, reproduced its training record of 0.66 and 0.28 exactly, and the split itself checked out, so the protocol is right. The production model simply never saw Celeb-reID, and with a median of 38 true matches per query, mostly in other clothes, one same outfit hit lifts Rank-1 while mAP stays low; the suite keeps failing honestly.
+
+## 2026-12-16 02:16 (PKT): Prometheus and Grafana for the live pipeline
+
+The metrics page put camera names inside metric names, carried no model versions and needed a signed in operator, which Prometheus cannot be. It now gives labelled samples per site, camera and pipeline stage, the tier counts, the escalation rate, Module 2's thresholds and an info metric naming every model version, and Prometheus reaches it with a scrape token kept in a git ignored file. Docker compose gains Prometheus and Grafana on this machine only, with a provisioned dashboard for frame rate, latency per stage, tiers, escalation and model versions.

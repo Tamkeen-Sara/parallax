@@ -135,7 +135,17 @@ tests include exactly this case.
 
 `compute_live_monitors(ctx, since_ts)` in `evaluators.py` returns the label-free monitors, and
 `prometheus_text(metrics)` in `prometheus.py` renders any dict of numbers in the Prometheus text
-format for `GET /metrics`, without the prometheus_client dependency.
+format, without the prometheus_client dependency. `GET /metrics` itself is written by
+`parallax/api/metrics.py`, with site, camera and stage labels and a model version info metric.
+
+Monitoring stack: `python scripts/monitoring_token.py`, start the server with
+`PARALLAX_METRICS_TOKEN_FILE=runs/monitoring/metrics_token`, then
+`docker compose --profile monitoring up -d`. Prometheus (http://localhost:9090) scrapes each site
+every 15 seconds and keeps 15 days; Grafana (http://localhost:3001) opens on the dashboard
+"Parallax live pipeline": frame rate per camera, latency per stage and per frame, events per tier,
+escalation rate, alerts and agent cases, Module 2 thresholds, live monitors and a table of model
+versions. Both listen on this machine only. Grafana is AGPL and runs as a separate program
+(`docs/LICENCES.md`).
 
 ## Running on a schedule or in GitHub Actions
 

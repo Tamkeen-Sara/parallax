@@ -1,0 +1,556 @@
+{
+ "uid": "parallax-live",
+ "title": "Parallax live pipeline",
+ "tags": [
+  "parallax"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 1,
+ "refresh": "30s",
+ "time": {
+  "from": "now-3h",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "site",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "parallax-prometheus"
+    },
+    "query": "label_values(parallax_up, site)",
+    "refresh": 2,
+    "includeAll": true,
+    "multi": true,
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "stat",
+   "title": "Pipeline running",
+   "description": "1 while the site's live pipeline runs.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "none"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_up{site=~\"$site\"}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "stat",
+   "title": "Escalation rate",
+   "description": "Escalated events divided by tier 1 events.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "none"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_escalation_rate{site=~\"$site\"}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "stat",
+   "title": "Cases waiting for the agent",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "none"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_case_queue{site=~\"$site\"}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "stat",
+   "title": "Person ids held by Module 2",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "none"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_reid_identities{site=~\"$site\"}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Frame rate per camera",
+   "description": "Frames processed per second, smoothed.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "fps"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_camera_fps{site=~\"$site\"}",
+     "legendFormat": "{{site}} {{camera}}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Latency per stage",
+   "description": "Smoothed latency of one frame per stage.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_stage_latency_ms{site=~\"$site\",stage!=\"total\"}",
+     "legendFormat": "{{site}} {{stage}}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Latency of a whole frame",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_stage_latency_ms{site=~\"$site\",stage=\"total\"}",
+     "legendFormat": "{{site}}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Events per tier (per minute)",
+   "description": "Tier 1 flags, escalations to tier 2 and cases closed by the agent (tier 3), per minute over five minutes.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "60 * rate(parallax_tier_total{site=~\"$site\"}[5m])",
+     "legendFormat": "{{site}} {{tier}}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Escalation rate over time",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_escalation_rate{site=~\"$site\"}",
+     "legendFormat": "{{site}}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Alerts and agent cases",
+   "description": "Raised in the last fifteen minutes.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "increase(parallax_alerts_total{site=~\"$site\"}[15m])",
+     "legendFormat": "{{site}} alerts",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "increase(parallax_cases_total{site=~\"$site\"}[15m])",
+     "legendFormat": "{{site}} agent cases",
+     "refId": "B"
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Model versions",
+   "description": "What each module runs: the registry's production versions, what the running modules loaded and the agent model.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 24,
+    "h": 9
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_model_info{site=~\"$site\"}",
+     "format": "table",
+     "instant": true,
+     "refId": "A"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "Value": true,
+       "__name__": true,
+       "instance": true,
+       "job": true
+      },
+      "indexByName": {
+       "site": 0,
+       "module": 1,
+       "component": 2,
+       "name": 3,
+       "version": 4,
+       "licence": 5,
+       "source": 6
+      }
+     }
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Module 2 thresholds",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 37,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_reid_threshold{site=~\"$site\"}",
+     "legendFormat": "{{site}} {{which}}",
+     "refId": "A"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Live quality monitors",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "parallax-prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 37,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "parallax-prometheus"
+     },
+     "expr": "parallax_monitor{site=~\"$site\"}",
+     "legendFormat": "{{site}} {{name}}",
+     "refId": "A"
+    }
+   ]
+  }
+ ]
+}
