@@ -496,6 +496,9 @@ def orchestrator_soundness(ctx: Any, suite: dict[str, Any], bundle_dir: Optional
         raise SkipSuite("no case documents in the store; run the live demo or ask the orchestrator a question first")
     # Cases closed by the scripted planner are not the reasoning agent and are never results
     # (CLAUDE.md rule 6), so they are left out and counted.
+    # A case run again on an intact log (scripts/rerun_site_cases.py) replaces the old one, which is counted, not scored.
+    superseded = [c for c in cases if c.get("superseded_by")]
+    cases = [c for c in cases if not c.get("superseded_by")]
     scripted = [c for c in cases if c.get("model") == SCRIPTED_MODEL]
     cases = [c for c in cases if c.get("model") != SCRIPTED_MODEL]
     if not cases:
@@ -509,7 +512,8 @@ def orchestrator_soundness(ctx: Any, suite: dict[str, Any], bundle_dir: Optional
         "cases": len(cases),
     }
     details: dict[str, Any] = {**{k: v for k, v in sound.items() if k != "evidential_soundness"}, "closed_cases": len(closed),
-                               "scripted_cases_excluded": len(scripted)}
+                               "scripted_cases_excluded": len(scripted),
+                               "superseded_cases_excluded": len(superseded)}
     try:
         from parallax.orchestrator.replay import replay_case  # written by the orchestrator owner
     except ImportError as e:

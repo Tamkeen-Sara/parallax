@@ -641,3 +641,7 @@ The Celeb-reID suite gave the production appearance model Rank-1 0.52 but mAP 0.
 ## 2026-12-16 02:16 (PKT): Prometheus and Grafana for the live pipeline
 
 The metrics page put camera names inside metric names, carried no model versions and needed a signed in operator, which Prometheus cannot be. It now gives labelled samples per site, camera and pipeline stage, the tier counts, the escalation rate, Module 2's thresholds and an info metric naming every model version, and Prometheus reaches it with a scrape token kept in a git ignored file. Docker compose gains Prometheus and Grafana on this machine only, with a provisioned dashboard for frame rate, latency per stage, tiers, escalation and model versions.
+
+## 2026-12-16 02:16 (PKT): Tool to run a site's agent cases again on an intact log
+
+Site A's replay score was held at one half because two of its cases sit in an archived log after the point where it broke. A script now opens each case of a site again with the local model, writing to the current intact chain, keeps the old case document under its own kind, and marks a replaced case so the orchestrator suite counts it as superseded instead of scoring it. The archived log is untouched, and its break detection stays covered by the event log tests.
