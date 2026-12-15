@@ -661,3 +661,7 @@ The README still described the October rules and status: no face channel, Kaggle
 ## 2026-12-16 02:28 (PKT): Agent case suite of 32 cases with a verdict sheet for two people
 
 RQ3 needed one fixed set of agent cases, so that soundness, abstention and replay can be compared across runs. The suite holds the 14 stored events of the two public sites, 14 operator questions written from their stores, and 4 probes that the footage cannot answer: a time before any recording, and a real name, which the platform never holds. A runner plays the cases with the local model in three modes (normal, without abstention, without the evidence board), replays them from the log as the fourth run, and scores them against a blank sheet that two people fill in independently. Suite cases are kept out of the live soundness measure.
+
+## 2026-12-16 02:55 (PKT): Pilot scoring of the pipeline on ground truth clips D001 and D006
+
+The first two annotated SEECS clips were scored against what the pipeline sees, to learn where it fails before the full ground truth is frozen. Detection finds about 78 to 83 percent of visible people but only 10 to 48 percent of mostly hidden ones and far fewer in the back row, and identity within a clip breaks often (IDF1 0.45 to 0.52), so crowded classrooms are the main weakness. Coverage levels open and partial are reported separately, the full level has one person and is marked insufficient, and carried items and hats agree well with the annotation while colour naming does not.

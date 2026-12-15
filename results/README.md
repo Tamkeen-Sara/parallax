@@ -39,6 +39,12 @@ trained on the same site it is scored on.
 | `agent_chirla_b.json` | C10: the local reasoning model (Qwen3-8B) on CHIRLA site B cases, one run: soundness, abstention, replay | Kaggle kernel `sanakhitran/site-replay-chirla-b-agent` (commit `164a27e`) |
 | `agent_campus.json` | The agent and an end to end run on the public demo site `campus` | `runs/campus_check/report.json` |
 
+## Ground truth pilot
+
+| File | What it holds | Produced by |
+| --- | --- | --- |
+| `gt_pilot_d001_d006.json` | The pipeline against the first two SEECS ground truth clips (D001 and D006, 30 seconds each, 91 people): detection precision and recall by visibility and by row, identity within the clip (IDF1, switches, fragments), recall by derived coverage level (open, partial; the full level has one person and is reported as insufficient), and attribute agreement per person | `scripts/gt/pilot_score.py` on the lab laptop, 16 December 2026; campus perception, 5 frames a second, no pose |
+
 ## Annotation
 
 | File | What it holds | Produced by |
