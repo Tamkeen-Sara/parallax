@@ -645,3 +645,7 @@ The metrics page put camera names inside metric names, carried no model versions
 ## 2026-12-16 02:16 (PKT): Tool to run a site's agent cases again on an intact log
 
 Site A's replay score was held at one half because two of its cases sit in an archived log after the point where it broke. A script now opens each case of a site again with the local model, writing to the current intact chain, keeps the old case document under its own kind, and marks a replaced case so the orchestrator suite counts it as superseded instead of scoring it. The archived log is untouched, and its break detection stays covered by the event log tests.
+
+## 2026-12-16 02:16 (PKT): Pilot scoring against the first ground truth clips
+
+The first two dense ground truth clips could not yet be used to measure the pipeline. A scoring script runs the campus detector and tracker on every frame of each 30 second clip, which lines up one to one with the annotated frames, and reports precision and recall by visibility and for the back rows, identity consistency within the clip, agreement of the attribute model and the colour naming with the annotated attire, and a split by derived coverage level, where a level with fewer than five people is reported as insufficient.
