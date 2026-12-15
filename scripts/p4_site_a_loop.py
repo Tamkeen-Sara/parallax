@@ -22,7 +22,8 @@ shows, and to ``results/p4_retraining_loop_meva_a.json``.
 
 What is refitted is a pair of thresholds on the stored tracklet vectors, not the network weights:
 150 pairs cannot retrain a network, but they can recalibrate its decision for a new site. The
-refitted thresholds are reported, not written into the site file; applying them is a team choice.
+thresholds refitted on all pairs are applied to the site only when ``--calibration-out`` is given, and the
+result always carries the trade-off curve of wrong identities against abstentions behind that choice.
 Simulated reviews are refused unless ``--allow-simulated`` is given, and then the result says so.
 """
 
@@ -48,6 +49,9 @@ log = logging.getLogger("parallax.p4_loop")
 TASK = "identity_pair"
 LABELS = ("same", "different")
 WRONG_COST = 3.0  # a wrong identity costs three abstentions: a person can resolve an abstention, not a silent error
+# The trade-off curve refits the thresholds at each of these costs. A low cost buys fewer abstentions
+# with more wrong identities; a high cost the other way round. WRONG_COST is the chosen point.
+COST_SWEEP = (0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0)
 
 
 def decide(sim: float, accept: float, reject: float) -> str:
@@ -111,6 +115,36 @@ def fit_thresholds(rows: list[tuple[float, str]], wrong_cost: float = WRONG_COST
     return round(best[2], 4), round(best[3], 4)
 
 
+def held_out(rows: dict[str, tuple[float, str]], wrong_cost: float) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Two folds: thresholds fitted at ``wrong_cost`` on one half and scored on the other, then pooled."""
+    folds = []
+    for k in (0, 1):
+        fit = [v for iid, v in rows.items() if fold_of(iid) == k]
+        test = [v for iid, v in rows.items() if fold_of(iid) != k]
+        acc, rej = fit_thresholds(fit, wrong_cost)
+        folds.append({"fit_on": len(fit), "tested_on": len(test), "refit": {"accept": acc, "reject": rej}, "after": tally(test, acc, rej)})
+    n = sum(f["after"]["pairs"] for f in folds)
+    w = sum(f["after"]["wrong"] for f in folds)
+    ab = sum(f["after"]["abstained"] for f in folds)
+    return folds, {"pairs": n, "wrong": w, "abstained": ab, "wrong_identity_rate": round(w / n, 4) if n else None,
+                   "wrong_identity_ci95": wilson(w, n), "abstention_rate": round(ab / n, 4) if n else None}
+
+
+def tradeoff_curve(rows: dict[str, tuple[float, str]], costs: tuple[float, ...] = COST_SWEEP) -> list[dict[str, Any]]:
+    """Held out wrong identity rate against abstention rate as the cost of a wrong identity grows.
+
+    Every point is scored on pairs its thresholds were not fitted on, so the curve shows what a
+    choice of cost would deliver on new pairs, with the uncertainty of a small sample.
+    """
+    out = []
+    for c in costs:
+        folds, pooled = held_out(rows, c)
+        out.append({"wrong_cost": c, **pooled, "fold_thresholds": [f["refit"] for f in folds],
+                    "thresholds_on_all": dict(zip(("accept", "reject"), fit_thresholds(list(rows.values()), c))),
+                    "chosen": c == WRONG_COST})
+    return out
+
+
 def with_tables(result: dict[str, Any]) -> dict[str, Any]:
     """The result with a title, a source and tables, so the Results page can show it."""
     pooled = result["pooled_held_out"]
@@ -130,6 +164,13 @@ def with_tables(result: dict[str, Any]) -> dict[str, Any]:
         "tables": [
             {"title": "Held out decisions on the pairs the reviewer called same or different",
              "columns": ["Thresholds", "Pairs", "Wrong", "Wrong identity rate", "95% interval", "Abstained", "Abstention rate"], "rows": rate_rows},
+            {"title": "Wrong identities against abstentions as the cost of a wrong identity changes (held out)",
+             "columns": ["Cost of a wrong identity", "Pairs", "Wrong identity rate", "95% interval", "Abstention rate",
+                         "Accept on all pairs", "Reject on all pairs", "Chosen"],
+             "rows": [[p["wrong_cost"], p["pairs"], p["wrong_identity_rate"], ci(p["wrong_identity_ci95"]), p["abstention_rate"],
+                       p["thresholds_on_all"]["accept"], p["thresholds_on_all"]["reject"], "yes" if p["chosen"] else ""]
+                      for p in result.get("tradeoff_curve", [])],
+             "chart": {"x": "Abstention rate", "y": "Wrong identity rate", "interval": "95% interval", "mark": "Chosen"}},
             {"title": "The reviewer's answers", "columns": ["Answer", "Pairs"], "rows": answers},
             {"title": "Module 2 person ids against the reviewer",
              "columns": ["Module 2", "Pairs", "Reviewer disagrees"],
@@ -137,6 +178,21 @@ def with_tables(result: dict[str, Any]) -> dict[str, Any]:
                       ["Different person ids", ids["pairs_not_linked"], ids["not_linked_but_reviewer_says_same"]]]},
         ],
     }
+
+
+def write_site_calibration(path: Path, result: dict[str, Any], bundle: Path) -> None:
+    """Module 2's site calibration with the refitted thresholds, bound to the bundle they were fitted for."""
+    manifest = json.loads((bundle / "manifest.json").read_text())
+    cal = {**result["refit_on_all"]}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "tau_accept": cal["accept"], "tau_reject": cal["reject"],
+        "embedder": f"onnx:{manifest.get('name')}@{manifest.get('version')}",
+        "source": "scripts/p4_site_a_loop.py finish",
+        "study_id": result["study_id"], "release_id": result["release_id"], "wrong_cost": result["wrong_cost"],
+        "reviewed_pairs": result["pooled_held_out"]["after"]["pairs"],
+        "note": "Only the accept and reject thresholds are refitted; the margin, camera normalisation and gait weight come from the bundle.",
+    }, indent=1) + "\n")
 
 
 def fold_of(item_id: str) -> int:
@@ -338,16 +394,27 @@ def finish(args: argparse.Namespace) -> int:
             "pairs_linked": len(m2_same), "linked_but_reviewer_says_different": sum(g == "different" for g in m2_same),
             "pairs_not_linked": len(m2_diff), "not_linked_but_reviewer_says_same": sum(g == "same" for g in m2_diff),
         },
+        "tradeoff_curve": tradeoff_curve(rows),
         "applied_to_site": False,
         "notes": [
             "Held out figures: each half is scored with thresholds fitted on the other half, so no pair is scored by thresholds fitted on it.",
             "Pairs were sampled by stratum, not at random, so the rates describe this reviewed sample, not all pairs on the site.",
-            "The refitted thresholds are not written into the site file; using them is a team decision.",
+            "The trade-off curve refits the thresholds at each cost of a wrong identity; the chosen point uses a cost of "
+            f"{WRONG_COST:g} abstentions, because an abstained pair goes to the agent or a person while a wrong identity goes unnoticed.",
+            "The thresholds fitted on the two halves differ, most of all the reject threshold, so the chosen point is uncertain; read it with its interval.",
         ],
         "measured_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     if simulated:
         result["notes"].insert(0, "SIMULATED reviews: this run tests the loop and is not a result.")
+    same_as_applied = [p["wrong_cost"] for p in result["tradeoff_curve"] if p["thresholds_on_all"] == result["refit_on_all"]]
+    result["notes"].append("Fitted on all reviewed pairs, the costs " + ", ".join(f"{c:g}" for c in same_as_applied)
+                           + " give the same thresholds as the chosen cost, so the applied thresholds stand for that whole stretch of the curve.")
+    if args.calibration_out and not simulated:
+        result["applied_to_site"] = True
+        result["site_calibration"] = args.calibration_out.resolve().relative_to(ROOT.resolve()).as_posix()
+        write_site_calibration(args.calibration_out, result, Path(plan["bundle_thresholds"]["bundle"]))
+        result["notes"].append(f"The thresholds refitted on all reviewed pairs are applied to the site through {result['site_calibration']} (team decision of 15 December 2026).")
     result = with_tables(result)
     ctx.store.put("retraining_loop", f"p4-{plan['study_id']}", result, ts=time.time())
     ctx.log.append("annotation.retraining_loop", "annotation_engine", {"study_id": plan["study_id"], "release_id": release["release_id"],
@@ -377,6 +444,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     f = sub.choices["finish"]
     f.add_argument("--out", type=Path, default=ROOT / "results/p4_retraining_loop_meva_a.json")
     f.add_argument("--allow-simulated", action="store_true")
+    f.add_argument("--calibration-out", type=Path, default=None,
+                   help="Write the thresholds refitted on all pairs as this site calibration file, which applies them to the site")
     args = ap.parse_args(argv)
     args.work.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")

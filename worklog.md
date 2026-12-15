@@ -621,3 +621,7 @@ All 150 identity pairs of site A were reviewed by a person, so the loop could fi
 ## 2026-12-15 (PKT): Decisions recorded: Kaggle for campus batch jobs, ethics, licences, second institution
 
 Dr. Fraz agreed that batch jobs on campus footage may run on Kaggle in private datasets deleted after use; CLAUDE.md rule 3 now says so, while the live platform and agent still refuse outside model hosts on campus sites. The ethics approval covers faces, the face channel, photo search and annotation. The project is not being promoted to a product for now, so research licences are acceptable. The second institution is the generalisation test set, labelled after the mid defense with the semi-automatic and automatic pipeline. Ground truth release v1 is frozen in January 2027, and global identity linking starts on D001 and D006.
+
+## 2026-12-15 21:45 (PKT): P3 decision accepted and P4 thresholds applied to site A with their trade-off curve
+
+The team accepted the P3 decision, so the travel time error on site A is reported with its count of 3 moves and the travel time hint stays off in Module 2. The thresholds refitted on the 150 reviewed pairs are now Module 2's thresholds on site A, and the P4 result shows how wrong identities trade against abstentions over ten costs of a wrong identity, each point scored on pairs it was not fitted on, so the committee sees a curve with the chosen point and its interval rather than a single number. The Results page now draws such a curve above its table.

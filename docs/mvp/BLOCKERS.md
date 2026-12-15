@@ -3,10 +3,10 @@
 Each entry is something in `PHASE_A_SPEC.md` that cannot be done exactly as written, what was done
 instead, and the decision that is still open. Newest first.
 
-## Module tasks on site A (proposed 12 December 2026, M1 and M3 accepted 13 December 2026)
+## Module tasks on site A (proposed 12 December 2026, M1 and M3 accepted 13 December 2026, P3 accepted 15 December 2026)
 
 Team decision of 13 December 2026, given by Tamkeen Sara as team leader: the M1 and M3 decisions below are
-accepted. P3 is still proposed.
+accepted. Team decision of 15 December 2026: the P3 decision is accepted.
 
 ### M1: identity truth per clip on site A
 
@@ -36,7 +36,7 @@ Transition time error is now measured (`results/trajectory_meva_a.json`), but si
 holds only 3 moves between modelled cameras and none is confirmed by GPS, so the number cannot be
 read as accuracy.
 
-Proposed decision: report the measure with its count and keep the feasibility prior off in M1 (its file,
+Decision (accepted 15 December 2026): report the measure with its count (3 moves) and keep the feasibility prior off in M1 (its file,
 `data/meva_a/transitions.json`, is not written, so Module 2 runs without it today) until a
 site has enough confirmed moves.
 

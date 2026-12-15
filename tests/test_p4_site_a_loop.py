@@ -69,4 +69,44 @@ def test_the_result_carries_tables_for_the_results_page():
         assert all(len(r) == len(t["columns"]) for r in t["rows"])
     assert out["tables"][0]["rows"][1][2] == 0
     # "Not sure" is reported as its own answer, apart from pairs nobody has answered.
-    assert ["not sure", 3] in out["tables"][1]["rows"] and ["not answered yet", 0] in out["tables"][1]["rows"]
+    answers = next(t for t in out["tables"] if t["title"] == "The reviewer's answers")
+    assert ["not sure", 3] in answers["rows"] and ["not answered yet", 0] in answers["rows"]
+
+
+def _reviewed_pairs(n: int = 120) -> dict[str, tuple[float, str]]:
+    # Same-person pairs sit higher than strangers, with an overlap in the middle, as on site A.
+    rng = random.Random(1)
+    rows = {}
+    for i in range(n):
+        gold = "same" if i % 3 == 0 else "different"
+        sim = rng.gauss(0.8 if gold == "same" else 0.6, 0.1)
+        rows[f"identity_pair:er-{i:04d}"] = (sim, gold)
+    return rows
+
+
+def test_tradeoff_curve_is_held_out_and_marks_one_chosen_point():
+    rows = _reviewed_pairs()
+    curve = loop.tradeoff_curve(rows)
+    assert [p["wrong_cost"] for p in curve] == list(loop.COST_SWEEP)
+    assert sum(p["chosen"] for p in curve) == 1 and next(p for p in curve if p["chosen"])["wrong_cost"] == loop.WRONG_COST
+    # Every point is scored on the halves it was not fitted on, so all pairs are scored once.
+    assert all(p["pairs"] == len(rows) for p in curve)
+    # Making a wrong identity costlier trades wrong identities for abstentions.
+    low, high = curve[0], curve[-1]
+    assert high["abstention_rate"] >= low["abstention_rate"] and high["wrong_identity_rate"] <= low["wrong_identity_rate"]
+
+
+def test_site_calibration_binds_the_refit_to_its_bundle(tmp_path):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "manifest.json").write_text('{"name": "clip-reid-test", "version": "v1"}')
+    result = {"refit_on_all": {"accept": 0.88, "reject": 0.72}, "study_id": "s1", "release_id": "r1", "wrong_cost": 3.0,
+              "pooled_held_out": {"after": {"pairs": 79}}}
+    out = tmp_path / "cal.json"
+    loop.write_site_calibration(out, result, bundle)
+    import json
+    cal = json.loads(out.read_text())
+    assert (cal["tau_accept"], cal["tau_reject"]) == (0.88, 0.72)
+    # Module 2 applies a site calibration only to the embedder it names.
+    assert cal["embedder"] == "onnx:clip-reid-test@v1"
+    assert "margin_ambiguous" not in cal and "camera_norm_lambda" not in cal

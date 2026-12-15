@@ -1041,8 +1041,10 @@ reid:
   embedder: auto
   # Cameras of one MEVA camera set see the same place at once.
   overlap_groups: [["G326", "G329"], ["G419", "G420"], ["G340", "G424"], ["G505", "G506"]]
-  # No site calibration yet: calibration needs identity truth per clip, which MEVID does not give
-  # (docs/mvp/BLOCKERS.md). Module 2 uses the calibration shipped with the appearance bundle.
+  # Full site calibration needs identity truth per clip, which MEVID does not give
+  # (docs/mvp/BLOCKERS.md). The accept and reject thresholds were refitted on 150 reviewed pairs of
+  # this site (P4, team decision of 15 December 2026); the rest comes from the appearance bundle.
+  site_calibration: configs/calibration/meva_a_reid_p4.json
   # Gait vectors computed on a Kaggle GPU by scripts/kaggle_site_replay.py; the laptop CPU would
   # need days to run SkeletonGait over the site.
   gait_memo: data/meva_a/cache/gait_memo.npz

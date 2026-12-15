@@ -2,7 +2,7 @@
  "title": "P4 retraining loop on site A: reviewed identity pairs",
  "module": "annotation",
  "description": "Module 2's same or different decision on reviewed tracklet pairs of site A, before and after refitting its two thresholds on the review.",
- "source": "scripts/p4_site_a_loop.py finish, study s-p4-site-a-1797016880625, label release lrel-7bc7ec3fed5b52a1, 2026-12-15 12:24:05",
+ "source": "scripts/p4_site_a_loop.py finish, study s-p4-site-a-1797016880625, label release lrel-7bc7ec3fed5b52a1, 2026-12-15 21:43:21",
  "site": "meva_a",
  "study_id": "s-p4-site-a-1797016880625",
  "release_id": "lrel-7bc7ec3fed5b52a1",
@@ -145,13 +145,289 @@
   "pairs_not_linked": 66,
   "not_linked_but_reviewer_says_same": 14
  },
- "applied_to_site": false,
+ "tradeoff_curve": [
+  {
+   "wrong_cost": 0.25,
+   "pairs": 79,
+   "wrong": 24,
+   "abstained": 0,
+   "wrong_identity_rate": 0.3038,
+   "wrong_identity_ci95": [
+    0.2134,
+    0.4123
+   ],
+   "abstention_rate": 0.0,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.8598
+    },
+    {
+     "accept": 0.776,
+     "reject": 0.776
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.8779
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 0.5,
+   "pairs": 79,
+   "wrong": 24,
+   "abstained": 0,
+   "wrong_identity_rate": 0.3038,
+   "wrong_identity_ci95": [
+    0.2134,
+    0.4123
+   ],
+   "abstention_rate": 0.0,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.8598
+    },
+    {
+     "accept": 0.776,
+     "reject": 0.776
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.8779
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 1.0,
+   "pairs": 79,
+   "wrong": 24,
+   "abstained": 0,
+   "wrong_identity_rate": 0.3038,
+   "wrong_identity_ci95": [
+    0.2134,
+    0.4123
+   ],
+   "abstention_rate": 0.0,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.8598
+    },
+    {
+     "accept": 0.776,
+     "reject": 0.776
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.8779
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 1.5,
+   "pairs": 79,
+   "wrong": 6,
+   "abstained": 28,
+   "wrong_identity_rate": 0.0759,
+   "wrong_identity_ci95": [
+    0.0353,
+    0.156
+   ],
+   "abstention_rate": 0.3544,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.7208
+    },
+    {
+     "accept": 0.8779,
+     "reject": 0.7162
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.7208
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 2.0,
+   "pairs": 79,
+   "wrong": 6,
+   "abstained": 28,
+   "wrong_identity_rate": 0.0759,
+   "wrong_identity_ci95": [
+    0.0353,
+    0.156
+   ],
+   "abstention_rate": 0.3544,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.7208
+    },
+    {
+     "accept": 0.8779,
+     "reject": 0.7162
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.7208
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 3.0,
+   "pairs": 79,
+   "wrong": 6,
+   "abstained": 37,
+   "wrong_identity_rate": 0.0759,
+   "wrong_identity_ci95": [
+    0.0353,
+    0.156
+   ],
+   "abstention_rate": 0.4684,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.4929
+    },
+    {
+     "accept": 0.8779,
+     "reject": 0.7162
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.7208
+   },
+   "chosen": true
+  },
+  {
+   "wrong_cost": 5.0,
+   "pairs": 79,
+   "wrong": 6,
+   "abstained": 37,
+   "wrong_identity_rate": 0.0759,
+   "wrong_identity_ci95": [
+    0.0353,
+    0.156
+   ],
+   "abstention_rate": 0.4684,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.4929
+    },
+    {
+     "accept": 0.8779,
+     "reject": 0.7162
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.3695
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 8.0,
+   "pairs": 79,
+   "wrong": 6,
+   "abstained": 37,
+   "wrong_identity_rate": 0.0759,
+   "wrong_identity_ci95": [
+    0.0353,
+    0.156
+   ],
+   "abstention_rate": 0.4684,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.4929
+    },
+    {
+     "accept": 0.8779,
+     "reject": 0.7162
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.3695
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 12.0,
+   "pairs": 79,
+   "wrong": 2,
+   "abstained": 53,
+   "wrong_identity_rate": 0.0253,
+   "wrong_identity_ci95": [
+    0.007,
+    0.0877
+   ],
+   "abstention_rate": 0.6709,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.4929
+    },
+    {
+     "accept": 0.8779,
+     "reject": 0.3695
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.3695
+   },
+   "chosen": false
+  },
+  {
+   "wrong_cost": 20.0,
+   "pairs": 79,
+   "wrong": 2,
+   "abstained": 53,
+   "wrong_identity_rate": 0.0253,
+   "wrong_identity_ci95": [
+    0.007,
+    0.0877
+   ],
+   "abstention_rate": 0.6709,
+   "fold_thresholds": [
+    {
+     "accept": 0.8598,
+     "reject": 0.4929
+    },
+    {
+     "accept": 0.8779,
+     "reject": 0.3695
+    }
+   ],
+   "thresholds_on_all": {
+    "accept": 0.8779,
+    "reject": 0.3695
+   },
+   "chosen": false
+  }
+ ],
+ "applied_to_site": true,
  "notes": [
   "Held out figures: each half is scored with thresholds fitted on the other half, so no pair is scored by thresholds fitted on it.",
   "Pairs were sampled by stratum, not at random, so the rates describe this reviewed sample, not all pairs on the site.",
-  "The refitted thresholds are not written into the site file; using them is a team decision."
+  "The trade-off curve refits the thresholds at each cost of a wrong identity; the chosen point uses a cost of 3 abstentions, because an abstained pair goes to the agent or a person while a wrong identity goes unnoticed.",
+  "The thresholds fitted on the two halves differ, most of all the reject threshold, so the chosen point is uncertain; read it with its interval.",
+  "Fitted on all reviewed pairs, the costs 1.5, 2, 3 give the same thresholds as the chosen cost, so the applied thresholds stand for that whole stretch of the curve.",
+  "The thresholds refitted on all reviewed pairs are applied to the site through configs/calibration/meva_a_reid_p4.json (team decision of 15 December 2026)."
  ],
- "measured_at": "2026-12-15 12:24:05",
+ "measured_at": "2026-12-15 21:43:21",
+ "site_calibration": "configs/calibration/meva_a_reid_p4.json",
  "tables": [
   {
    "title": "Held out decisions on the pairs the reviewer called same or different",
@@ -184,6 +460,127 @@
      0.4684
     ]
    ]
+  },
+  {
+   "title": "Wrong identities against abstentions as the cost of a wrong identity changes (held out)",
+   "columns": [
+    "Cost of a wrong identity",
+    "Pairs",
+    "Wrong identity rate",
+    "95% interval",
+    "Abstention rate",
+    "Accept on all pairs",
+    "Reject on all pairs",
+    "Chosen"
+   ],
+   "rows": [
+    [
+     0.25,
+     79,
+     0.3038,
+     "0.213 to 0.412",
+     0.0,
+     0.8779,
+     0.8779,
+     ""
+    ],
+    [
+     0.5,
+     79,
+     0.3038,
+     "0.213 to 0.412",
+     0.0,
+     0.8779,
+     0.8779,
+     ""
+    ],
+    [
+     1.0,
+     79,
+     0.3038,
+     "0.213 to 0.412",
+     0.0,
+     0.8779,
+     0.8779,
+     ""
+    ],
+    [
+     1.5,
+     79,
+     0.0759,
+     "0.035 to 0.156",
+     0.3544,
+     0.8779,
+     0.7208,
+     ""
+    ],
+    [
+     2.0,
+     79,
+     0.0759,
+     "0.035 to 0.156",
+     0.3544,
+     0.8779,
+     0.7208,
+     ""
+    ],
+    [
+     3.0,
+     79,
+     0.0759,
+     "0.035 to 0.156",
+     0.4684,
+     0.8779,
+     0.7208,
+     "yes"
+    ],
+    [
+     5.0,
+     79,
+     0.0759,
+     "0.035 to 0.156",
+     0.4684,
+     0.8779,
+     0.3695,
+     ""
+    ],
+    [
+     8.0,
+     79,
+     0.0759,
+     "0.035 to 0.156",
+     0.4684,
+     0.8779,
+     0.3695,
+     ""
+    ],
+    [
+     12.0,
+     79,
+     0.0253,
+     "0.007 to 0.088",
+     0.6709,
+     0.8779,
+     0.3695,
+     ""
+    ],
+    [
+     20.0,
+     79,
+     0.0253,
+     "0.007 to 0.088",
+     0.6709,
+     0.8779,
+     0.3695,
+     ""
+    ]
+   ],
+   "chart": {
+    "x": "Abstention rate",
+    "y": "Wrong identity rate",
+    "interval": "95% interval",
+    "mark": "Chosen"
+   }
   },
   {
    "title": "The reviewer's answers",
