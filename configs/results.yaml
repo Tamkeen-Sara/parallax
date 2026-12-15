@@ -48,6 +48,10 @@ components.json:
   sites: [any]
   run_id: one per row, in the Run id column
   commit: one per row
+gt_pilot_d001_d006.json:
+  sites: [any]
+  run_id: not recorded; local run of scripts/gt/pilot_score.py on 16 December 2026, cache runs/gt/pilot
+  commit: 829e298
 annotation_engine.json:
   sites: [any]
   run_id: not recorded per task; scripts in scripts/annotation

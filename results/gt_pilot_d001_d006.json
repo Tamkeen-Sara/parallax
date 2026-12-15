@@ -1,0 +1,505 @@
+{
+ "title": "Ground truth pilot: pipeline against manual boxes on D001 and D006",
+ "module": "perception",
+ "description": "RF-DETR and ByteTrack with the campus site settings, scored against the first two dense ground truth clips: detection, identity within each clip, attribute agreement and a split by derived coverage level.",
+ "source": "scripts/gt/pilot_score.py, 2026-12-16",
+ "data_class": "campus",
+ "detector": {
+  "name": "rfdetr",
+  "size": "base",
+  "slice_grid": "3x2",
+  "threshold": 0.3,
+  "min_person_height": 32,
+  "tracker": "bytetrack",
+  "attributes": "bundle:pa100k-resnet50-attributes@2026.12.11-140328"
+ },
+ "pooled": {
+  "precision": 0.8204,
+  "recall": 0.6023,
+  "levels": {
+   "open": {
+    "people": 72,
+    "status": "reported",
+    "per_clip": {
+     "D001": {
+      "people": 37,
+      "recall": 0.4976,
+      "frames_under_main_id": 0.4026
+     },
+     "D006": {
+      "people": 35,
+      "recall": 0.6512,
+      "frames_under_main_id": 0.4236
+     }
+    }
+   },
+   "partial": {
+    "people": 18,
+    "status": "reported",
+    "per_clip": {
+     "D001": {
+      "people": 8,
+      "recall": 0.7833,
+      "frames_under_main_id": 0.6983
+     },
+     "D006": {
+      "people": 10,
+      "recall": 0.7037,
+      "frames_under_main_id": 0.2749
+     }
+    }
+   },
+   "full": {
+    "people": 1,
+    "status": "insufficient: fewer than 5 people"
+   }
+  },
+  "attributes": {
+   "Hat": {
+    "compared_with": "head_covering",
+    "people": 65,
+    "agreement": 0.9846,
+    "annotated_yes": 1,
+    "model_yes_when_annotated_yes": 0,
+    "model_yes_when_annotated_no": 0
+   },
+   "Backpack": {
+    "compared_with": "carried_item",
+    "people": 85,
+    "agreement": 0.9882,
+    "annotated_yes": 0,
+    "model_yes_when_annotated_yes": 0,
+    "model_yes_when_annotated_no": 1
+   },
+   "HandBag": {
+    "compared_with": "carried_item",
+    "people": 85,
+    "agreement": 0.9412,
+    "annotated_yes": 0,
+    "model_yes_when_annotated_yes": 0,
+    "model_yes_when_annotated_no": 5
+   },
+   "LongCoat": {
+    "compared_with": "outer_layer",
+    "people": 83,
+    "agreement": 0.9277,
+    "annotated_yes": 1,
+    "model_yes_when_annotated_yes": 0,
+    "model_yes_when_annotated_no": 5
+   },
+   "Trousers": {
+    "compared_with": "lower_garment_type",
+    "people": 9,
+    "agreement": 0.5556,
+    "annotated_yes": 4,
+    "model_yes_when_annotated_yes": 4,
+    "model_yes_when_annotated_no": 4
+   },
+   "upper_colour": {
+    "compared_with": "upper_colour",
+    "people": 77,
+    "agreement": 0.3247,
+    "method": "dominant colour of the upper body by nearest reference colour (the platform's colour naming)"
+   }
+  }
+ },
+ "clips": {
+  "D001": {
+   "people": 46,
+   "gt_boxes": 6840,
+   "pipeline_boxes": 4967,
+   "detection": {
+    "precision": 0.7485,
+    "recall": 0.5436,
+    "true_positives": 3718,
+    "false_positives": 1249,
+    "missed": 3122,
+    "recall_by_visibility": {
+     "mostly_hidden": {
+      "recall": 0.0954,
+      "boxes": 912
+     },
+     "partly_hidden": {
+      "recall": 0.555,
+      "boxes": 4440
+     },
+     "visible": {
+      "recall": 0.7843,
+      "boxes": 1488
+     }
+    },
+    "recall_by_row": {
+     "back": {
+      "recall": 0.2,
+      "boxes": 2340
+     },
+     "front and middle": {
+      "recall": 0.7222,
+      "boxes": 4500
+     }
+    },
+    "back_row_people": 16,
+    "back_row_height_px_at_most": 117.7
+   },
+   "identity": {
+    "idf1": 0.5231,
+    "switches": 256,
+    "fragments": 212,
+    "tracker_ids": 446,
+    "people": 46
+   },
+   "levels": {
+    "open": {
+     "people": 37,
+     "recall": 0.4976,
+     "frames_under_main_id": 0.4026
+    },
+    "partial": {
+     "people": 8,
+     "recall": 0.7833,
+     "frames_under_main_id": 0.6983
+    },
+    "full": {
+     "people": 1,
+     "recall": 0.3067,
+     "frames_under_main_id": 0.1067
+    }
+   },
+   "attributes": {
+    "Hat": {
+     "compared_with": "head_covering",
+     "people": 31,
+     "agreement": 0.9677,
+     "annotated_yes": 1,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 0
+    },
+    "Backpack": {
+     "compared_with": "carried_item",
+     "people": 40,
+     "agreement": 0.975,
+     "annotated_yes": 0,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 1
+    },
+    "HandBag": {
+     "compared_with": "carried_item",
+     "people": 40,
+     "agreement": 0.975,
+     "annotated_yes": 0,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 1
+    },
+    "LongCoat": {
+     "compared_with": "outer_layer",
+     "people": 40,
+     "agreement": 0.975,
+     "annotated_yes": 1,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 0
+    },
+    "Trousers": {
+     "compared_with": "lower_garment_type",
+     "people": 5,
+     "agreement": 0.4,
+     "annotated_yes": 1,
+     "model_yes_when_annotated_yes": 1,
+     "model_yes_when_annotated_no": 3
+    },
+    "upper_colour": {
+     "compared_with": "upper_colour",
+     "people": 36,
+     "agreement": 0.3333,
+     "method": "dominant colour of the upper body by nearest reference colour (the platform's colour naming)"
+    }
+   }
+  },
+  "D006": {
+   "people": 45,
+   "gt_boxes": 6625,
+   "pipeline_boxes": 4918,
+   "detection": {
+    "precision": 0.893,
+    "recall": 0.6629,
+    "true_positives": 4392,
+    "false_positives": 526,
+    "missed": 2233,
+    "recall_by_visibility": {
+     "mostly_hidden": {
+      "recall": 0.4805,
+      "boxes": 1873
+     },
+     "partly_hidden": {
+      "recall": 0.7014,
+      "boxes": 3557
+     },
+     "visible": {
+      "recall": 0.8343,
+      "boxes": 1195
+     }
+    },
+    "recall_by_row": {
+     "back": {
+      "recall": 0.5689,
+      "boxes": 2250
+     },
+     "front and middle": {
+      "recall": 0.7113,
+      "boxes": 4375
+     }
+    },
+    "back_row_people": 15,
+    "back_row_height_px_at_most": 83.2
+   },
+   "identity": {
+    "idf1": 0.4498,
+    "switches": 665,
+    "fragments": 623,
+    "tracker_ids": 756,
+    "people": 45
+   },
+   "levels": {
+    "open": {
+     "people": 35,
+     "recall": 0.6512,
+     "frames_under_main_id": 0.4236
+    },
+    "partial": {
+     "people": 10,
+     "recall": 0.7037,
+     "frames_under_main_id": 0.2749
+    },
+    "full": {
+     "people": 0,
+     "recall": null,
+     "frames_under_main_id": null
+    }
+   },
+   "attributes": {
+    "Hat": {
+     "compared_with": "head_covering",
+     "people": 34,
+     "agreement": 1.0,
+     "annotated_yes": 0,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 0
+    },
+    "Backpack": {
+     "compared_with": "carried_item",
+     "people": 45,
+     "agreement": 1.0,
+     "annotated_yes": 0,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 0
+    },
+    "HandBag": {
+     "compared_with": "carried_item",
+     "people": 45,
+     "agreement": 0.9111,
+     "annotated_yes": 0,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 4
+    },
+    "LongCoat": {
+     "compared_with": "outer_layer",
+     "people": 43,
+     "agreement": 0.8837,
+     "annotated_yes": 0,
+     "model_yes_when_annotated_yes": 0,
+     "model_yes_when_annotated_no": 5
+    },
+    "Trousers": {
+     "compared_with": "lower_garment_type",
+     "people": 4,
+     "agreement": 0.75,
+     "annotated_yes": 3,
+     "model_yes_when_annotated_yes": 3,
+     "model_yes_when_annotated_no": 1
+    },
+    "upper_colour": {
+     "compared_with": "upper_colour",
+     "people": 41,
+     "agreement": 0.3171,
+     "method": "dominant colour of the upper body by nearest reference colour (the platform's colour naming)"
+    }
+   }
+  }
+ },
+ "notes": [
+  "A pilot on two 30 second clips of two classrooms: 91 annotated people in all. The rates describe these clips, not the campus.",
+  "Back row and coverage level are derived by this script (see its header), not annotated.",
+  "A coverage level with fewer than 5 people is reported as insufficient; the full level has one person.",
+  "Attribute agreement is per person, on the attributes the annotation and the model both describe; most annotated lower garments are cannot_see and are left out.",
+  "The colour naming is the platform's foreground mask method, not a trained colour model."
+ ],
+ "tables": [
+  {
+   "title": "Detection at IoU 0.5",
+   "columns": [
+    "Clip",
+    "People",
+    "Precision",
+    "Recall",
+    "Recall, visible",
+    "Recall, partly hidden",
+    "Recall, mostly hidden",
+    "Recall, back row",
+    "Recall, front and middle"
+   ],
+   "rows": [
+    [
+     "D001",
+     46,
+     0.7485,
+     0.5436,
+     0.7843,
+     0.555,
+     0.0954,
+     0.2,
+     0.7222
+    ],
+    [
+     "D006",
+     45,
+     0.893,
+     0.6629,
+     0.8343,
+     0.7014,
+     0.4805,
+     0.5689,
+     0.7113
+    ]
+   ]
+  },
+  {
+   "title": "Identity within the clip",
+   "columns": [
+    "Clip",
+    "People",
+    "Tracker ids",
+    "IDF1",
+    "Identity switches",
+    "Fragments"
+   ],
+   "rows": [
+    [
+     "D001",
+     46,
+     446,
+     0.5231,
+     256,
+     212
+    ],
+    [
+     "D006",
+     45,
+     756,
+     0.4498,
+     665,
+     623
+    ]
+   ]
+  },
+  {
+   "title": "By derived coverage level",
+   "columns": [
+    "Clip",
+    "Level",
+    "People",
+    "Detection recall",
+    "Share of frames under the main tracker id"
+   ],
+   "rows": [
+    [
+     "D001",
+     "open",
+     37,
+     0.4976,
+     0.4026
+    ],
+    [
+     "D001",
+     "partial",
+     8,
+     0.7833,
+     0.6983
+    ],
+    [
+     "D001",
+     "full",
+     1,
+     "insufficient",
+     "insufficient"
+    ],
+    [
+     "D006",
+     "open",
+     35,
+     0.6512,
+     0.4236
+    ],
+    [
+     "D006",
+     "partial",
+     10,
+     0.7037,
+     0.2749
+    ],
+    [
+     "D006",
+     "full",
+     0,
+     "insufficient",
+     "insufficient"
+    ]
+   ]
+  },
+  {
+   "title": "Attribute agreement per person, both clips",
+   "columns": [
+    "Model attribute",
+    "Compared with",
+    "People",
+    "Agreement"
+   ],
+   "rows": [
+    [
+     "Hat",
+     "head_covering",
+     65,
+     0.9846
+    ],
+    [
+     "Backpack",
+     "carried_item",
+     85,
+     0.9882
+    ],
+    [
+     "HandBag",
+     "carried_item",
+     85,
+     0.9412
+    ],
+    [
+     "LongCoat",
+     "outer_layer",
+     83,
+     0.9277
+    ],
+    [
+     "Trousers",
+     "lower_garment_type",
+     9,
+     0.5556
+    ],
+    [
+     "upper_colour",
+     "upper_colour",
+     77,
+     0.3247
+    ]
+   ]
+  }
+ ]
+}
