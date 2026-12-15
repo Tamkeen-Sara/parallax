@@ -1019,6 +1019,14 @@ a.area-stat:hover {
   margin-top: 12px;
 }
 
+.notify-turn-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
 .notify-devices {
   list-style: none;
   padding: 0;

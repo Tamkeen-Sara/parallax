@@ -629,3 +629,7 @@ The team accepted the P3 decision, so the travel time error on site A is reporte
 ## 2026-12-15 22:37 (PKT): Agent ablations for the case suite
 
 The agent case suite has to show what abstention and the evidence board each add, so the agent can now run in two ablated modes for evaluation only: one where "insufficient" is not offered and an unsupported verdict is kept, and one where the model never sees the evidence board and reads the raw tool output instead. The mode is written into the log with each case, so a replay always reruns a case under the mode it was decided in, and a live site always runs the normal mode.
+
+## 2026-12-15 22:40 (PKT): Browser push for alerts through Firebase
+
+The server could already send alerts through Firebase, but no browser could register to receive them. The Notifications page now has a "Turn on notifications" button that asks the browser for permission, starts a Firebase service worker, gets the browser's push token and registers it for the signed in person; the Firebase web settings come from a local environment file that git now ignores. Firebase only accepts a web push whose link is a full HTTPS address, so a push now links to the alert through the site's public address and carries no link without one, and a setup script gives every alert kind on a site a rule that pushes to administrators, so the acceptance can raise one alert of each kind.

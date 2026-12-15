@@ -105,8 +105,12 @@ def push_message(ctx: Any, alert: dict[str, Any], token: str) -> dict[str, Any]:
         title = f"{alert['severity'].capitalize()}: {alert['rule_name']}"
         body = f"{alert['location'] or alert['camera_id'] or 'Site'}, {time.strftime('%H:%M:%S', time.localtime(alert['ts']))}"
         data = {"alert_id": alert["alert_id"], "site_id": alert["site_id"], "kind": alert["kind"], "severity": alert["severity"]}
-    return {"message": {"token": token, "notification": {"title": title, "body": body}, "data": data,
-                        "webpush": {"fcm_options": {"link": f"/monitor/alerts?site={alert['site_id']}&alert={alert['alert_id']}"}}}}
+    message: dict[str, Any] = {"token": token, "notification": {"title": title, "body": body}, "data": data}
+    base = (ctx.settings.alerts.web_base_url or "").rstrip("/")
+    # FCM refuses a web push whose link is not an absolute HTTPS address, so a link is sent only with one.
+    if base.startswith("https://"):
+        message["webpush"] = {"fcm_options": {"link": f"{base}/monitor/alerts?site={alert['site_id']}&alert={alert['alert_id']}"}}
+    return {"message": message}
 
 
 class FcmSender:

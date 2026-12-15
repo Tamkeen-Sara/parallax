@@ -1284,6 +1284,7 @@ export const api = {
   saveNotifications: (p: NotifyPreference) =>
     request<NotifyPreference>("/api/alerts/my-notifications", { method: "PUT", body: JSON.stringify(p) }),
   removeDevice: (id: string) => request<{ removed: string }>(`/api/alerts/push-tokens/${enc(id)}`, { method: "DELETE" }),
+  registerPushToken: (token: string, platform = "web") => request<PushDevice>("/api/alerts/push-tokens", json({ token, platform })),
   labelReleases: () => request<{ releases: LabelRelease[] }>("/api/label/releases"),
   labelRelease: (id: string) => request<LabelRelease>(`/api/label/releases/${enc(id)}`),
   labelQuality: () => request<LabelQuality>("/api/label/quality"),

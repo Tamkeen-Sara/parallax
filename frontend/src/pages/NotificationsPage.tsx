@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type MyNotifications, type NotifyPreference, type PushDevice, type RuleKind, type Severity } from "../api";
 import { AsyncBlock, PageHeader } from "../components/ui";
+import { pushUnsupportedReason, turnOnPush } from "../push";
 import { useAsync } from "../util";
 
 // Profile, notifications (/profile/notifications): which alerts reach you on this site, and the
@@ -141,6 +142,47 @@ function Choice({ d, onSaved }: { d: MyNotifications; onSaved: () => void }) {
   );
 }
 
+// Registers this browser for push: permission, the Firebase token, then the server.
+function TurnOnPush({ onRegistered }: { onRegistered: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const why = pushUnsupportedReason();
+  if (why) return <p className="small">This browser cannot be registered: {why}.</p>;
+  return (
+    <div className="notify-turn-on">
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setError(null);
+          void turnOnPush()
+            .then(() => {
+              setDone(true);
+              onRegistered();
+            })
+            .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+            .finally(() => setBusy(false));
+        }}
+      >
+        {busy ? "Turning on notifications" : "Turn on notifications"}
+      </button>
+      {done ? (
+        <p className="small" role="status">
+          This browser now receives alert notifications on this site.
+        </p>
+      ) : null}
+      {error ? (
+        <p className="small job-failed" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export default function NotificationsPage() {
   const state = useAsync(() => api.myNotifications(), []);
   return (
@@ -164,12 +206,13 @@ export default function NotificationsPage() {
               </h2>
               {d.push.available ? (
                 <p className="small">
-                  Push is on for this site. A phone or browser registers itself through the Parallax app; on a campus site a push says only that an alert is
-                  waiting, never what the cameras saw.
+                  Push is on for this site. Turn on notifications to register this browser; on a campus site a push says only that an alert is waiting,
+                  never what the cameras saw.
                 </p>
               ) : (
                 <p className="small">Push is not available on this site: {d.push.reason}. Alerts still reach you in the web app.</p>
               )}
+              {d.push.available ? <TurnOnPush onRegistered={state.reload} /> : null}
               <Devices devices={d.devices} onRemoved={state.reload} />
             </section>
           </>
