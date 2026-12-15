@@ -499,6 +499,10 @@ def orchestrator_soundness(ctx: Any, suite: dict[str, Any], bundle_dir: Optional
     # A case run again on an intact log (scripts/rerun_site_cases.py) replaces the old one, which is counted, not scored.
     superseded = [c for c in cases if c.get("superseded_by")]
     cases = [c for c in cases if not c.get("superseded_by")]
+    # Cases of the agent case suite (scripts/agent/agent_case_suite.py), including its ablation runs,
+    # are scored by that suite, not as live cases.
+    suite_cases = [c for c in cases if c.get("suite")]
+    cases = [c for c in cases if not c.get("suite")]
     scripted = [c for c in cases if c.get("model") == SCRIPTED_MODEL]
     cases = [c for c in cases if c.get("model") != SCRIPTED_MODEL]
     if not cases:
@@ -513,7 +517,8 @@ def orchestrator_soundness(ctx: Any, suite: dict[str, Any], bundle_dir: Optional
     }
     details: dict[str, Any] = {**{k: v for k, v in sound.items() if k != "evidential_soundness"}, "closed_cases": len(closed),
                                "scripted_cases_excluded": len(scripted),
-                               "superseded_cases_excluded": len(superseded)}
+                               "superseded_cases_excluded": len(superseded),
+                               "suite_cases_excluded": len(suite_cases)}
     try:
         from parallax.orchestrator.replay import replay_case  # written by the orchestrator owner
     except ImportError as e:

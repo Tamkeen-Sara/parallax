@@ -657,3 +657,7 @@ The V-JEPA work needed a way to run on campus classrooms without uploading foota
 ## 2026-12-16 02:24 (PKT): README brought up to date, with setup with and without Docker
 
 The README still described the October rules and status: no face channel, Kaggle for public data only, and no push or monitoring. It now gives the project status as of the week before the mid defense, the production bundles and how to read the results, and the current rules. Setup is now in two paths, with and without Docker, covering the optional PostgreSQL, local agent model and monitoring services, plus accounts, browser push and the lab workstation.
+
+## 2026-12-16 02:28 (PKT): Agent case suite of 32 cases with a verdict sheet for two people
+
+RQ3 needed one fixed set of agent cases, so that soundness, abstention and replay can be compared across runs. The suite holds the 14 stored events of the two public sites, 14 operator questions written from their stores, and 4 probes that the footage cannot answer: a time before any recording, and a real name, which the platform never holds. A runner plays the cases with the local model in three modes (normal, without abstention, without the evidence board), replays them from the log as the fourth run, and scores them against a blank sheet that two people fill in independently. Suite cases are kept out of the live soundness measure.
