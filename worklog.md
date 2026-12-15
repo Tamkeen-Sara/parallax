@@ -625,3 +625,7 @@ Dr. Fraz agreed that batch jobs on campus footage may run on Kaggle in private d
 ## 2026-12-15 21:45 (PKT): P3 decision accepted and P4 thresholds applied to site A with their trade-off curve
 
 The team accepted the P3 decision, so the travel time error on site A is reported with its count of 3 moves and the travel time hint stays off in Module 2. The thresholds refitted on the 150 reviewed pairs are now Module 2's thresholds on site A, and the P4 result shows how wrong identities trade against abstentions over ten costs of a wrong identity, each point scored on pairs it was not fitted on, so the committee sees a curve with the chosen point and its interval rather than a single number. The Results page now draws such a curve above its table.
+
+## 2026-12-15 22:37 (PKT): Agent ablations for the case suite
+
+The agent case suite has to show what abstention and the evidence board each add, so the agent can now run in two ablated modes for evaluation only: one where "insufficient" is not offered and an unsupported verdict is kept, and one where the model never sees the evidence board and reads the raw tool output instead. The mode is written into the log with each case, so a replay always reruns a case under the mode it was decided in, and a live site always runs the normal mode.
