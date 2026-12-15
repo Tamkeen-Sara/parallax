@@ -16,7 +16,10 @@ stand-ins, and what to build next.
    3D site views, prototypes, the frontend, artifacts and shareable pages (team decision,
    8 December 2026). Apart from that, no footage, frame, crop or text derived from campus
    footage goes to an external model, training service or general API.
-   Campus data trains only on the lab workstation. Kaggle and Hugging Face are for public data only.
+   Campus data trains on the lab workstation, and batch jobs on campus footage may also run on Kaggle in
+   private datasets that are deleted after use (team decision of 14 December 2026, agreed by Dr. Fraz on
+   15 December 2026). Hugging Face stays public data only. The live platform and the agent still refuse
+   every model host outside the lab network on a campus site; a Kaggle batch job is a separate run.
    A site file declares `data_class: campus` or `public`; the default is `campus`, and on a campus site the agent refuses every model host outside the lab
    network (`parallax.orchestrator.llm.check_egress`). Alert push through Firebase is allowed on a
    campus site only as a content-free notification: a fixed message and the alert id (team decision,
@@ -215,3 +218,12 @@ acceptance test, one commit per task). The items below are the model and data wo
    public data is an optional ablation for paper P3.
 7. Open items: decide how margin and thresholds transfer across sites; camera transition times
    (optional); live quality monitors with a hidden audit sample.
+
+## Decisions of 15 December 2026
+
+- Kaggle for campus batch jobs (perception caches, V-JEPA features, training) is approved by the supervisor; see rule 3.
+- Ethics: the approval covers faces, the face channel of Module 2, photo search and annotation of campus footage. Identities stay pseudonymous in the platform.
+- Licences: the project is not being promoted to a product for now, so research-licensed components may be used; the product and research tags stay in place for later.
+- Second institution: not deferred. It is the generalisation test set. After the mid defense its footage is labelled with the semi-automatic and automatic annotation pipeline and the system, built and tested on SEECS ground truth, is evaluated on it.
+- Ground truth release v1 is frozen in January 2027. Global identity linking starts now, on the clips already annotated (D001, D006).
+- The mid defense (18 December 2026) is the FYP-I demonstration.

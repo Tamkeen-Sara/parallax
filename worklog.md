@@ -617,3 +617,7 @@ A web test failed only now and then, and the cause was real: for a moment after 
 ## 2026-12-15 12:24 (PKT): P4 retraining loop measured on 150 reviewed site A pairs
 
 All 150 identity pairs of site A were reviewed by a person, so the loop could finally be closed. On the 79 pairs the reviewer called same or different, Module 2's shipped thresholds were wrong on 47 percent, mostly by calling strangers the same person; thresholds refitted on one half and tested on the other cut that to 8 percent, at the cost of abstaining on almost half the pairs. The refitted thresholds are reported but not applied to the site, which stays a team decision.
+
+## 2026-12-15 (PKT): Decisions recorded: Kaggle for campus batch jobs, ethics, licences, second institution
+
+Dr. Fraz agreed that batch jobs on campus footage may run on Kaggle in private datasets deleted after use; CLAUDE.md rule 3 now says so, while the live platform and agent still refuse outside model hosts on campus sites. The ethics approval covers faces, the face channel, photo search and annotation. The project is not being promoted to a product for now, so research licences are acceptable. The second institution is the generalisation test set, labelled after the mid defense with the semi-automatic and automatic pipeline. Ground truth release v1 is frozen in January 2027, and global identity linking starts on D001 and D006.
