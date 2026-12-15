@@ -633,3 +633,7 @@ The agent case suite has to show what abstention and the evidence board each add
 ## 2026-12-15 22:40 (PKT): Browser push for alerts through Firebase
 
 The server could already send alerts through Firebase, but no browser could register to receive them. The Notifications page now has a "Turn on notifications" button that asks the browser for permission, starts a Firebase service worker, gets the browser's push token and registers it for the signed in person; the Firebase web settings come from a local environment file that git now ignores. Firebase only accepts a web push whose link is a full HTTPS address, so a push now links to the alert through the site's public address and carries no link without one, and a setup script gives every alert kind on a site a rule that pushes to administrators, so the acceptance can raise one alert of each kind.
+
+## 2026-12-16 00:15 (PKT): Celeb-reID's low mAP checked and found to be a real result
+
+The Celeb-reID suite gave the production appearance model Rank-1 0.52 but mAP 0.08, which looked like an evaluation bug. Both appearance models were scored with the suite's own code on the same split: the clothing change model, which was trained on Celeb-reID, reproduced its training record of 0.66 and 0.28 exactly, and the split itself checked out, so the protocol is right. The production model simply never saw Celeb-reID, and with a median of 38 true matches per query, mostly in other clothes, one same outfit hit lifts Rank-1 while mAP stays low; the suite keeps failing honestly.

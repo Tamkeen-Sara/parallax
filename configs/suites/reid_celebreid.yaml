@@ -6,6 +6,10 @@
 # report far lower mAP, so these marks are deliberately conservative and provisional. Replace
 # them with the first full-protocol result minus a small margin, so the gate guards against
 # regressions rather than restating a hope.
+#
+# Checked 16 December 2026 (results/README.md): this suite's code reproduces the clothing change
+# bundle's training record (Rank-1 0.658, mAP 0.280), so the production model's mAP 0.080 is its real
+# score on this split, not a protocol error. That model was not trained on Celeb-reID.
 name: reid-retrieval-celebreid
 description: Cross-clothes retrieval on the Celeb-reID query and gallery split.
 module: reid

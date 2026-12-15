@@ -54,6 +54,25 @@ trained on the same site it is scored on.
 | `ui_audit_chirla_b.json` | A0: the same on site B, 0 findings | `scripts/ui_audit.py --site chirla_b --results`, 13 December 2026 |
 | `frontend_perf.json` | U2a: loading order and 3D frame rate on the development laptop; loading meets the target, 3D runs at 13 to 30 frames per second against a target of 50 | `scripts/frontend_perf.py --site meva_a`, 11 December 2026 |
 
+## Celeb-reID suite: a model result, not a protocol bug
+
+The `reid-retrieval-celebreid` suite fails with Rank-1 0.519 and mAP 0.080 for the production
+appearance model (2026.11.10-181557). This was checked on 16 December 2026 by scoring both appearance
+bundles with the suite's own code on the same official split (2,972 queries, 11,006 gallery images):
+
+| Bundle | Trained on Celeb-reID | Rank-1 | mAP | True matches in the top 10, mean |
+|---|---|---|---|---|
+| 2026.11.10-181557 (production) | no | 0.519 | 0.080 | 1.86 |
+| 2026.10.07-061608 (clothing change) | yes | 0.658 | 0.280 | 4.20 |
+
+The suite reproduces the clothing change bundle's own training record (Rank-1 0.657, mAP 0.280), so the
+evaluation is correct. The protocol was checked as well: no query identity is missing from the gallery,
+the same camera rule removes nothing (Celeb-reID has no camera labels), and only 8 query images also
+appear in the gallery. Each query has a median of 38 true matches, most of them in other clothes, so a
+model that finds one same outfit image first scores Rank-1 while its mAP stays low. The production model
+never saw Celeb-reID in training, and published clothing change results on this split are of the same
+order (Rank-1 51.2, mAP 9.8 for the paper C2 compares with). The suite stays failing honestly.
+
 ## Scope of the site A measures
 
 By the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`), M1's face channel is measured on site B
