@@ -649,3 +649,7 @@ Site A's replay score was held at one half because two of its cases sit in an ar
 ## 2026-12-16 02:16 (PKT): Pilot scoring against the first ground truth clips
 
 The first two dense ground truth clips could not yet be used to measure the pipeline. A scoring script runs the campus detector and tracker on every frame of each 30 second clip, which lines up one to one with the annotated frames, and reports precision and recall by visibility and for the back rows, identity consistency within the clip, agreement of the attribute model and the colour naming with the annotated attire, and a split by derived coverage level, where a level with fewer than five people is reported as insufficient.
+
+## 2026-12-16 02:21 (PKT): V-JEPA campus normality script for the lab GPU
+
+The V-JEPA work needed a way to run on campus classrooms without uploading footage anywhere. A new script reads the footage drive directly on the lab GPU, samples short clips inside the usable parts of CR1 to CR4 recordings from the training weeks, and keeps only frozen V-JEPA 2 feature vectors, checking that the footage folder is untouched. It then learns what normal looks like for each camera, checks that on a held-back day, and measures how far the held-out room CR5, each left-out room and the later test week sit from that normality.

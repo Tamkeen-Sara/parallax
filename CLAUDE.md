@@ -227,3 +227,4 @@ acceptance test, one commit per task). The items below are the model and data wo
 - Second institution: not deferred. It is the generalisation test set. After the mid defense its footage is labelled with the semi-automatic and automatic annotation pipeline and the system, built and tested on SEECS ground truth, is evaluated on it.
 - Ground truth release v1 is frozen in January 2027. Global identity linking starts now, on the clips already annotated (D001, D006).
 - The mid defense (18 December 2026) is the FYP-I demonstration.
+- Module 2 (16 December 2026): the CHIRLA-tuned appearance bundle (2026.11.10-181557) stays in production for the demo. Module 2 results report two rows side by side: the surveillance-tuned model and the clothing-change model (2026.10.07-061608, Celeb-reID Rank-1 0.66, mAP 0.28), so the Celeb-reID gate failure is shown as a trade-off, not hidden.

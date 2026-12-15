@@ -25,6 +25,7 @@ the date. Do not rely on an unverified row for a product decision.
 | `siglip2`, `siglip2-base-16` | SigLIP 2 base/16 (Google) | base/16 | Apache 2.0 | product | Shared embeddings, search baseline | unverified |
 | `clip-vit-b16`, `clip-vit-b32`, `openai-clip` | OpenAI CLIP ViT-B/16 and ViT-B/32 weights | original | MIT | product | Module 2 appearance backbone, Module 3 search baseline | unverified |
 | `clip-reid` | CLIP-ReID recipe and code (Li et al.) | repository | MIT (verify the code repository) | product | Module 2 appearance training recipe | unverified |
+| `vjepa2`, `facebook/vjepa2-vitl-fpc64-256` | V-JEPA 2 ViT-L video encoder (Meta) | fpc64-256 | MIT for code and weights (verify on the model card) | product | Frozen video features for campus normality and the held-out room gap (`scripts/jepa/vjepa_campus.py`) | unverified |
 | `ultralytics`, `yolo11-pose`, `yolo11m-pose` | Ultralytics YOLO11 pose | 11 | AGPL 3.0 | research | Keypoints behind the Module 1 fall classifier v2 features; not run by the platform | unverified |
 
 ## Module models and training code
