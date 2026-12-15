@@ -613,3 +613,7 @@ GitHub ran the whole test suite on this branch for the first time and 16 tests f
 ## 2026-12-14 14:48 (PKT): A key pressed as a review item opens is no longer lost
 
 A web test failed only now and then, and the cause was real: for a moment after the first item of a review appeared, the page did not listen to the keyboard yet, so an arrow key pressed in that instant was ignored and Enter then saved the choice that was still highlighted. The review and adjudication pages now listen before the item is shown. The last places that read a recording's start time on the machine's clock were corrected at the same time.
+
+## 2026-12-15 12:24 (PKT): P4 retraining loop measured on 150 reviewed site A pairs
+
+All 150 identity pairs of site A were reviewed by a person, so the loop could finally be closed. On the 79 pairs the reviewer called same or different, Module 2's shipped thresholds were wrong on 47 percent, mostly by calling strangers the same person; thresholds refitted on one half and tested on the other cut that to 8 percent, at the cost of abstaining on almost half the pairs. The refitted thresholds are reported but not applied to the site, which stays a team decision.

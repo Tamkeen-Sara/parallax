@@ -44,6 +44,7 @@ trained on the same site it is scored on.
 | File | What it holds | Produced by |
 | --- | --- | --- |
 | `annotation_engine.json` | Proposer and judge accuracy per label type against public ground truth; shown in full on Label, Pipeline quality | The annotation engine's evaluation runs; simulated reviews are marked as such inside the file |
+| `p4_retraining_loop_meva_a.json` | P4 and M1 on site A: Module 2's same or different decision on 150 reviewed identity pairs, 79 of them called same or different, before and after a held out refit of its two thresholds; also how often Module 2's person ids agree with the reviewer | `scripts/p4_site_a_loop.py finish`, study `s-p4-site-a-1797016880625`, label release `lrel-7bc7ec3fed5b52a1`, one reviewer (adm01), 15 December 2026 |
 
 ## Web app
 
@@ -53,13 +54,11 @@ trained on the same site it is scored on.
 | `ui_audit_chirla_b.json` | A0: the same on site B, 0 findings | `scripts/ui_audit.py --site chirla_b --results`, 13 December 2026 |
 | `frontend_perf.json` | U2a: loading order and 3D frame rate on the development laptop; loading meets the target, 3D runs at 13 to 30 frames per second against a target of 50 | `scripts/frontend_perf.py --site meva_a`, 11 December 2026 |
 
-## Still to come
+## Scope of the site A measures
 
-- M1 on site A: by the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`) the face channel is measured
-  on site B (`m1_face_channel_chirla_b.json`) and on MEVID's protocol (`components.json`, C2). Site A
-  reports only the wrong identity rate on the P4 reviewed pairs, which waits for that review.
-- P4, the retraining loop on site A: 150 identity pairs wait for a person's review in the app;
-  `scripts/p4_site_a_loop.py finish` then writes `p4_retraining_loop_meva_a.json`.
+By the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`), M1's face channel is measured on site B
+(`m1_face_channel_chirla_b.json`) and on MEVID's protocol (`components.json`, C2). Site A reports only
+the wrong identity rate on the P4 reviewed pairs (`p4_retraining_loop_meva_a.json`).
 
 M3's attribute measure is the PA-100K suite, by the same decision. No attribute score is claimed for site A.
 
