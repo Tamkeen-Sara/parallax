@@ -49,7 +49,7 @@ trained on the same site it is scored on.
 
 | File | What it holds | Produced by |
 | --- | --- | --- |
-| `annotation_engine.json` | Proposer and judge accuracy per label type against public ground truth; shown in full on Label, Pipeline quality | The annotation engine's evaluation runs; simulated reviews are marked as such inside the file |
+| `annotation_engine.json` | Proposer and judge accuracy per label type against public ground truth; shown in full on Label, Pipeline quality. The identity pair judge (InternVL3.5-4B, independent answers) was run again on 600 public CHIRLA pairs on 16 December 2026: agreement 0.617 and false accept rate 0.585 on the 461 pairs with gold, against 0.725 and 0.476 on 10 November. The pair builder has put consecutive chunks of one tracker id first since 11 November, so the two pair sets share only 52 gold pairs, on which the judge gave the same label 50 times. The earlier run is kept under `previous_runs` | The annotation engine's evaluation runs; the judge rerun is Kaggle kernel `sanakhitran/parallax-annotate` with `scripts/annotation/kaggle_identity_judge.py`; simulated reviews are marked as such inside the file |
 | `p4_retraining_loop_meva_a.json` | P4 and M1 on site A: Module 2's same or different decision on 150 reviewed identity pairs, 79 of them called same or different, before and after a held out refit of its two thresholds, the held out curve of wrong identities against abstentions over ten costs of a wrong identity, and the refit thresholds now applied to site A; also how often Module 2's person ids agree with the reviewer | `scripts/p4_site_a_loop.py finish`, study `s-p4-site-a-1797016880625`, label release `lrel-7bc7ec3fed5b52a1`, one reviewer (adm01), 15 December 2026 |
 
 ## Web app

@@ -1,4 +1,5 @@
 {
+  "code_commit": "b46a412 (commit that recorded the file)",
   "description": "Per task proposer and judge measurements against public ground truth. Simulated reviews are marked as such and are never reported as annotation results.",
   "findings": {
     "identity_pair_vlm_v1_prompt_gap": {
@@ -30,7 +31,7 @@
   },
   "judges": {
     "identity_pair_vlm": {
-      "agreement": 0.7245409015025042,
+      "agreement": 0.6173913043478261,
       "auto_accept_allowed": false,
       "by_confidence": [
         {
@@ -38,56 +39,120 @@
           "confidence": "0.0 to 0.5",
           "false_accept_rate": 0.0,
           "false_reject_rate": 0.0,
-          "items": 107,
-          "unsure_rate": 0.009345794392523364,
-          "wrong_proposals_ruled": 106
+          "items": 79,
+          "unsure_rate": 0.012658227848101266,
+          "wrong_proposals_ruled": 78
         },
         {
-          "agreement": 0.42483660130718953,
+          "agreement": 0.31343283582089554,
           "confidence": "0.5 to 0.7",
-          "false_accept_rate": 0.94,
-          "false_reject_rate": 0.39805825242718446,
-          "items": 153,
+          "false_accept_rate": 0.9344262295081968,
+          "false_reject_rate": 0.4794520547945205,
+          "items": 134,
           "unsure_rate": 0.0,
-          "wrong_proposals_ruled": 50
+          "wrong_proposals_ruled": 61
         },
         {
-          "agreement": 0.6527777777777778,
+          "agreement": 0.5806451612903226,
           "confidence": "0.7 to 0.9",
-          "false_accept_rate": 1.0,
-          "false_reject_rate": 0.1896551724137931,
-          "items": 144,
+          "false_accept_rate": 0.96875,
+          "false_reject_rate": 0.22826086956521738,
+          "items": 124,
           "unsure_rate": 0.0,
-          "wrong_proposals_ruled": 28
+          "wrong_proposals_ruled": 32
         },
         {
-          "agreement": 0.8622448979591837,
+          "agreement": 0.7419354838709677,
           "confidence": "0.9 to 1.0",
           "false_accept_rate": 1.0,
-          "false_reject_rate": 0.01744186046511628,
-          "items": 196,
+          "false_reject_rate": 0.031578947368421054,
+          "items": 124,
           "unsure_rate": 0.0,
-          "wrong_proposals_ruled": 24
+          "wrong_proposals_ruled": 29
         }
       ],
       "dataset": "chirla-cross-camera-pairs",
-      "false_accept_rate": 0.47596153846153844,
-      "false_reject_rate": 0.16879795396419436,
-      "items": 600,
+      "false_accept_rate": 0.585,
+      "false_reject_rate": 0.22692307692307692,
+      "items": 461,
       "judges": [
         "rules",
         "transformers:OpenGVLab/InternVL3_5-4B-HF"
       ],
       "note": "Judge OpenGVLab/InternVL3_5-4B-HF run on a Kaggle GPU over one stored crop per tracklet; proposer is Module 2's calibrated decision; gold is CHIRLA identities.",
-      "proposer_accuracy_committed": 0.7931034482758621,
-      "reason": "false accept rate 0.476 is above the threshold 0.020; items stay with people",
+      "pairs_note": "The 600 pairs come from the current pair builder, which since 11 November 2026 puts up to 300 pairs of consecutive chunks of one tracker id first; 139 of those pairs have no CHIRLA identity on one side, so 461 pairs carry gold. Only 52 gold pairs are shared with the run of 10 November 2026, and on those the judge gave the same label 50 times, so the lower agreement reflects a harder pair mix, not a changed judge.",
+      "previous_runs": [
+        {
+          "agreement": 0.7245409015025042,
+          "auto_accept_allowed": false,
+          "by_confidence": [
+            {
+              "agreement": 1.0,
+              "confidence": "0.0 to 0.5",
+              "false_accept_rate": 0.0,
+              "false_reject_rate": 0.0,
+              "items": 107,
+              "unsure_rate": 0.009345794392523364,
+              "wrong_proposals_ruled": 106
+            },
+            {
+              "agreement": 0.42483660130718953,
+              "confidence": "0.5 to 0.7",
+              "false_accept_rate": 0.94,
+              "false_reject_rate": 0.39805825242718446,
+              "items": 153,
+              "unsure_rate": 0.0,
+              "wrong_proposals_ruled": 50
+            },
+            {
+              "agreement": 0.6527777777777778,
+              "confidence": "0.7 to 0.9",
+              "false_accept_rate": 1.0,
+              "false_reject_rate": 0.1896551724137931,
+              "items": 144,
+              "unsure_rate": 0.0,
+              "wrong_proposals_ruled": 28
+            },
+            {
+              "agreement": 0.8622448979591837,
+              "confidence": "0.9 to 1.0",
+              "false_accept_rate": 1.0,
+              "false_reject_rate": 0.01744186046511628,
+              "items": 196,
+              "unsure_rate": 0.0,
+              "wrong_proposals_ruled": 24
+            }
+          ],
+          "dataset": "chirla-cross-camera-pairs",
+          "false_accept_rate": 0.47596153846153844,
+          "false_reject_rate": 0.16879795396419436,
+          "items": 600,
+          "judges": [
+            "rules",
+            "transformers:OpenGVLab/InternVL3_5-4B-HF"
+          ],
+          "note": "Judge OpenGVLab/InternVL3_5-4B-HF run on a Kaggle GPU over one stored crop per tracklet; proposer is Module 2's calibrated decision; gold is CHIRLA identities.",
+          "proposer_accuracy_committed": 0.7931034482758621,
+          "reason": "false accept rate 0.476 is above the threshold 0.020; items stay with people",
+          "routing_requested": "auto_accept",
+          "run": "Kaggle run recorded on 10 November 2026 (commit f91a47d), 600 cross camera pairs, all with gold",
+          "task": "identity_pair_vlm",
+          "threshold": 0.02,
+          "unsure_rate": 0.0016666666666666668,
+          "wrong_proposals_ruled": 208
+        }
+      ],
+      "proposer_accuracy_committed": 0.680628272251309,
+      "reason": "false accept rate 0.585 is above the threshold 0.020; items stay with people",
       "routing_requested": "auto_accept",
+      "run": "Kaggle kernel sanakhitran/parallax-annotate, 15 to 16 December 2026, judge answers imported on 16 December 2026",
       "task": "identity_pair_vlm",
       "threshold": 0.02,
-      "unsure_rate": 0.0016666666666666668,
-      "wrong_proposals_ruled": 208
+      "unsure_rate": 0.0021691973969631237,
+      "wrong_proposals_ruled": 200
     }
   },
+  "run_id": "not recorded per task; scripts in scripts/annotation",
   "tasks": {
     "attribute_coverage_level": {
       "gold": "none (no public ground truth exists for this attribute; nothing was derived)",
@@ -398,7 +463,5 @@
       "with_forbidden_terms": 0
     }
   },
-  "title": "Annotation engine on public data",
-  "run_id": "not recorded per task; scripts in scripts/annotation",
-  "code_commit": "b46a412 (commit that recorded the file)"
+  "title": "Annotation engine on public data"
 }
