@@ -208,3 +208,66 @@ def test_prometheus_text():
 
 def test_clean_nan():
     assert M.clean({"a": float("nan"), "b": [1.0, float("inf")], "c": np.float32(0.5)}) == {"a": None, "b": [1.0, None], "c": 0.5}
+
+
+def test_pushgateway_run_metrics_text():
+    from parallax.pipelines.evaluation.pushgateway import run_metrics_text
+
+    run = {
+        "run_id": "20261217T030000Z-abcdef",
+        "git_commit": "deadbee",
+        "results": [
+            {"suite": "anomaly-fall-le2i", "status": "pass", "gate": True, "regressions": [],
+             "seconds": 12.3, "metrics": {"window_auc": 0.87, "video_false_alarm_rate": 0.1}},
+            {"suite": "live-monitors", "status": "fail", "gate": False,
+             "regressions": [{"metric": "escalation_rate", "baseline": 0.1, "value": 0.3, "worse_by": 0.2, "tolerance": 0.01}],
+             "seconds": 1.0, "metrics": {"escalation_rate": 0.3}},
+            {"suite": "reid-chirla-longterm", "status": "skipped", "reason": "no data", "metrics": {}},
+        ],
+    }
+    text = run_metrics_text(run, "campus_gpu")
+    lines = text.strip().splitlines()
+    assert 'parallax_eval_suite_pass{site="campus_gpu",suite="anomaly-fall-le2i"} 1' in lines
+    assert 'parallax_eval_suite_gate{site="campus_gpu",suite="anomaly-fall-le2i"} 1' in lines
+    assert 'parallax_eval_metric{site="campus_gpu",suite="anomaly-fall-le2i",metric="window_auc"} 0.87' in lines
+    assert 'parallax_eval_suite_pass{site="campus_gpu",suite="live-monitors"} 0' in lines
+    assert 'parallax_eval_suite_regressions{site="campus_gpu",suite="live-monitors"} 1' in lines
+    # a skipped suite has no pass/fail verdict and is left out rather than reported as a false pass or fail
+    assert not any("reid-chirla-longterm" in l for l in lines)
+    assert 'parallax_eval_run_info{site="campus_gpu",run_id="20261217T030000Z-abcdef",commit="deadbee"} 1' in lines
+
+
+def test_model_quality_dashboard_only_queries_metrics_the_publisher_emits():
+    """The dashboard is read against live Prometheus data, so a typo in a panel's query would
+    only ever show as a silently empty panel; check it against the publisher's own metric names."""
+    import json
+    import re
+    from pathlib import Path
+
+    from parallax.pipelines.evaluation.pushgateway import run_metrics_text
+
+    sample = run_metrics_text({
+        "run_id": "r1", "git_commit": "c1",
+        "results": [{"suite": "s", "status": "pass", "gate": True, "regressions": [], "seconds": 1.0, "metrics": {"m": 1.0}}],
+    }, "site")
+    published = {line.split("{")[0].split(" ")[0] for line in sample.splitlines() if line and not line.startswith("#")}
+
+    dash = json.loads((Path(__file__).resolve().parents[1] / "configs" / "monitoring" / "grafana" / "dashboards" / "parallax_model_quality.json").read_text())
+    assert any(v["name"] == "site" for v in dash["templating"]["list"])
+    used = set()
+    for p in dash["panels"]:
+        for t in p.get("targets", []):
+            used |= set(re.findall(r"parallax_eval_\w+", t["expr"]))
+    assert used <= published, f"dashboard queries a metric the publisher never emits: {used - published}"
+    assert used, "the dashboard should reference at least one published metric"
+
+
+def test_pushgateway_push_run_reports_an_unreachable_gateway(monkeypatch):
+    from parallax.pipelines.evaluation import pushgateway
+
+    def boom(*a, **k):
+        raise pushgateway.urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(pushgateway.urllib.request, "urlopen", boom)
+    with pytest.raises(RuntimeError, match="could not reach the pushgateway"):
+        pushgateway.push_run({"run_id": "r1", "results": []}, "campus_gpu", "http://localhost:9091")

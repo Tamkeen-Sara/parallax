@@ -22,3 +22,9 @@ scrape_configs:
     params: {site: [campus_gpu]}
     authorization: {type: Bearer, credentials_file: /etc/prometheus/metrics_token}
     static_configs: [{targets: ["host.docker.internal:8000"]}]
+  # Evaluation runs are pushed here (parallax eval run --pushgateway http://localhost:9091), not
+  # scraped from a live server, since a run happens once and nobody is left running afterwards.
+  # honor_labels keeps each push's own job/site labels instead of overwriting them with this job's.
+  - job_name: parallax_eval
+    honor_labels: true
+    static_configs: [{targets: ["pushgateway:9091"]}]

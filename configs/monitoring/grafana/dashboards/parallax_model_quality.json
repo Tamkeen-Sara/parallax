@@ -1,0 +1,126 @@
+{
+  "title": "Parallax model quality",
+  "uid": "parallax-model-quality",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "",
+  "time": {"from": "now-7d", "to": "now"},
+  "tags": ["parallax", "evaluation"],
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "type": "query",
+        "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+        "query": "label_values(parallax_eval_run_info, site)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {"text": "All", "value": "$__all"}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "text",
+      "title": "",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 3},
+      "options": {
+        "mode": "markdown",
+        "content": "Each `parallax eval run` pushed here (`--pushgateway http://localhost:9091`) replaces the one before it for that site, so every panel shows only the most recent run per site, not a history of runs. A suite's regression count compares it with the most recent earlier result on the same pinned bundle version; a suite with no earlier pinned-version result, such as right after a fresh site or a new bundle promotion, reads 0 because there is nothing yet to compare against, not because nothing changed. Regression detection becomes informative once a site has run a suite more than once against a pinned bundle; until then, treat a 0 here as unmeasured rather than passing."
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Suites passing",
+      "description": "Suites whose pass marks are all met on the most recent push for the selected site.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 0, "y": 3, "w": 6, "h": 4},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value"},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "count(parallax_eval_suite_pass{site=~\"$site\"} == 1)", "refId": "A", "instant": true}]
+    },
+    {
+      "type": "stat",
+      "title": "Suites failing",
+      "description": "Suites that ran and did not meet their pass marks on the most recent push.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 6, "y": 3, "w": 6, "h": 4},
+      "fieldConfig": {"defaults": {"unit": "short", "thresholds": {"mode": "absolute", "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "red"}]}}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value"},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "count(parallax_eval_suite_pass{site=~\"$site\"} == 0)", "refId": "A", "instant": true}]
+    },
+    {
+      "type": "stat",
+      "title": "Release gates passing",
+      "description": "Gate suites (gate: true) that passed, out of every gate suite declared for the selected site.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 12, "y": 3, "w": 6, "h": 4},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value"},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "count(parallax_eval_suite_pass{site=~\"$site\"} == 1 and parallax_eval_suite_gate{site=~\"$site\"} == 1)", "refId": "A", "instant": true}]
+    },
+    {
+      "type": "stat",
+      "title": "Regressions since the pinned baseline",
+      "description": "Metrics that fell past tolerance against the production bundle's last pinned result. See the note above on when this is informative.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 18, "y": 3, "w": 6, "h": 4},
+      "fieldConfig": {"defaults": {"unit": "short", "thresholds": {"mode": "absolute", "steps": [{"value": null, "color": "green"}, {"value": 1, "color": "red"}]}}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value"},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "sum(parallax_eval_suite_regressions{site=~\"$site\"})", "refId": "A", "instant": true}]
+    },
+    {
+      "type": "table",
+      "title": "Suites, most recent push per site",
+      "description": "1 passing, 0 failing. A suite not shown here either was skipped (its data or bundle was not available) or has never been pushed for this site.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 0, "y": 7, "w": 24, "h": 8},
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "parallax_eval_suite_pass{site=~\"$site\"}", "refId": "A", "format": "table", "instant": true}],
+      "transformations": [
+        {"id": "organize", "options": {"excludeByName": {"Time": true, "__name__": true}, "renameByName": {"Value": "pass"}}}
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Suites currently regressed",
+      "description": "Only suites whose regression count is above 0 on the most recent push.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 0, "y": 15, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "parallax_eval_suite_regressions{site=~\"$site\"} > 0", "refId": "A", "format": "table", "instant": true}],
+      "transformations": [
+        {"id": "organize", "options": {"excludeByName": {"Time": true, "__name__": true}, "renameByName": {"Value": "regressed_metrics"}}}
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Every reported metric, most recent push per site",
+      "description": "Every numeric metric a suite's evaluator reported, whether or not it carries a pass mark.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 12, "y": 15, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "parallax_eval_metric{site=~\"$site\"}", "refId": "A", "format": "table", "instant": true}],
+      "transformations": [
+        {"id": "organize", "options": {"excludeByName": {"Time": true, "__name__": true}, "renameByName": {"Value": "value"}}}
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Most recent run per site",
+      "description": "The run id and code commit the panels above come from. Grafana shows what was last pushed, never a value made up in between.",
+      "datasource": {"type": "prometheus", "uid": "parallax-prometheus"},
+      "gridPos": {"x": 0, "y": 23, "w": 24, "h": 6},
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "parallax-prometheus"}, "expr": "parallax_eval_run_info{site=~\"$site\"}", "refId": "A", "format": "table", "instant": true}],
+      "transformations": [
+        {"id": "organize", "options": {"excludeByName": {"Time": true, "__name__": true, "Value": true}}}
+      ]
+    }
+  ]
+}

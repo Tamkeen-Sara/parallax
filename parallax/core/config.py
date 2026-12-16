@@ -469,6 +469,11 @@ class Settings(BaseModel):
             "The default is campus so that a site file which forgets the field fails safe"
         ),
     )
+    eval_pushgateway_url: Optional[str] = Field(
+        default=None,
+        description="Base URL of a Prometheus Pushgateway. When set, a web-triggered evaluation run pushes its numbers "
+        "there under job parallax_eval, for the Model quality Grafana dashboard; unset, nothing is pushed automatically",
+    )
     cameras: list[Camera] = Field(default_factory=list)
     perception: PerceptionConfig = Field(default_factory=PerceptionConfig)
     reid: ReIDConfig = Field(default_factory=ReIDConfig)

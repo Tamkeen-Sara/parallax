@@ -552,7 +552,20 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         if not suites:
             raise HTTPException(400, "No suite matches.")
         label = ", ".join(s["name"] for s in suites) if names else "all suites"
-        return _start_job("eval", label, lambda: _summary(run_suites(ctx, suites, trigger="web")))
+
+        def go() -> dict[str, Any]:
+            run = run_suites(ctx, suites, trigger="web")
+            if ctx.settings.eval_pushgateway_url:
+                from parallax.pipelines.evaluation.pushgateway import push_run
+
+                try:
+                    push_run(run, ctx.settings.site, ctx.settings.eval_pushgateway_url)
+                except RuntimeError as e:
+                    # The run itself still succeeded and is stored; only the dashboard push failed.
+                    audit("eval_push_failed", "operator", {"run_id": run["run_id"], "error": str(e)})
+            return _summary(run)
+
+        return _start_job("eval", label, go)
 
     @app.post("/api/registry/{module}/{component}/{version}/gate")
     def gate_start(module: str, component: str, version: str) -> dict[str, Any]:
