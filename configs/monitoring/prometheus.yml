@@ -17,3 +17,8 @@ scrape_configs:
     params: {site: [chirla_b]}
     authorization: {type: Bearer, credentials_file: /etc/prometheus/metrics_token}
     static_configs: [{targets: ["host.docker.internal:8000"]}]
+  - job_name: campus_gpu
+    metrics_path: /metrics
+    params: {site: [campus_gpu]}
+    authorization: {type: Bearer, credentials_file: /etc/prometheus/metrics_token}
+    static_configs: [{targets: ["host.docker.internal:8000"]}]

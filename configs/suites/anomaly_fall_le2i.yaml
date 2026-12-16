@@ -17,6 +17,9 @@ data:
   features: data/module1/m1_fall_features.npz
   scenes: [Home_01, Home_02]
 metrics: [window_auc, video_recall, video_precision, video_false_alarm_rate]
+# video_false_alarm_rate has no pass mark, so without this the regression checker falls back to
+# treating it as higher-is-better and would miss a rising false alarm rate as a regression.
+lower_is_better: [video_false_alarm_rate]
 pass_marks:
   window_auc: ">=0.85"
   video_precision: ">=0.90"
@@ -28,3 +31,7 @@ pass_mark_reasons:
 gate: true
 regression_tolerance: 0.02
 tags: [anomaly, fall, public]
+# The production anomaly/fall bundle this suite gates is what meva_a and chirla_b run. Campus
+# sites run the transparent persistence stand-in instead (no fall bundle promoted yet), so this
+# gate is left off a campus site's own Evaluation tab until a real campus fall bundle exists.
+sites: [meva_a, chirla_b]

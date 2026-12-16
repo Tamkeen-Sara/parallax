@@ -537,9 +537,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     @app.get("/api/eval/suites")
     def eval_suites() -> list[dict[str, Any]]:
-        from parallax.pipelines.evaluation import load_suites
+        from parallax.pipelines.evaluation import filter_suites, load_suites
 
-        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "metrics", "pass_marks", "pass_mark_reasons")} for s in load_suites()]
+        shown = filter_suites(load_suites(), site=ctx.settings.site)
+        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "sites", "metrics", "pass_marks", "pass_mark_reasons")} for s in shown]
 
     @app.post("/api/eval/run")
     def eval_start(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
@@ -547,8 +548,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
         names = list(body.get("suites") or [])
         suites = load_suites()
-        if names:
-            suites = filter_suites(suites, names=names)
+        suites = filter_suites(suites, names=names, site=ctx.settings.site) if names else filter_suites(suites, site=ctx.settings.site)
         if not suites:
             raise HTTPException(400, "No suite matches.")
         label = ", ".join(s["name"] for s in suites) if names else "all suites"

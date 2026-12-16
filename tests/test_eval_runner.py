@@ -170,6 +170,29 @@ def test_repository_suites_load():
     assert filter_suites(suites, names=["reid_market1501"])[0]["name"] == "reid-retrieval-market1501"
 
 
+def test_fall_gate_is_declared_for_the_two_public_sites_only():
+    """The fall gate runs on Le2i, not any site's own footage, and no campus fall bundle is
+    promoted yet, so a campus site's Evaluation tab must not list it as if it meant something there."""
+    suites = load_suites(Path(__file__).resolve().parents[1] / "configs" / "suites")
+    fall = next(s for s in suites if s["name"] == "anomaly-fall-le2i")
+    assert fall["sites"] == ["meva_a", "chirla_b"]
+    assert {s["name"] for s in filter_suites(suites, site="meva_a")} >= {"anomaly-fall-le2i"}
+    assert "anomaly-fall-le2i" not in {s["name"] for s in filter_suites(suites, site="campus_gpu")}
+
+
+def test_site_filter_does_not_hide_a_suite_asked_for_by_name():
+    """A suite can still be run against a site it is not declared for, when named explicitly;
+    sites only governs what is listed without being asked."""
+    suites = load_suites(Path(__file__).resolve().parents[1] / "configs" / "suites")
+    out = filter_suites(suites, names=["anomaly_fall_le2i"], site="campus_gpu")
+    assert [s["name"] for s in out] == ["anomaly-fall-le2i"]
+
+
+def test_suite_with_no_sites_declared_shows_on_every_site():
+    suites = load_suites(Path(__file__).resolve().parents[1] / "configs" / "suites")
+    orchestrator = {s["name"] for s in filter_suites(suites, site="campus_gpu")}
+    assert "orchestrator-soundness" in orchestrator
+
 
 def test_every_repository_pass_mark_says_why():
     """The Evaluation screen shows each pass mark with the reason it sits where it does."""
