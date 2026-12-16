@@ -18,8 +18,8 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
 $py = ".venv\Scripts\python.exe"
 & $py -m pip install --upgrade pip wheel | Out-Null
 
-Step "PyTorch with CUDA 12.4 (RF-DETR runs on it)"
-& $py -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+Step "PyTorch with CUDA 12.8 (RF-DETR runs on it)"
+& $py -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 
 Step "Parallax with the serve, perception, alerts and train extras"
 & $py -m pip install -e ".[serve,perception,alerts,train,dev]"
@@ -28,7 +28,7 @@ Step "ONNX Runtime: keep only the GPU build"
 # The serve extra installs the CPU build and the perception extra the GPU build. Both own the same
 # module name, and the CPU one wins, which silently runs the CLIP-ReID bundle and RTMPose on the CPU.
 & $py -m pip uninstall -y onnxruntime | Out-Null
-& $py -m pip install --force-reinstall --no-deps "onnxruntime-gpu>=1.20"
+& $py -m pip install --force-reinstall --no-deps "onnxruntime-gpu>=1.21,<1.27"
 
 Step "Check that the GPU is visible to PyTorch and to ONNX Runtime"
 & $py -c @"
