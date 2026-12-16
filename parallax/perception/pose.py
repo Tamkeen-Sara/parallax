@@ -45,6 +45,10 @@ class RTMPoseEstimator(PoseEstimator):
             from rtmlib import RTMPose
         except ImportError as e:  # pragma: no cover
             raise RuntimeError("rtmlib is not installed. Run: pip install 'parallax[perception]'") from e
+        if device == "cuda":
+            from parallax.core.onnx import preload_cuda
+
+            preload_cuda()  # rtmlib picks its own onnxruntime providers, so this must run first
         urls = {
             "rtmpose-m": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.zip",
         }
@@ -80,6 +84,10 @@ class HeatmapPoseEstimator(PoseEstimator):
         if model:  # pragma: no cover - needs a model file
             import onnxruntime as ort
 
+            from parallax.core.onnx import preload_cuda
+
+            if device == "cuda":
+                preload_cuda()
             providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if device == "cuda" else ["CPUExecutionProvider"]
             self.session = ort.InferenceSession(model, providers=providers)
             self.input_name = self.session.get_inputs()[0].name
