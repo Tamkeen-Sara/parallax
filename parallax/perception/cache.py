@@ -126,7 +126,7 @@ def build_cache(settings, out_path: str | Path, appearance_dir: Optional[Path] =
     """
     from parallax.modules.reid.embedders import build_embedder
     from parallax.modules.reid.module import crop
-    from parallax.perception.channels import pack
+    from parallax.perception.channels import run_channels
     from parallax.perception.pipeline import Perception
     from parallax.perception.video import Feed
 
@@ -161,16 +161,11 @@ def build_cache(settings, out_path: str | Path, appearance_dir: Optional[Path] =
                 "persons": [o.model_dump() for o in res.persons], "objects": [o.model_dump() for o in res.objects],
                 "embs": np.asarray(embs, np.float16),
             }
-            for ch in channels:
-                rows = []
-                for r, o in enumerate(res.persons):
-                    key = (ch.name, fr.camera_id, o.local_track_id)
-                    if key not in last_look or fr.ts - last_look[key] >= ch.every_s:
-                        last_look[key] = fr.ts
-                        rows.append(r)
-                packed = pack(ch(fr.image, [boxes[r] for r in rows]), rows) if rows else None
-                if packed is not None:
-                    entry.setdefault("channels", {})[ch.name] = packed
+            if channels:
+                track_ids = [o.local_track_id for o in res.persons]
+                chan_out = run_channels(channels, fr.camera_id, fr.ts, track_ids, boxes, fr.image, last_look)
+                if chan_out:
+                    entry["channels"] = chan_out
             frames.append(entry)
             n += 1
             if log_every and n % log_every == 0:

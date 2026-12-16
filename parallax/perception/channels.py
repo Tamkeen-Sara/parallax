@@ -174,3 +174,26 @@ def pack(records: list[Optional[dict[str, Any]]], rows: list[int]) -> Optional[d
         packed["boxes"] = [rec["bbox"] for _, rec in keep]
         packed["scores"] = [rec["score"] for _, rec in keep]
     return packed
+
+
+def run_channels(channels: list[Channel], camera_id: str, ts: float, track_ids: list[int], boxes: list[list[float]],
+                 image: np.ndarray, last_look: dict[tuple[str, str, int], float]) -> dict[str, dict[str, Any]]:
+    """Every channel's packed record for this frame, keyed by channel name.
+
+    A channel looks at a track only once every ``every_s`` seconds, tracked per (channel, camera,
+    track id) in ``last_look``, which the caller keeps across frames; a track with no look yet
+    is always included. Shared by a full ``build_cache`` run and a quick windowed one, so both
+    build a cache a channel can be measured on, not only the one Kaggle happens to run.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for ch in channels:
+        rows = []
+        for r, tid in enumerate(track_ids):
+            key = (ch.name, camera_id, tid)
+            if key not in last_look or ts - last_look[key] >= ch.every_s:
+                last_look[key] = ts
+                rows.append(r)
+        packed = pack(ch(image, [boxes[r] for r in rows]), rows) if rows else None
+        if packed is not None:
+            out[ch.name] = packed
+    return out
