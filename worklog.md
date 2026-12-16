@@ -707,3 +707,7 @@ Any site whose live pipeline replays a perception cache, which includes every re
 ## 2026-12-17 04:55 (PKT): Notifications reachable in one click from the account menu
 
 Turning on push and choosing which alerts reach you lives at Profile, Notifications, but the account menu only ever linked to the Profile page itself, so reaching Notifications meant opening Profile first and finding its own link from there. The account menu now links to Notifications directly, beside Profile and access.
+
+## 2026-12-17 05:40 (PKT): UG corridor whole-day occupancy script staged, ready to run after the main GPU job
+
+Addendum item 3 asked for a whole-day occupancy picture of the UG corridor at 0.5 fps, detection and tracking only, with no identities or descriptions. A new script builds the site file for the 124 motion-triggered clips copied from the share for 17 September (each clip's own file name already gives its true start time, the same way the six-camera site's UG entries do), and a second script runs detection and tracking over them with no appearance embedder and no pose model, bucketing person counts into a time series, picking the busiest buckets, and building a per-camera position heatmap, with every field in the report labelled counts, not identities. Both scripts are checked on a two-clip slice and read correctly; the full day waits for the six-camera main run to finish, per the plan's own GPU ordering, since both would otherwise compete for the same card.
