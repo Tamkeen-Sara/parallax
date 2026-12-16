@@ -43,7 +43,6 @@ def main() -> int:
 
     from parallax.modules.reid.embedders import build_embedder
     from parallax.modules.reid.module import crop
-    from parallax.perception.cache import _local_utc_offset_s
     from parallax.perception.pipeline import Perception
     from parallax.perception.video import merged_feeds
     from parallax.pipelines.annotation.auto import _make_feed
@@ -84,7 +83,7 @@ def main() -> int:
         "site": settings.site, "detector": settings.perception.detector, "fallback_detector": settings.perception.fallback_detector,
         "pose": settings.perception.pose, "sample_fps": settings.perception.sample_fps, "embedder": embedder.name,
         "appearance": appearance_dir.name, "frames": n, "seconds": round(time.time() - t0, 1),
-        "utc_offset_s": _local_utc_offset_s(), "window_s": [args.start_s, args.end_s],
+        "timezone": settings.timezone, "window_s": [args.start_s, args.end_s],
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "wb") as fh:
