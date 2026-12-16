@@ -1,0 +1,40 @@
+Open items
+Item	What it is	Where it stands
+Site A case rerun	Re-run site A's 10 agent cases with the local model on the current, unbroken event log, so the replay check can pass	1 of 10 done with Qwen3 1.7B (same verdict, abnormal). Stopped at your request. Too slow on the laptop CPU (about 9 minutes a case). Resume with scripts/rerun_site_cases.py --site configs/sites/meva_a.yaml --model qwen3:1.7b --timeout 600, then parallax eval run --site meva_a
+Agent case suite runs	32 fixed cases (14 events, 14 questions, 4 abstention probes) for RQ3, in four runs: normal, no abstention, no evidence board, and replay	Built and committed in configs/agent_suite/. Needs the lab GPU with Qwen3-8B
+Verdict label sheet	Two people label each of the 32 cases on their own; this gives the agreed human verdicts the runs are scored against	configs/agent_suite/verdict_labels.csv is blank, with instructions in the README next to it. Waits for two labellers
+V-JEPA campus run	Frozen V-JEPA 2 features on CR1 to CR4, normal behaviour per camera, and the gap to the held-out room CR5	scripts/jepa/vjepa_campus.py is written and tested, and picks 6,054 clips on the real inventory. Needs the lab GPU and the F: drive
+P1 push test	Confirm that browser push arrives for each alert kind	Code and the 5 rules are ready. Needs you: sign in as adm01 through the tunnel, press "Turn on notifications", press the five test buttons. Then I check the delivery log
+Monitoring	Prometheus and Grafana with the live dashboard	Merged. Never started on a real run because memory was short. Start with docker compose --profile monitoring up -d
+Kaggle account for campus jobs	Which account runs campus batch jobs in private datasets (Sana's account is public data only)	Waiting on your answer
+Campus perception cache on Kaggle	2 to 3 classroom hours and one entrance	Waits for the account answer and the F: drive
+Older list	Retention job test, SigLIP 2 zero-shot search baseline, restoration bake-off on the UG Corridor camera	Not started
+Next PR	The pilot table, the judge rerun and the rerun guard are on feat/phase-a, not main	Open a PR, wait for CI, merge
+Changes that aren't mine	scripts/build_window_cache.py, scripts/workstation/1_setup.ps1	Uncommitted, left alone
+Context of this session
+Merged to main (PR 6, after CI passed):
+
+P3 marked accepted.
+P4 thresholds applied to site A, with the trade-off curve: 7.6% wrong ids at 46.8% abstention on 79 held-out pairs.
+Agent ablation modes.
+Firebase browser push.
+The Celeb-reID check: mAP 0.080 is a real model result, not a bug.
+Prometheus and Grafana, and /metrics behind a token.
+rerun_site_cases.
+The pilot scorer.
+The V-JEPA script.
+The agent case suite.
+The README rewritten with current status and setup with and without Docker.
+Pushed to feat/phase-a since the merge:
+
+Pilot results on D001 and D006:
+Detection recall: 0.54 and 0.66.
+Back-row recall: 0.20 and 0.57.
+IDF1: 0.52 and 0.45.
+The full coverage level is marked insufficient (one person).
+Hat, bag and coat agree well with the annotation; upper colour doesn't (0.32).
+Identity judge rerun on 600 public pairs:
+Agreement 0.617 and false accept rate 0.585 on the 461 pairs with gold.
+The lower numbers come from a harder mix of pairs since 11 November, not a changed judge: it gave the same label on 50 of the 52 pairs both runs share.
+The 10 November run is kept as history.
+Rerun guard: a rerun now puts the old case back and stops if the scripted planner takes over. This came after Qwen3 4B timed out and overwrote one real case; that case is restored.
