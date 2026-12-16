@@ -665,3 +665,7 @@ RQ3 needed one fixed set of agent cases, so that soundness, abstention and repla
 ## 2026-12-16 02:55 (PKT): Pilot scoring of the pipeline on ground truth clips D001 and D006
 
 The first two annotated SEECS clips were scored against what the pipeline sees, to learn where it fails before the full ground truth is frozen. Detection finds about 78 to 83 percent of visible people but only 10 to 48 percent of mostly hidden ones and far fewer in the back row, and identity within a clip breaks often (IDF1 0.45 to 0.52), so crowded classrooms are the main weakness. Coverage levels open and partial are reported separately, the full level has one person and is marked insufficient, and carried items and hats agree well with the annotation while colour naming does not.
+
+## 2026-12-16 09:24 (PKT): Identity pair judge run again on 600 public pairs
+
+The model judge for identity pairs had last been measured on 10 November, before later changes to how pairs are chosen. It was run again on Kaggle on 600 public CHIRLA pairs: it agrees with the ground truth on 62 percent of the 461 pairs that have one and accepts too many wrong proposals to be trusted alone, so identity pairs stay with people. The pair mix is now harder, since consecutive chunks of one track come first, and on the few pairs both runs share the judge answered almost identically, so the drop is reported as a change of pairs, with the older run kept beside it.
