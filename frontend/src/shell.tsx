@@ -193,6 +193,9 @@ function UserMenu() {
           <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}>
             Profile and access
           </Link>
+          <Link role="menuitem" to="/profile/notifications" onClick={() => setOpen(false)}>
+            Notifications
+          </Link>
           <button
             role="menuitem"
             type="button"

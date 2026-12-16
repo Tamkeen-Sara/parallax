@@ -285,6 +285,15 @@ describe("roles", () => {
     expect(where()).toBe("/investigate/cases");
   });
 
+  it("reaches Notifications from the account menu in one click, not only through Profile", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/monitor");
+    await waitFor(() => expect(document.querySelector(".user-button")).toBeTruthy());
+    fireEvent.click(document.querySelector(".user-button") as Element);
+    const link = await screen.findByRole("menuitem", { name: "Notifications" });
+    expect(link.getAttribute("href")).toBe("/profile/notifications");
+  });
+
   it("lists Review for an administrator, who can be given items to review", async () => {
     serve({ pseudonym: "adm01", roles: ["admin"] });
     at("/label");

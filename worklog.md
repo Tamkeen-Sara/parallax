@@ -703,3 +703,7 @@ A perception cache built for a time window, the script this session used to stag
 ## 2026-12-17 04:35 (PKT): Search by photo now works on a site that replays a perception cache
 
 Any site whose live pipeline replays a perception cache, which includes every real site today, gives Module 2's embedder to the search module as a CachedEmbedder, which only replays vectors already in the cache and refused every photo search with "the appearance model cannot embed a new photo on this site". A fresh query photo still needs embedding, so the search module now builds, once, a live instance of the exact bundle version the cache itself was built with, and uses that only to embed the uploaded photo; the stored tracklets it is compared against still come from the cache, so both sides stay in the same vector space. This is what was meant by "enable photo search on campus_gpu", and the same fix applies to every cache-replay site, not only campus.
+
+## 2026-12-17 04:55 (PKT): Notifications reachable in one click from the account menu
+
+Turning on push and choosing which alerts reach you lives at Profile, Notifications, but the account menu only ever linked to the Profile page itself, so reaching Notifications meant opening Profile first and finding its own link from there. The account menu now links to Notifications directly, beside Profile and access.
