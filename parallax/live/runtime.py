@@ -556,7 +556,11 @@ class Runtime:
         m = dict(self.metrics)
         m["frames"] = dict(m["frames"])
         m["tier_counts"] = tc
-        m["escalation_rate"] = round(tc.get("escalated", 0) / max(1, tc.get("tier1", 0)), 3)
+        tier1 = tc.get("tier1", 0)
+        # A floor of 1 on the divisor, instead of 0 when there are no tier 1 events yet, let a
+        # stray escalated count outlive a tier1 counter reset and show as a rate over 1, which the
+        # percentunit panel in Grafana then displayed as a rate over 100%.
+        m["escalation_rate"] = round(tc.get("escalated", 0) / tier1, 3) if tier1 > 0 else 0.0
         m["reid"] = self.reid.status()
         m["search"] = self.search.status()
         m["running"] = self.running
