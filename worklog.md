@@ -669,3 +669,7 @@ The first two annotated SEECS clips were scored against what the pipeline sees, 
 ## 2026-12-16 09:24 (PKT): Identity pair judge run again on 600 public pairs
 
 The model judge for identity pairs had last been measured on 10 November, before later changes to how pairs are chosen. It was run again on Kaggle on 600 public CHIRLA pairs: it agrees with the ground truth on 62 percent of the 461 pairs that have one and accepts too many wrong proposals to be trusted alone, so identity pairs stay with people. The pair mix is now harder, since consecutive chunks of one track come first, and on the few pairs both runs share the judge answered almost identically, so the drop is reported as a change of pairs, with the older run kept beside it.
+
+## 2026-12-16 12:20 (PKT): Case rerun refuses to store a scripted fallback
+
+Re-running site A's cases on the laptop with Qwen3 4B failed: the model needed more than ten minutes for one answer on this CPU, so the first case timed out and the scripted planner closed it, and that stand-in replaced a real case. The real case was restored, and the rerun script now puts the old case back and stops whenever the scripted planner takes over, so a stand-in can never replace a model result. It also takes a longer per-answer timeout; the site A rerun itself moves to the lab GPU.
