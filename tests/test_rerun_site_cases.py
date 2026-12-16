@@ -31,3 +31,11 @@ def test_new_case_id_marks_the_old_case_superseded():
     old = {"case_id": "case-old", "verdict": "insufficient", "model": "scripted-offline-planner"}
     rerun.supersede(store, old, "case-new", "log broke")
     assert store.docs[("case", "case-old")]["superseded_by"] == "case-new"
+
+
+def test_restore_puts_the_old_case_back_unchanged():
+    store = FakeStore()
+    store.docs[("case", "case-a")] = {"case_id": "case-a", "verdict": "insufficient", "model": rerun.SCRIPTED}
+    old = {"case_id": "case-a", "verdict": "abnormal", "model": "qwen3:1.7b", "event_snapshot": {"camera_id": "G341"}}
+    rerun.restore(store, old)
+    assert store.docs[("case", "case-a")] == old

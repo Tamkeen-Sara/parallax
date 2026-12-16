@@ -39,11 +39,21 @@ def supersede(store: Any, old: dict[str, Any], new_id: str, reason: str) -> None
                   camera_id=(old.get("event_snapshot") or {}).get("camera_id"), ts=old.get("footage_ts"), status=old.get("verdict"))
 
 
+SCRIPTED = "scripted-offline-planner"
+
+
+def restore(store: Any, old: dict[str, Any]) -> None:
+    """Put the old case document back unchanged, after a run that produced no result."""
+    store.put("case", old["case_id"], old, camera_id=(old.get("event_snapshot") or {}).get("camera_id"), ts=old.get("footage_ts"),
+              status=old.get("verdict"))
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--site", type=Path, required=True)
     ap.add_argument("--model", default=None, help="Override the site's agent model, such as qwen3:4b")
     ap.add_argument("--reason", default="run again on the current event log, after the archived log broke")
+    ap.add_argument("--timeout", type=float, default=None, help="Seconds to wait for one model answer (agent.llm_timeout_s)")
     ap.add_argument("--only", nargs="*", default=None, help="Case ids to run again; all cases of the site by default")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -57,6 +67,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.model:
         settings.agent.model = args.model
         settings.agent.fallback_model = args.model
+    if args.timeout:
+        settings.agent.llm_timeout_s = args.timeout
     ctx = Context.from_settings(settings)
     rt = Runtime(ctx)
     clients = [c.name for c in rt.orchestrator.clients]
@@ -81,6 +93,15 @@ def main(argv: Optional[list[str]] = None) -> int:
         else:
             log.warning("case %s has neither an event snapshot nor a question; left as it is", old["case_id"])
             continue
+        if case.model == SCRIPTED:
+            # The model did not answer in time, so the scripted planner closed the case. That is never a
+            # result: the old case goes back as it was and the run stops, since the next case would fare the same.
+            restore(ctx.store, old)
+            ctx.log.append("cases_rerun_stopped", "orchestrator", {"case_id": old["case_id"], "reason": "the reasoning model did not answer; scripted planner"})
+            log.error("case %s fell back to the scripted planner; the old case is restored and the run stops. "
+                      "Raise agent.llm_timeout_s (--timeout) or use a faster machine", old["case_id"])
+            print(json.dumps(done, indent=1))
+            return 3
         supersede(ctx.store, old, case.case_id, args.reason)
         row = {"old_case": old["case_id"], "old_model": old.get("model"), "old_verdict": old.get("verdict"), "new_case": case.case_id,
                "new_model": case.model, "new_verdict": case.verdict.value if case.verdict else None, "seconds": round(time.time() - t0)}
