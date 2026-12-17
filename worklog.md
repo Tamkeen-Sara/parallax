@@ -711,3 +711,15 @@ Turning on push and choosing which alerts reach you lives at Profile, Notificati
 ## 2026-12-17 05:40 (PKT): UG corridor whole-day occupancy script staged, ready to run after the main GPU job
 
 Addendum item 3 asked for a whole-day occupancy picture of the UG corridor at 0.5 fps, detection and tracking only, with no identities or descriptions. A new script builds the site file for the 124 motion-triggered clips copied from the share for 17 September (each clip's own file name already gives its true start time, the same way the six-camera site's UG entries do), and a second script runs detection and tracking over them with no appearance embedder and no pose model, bucketing person counts into a time series, picking the busiest buckets, and building a per-camera position heatmap, with every field in the report labelled counts, not identities. Both scripts are checked on a two-clip slice and read correctly; the full day waits for the six-camera main run to finish, per the plan's own GPU ordering, since both would otherwise compete for the same card.
+
+## 2026-12-17 07:35 (PKT): CR2's 18 September recording, read by a person, not guessed
+
+Addendum item 2 asked for a second CR2 recording from 18 September, since the timetable puts the
+same class in CR2 on both days, so identities could be linked across days. CR2's 18 September
+files have no entry in the clock resolver and on-screen clock OCR on them read inconsistently
+across repeated attempts, so the earlier session left this undone rather than risk a wrong
+timestamp. A person then opened one of the 15 files in a player and read its on-screen clock
+directly, which is now recorded in the clock resolver the same way every other manually read file
+on this project is, and added to campus_gpu.yaml as a second CR2 entry. It covers only the middle
+part of the class period, not the whole thing, so any cross-day link it produces is proposed only
+and is labelled not measured for accuracy.

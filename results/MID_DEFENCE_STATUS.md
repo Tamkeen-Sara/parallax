@@ -39,12 +39,14 @@ stand-in model output as a result.
 
 1. Timetable check for 09:30 to 10:30, 17 September, CR1 to CR5: confirmed inside a class period
    for every room; no change to the window was needed.
-2. Cross-day CR2 link (17 and 18 September): the timetable confirms 2K26-BSCS-B sits in CR2 on
-   both days, but CR2's 18 September files have no entry in the clock resolver CSV, and on-screen
-   clock OCR gave inconsistent, contradictory readings across repeated attempts on the same file
-   and frame. Left undone rather than guessed, since a wrong timestamp here would corrupt a
-   cross-day link silently. Needs either a person to read the on-screen clock once, or a better
-   OCR crop found by hand.
+2. Cross-day CR2 link (17 and 18 September): OCR on CR2's 18 September files gave inconsistent
+   readings, so this was left undone rather than guessed. A person then read one file's on-screen
+   clock directly (`00010007195000000`, 18-09-2026 11:05:03 AM at playback position 0:00:07, 34
+   minutes 31 seconds long), now recorded in `campus_clock_resolver.csv` under folder F02 and
+   added to `campus_gpu.yaml` as a second `cr02` entry starting 2026-09-18T11:04:56. It covers
+   11:04:56 to about 11:39:27, the middle part of the 10:00 to 11:50 class period, not the whole
+   thing, so any cross-day link found from it is proposed only, labelled not measured for
+   accuracy. The actual cross-day matching run itself is still queued behind the main GPU job.
 3. UG corridor whole-day occupancy, detection and tracking only at 0.5 fps: footage copied (124
    clips, 6.1 GB), site file and report script built and checked on a slice. The full run is
    queued to start once the six-camera main run below finishes, per the plan's own GPU ordering.
