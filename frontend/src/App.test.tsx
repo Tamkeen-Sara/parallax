@@ -194,7 +194,10 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
           moves: [{ from_camera: "G339", to_camera: "G340", left_ts: 1520438410, arrived_ts: 1520438440, transit_s: 30 }],
         });
       if (url.startsWith("/api/cameras"))
-        return ok([{ camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" }]);
+        return ok([
+          { camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" },
+          { camera_id: "G339", name: "G339", location: "MUTC admin", site: "meva_a", fps: 4.5, frames: 1100, running: true, frame_ts: 1520438460, mode: "replay" },
+        ]);
       if (url.startsWith("/api/snapshot/") && url.includes("/raw"))
         return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }), { status: 200, headers: { "X-Frame-Width": "640", "X-Frame-Height": "360" } });
       if (url.startsWith("/api/metrics/live")) return ok({ fps: {}, frames: {}, tier_counts: {}, escalation_rate: 0, latency_ms: { G340: 84.2 }, api_cost_usd: 0, queue: 0 });
@@ -405,6 +408,27 @@ describe("roles", () => {
       const calls = (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => u);
       expect(calls.some((u) => u.startsWith("/api/analytics/occupancy?") && u.includes("ts_from=") && u.includes("bin_s=900"))).toBe(true);
     });
+  });
+
+  it("hides the cross-camera flows panel on a site with only one camera", async () => {
+    serve({ pseudonym: "view01", roles: ["viewer"] });
+    const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.startsWith("/api/cameras"))
+          return new Response(
+            JSON.stringify([{ camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" }]),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        return base(url, init);
+      }),
+    );
+    at("/insights/analytics");
+    await waitFor(() => expect(screen.getByText("4 people")).toBeTruthy());
+    expect(screen.queryByText("source of flows")).toBeNull();
+    expect(screen.queryByText("Moves between cameras")).toBeNull();
+    expect(screen.getByText("truth of camera_health")).toBeTruthy();
   });
 
   it("adds an identity found by photo search to the watchlist and warns when no rule uses it", async () => {

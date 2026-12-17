@@ -1016,3 +1016,12 @@ hover, but every known person's box was the one accent colour, so a crowded room
 single colour wearing many labels rather than the distinct per-track colouring the ground truth
 clips use. Each box is now coloured from a stable hash of its id, kept thin so the view still
 reads as the room and not the boxes, with the id's own colour carried into its label text.
+
+## 2026-12-18 (PKT): The cross-camera flows panel hides itself on a one-camera site
+
+The Analytics page's "moves between cameras" panel and tile always rendered, even on a site with
+only one camera, where a move from one camera to another cannot exist and the panel could only
+ever say so was empty. Both now show only when the site's camera list has more than one camera.
+Fixed a stale test fixture at the same time: the mocked camera list for the test site had one
+entry even though its flow rows and site metadata already describe two cameras, which would have
+made the new panel disappear under the existing test; the fixture now lists both.
