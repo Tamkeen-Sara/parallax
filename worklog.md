@@ -998,3 +998,13 @@ provisional. The report states plainly that campus_gpu has not been calibrated o
 pairs, so these counts run on the appearance bundle's generic thresholds, and that the 12 second
 flat transit floor between cameras is a hand-authored stopgap rather than a fitted prior; nothing
 was refit to produce these numbers, and they are not measured against ground truth.
+
+## 2026-12-18 (PKT): Which Module 1 rules fire on the campus_gpu six camera run
+
+Wrote `scripts/anomaly_rule_report.py` and `results/m1_anomaly_rules_campus_gpu.json`, counting
+the stored events of the six camera campus_gpu run by rule, camera, footage time and duration,
+with the object class for abandoned-object events, all read from event schema fields rather than
+any frame or crop. The left-object rule fired 65 times across five of the six cameras and the fall
+rule once; there is no dwell rule in Module 1 today, dwell is a zone analytic on the activity log,
+not an alert, so it cannot be ranked against the others. Campus_gpu has no labelled fall or left
+object activity file, so this is a count of what fired, not a precision or recall figure.
