@@ -857,3 +857,18 @@ attire analysis page: it only showed its friendly empty state when there were ze
 site with real but entirely untagged reports (every strata at zero, as on campus_gpu) fell through
 to a noisy all-zero trend table instead; it now also treats "every report has zero labelled
 tracklets" as empty and explains why, with a link to the Label page.
+
+## 2026-12-17 14:55 (PKT): Four frontend fixes from a round of live-site feedback
+
+The camera filter in the header only ever worked on the Live Wall and Alerts pages; Search, Events
+and Photo search each kept their own separate, page-local camera choice that the header's filter
+never touched. Cases and People were already wired to it correctly. The other three now follow it
+too, while still letting a person change the camera just for that one page afterwards. The "Ask the
+agent" example questions included one about a library camera, which this site has never had (its
+six cameras are five classrooms and one corridor); the examples are now generic, with one extra
+example built from whichever camera on the actual site looks like a corridor, stairs or gate, if
+any does. The description search page's own example text had the same problem in a different way:
+it read "woman in a white shalwar kameez", which implied the search understands sex, when the
+attribute model behind it (by design) carries no sex or age attribute at all, so a word for either
+is simply never matched against anything; the placeholder no longer implies it does, and a small
+note now says so directly next to the search box.

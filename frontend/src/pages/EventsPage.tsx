@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type EventStatus } from "../api";
 import { useSite } from "../cameras";
@@ -13,9 +13,11 @@ const LIMIT = 1000;
 const STATUSES: EventStatus[] = ["flagged", "confirmed", "escalated", "resolved", "closed_normal", "insufficient", "unknown_kind"];
 
 export default function EventsPage() {
-  const { cameras, cameraName } = useSite();
+  const { cameras, cameraName, cameraFilter } = useSite();
   const [status, setStatus] = useState("");
-  const [camera, setCamera] = useState("");
+  // Follows the header's shared camera filter, so a choice made there carries over here too.
+  const [camera, setCamera] = useState(cameraFilter);
+  useEffect(() => setCamera(cameraFilter), [cameraFilter]);
   const [kind, setKind] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");

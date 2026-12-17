@@ -10,7 +10,7 @@ const MIN_REASON = 15;
 // Search by example: the operator gives a photo, a reason and a time window. The server hides faces
 // before it embeds the photo and writes the call to the audit log, and this panel says so up front.
 export default function PhotoSearch() {
-  const { cameras, cameraName } = useSite();
+  const { cameras, cameraName, cameraFilter } = useSite();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -18,7 +18,9 @@ export default function PhotoSearch() {
   const [mask, setMask] = useState(true);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(cameraFilter ? [cameraFilter] : []);
+  // Follows the header's shared camera filter, so a choice made there carries over here too.
+  useEffect(() => setPicked(cameraFilter ? [cameraFilter] : []), [cameraFilter]);
   const [res, setRes] = useState<ImageSearchResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

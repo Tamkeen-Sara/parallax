@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type SearchResponse } from "../api";
 import { useSite } from "../cameras";
@@ -41,10 +41,12 @@ export function PhotoSearchPage() {
 }
 
 function DescriptionSearch() {
-  const { cameras, cameraName } = useSite();
+  const { cameras, cameraName, cameraFilter } = useSite();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const [camera, setCamera] = useState("");
+  // Follows the header's shared camera filter, so a choice made there carries over here too.
+  const [camera, setCamera] = useState(cameraFilter);
+  useEffect(() => setCamera(cameraFilter), [cameraFilter]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [res, setRes] = useState<SearchResponse | null>(null);
@@ -69,10 +71,11 @@ function DescriptionSearch() {
 
   return (
     <>
+      <p className="muted small">Matches clothing, carried objects and build, never a person's sex or age: a word for either is not a search term here and is simply not matched against.</p>
       <form className="search-form" onSubmit={run}>
         <label className="field grow">
           <span>Description</span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Woman in a white shalwar kameez carrying a black backpack" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="A white shalwar kameez, carrying a black backpack" />
         </label>
         <label className="field">
           <span>Camera</span>
