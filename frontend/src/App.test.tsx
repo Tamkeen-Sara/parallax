@@ -50,7 +50,7 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
         const cf = { analytic: name, title: humanize(name), unit: "", site_id: "demo-classes", set: "campus", ts_from: null, ts_to: null, source: `source of ${name}`, ground_truth: `truth of ${name}` };
         const campus: Record<string, unknown> = {
           attendance: { ...cf, rows: [{ ...key, present: 22, peak_visible: 20, observed: true }] },
-          punctuality: { ...cf, late_after_seconds: 600, early_exit_seconds: 600, rows: [{ ...key, present: 22, late: ["SA18"], early_exit: ["SA03", "SA04"], late_share: 0.05, early_exit_share: 0.09 }] },
+          punctuality: { ...cf, late_after_seconds: 600, early_exit_seconds: 600, rows: [{ ...key, present: 22, late: ["SA18"], early_exit: ["SA03", "SA04"], late_share: 0.05, early_exit_share: 0.09, late_ready: true, early_exit_ready: true }] },
           phones_and_heads_down: { ...cf, bin_seconds: 120, rows: [{ ...key, phone_share: 0.107, heads_down_share: 0.04, series: [{ bin_start: 1796011200, visible: 19, phones: 2, heads_down: 1 }] }] },
           teacher_activity: { ...cf, rows: [{ ...key, samples: 30, shares: { explaining: 0.6, at_board: 0.4 }, shares_note: null }] },
           object_share: { ...cf, rows: [{ ...key, students: 21, laptop_share: 0.52, bag_share: 0.81 }] },
@@ -195,6 +195,8 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
         });
       if (url.startsWith("/api/cameras"))
         return ok([{ camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" }]);
+      if (url.startsWith("/api/snapshot/") && url.includes("/raw"))
+        return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }), { status: 200, headers: { "X-Frame-Width": "640", "X-Frame-Height": "360" } });
       if (url.startsWith("/api/metrics/live")) return ok({ fps: {}, frames: {}, tier_counts: {}, escalation_rate: 0, latency_ms: { G340: 84.2 }, api_cost_usd: 0, queue: 0 });
       if (url.startsWith("/api/events"))
         return ok([
@@ -285,6 +287,15 @@ describe("roles", () => {
     expect(where()).toBe("/investigate/cases");
   });
 
+  it("reaches Notifications from the account menu in one click, not only through Profile", async () => {
+    serve({ pseudonym: "op01", roles: ["operator"] });
+    at("/monitor");
+    await waitFor(() => expect(document.querySelector(".user-button")).toBeTruthy());
+    fireEvent.click(document.querySelector(".user-button") as Element);
+    const link = await screen.findByRole("menuitem", { name: "Notifications" });
+    expect(link.getAttribute("href")).toBe("/profile/notifications");
+  });
+
   it("lists Review for an administrator, who can be given items to review", async () => {
     serve({ pseudonym: "adm01", roles: ["admin"] });
     at("/label");
@@ -330,9 +341,10 @@ describe("roles", () => {
 
   it("opens one camera with its feed, health and events, and links it to the 3D view", async () => {
     serve({ pseudonym: "op01", roles: ["operator"] });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:camera-feed", revokeObjectURL: () => undefined }));
     at("/monitor/cameras/G340");
-    const feed = await screen.findByAltText("Live feed of camera G340");
-    expect(feed.getAttribute("src")).toBe("/api/stream/G340");
+    const feed = await screen.findByAltText(/Live feed of camera G340/);
+    expect(feed.getAttribute("src")).toMatch(/^blob:/);
     await waitFor(() => expect(screen.getByText("84 ms a frame")).toBeTruthy());
     expect(screen.getByText("4.5 frames a second")).toBeTruthy();
     expect(screen.getByText("Replay of recorded footage")).toBeTruthy();
@@ -511,12 +523,16 @@ describe("roles", () => {
   it("reads the audit log newest first and filters it by kind", async () => {
     serve({ pseudonym: "sadm01", roles: ["site_admin"] });
     at("/admin/audit");
-    await waitFor(() => expect(screen.getByText("Set roles")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const table = () => within(screen.getByRole("table"));
+    expect(table().getByText("Set roles")).toBeTruthy();
     const rows = screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[2].textContent);
     expect(rows).toEqual(["Set roles", "Signed in"]);
+    // The breakdown above the table counts the same kinds, so both appear there too.
+    expect(screen.getByLabelText("Records by kind, in this filtered page")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "sign_in" } });
-    await waitFor(() => expect(screen.queryByText("Set roles")).toBeNull());
-    expect(screen.getByText("Signed in")).toBeTruthy();
+    await waitFor(() => expect(table().queryByText("Set roles")).toBeNull());
+    expect(table().getByText("Signed in")).toBeTruthy();
   });
 
   it("keeps sites, data and the audit log from an operator", async () => {

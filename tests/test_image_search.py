@@ -275,3 +275,33 @@ def test_cached_embedder_refuses_a_photo(env):
     with pytest.raises(ImageSearchError) as e:
         mod.images.search("u", [person(COLOURS["red"])], REASON, T0 - 10, T0 + 100)
     assert e.value.status == 503
+
+
+class FakeCachedEmbedder:
+    """Stands in for parallax.perception.cache.CachedEmbedder: it replays a cache and names the
+    bundle version the cache was built with, but cannot embed a fresh photo itself."""
+
+    can_embed_images = False
+    name = "cached-replay"
+
+    def __init__(self, appearance_version):
+        self.cache = type("C", (), {"meta": {"appearance": appearance_version}})()
+
+
+def test_a_cache_replay_site_still_embeds_a_query_photo_with_the_same_bundle(env, monkeypatch):
+    """A site whose live pipeline replays a perception cache gives Module 2 a CachedEmbedder, which
+    cannot embed an arbitrary photo; search by photo still needs to work there, using a live
+    instance of the exact bundle version the cache was built with."""
+    ctx, mod, _, _ = env
+    monkeypatch.setattr(ctx.registry, "resolve", lambda module, component, version: "fake/bundle/dir")
+    live = Spy()
+    monkeypatch.setattr("parallax.modules.reid.embedders.build_embedder", lambda kind, bdir: live)
+    mod.bind_appearance(FakeReid(FakeCachedEmbedder("2026.11.10-181557")))
+
+    res = mod.images.search("u", [person(COLOURS["red"])], REASON, T0 - 10, T0 + 100)
+
+    assert res["results"], "the live fallback embedder should let the search run and return matches"
+    assert live.seen, "the query photo was embedded with the live fallback, not refused"
+    # Built once and reused, not rebuilt on every query.
+    second = mod.images._live_fallback(mod.reid.embedder)
+    assert second is live

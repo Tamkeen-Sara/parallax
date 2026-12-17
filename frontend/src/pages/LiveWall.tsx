@@ -343,7 +343,10 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
             <span className="muted small">Retrying the stream</span>
           </div>
         ) : (
-          <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`${cam.running ? "Live view" : "Last processed frame"} of ${cam.name}`} onError={() => setFailed(true)} />
+          <Link to={`/monitor/cameras/${encodeURIComponent(cam.camera_id)}`} className="tile-expand-link" title={`Open ${cam.name} full screen, with readable boxes and ids`}>
+            <SnapshotImage key={attempt} cameraId={cam.camera_id} alt={`${cam.running ? "Live view" : "Last processed frame"} of ${cam.name}`} onError={() => setFailed(true)} />
+            <span className="tile-expand-hint" aria-hidden="true">Full screen</span>
+          </Link>
         )}
         <span className={`fps ${cam.running ? "" : "stopped"}`} title="Frames processed per second">
           {clip && clipOpen ? "Stored clip" : cam.running ? `${shownFps ? shownFps.toFixed(1) : "0.0"} fps` : "Stopped"}

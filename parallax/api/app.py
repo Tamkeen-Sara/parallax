@@ -205,6 +205,29 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         headers = {"Cache-Control": "no-store", "X-Frame-Ts": "" if ts is None else f"{ts:.3f}", "X-Frame-Idx": "" if idx is None else str(idx)}
         return Response(jpg, media_type="image/jpeg", headers=headers)
 
+    @app.get("/api/snapshot/{camera_id}/raw")
+    def snapshot_raw(camera_id: str) -> Response:
+        """The same frame, larger and with no box or label drawn in: one camera's own detail view
+        draws those itself, from the ``tracks`` live topic, so they stay legible at any size."""
+        jpg = rt.raw_jpeg(camera_id)
+        if jpg is None:
+            if camera_id not in rt.cameras:
+                raise HTTPException(404, "unknown camera")
+            return Response(status_code=204, headers={"Cache-Control": "no-store", "X-Frame-State": "waiting"})
+        ts, idx = rt.latest_ts.get(camera_id), rt.latest_frame_idx.get(camera_id)
+        # Track boxes are in this original frame's own pixel space, which the jpeg above may be
+        # downscaled from for bandwidth: a box overlay drawn over it needs these, not the jpeg's
+        # own (possibly smaller) pixel size, to land in the right place.
+        src = rt.latest_frame.get(camera_id)
+        headers = {
+            "Cache-Control": "no-store",
+            "X-Frame-Ts": "" if ts is None else f"{ts:.3f}",
+            "X-Frame-Idx": "" if idx is None else str(idx),
+            "X-Frame-Width": "" if src is None else str(src.shape[1]),
+            "X-Frame-Height": "" if src is None else str(src.shape[0]),
+        }
+        return Response(jpg, media_type="image/jpeg", headers=headers)
+
     @app.get("/api/stream/{camera_id}")
     def stream(camera_id: str) -> StreamingResponse:
         if camera_id not in rt.cameras:
@@ -537,9 +560,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
     @app.get("/api/eval/suites")
     def eval_suites() -> list[dict[str, Any]]:
-        from parallax.pipelines.evaluation import load_suites
+        from parallax.pipelines.evaluation import filter_suites, load_suites
 
-        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "metrics", "pass_marks", "pass_mark_reasons")} for s in load_suites()]
+        shown = filter_suites(load_suites(), site=ctx.settings.site)
+        return [{k: s.get(k) for k in ("name", "description", "module", "component", "gate", "tags", "sites", "metrics", "pass_marks", "pass_mark_reasons")} for s in shown]
 
     @app.post("/api/eval/run")
     def eval_start(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
@@ -547,12 +571,24 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
 
         names = list(body.get("suites") or [])
         suites = load_suites()
-        if names:
-            suites = filter_suites(suites, names=names)
+        suites = filter_suites(suites, names=names, site=ctx.settings.site) if names else filter_suites(suites, site=ctx.settings.site)
         if not suites:
             raise HTTPException(400, "No suite matches.")
         label = ", ".join(s["name"] for s in suites) if names else "all suites"
-        return _start_job("eval", label, lambda: _summary(run_suites(ctx, suites, trigger="web")))
+
+        def go() -> dict[str, Any]:
+            run = run_suites(ctx, suites, trigger="web")
+            if ctx.settings.eval_pushgateway_url:
+                from parallax.pipelines.evaluation.pushgateway import push_run
+
+                try:
+                    push_run(run, ctx.settings.site, ctx.settings.eval_pushgateway_url)
+                except RuntimeError as e:
+                    # The run itself still succeeded and is stored; only the dashboard push failed.
+                    audit("eval_push_failed", "operator", {"run_id": run["run_id"], "error": str(e)})
+            return _summary(run)
+
+        return _start_job("eval", label, go)
 
     @app.post("/api/registry/{module}/{component}/{version}/gate")
     def gate_start(module: str, component: str, version: str) -> dict[str, Any]:

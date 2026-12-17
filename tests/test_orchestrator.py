@@ -39,6 +39,13 @@ def test_same_source_twice_is_not_independent():
     assert c.status == ClaimStatus.candidate
 
 
+def test_a_claim_keeps_the_structured_detail_behind_its_text():
+    b = EvidenceBoard()
+    c = b.add("P1 was seen 3 times", "reid", "trajectory:P1", direct_data=True, detail={"sightings": [{"camera_id": "cr01"}]})
+    assert c.detail == {"sightings": [{"camera_id": "cr01"}]}
+    assert b.add("no detail here", "reid", "trajectory:P2").detail == {}
+
+
 class FixedClient(LLMClient):
     """A stand-in model that calls one tool, then concludes with whatever it is given."""
 

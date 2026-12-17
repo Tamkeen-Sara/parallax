@@ -207,6 +207,9 @@ class Claim(BaseModel):
     evidence_refs: list[str] = Field(default_factory=list)
     status: ClaimStatus = ClaimStatus.candidate
     supports: list[str] = Field(default_factory=list, description="Other claim ids that agree")
+    detail: dict[str, Any] = Field(
+        default_factory=dict, description="Structured data behind the claim's text, for a chart or timeline instead of dense prose"
+    )
 
 
 class Case(BaseModel):

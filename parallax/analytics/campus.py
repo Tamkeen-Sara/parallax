@@ -245,13 +245,22 @@ def punctuality(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] =
     if tt is None:
         return _no_timetable(ctx, "punctuality", ts_from, ts_to)
     late_s, early_s = float(ctx.settings.analytics.late_after_seconds), float(ctx.settings.analytics.early_exit_seconds)
+    lo, hi = data_range(ctx)
     rows = []
     for c in classes(tt, ts_from, ts_to, section, room):
         seen = _sightings(ctx, c)
-        late = sorted(p for p, ts in seen.items() if min(ts) > c["start"] + late_s)
-        early = sorted(p for p, ts in seen.items() if max(ts) < c["end"] - early_s)
+        # A class still in progress, or one that starts before the cameras' own footage does, has
+        # not yet been seen in full: calling someone "late" or "left early" from a partial window
+        # would read a gap in the footage as a fact about the person. Each verdict waits until the
+        # window it depends on has actually been observed, and says so instead of guessing.
+        late_ready = lo is not None and lo <= c["start"] + late_s
+        early_ready = hi is not None and hi >= c["end"] - early_s
+        late = sorted(p for p, ts in seen.items() if min(ts) > c["start"] + late_s) if late_ready else []
+        early = sorted(p for p, ts in seen.items() if max(ts) < c["end"] - early_s) if early_ready else []
         rows.append({**_class_key(c), "present": len(seen), "late": late, "early_exit": early,
-                     "late_share": len(late) / len(seen) if seen else None, "early_exit_share": len(early) / len(seen) if seen else None})
+                     "late_share": (len(late) / len(seen) if seen else None) if late_ready else None,
+                     "early_exit_share": (len(early) / len(seen) if seen else None) if early_ready else None,
+                     "late_ready": late_ready, "early_exit_ready": early_ready})
     return _frame(ctx, "punctuality", ts_from, ts_to, rows=rows, late_after_seconds=late_s, early_exit_seconds=early_s)
 
 

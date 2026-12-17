@@ -673,3 +673,250 @@ The model judge for identity pairs had last been measured on 10 November, before
 ## 2026-12-16 12:20 (PKT): Case rerun refuses to store a scripted fallback
 
 Re-running site A's cases on the laptop with Qwen3 4B failed: the model needed more than ten minutes for one answer on this CPU, so the first case timed out and the scripted planner closed it, and that stand-in replaced a real case. The real case was restored, and the rerun script now puts the old case back and stops whenever the scripted planner takes over, so a stand-in can never replace a model result. It also takes a longer per-answer timeout; the site A rerun itself moves to the lab GPU.
+
+## 2026-12-17 01:41 (PKT): Tiled detection no longer reports one person as two boxes
+
+Sliced inference on campus footage was splitting a person who straddles a tile border into a separate head-and-torso box and a legs box, and sometimes kept a tile fragment alongside the whole-frame box of the same person. The second case turned out to be an ordering bug: a tile fragment of a small, far person usually scores higher than the whole-frame box of that same person, so the old merge, which only dropped a fragment once a bigger box had already been kept, often ran the wrong way round and kept both. The fix drops a fragment by comparing box sizes instead of score order, and adds a step that unions two tile fragments of the same split person before the usual duplicate removal runs. On a 20 second sample of real CR1 footage this cut the count of same-frame boxes that mostly cover each other from 267 to 172 and the average boxes per frame from 27.6 to 25.6; three regression tests cover the ordering case, the union case, and the fix end to end through the tiled detector. The existing campus_gpu perception cache only stores the boxes already produced by the old merge, not the raw per-tile detections, so the fix only takes effect once a camera's cache is rebuilt.
+
+## 2026-12-17 01:54 (PKT): Pose and the appearance embedder were quietly running on the CPU
+
+While timing the tile-merge fix on real CR1 footage, perception ran at about a fifth of real time on the lab GPU: one hour of footage would have taken roughly four and a half hours per camera, which could not fit six cameras before the mid-defense freeze. The cause was onnxruntime-gpu failing to find a CUDA 12 and cuDNN 9 install of its own and silently falling back to the CPU for RTMPose and the CLIP-ReID appearance model, while RF-DETR, which runs through PyTorch directly, stayed on the GPU throughout; this is the known issue in `docs/WORKSTATION_SHIFT.md`, just never wired into the actual runtime code, only into the setup check. Every place that opens an onnxruntime session now borrows PyTorch's own bundled CUDA and cuDNN libraries once per process before asking onnxruntime what it can use, which needs no extra install. The same 20 second sample produced identical boxes per frame and ran in 24 seconds instead of 93, close to real time, with the fix covering RTMPose directly since it does not go through the platform's shared provider helper.
+
+## 2026-12-17 02:30 (PKT): Escalation rate panel could read over 100 percent
+
+The live escalation rate divided escalated cases by tier 1 events with the divisor floored at 1 instead of properly guarded, so once in a while, right after a counters reset left a stray escalated count with no matching tier 1 events yet, the ratio came out well above 1 and the Grafana panel, whose unit was already correct, showed a rate past 100 percent. The rate is now 0 whenever there have been no tier 1 events yet, instead of escalated divided by one, with two new tests covering both cases.
+
+## 2026-12-17 02:45 (PKT): Prometheus did not scrape the campus site, and the fall gate listed itself everywhere
+
+Prometheus only had scrape jobs for the two demo sites, so the campus site's panels in Grafana had nothing to show once it starts serving; a matching scrape job was added. Separately, every evaluation suite showed on every site's Evaluation tab regardless of what it actually measures, so the fall detection gate, which only ever scores the public Le2i benchmark and nothing from campus footage, appeared to apply to campus even though no campus fall model is promoted yet. Suites can now declare which sites they mean something for; the fall gate now declares the two demo sites only, and a suite naming no sites still shows everywhere, as before. Its false alarm rate, which had no pass mark and so no declared direction, now says lower is better, since without that the regression check would have treated a rising false alarm rate as an improvement.
+
+## 2026-12-17 03:30 (PKT): Model quality dashboard and a Pushgateway publisher for evaluation runs
+
+A finished evaluation run had nowhere to show up on the monitoring side: Prometheus only scrapes a running server, and an evaluation run is a one-off, often from the command line with no server to scrape. `parallax eval run` now takes `--pushgateway <url>` to push the run's pass or fail per suite, its regression count, every reported metric and the run id and commit to a Prometheus Pushgateway; the web Evaluation tab does the same automatically when a site sets `eval_pushgateway_url`. A new Grafana dashboard, "Parallax model quality", reads it: suites passing and failing, release gates passing, regressions since the pinned baseline, every suite and metric from the most recent push per site, and which suites are currently regressed, with a note that a suite's regression count only means something once it has run more than once against a pinned bundle version, which for a freshly staged site such as campus_gpu is not yet the case. Compose gains a Pushgateway service and Prometheus a matching scrape job.
+
+Separately, the agent soundness report for the public demo site 'campus' was found to report evidential soundness only after the guardrail, unlike the site A and site B reports, which already show the sentences the model proposed before the guardrail stripped any beside the sentences kept after; its source run is not kept locally, so a note now says plainly that the before and after breakdown cannot be reconstructed for that report without running it again, rather than leaving the gap unexplained.
+
+## 2026-12-17 04:10 (PKT): A quick window cache never ran the face channel
+
+A perception cache built for a time window, the script this session used to stage the campus run, never ran the face or SigLIP channels at all: only the full Kaggle-style cache build did. On a campus site this meant every window cache showed zero faces for everyone, whatever the site's face weight was set to, since there was simply no face record to weigh, not because the channel was off. The window script now takes a `--channels` option and runs the same per-track lookback and packing the full build already used, pulled into one shared function so the two no longer keep their own copies of it. The face channel is allowed on campus footage built here, since it is Module 2's approved identity channel (6 December decision) and a cache is always built where its footage is allowed to be; it was not turned on for the six-camera run already under way this session, since restarting it to add the channel would have cost the hours already spent, so that cache still has no face data and a later rebuild is needed to measure it on campus.
+
+## 2026-12-17 04:35 (PKT): Search by photo now works on a site that replays a perception cache
+
+Any site whose live pipeline replays a perception cache, which includes every real site today, gives Module 2's embedder to the search module as a CachedEmbedder, which only replays vectors already in the cache and refused every photo search with "the appearance model cannot embed a new photo on this site". A fresh query photo still needs embedding, so the search module now builds, once, a live instance of the exact bundle version the cache itself was built with, and uses that only to embed the uploaded photo; the stored tracklets it is compared against still come from the cache, so both sides stay in the same vector space. This is what was meant by "enable photo search on campus_gpu", and the same fix applies to every cache-replay site, not only campus.
+
+## 2026-12-17 04:55 (PKT): Notifications reachable in one click from the account menu
+
+Turning on push and choosing which alerts reach you lives at Profile, Notifications, but the account menu only ever linked to the Profile page itself, so reaching Notifications meant opening Profile first and finding its own link from there. The account menu now links to Notifications directly, beside Profile and access.
+
+## 2026-12-17 05:40 (PKT): UG corridor whole-day occupancy script staged, ready to run after the main GPU job
+
+Addendum item 3 asked for a whole-day occupancy picture of the UG corridor at 0.5 fps, detection and tracking only, with no identities or descriptions. A new script builds the site file for the 124 motion-triggered clips copied from the share for 17 September (each clip's own file name already gives its true start time, the same way the six-camera site's UG entries do), and a second script runs detection and tracking over them with no appearance embedder and no pose model, bucketing person counts into a time series, picking the busiest buckets, and building a per-camera position heatmap, with every field in the report labelled counts, not identities. Both scripts are checked on a two-clip slice and read correctly; the full day waits for the six-camera main run to finish, per the plan's own GPU ordering, since both would otherwise compete for the same card.
+
+## 2026-12-17 07:35 (PKT): CR2's 18 September recording, read by a person, not guessed
+
+Addendum item 2 asked for a second CR2 recording from 18 September, since the timetable puts the
+same class in CR2 on both days, so identities could be linked across days. CR2's 18 September
+files have no entry in the clock resolver and on-screen clock OCR on them read inconsistently
+across repeated attempts, so the earlier session left this undone rather than risk a wrong
+timestamp. A person then opened one of the 15 files in a player and read its on-screen clock
+directly, which is now recorded in the clock resolver the same way every other manually read file
+on this project is, and added to campus_gpu.yaml as a second CR2 entry. It covers only the middle
+part of the class period, not the whole thing, so any cross-day link it produces is proposed only
+and is labelled not measured for accuracy.
+
+## 2026-12-17 08:45 (PKT): A model assisted shortlist for global identity linking on D001 and D006
+
+Global identity linking across the two ground truth clips, D001 and D006, needed a shortlist so a
+person reviewing it is not stuck comparing every one of the 46 by 45 possible pairs by eye. The
+new script embeds each annotated local id's own boxes with the production appearance model and
+scores every cross-clip pair, but neither a flat similarity cutoff nor each person's own best few
+matches gave a useful shortlist on this pair: the scores for two clips with no shared student
+section spread smoothly with no clear cutoff, and a per-person shortlist ended up touching nearly
+everyone. A fixed, whole-matrix top 15 is what actually stays short regardless of how many people
+are in the clips, each one carrying its percentile rank among every pair compared as a plain
+descriptive number rather than a claim of a real match. A natural-gap statistical check was tried
+and dropped: even pure noise at this matrix size reads as a gap by the same test, which would have
+been a false reassurance, not a real one. The timetable shows D001 and D006 are different course
+sections on different days, so the note on every candidate says plainly that no shared student
+cohort is expected, and a match found is more likely a staff member or a false positive than a
+classmate. Everyone with no candidate in the shortlist gets the open-set default instead. The
+output goes to the gitignored work area, never into the committed, header-only sheet templates.
+
+## 2026-12-17 11:30 (PKT): CR2 cross-day candidate links, 17 against 18 September
+
+Addendum item 2 was the CR2 cross-day link itself, now that its 18 September recording's start
+time is known by hand. A new perception cache was built for just that one file, scoped through a
+small, separate, gitignored site config so the already-finished six-camera job never had to be
+touched or rerun. The first pass compared every raw tracker id from both days and came back with
+over twenty thousand on each side, far more than a classroom of a few dozen people could produce;
+a check showed about three in four of those ids were held for only a single frame, brief flickers
+and partial detections rather than people worth comparing. A minimum-duration filter (held for at
+least 5 seconds) brought that down to a few thousand real tracklets per day, and the same bounded,
+whole-matrix top 15 approach used for the D001/D006 shortlist produced 15 candidate cross-day
+links, with similarity scores from 0.972 to 0.985 and each one's percentile rank among every pair
+compared. As the addendum asked, this count is reported as proposed candidates only, not measured
+for accuracy: no ground truth exists for either recording, the 18 September file only covers the
+middle part of its class period, and every row is a lead for a person to check by eye, never a
+reported identity count. Output goes to the gitignored work area.
+
+## 2026-12-17 12:15 (PKT): Campus sites moved off the SQLite stand-in onto the running PostgreSQL
+
+A reported login bug (a password that worked once stopped working on a later run) traced back to
+where accounts live: a store's accounts belong to whichever site is listed first when the server
+is started, and campus_gpu's own site file still pointed at its own local SQLite file while
+meva_a and chirla already pointed at the PostgreSQL instance already running on the lab
+workstation. Serving campus_gpu on its own, or in a different order, meant signing in against a
+different, often empty accounts table each time, with no connection to the sign-ins made before.
+campus_gpu.yaml, campus_real.yaml and campus_real_live.yaml now point at the same PostgreSQL
+instance as the two public sites, kept apart only by site_id, the separation the store already
+supports; the SQLite stand-in line is removed from all three. Postgres already held real
+campus_gpu history, 1603 rows, from an earlier run that happened to set the database by hand, so
+switching the site file back to it resumed that history instead of starting over. The health
+check now reports no stand-ins at all for campus_gpu. These are gitignored site files, so this
+is a local change on the lab workstation, not a commit.
+
+## 2026-12-17 12:30 (PKT): The live wall was looping only its first five minutes
+
+A separate report, that alerts on the live wall never change, traced to the site file's replay
+window: the six-camera cache covers the full hour, 09:30 to 10:30, but campus_gpu.yaml told the
+live pipeline to play only seconds 0 to 300 of it, on loop, since that value was never updated
+once the run grew from a short sample to the full hour. The wall was therefore replaying the
+same five minutes, with the same events and the same alerts, forever, which is exactly what a
+person watching it would describe as "still the same". The window is now set to the cache's own
+full range, so the replay reaches later moments too, including the class-change around minute 30
+that the D001 and D002 ground truth clips sit in. Gitignored site file, no commit.
+
+## 2026-12-17 12:40 (PKT): A camera opened full screen now shows readable, hoverable boxes
+
+The live wall's tiles bake each box and its label straight onto the small video frame before it
+is sent to the browser, so in a full classroom the text shrinks below readable size and no
+amount of zooming the page helps, since the text itself is already a handful of blurry pixels.
+Clicking a camera's tile now opens its own page, which asks the server for the same frame at a
+larger size with no box drawn on it, and draws its own boxes, ids and labels on top from the
+live tracking data the wall already receives, so they stay sharp at any size and a true full
+screen button makes them larger still. Hovering a box now shows that person's search attributes,
+read from the same identity record the search page uses. A regression test checks that the new
+raw frame endpoint answers with the larger frame, its true size, and the same "not ready yet" or
+"unknown camera" answers the existing snapshot endpoint already gave.
+
+## 2026-12-17 13:10 (PKT): UG corridor whole day occupancy report (addendum item 3)
+
+Ran scripts/ug_occupancy_report.py over the whole 17 September day of the UG corridor camera,
+counting and bucketing people over time with no identity channel involved, since this is a
+headcount report, not a re-identification one. 6,749 frames and 10,223 person boxes over a 5,051
+second run; the busiest minute bucket reached 204 people. A smoke test now runs the same script on
+the synthetic demo footage and checks the report's shape (bucket counts are non-negative, the
+busiest list is sorted and a subset of the full series, the heatmap cells sum to the box total),
+plus that it refuses to write its report inside the footage root. This script has no model to gate
+and is not part of the live pipeline's own metrics, so it is not added to the Grafana dashboards:
+neither one tracks test coverage, and inventing a panel for a one-off report would not fit either.
+
+## 2026-12-17 13:20 (PKT): Two data problems on the running campus_gpu site, found and fixed
+
+A report that the live wall kept showing a stale camera and that identities, cases and alerts
+looked duplicated traced to one camera, CR1: its stored tracklets mixed the correct replay of 17
+September with 252 leftover tracklets from an unrelated session recorded on 18 September, a
+different time of day entirely. The two never overlap in time, so the leftover rows were deleted
+from the store, by site and camera, leaving CR1 with the same clean single session every other
+camera already had. This was a database cleanup only; the footage itself was never touched.
+
+Separately, the Classes page was calling every present student both late and an early exit for a
+class still being replayed, because the first and last sighting of each person were compared
+against the whole class period even when the footage had not reached its start or its end yet. A
+person seen only in the first two minutes of a ninety minute window was being read as someone who
+walked out eighty eight minutes early. Late arrivals and early exits are now reported only once
+the stored data actually reaches the part of the class each one depends on; before that, the page
+says "not yet known" instead of a wrong number. A regression test models a class whose footage
+stops a few minutes in and checks that early exits wait while late arrivals, which the same short
+clip can already prove, do not.
+
+Checked separately: the attire analysis page's "no data" is not a bug to patch today. The vision
+model proposals that would feed it (495 clothing coverage labels from an earlier annotation run)
+exist on disk, but that run used a different cut of CR1's footage than the one the live site now
+plays, so its tracklet ids do not line up with today's tracklets; forcing a match would risk
+tagging the wrong person's attire, which the project's own rule against overwriting ground truth
+exists to prevent. The real fix is to rerun the attribute annotation on the footage the live site
+actually uses, which needs a reachable vision model server and is left for its own session.
+
+## 2026-12-17 14:40 (PKT): The Model quality dashboard and the eval pipeline were not actually linked
+
+Sana's new verdict page and dashboard (branch eval-pipeline, pulled in as three commits that
+touched nothing this session had changed) query pass marks and reviewer verdicts that only
+`scripts/eval_publish.py`, a script a person runs by hand, ever published. `parallax eval run
+--pushgateway`, the one path wired into the platform and the CLI, only ever emitted the older,
+simpler metrics, so a real eval run on the platform never actually populated the new dashboard's
+panels or its alert rules; someone had to remember to also run the script afterwards. Moved the
+richer publishing (pass marks, reviewer verdicts from configs/eval_verdicts.yaml, suite state, the
+scored timestamp) into parallax.pipelines.evaluation.pushgateway itself, the module the CLI
+already calls, so a normal `parallax eval run --pushgateway <url>` now feeds the dashboard and its
+alerts directly; `eval_publish.py` is now a thin wrapper around the same function, kept only for a
+report that was never pushed at the time it ran. Also changed the Pushgateway push to one group
+per suite instead of one for the whole site, so a suite left out of a run (skipped, or a different
+suite selection) keeps its last published numbers instead of having them erased. Also fixed the
+attire analysis page: it only showed its friendly empty state when there were zero reports, so a
+site with real but entirely untagged reports (every strata at zero, as on campus_gpu) fell through
+to a noisy all-zero trend table instead; it now also treats "every report has zero labelled
+tracklets" as empty and explains why, with a link to the Label page.
+
+## 2026-12-17 14:55 (PKT): Four frontend fixes from a round of live-site feedback
+
+The camera filter in the header only ever worked on the Live Wall and Alerts pages; Search, Events
+and Photo search each kept their own separate, page-local camera choice that the header's filter
+never touched. Cases and People were already wired to it correctly. The other three now follow it
+too, while still letting a person change the camera just for that one page afterwards. The "Ask the
+agent" example questions included one about a library camera, which this site has never had (its
+six cameras are five classrooms and one corridor); the examples are now generic, with one extra
+example built from whichever camera on the actual site looks like a corridor, stairs or gate, if
+any does. The description search page's own example text had the same problem in a different way:
+it read "woman in a white shalwar kameez", which implied the search understands sex, when the
+attribute model behind it (by design) carries no sex or age attribute at all, so a word for either
+is simply never matched against anything; the placeholder no longer implies it does, and a small
+note now says so directly next to the search box.
+
+## 2026-12-17 15:05 (PKT): Root cause of the impossible cross-room trajectories on campus_gpu
+
+A person's trajectory page showed them moving between three different classrooms inside two
+minutes, and one identity's sightings mixed several visibly different people of different genders.
+Two real gaps, not one bug: campus_gpu has never been site-calibrated (every one of its 5624
+tracklets carries a gt_identity key with no value, confirmed by a direct query), so Module 2 is
+matching on the appearance bundle's generic CHIRLA thresholds instead of anything tuned to this
+site; and campus_gpu's site file had no spatial section at all, so no camera-to-camera walking
+time ever blocked a same-moment move between two non-adjacent rooms. Site calibration needs ground
+truth this site does not have yet and is its own task. As an immediate stopgap, added a hand
+authored, deliberately conservative transit table (a flat 12 second floor between every pair of
+this site's six cameras, runs/calibration/campus_gpu_transitions_manual.json, both files kept out
+of git as usual for a site's own data) and wired it into campus_gpu.yaml's new spatial section.
+This only blocks the clearest case, a same-moment or near-instant jump between two cameras; it is
+not a fix for the underlying calibration gap and is written up as a stopgap, not a result. Needs a
+restart of parallax serve to take effect, since site config is read once at startup.
+
+## 2026-12-17 18:00 (PKT): Charts in place of dense prose on the evidence board and admin pages
+
+Several screens only had numbers as a sentence or a plain table, which is harder to scan than it
+needs to be. A claim on the evidence board can now carry structured data behind its text (so far,
+the sightings behind a trajectory claim), and the case view draws that as a row of labelled stops
+in time order instead of one long run-on sentence. The audit log page now opens with a small bar
+breakdown of what kinds of records are in the current filtered page before the row-by-row detail.
+The training page's result tables and model cards now show an inline bar next to any ratio value
+(0 to 1), and a result table that declares a chart gets a small plot above it. The classes page's
+teacher activity table now says plainly that it records observed posture and action, not teaching
+quality, so it is not misread as a judgement. The shared chart pieces moved into
+frontend/src/components/charts.tsx so the results page and these other screens draw from the same
+place instead of each building its own.
+
+## 2026-12-17 18:40 (PKT): Real coverage numbers, edge case tests, and two defects they found
+
+A coverage figure from earlier today turned out to be measured with two stale exclusion flags
+left over from an earlier step, which hid that admin_routes.py and alert_routes.py were already
+well tested (86 percent, not 30 and 36). The real gaps were pipeline_routes.py and
+annotate_cmd.py, each now carries new tests for its error paths (a second job refused while one
+runs, a failed job recorded with its error, CVAT not configured or unreachable, a weak password,
+a missing answer file, an unknown queue), raising them from 51 to 81 percent and 32 to 50 percent.
+Frontend coverage tooling did not exist before today; it does now, with a measured baseline.
+Chasing down why one pipeline test kept failing only when run with another led to a real bug: a
+background job's status could read "done" before its own log entry existed, because the code
+wrote the status before the log line instead of after. A second, unrelated failure that only
+showed up in the full suite turned out to be a test that depended on this machine's real .env
+file never having been loaded yet by an earlier test, which is now handled explicitly rather than
+assumed away. Both are written up in the defect log, and the test plan and traceability matrix
+now carry the corrected figures instead of the earlier wrong ones.

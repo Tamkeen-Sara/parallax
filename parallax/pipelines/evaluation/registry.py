@@ -8,7 +8,12 @@ Required keys: ``name``, ``module``, ``evaluator``. Optional keys: ``component``
 ``metrics``, ``pass_marks``, ``pass_mark_reasons`` (one sentence per pass mark saying why it
 sits where it does), ``gate`` (default false), ``regression_tolerance`` (default 0.01),
 ``tags``, ``selector`` (registry version to evaluate when no override is given),
-``lower_is_better`` (metric names), ``description``.
+``lower_is_better`` (metric names), ``description``, ``sites`` (site ids this suite's result
+means something for; empty or absent means every site, which fits a suite that gates a model
+component on public benchmark data rather than testing one site's footage. A suite still runs
+wherever it is named explicitly; ``sites`` only governs what a site's own Evaluation tab lists
+without being asked, so a site is never shown a gate that nothing on it has actually been
+checked against).
 """
 
 from __future__ import annotations
@@ -49,6 +54,7 @@ def normalise_suite(raw: dict[str, Any], source: Optional[Path] = None) -> dict[
     s["gate"] = bool(s.get("gate", False))
     s["regression_tolerance"] = float(s.get("regression_tolerance", 0.01))
     s["tags"] = list(s.get("tags") or [])
+    s["sites"] = list(s.get("sites") or [])
     s["lower_is_better"] = list(s.get("lower_is_better") or [])
     s["_source"] = str(source) if source else None
     return s
@@ -72,7 +78,8 @@ def load_suites(suites_dir: Optional[str | Path] = None) -> list[dict[str, Any]]
 
 def filter_suites(suites: Iterable[dict[str, Any]], names: Optional[Iterable[str]] = None,
                   module: Optional[str] = None, component: Optional[str] = None,
-                  tags: Optional[Iterable[str]] = None, gate_only: bool = False) -> list[dict[str, Any]]:
+                  tags: Optional[Iterable[str]] = None, gate_only: bool = False,
+                  site: Optional[str] = None) -> list[dict[str, Any]]:
     names = set(names or [])
     tags = set(tags or [])
     out = []
@@ -86,6 +93,10 @@ def filter_suites(suites: Iterable[dict[str, Any]], names: Optional[Iterable[str
         if tags and not tags & set(s["tags"]):
             continue
         if gate_only and not s["gate"]:
+            continue
+        # site is for listing, not running: an explicit name or filter above still reaches a
+        # suite whose own sites list leaves a given site out.
+        if site and not names and s["sites"] and site not in s["sites"]:
             continue
         out.append(s)
     return out

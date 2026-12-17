@@ -346,6 +346,11 @@ class LiveConfig(BaseModel):
     loop: bool = False
     stream_jpeg_quality: int = 70
     stream_max_width: int = 640
+    # The wall's small tiles stay at stream_max_width, where a 34-person classroom leaves each
+    # box too small to read. A single camera opened for its own detail gets this larger frame
+    # instead, with no box or label drawn in, since that view draws its own from live track data.
+    raw_jpeg_quality: int = 85
+    raw_max_width: int = 1600
     window_s: Optional[list[float]] = Field(
         default=None,
         description="Play only this window of each recording, as [start, end] seconds. Set it to the window a perception cache covers, so the replay does not run on past the detections",
@@ -468,6 +473,11 @@ class Settings(BaseModel):
             "model APIs are refused. public: only public datasets, where a hosted API may be used as an experiment. "
             "The default is campus so that a site file which forgets the field fails safe"
         ),
+    )
+    eval_pushgateway_url: Optional[str] = Field(
+        default=None,
+        description="Base URL of a Prometheus Pushgateway. When set, a web-triggered evaluation run pushes its numbers "
+        "there under job parallax_eval, for the Model quality Grafana dashboard; unset, nothing is pushed automatically",
     )
     cameras: list[Camera] = Field(default_factory=list)
     perception: PerceptionConfig = Field(default_factory=PerceptionConfig)

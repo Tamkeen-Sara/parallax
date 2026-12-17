@@ -549,6 +549,27 @@ class Runtime:
         ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), self.ctx.settings.live.stream_jpeg_quality])
         return buf.tobytes()
 
+    def raw_jpeg(self, camera_id: str) -> Optional[bytes]:
+        """The newest frame for one camera's own detail view, at a size where a dense room's box
+        text would actually be legible, with no box or label drawn in: that view draws its own
+        from the ``tracks`` live topic instead, in a layer that scales crisply and takes hover."""
+        img = self.latest_frame.get(camera_id)
+        if img is None:
+            return None
+        img = img.copy()
+        cam = self.cameras.get(camera_id)
+        ts = self.latest_ts.get(camera_id)
+        cv2.rectangle(img, (0, 0), (img.shape[1], 22), (20, 20, 20), -1)
+        cv2.putText(img, f"{camera_id}  {cam.name if cam else ''}", (6, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1, cv2.LINE_AA)
+        if ts is not None:
+            stamp = local(ts).strftime("%Y-%m-%d %H:%M:%S")
+            cv2.putText(img, stamp, (img.shape[1] - 150, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1, cv2.LINE_AA)
+        mw = self.ctx.settings.live.raw_max_width
+        if img.shape[1] > mw:
+            img = cv2.resize(img, (mw, int(img.shape[0] * mw / img.shape[1])))
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), self.ctx.settings.live.raw_jpeg_quality])
+        return buf.tobytes()
+
     def live_metrics(self) -> dict[str, Any]:
         tc = dict(self.anomaly.counters)
         tc["tier3"] = self.metrics["cases"]
@@ -556,7 +577,11 @@ class Runtime:
         m = dict(self.metrics)
         m["frames"] = dict(m["frames"])
         m["tier_counts"] = tc
-        m["escalation_rate"] = round(tc.get("escalated", 0) / max(1, tc.get("tier1", 0)), 3)
+        tier1 = tc.get("tier1", 0)
+        # A floor of 1 on the divisor, instead of 0 when there are no tier 1 events yet, let a
+        # stray escalated count outlive a tier1 counter reset and show as a rate over 1, which the
+        # percentunit panel in Grafana then displayed as a rate over 100%.
+        m["escalation_rate"] = round(tc.get("escalated", 0) / tier1, 3) if tier1 > 0 else 0.0
         m["reid"] = self.reid.status()
         m["search"] = self.search.status()
         m["running"] = self.running

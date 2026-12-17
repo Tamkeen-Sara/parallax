@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, streamUrl, type ParallaxEvent } from "../api";
+import { api, rawSnapshotUrl, sessionToken, withSite, type IdentityDetail, type ParallaxEvent } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, EventStatusBadge, KeyValue, Loading, PageHeader, SeverityBadge } from "../components/ui";
+import { useLive, type LiveTrack } from "../useLive";
 import { fmtDateTime, humanize, useAsync } from "../util";
 
 // Monitor, one camera (/monitor/cameras/:id): its live feed, the events it raised on a timeline,
@@ -33,6 +35,181 @@ function Timeline({ events }: { events: ParallaxEvent[] }) {
         <span className="num">{fmtDateTime(t0)}</span> to <span className="num">{fmtDateTime(t1)}</span>, footage time. Each dot opens its event.
       </figcaption>
     </figure>
+  );
+}
+
+interface RawFrame {
+  url: string;
+  width: number;
+  height: number;
+}
+
+// Polls the camera's own, larger, unannotated frame (no box or label baked in, unlike the wall's
+// small tiles) and keeps its native pixel size, in X-Frame-Width/Height, so the box overlay drawn
+// from live track data lines up with it exactly, however the frame itself is or isn't resized.
+function useRawFrame(cameraId: string): RawFrame | null {
+  const [frame, setFrame] = useState<RawFrame | null>(null);
+  const urlRef = useRef<string | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    let timer: number | undefined;
+    const token = sessionToken();
+    const tick = async () => {
+      try {
+        const res = await fetch(withSite(rawSnapshotUrl(cameraId)), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        if (res.ok) {
+          const width = Number(res.headers.get("X-Frame-Width") || 0);
+          const height = Number(res.headers.get("X-Frame-Height") || 0);
+          const blob = await res.blob();
+          if (!stopped && width && height) {
+            const url = URL.createObjectURL(blob);
+            setFrame({ url, width, height });
+            if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+            urlRef.current = url;
+          }
+        }
+      } catch {
+        // A dropped request just retries below; the last frame stays on screen.
+      }
+      if (!stopped) timer = window.setTimeout(tick, 350);
+    };
+    void tick();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    };
+  }, [cameraId]);
+  return frame;
+}
+
+interface HoverState {
+  track: LiveTrack;
+  x: number;
+  y: number;
+}
+
+type AttrState = { status: "loading" } | { status: "ready"; detail: IdentityDetail } | { status: "none" };
+
+// What hovering a box shows: the id (or "not yet identified"), the verdict, and the most recent
+// attributes recorded for that identity, the same appearance_terms shown on the Identity page.
+function PersonTooltip({ hover }: { hover: HoverState }) {
+  const [attr, setAttr] = useState<AttrState>({ status: "none" });
+  const gid = hover.track.global_id;
+  useEffect(() => {
+    if (!gid) {
+      setAttr({ status: "none" });
+      return;
+    }
+    setAttr({ status: "loading" });
+    let cancelled = false;
+    api
+      .identity(gid)
+      .then((detail) => {
+        if (!cancelled) setAttr({ status: "ready", detail });
+      })
+      .catch(() => {
+        if (!cancelled) setAttr({ status: "none" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [gid]);
+
+  const tracklet = attr.status === "ready" ? attr.detail.trajectory[attr.detail.trajectory.length - 1] : undefined;
+  const terms = Object.entries(tracklet?.attributes ?? {}).slice(0, 6);
+
+  return (
+    <div className="cam-tooltip" style={{ left: hover.x, top: hover.y }} role="status">
+      <strong>{gid ?? "Not yet identified"}</strong>
+      {hover.track.verdict ? <span className="muted small"> · {humanize(hover.track.verdict)}</span> : null}
+      {attr.status === "loading" ? <p className="muted small">Loading attributes</p> : null}
+      {terms.length ? (
+        <div className="terms">
+          {terms.map(([k, v]) => (
+            <span key={k} className="term">
+              {typeof v === "string" || typeof v === "number" ? `${k.replace(/_/g, " ")}: ${v}` : k.replace(/_/g, " ")}
+            </span>
+          ))}
+        </div>
+      ) : attr.status === "ready" ? (
+        <p className="muted small">No attributes recorded yet.</p>
+      ) : null}
+    </div>
+  );
+}
+
+// Boxes and ids drawn from the live tracks feed, not baked into the image: text stays crisp at
+// any size, and each box takes the pointer so hovering it can show who the pipeline thinks it is.
+function CameraOverlay({ frame, tracks, onHover }: { frame: RawFrame; tracks: LiveTrack[]; onHover: (h: HoverState | null) => void }) {
+  const move = (t: LiveTrack) => (e: ReactMouseEvent<SVGGElement>) => {
+    const box = e.currentTarget.closest(".cam-feed-frame")?.getBoundingClientRect();
+    if (!box) return;
+    onHover({ track: t, x: e.clientX - box.left + 16, y: e.clientY - box.top + 16 });
+  };
+  return (
+    <svg className="cam-overlay" viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      {tracks.map((t) => {
+        const [x0, y0, x1, y1] = t.bbox;
+        const known = !!t.global_id && !t.tentative;
+        return (
+          <g key={t.local_track_id} className={`cam-overlay-box ${known ? "known" : "tentative"}`} onMouseMove={move(t)} onMouseLeave={() => onHover(null)}>
+            <rect x={x0} y={y0} width={Math.max(0, x1 - x0)} height={Math.max(0, y1 - y0)} />
+            <text x={x0} y={Math.max(28, y0 - 8)}>
+              {t.global_id ?? t.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function FullscreenButton({ targetRef }: { targetRef: RefObject<HTMLElement | null> }) {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const onChange = () => setFull(document.fullscreenElement === targetRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [targetRef]);
+  if (typeof document.fullscreenEnabled !== "undefined" && !document.fullscreenEnabled) return null;
+  return (
+    <button
+      type="button"
+      className="cam-fullscreen-btn"
+      onClick={() => {
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else void targetRef.current?.requestFullscreen();
+      }}
+    >
+      {full ? "Exit full screen" : "Full screen"}
+    </button>
+  );
+}
+
+// The feed itself: the camera's own larger frame, boxes and ids drawn on top from live data
+// instead of baked in at the wall tile's small size, a hover tooltip of attributes, and a true
+// full screen toggle so a dense room's boxes stay readable at any size.
+function CameraFeed({ cameraId }: { cameraId: string }) {
+  const frame = useRawFrame(cameraId);
+  const { tracks } = useLive();
+  const live = tracks[cameraId]?.tracks ?? [];
+  const [hover, setHover] = useState<HoverState | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  return (
+    <div className="cam-feed-frame" ref={containerRef}>
+      {frame ? (
+        <img src={frame.url} alt={`Live feed of camera ${cameraId}, no box or label drawn in; those are the layer on top`} className="cam-feed-img" />
+      ) : (
+        <div className="tile-nosignal">
+          <span>Waiting for footage</span>
+        </div>
+      )}
+      {frame ? <CameraOverlay frame={frame} tracks={live} onHover={setHover} /> : null}
+      {hover ? <PersonTooltip hover={hover} /> : null}
+      <FullscreenButton targetRef={containerRef} />
+    </div>
   );
 }
 
@@ -68,7 +245,7 @@ export default function CameraPage() {
       />
       <div className="cam-grid">
         <section className="panel cam-feed" aria-label={`Live feed of camera ${id}`}>
-          <img src={streamUrl(id)} alt={`Live feed of camera ${id}`} className="cam-feed-img" />
+          <CameraFeed cameraId={id} />
           <p className="muted small">
             <span className="mono">{id}</span>
             {cameraLocation(id) ? `, ${cameraLocation(id)}` : ""}

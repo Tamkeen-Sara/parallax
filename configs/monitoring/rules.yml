@@ -1,0 +1,18 @@
+groups:
+  - name: parallax-evaluation
+    rules:
+      - alert: EvalSuiteFailing
+        expr: parallax_eval_suite_state{state=~"fail|error"} == 1
+        labels: {severity: warning}
+      - alert: EvalRegression
+        expr: parallax_eval_regressions > 0
+        labels: {severity: critical}
+      - alert: EvalStale
+        expr: time() - parallax_eval_scored_timestamp_seconds > 8 * 86400
+        labels: {severity: warning}
+  - name: parallax-live
+    rules:
+      - alert: ParallaxScrapeDown
+        expr: up{job=~"meva_a|chirla_b"} == 0
+        for: 2m
+        labels: {severity: critical}

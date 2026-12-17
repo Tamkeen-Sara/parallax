@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-from parallax.perception.detectors import Detections, Detector, SlicedDetector, merge_boxes, tile_boxes
+from parallax.perception.detectors import Detections, Detector, SlicedDetector, fuse_split_boxes, merge_boxes, tile_boxes
 from parallax.perception.video import Frame
 
 
@@ -50,6 +50,45 @@ def test_merge_drops_a_box_cut_by_a_tile_edge_when_a_whole_box_covers_it():
     boxes = np.array([[100, 100, 200, 300], [100, 100, 200, 190]], np.float32)  # the second is the same person cut in half
     keep = merge_boxes(boxes, np.array([0.9, 0.7], np.float32), ["person"] * 2, [False, True])
     assert keep == [0]
+
+
+def test_merge_drops_a_cut_fragment_even_when_it_scores_higher_than_the_whole_box():
+    # The fragment of a small, far person is often more confident than the whole-frame box of the
+    # same person, so a score-ordered merge alone keeps both; the covering check must not depend on
+    # which one was scored, or ran, first.
+    boxes = np.array([[100, 100, 200, 300], [100, 100, 200, 190]], np.float32)  # second is the first, cut in half
+    keep = merge_boxes(boxes, np.array([0.6, 0.95], np.float32), ["person"] * 2, [False, True])
+    assert keep == [0]
+
+
+def test_fuse_split_boxes_unions_a_person_split_by_a_tile_row():
+    # Head and torso in the top tile, legs in the bottom tile, overlapping by less than the 0.5 IoU
+    # that ordinary NMS needs to treat two boxes as duplicates of each other.
+    boxes = np.array([[300, 400, 400, 600], [300, 480, 400, 650]], np.float32)
+    scores = np.array([0.8, 0.7], np.float32)
+    ix = max(0.0, min(boxes[0, 2], boxes[1, 2]) - max(boxes[0, 0], boxes[1, 0]))
+    iy = max(0.0, min(boxes[0, 3], boxes[1, 3]) - max(boxes[0, 1], boxes[1, 1]))
+    union = 200 * 100 + 170 * 100 - ix * iy
+    assert (ix * iy) / union < 0.5, "the two fragments must not already look like IoU duplicates"
+    fused_boxes, fused_scores, fused_labels, fused_cut = fuse_split_boxes(boxes, scores, ["person", "person"], [True, True])
+    assert len(fused_boxes) == 1
+    assert fused_boxes[0].tolist() == [300, 400, 400, 650], "the union covers head to feet, not just one tile's share"
+    assert fused_scores[0] == 0.8
+    assert fused_cut == [True]
+
+
+def test_sliced_detector_reports_one_box_for_a_person_split_across_a_tile_row():
+    # 136 px tall: too short to pass the whole-frame pass's own 40 px threshold (136 * 560 / 1920 =
+    # 39.7), so only the tile crops see this person at all, and they see them cut in half at the row
+    # border of a 2x2 grid with 0.2 overlap. Without fuse_split_boxes this is two boxes, not one.
+    split_person = (900, 472, 1000, 608)
+    frame = _frame([split_person])
+    base = BrightBlobDetector()
+    assert len(base.detect(frame)) == 0, "the whole frame must not see this person at all"
+    found = SlicedDetector(base, rows=2, cols=2, overlap=0.2).detect(frame)
+    assert len(found) == 1, "one person must give one box, not a separate head/torso and legs box"
+    b = found.xyxy[0]
+    assert b[1] <= 472 + 5 and b[3] >= 608 - 5, "the kept box still spans the full person, head to feet"
 
 
 def test_tiles_find_a_small_back_row_person_that_the_whole_frame_misses():

@@ -191,6 +191,9 @@ was and what was done about it), the way you would explain it to the owner. No l
 - Every module reaches the store through `Store`, every significant step is logged to the
   event log, and no score is returned without the ids of what produced it.
 - Do not commit datasets, footage of real people, weights, evidence crops or API keys.
+- Commits and pull requests carry only the project's own git identity. Never add a
+  `Co-Authored-By` line, an AI attribution trailer, or any other mention of the assistant to a
+  commit message or pull request description.
 
 ## Next work, in priority order
 

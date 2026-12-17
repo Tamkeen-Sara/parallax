@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Case } from "../api";
 import { CaseView } from "../components/CaseView";
+import { useSite } from "../cameras";
 import { ErrorNote, Loading, PageHeader } from "../components/ui";
 import { fmtTime } from "../util";
 
-const EXAMPLES = [
+// Generic examples only: a camera or room named here must exist on every site this page can
+// serve, so nothing invites a question about a room the current site has no camera in.
+const GENERIC_EXAMPLES = [
   "Where did person P3 go after camera 1?",
   "Who left the bag on camera 2?",
   "Find a person in a red shirt with dark trousers on day 2",
-  "Was anyone on the library stairs after 18:00?",
 ];
 
 interface Asked {
@@ -20,9 +22,17 @@ interface Asked {
 }
 
 export default function AskPage() {
+  const { cameras } = useSite();
   const [question, setQuestion] = useState("");
   const [history, setHistory] = useState<Asked[]>([]);
   const [pending, setPending] = useState(false);
+
+  // One example built from this site's own cameras, so it never names a room the site has none of.
+  const examples = useMemo(() => {
+    const corridor = (cameras.data ?? []).find((c) => /corridor|stair|gate|entrance/i.test(c.location || c.name));
+    const siteExample = corridor ? `Was anyone on ${corridor.name} after 18:00?` : null;
+    return siteExample ? [...GENERIC_EXAMPLES, siteExample] : GENERIC_EXAMPLES;
+  }, [cameras.data]);
 
   const ask = async (q: string) => {
     const text = q.trim();
@@ -69,7 +79,7 @@ export default function AskPage() {
         </button>
       </form>
       <div className="chips examples" aria-label="Example questions">
-        {EXAMPLES.map((q) => (
+        {examples.map((q) => (
           <button key={q} type="button" className="chip-btn" onClick={() => ask(q)} disabled={pending}>
             {q}
           </button>

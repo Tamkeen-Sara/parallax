@@ -86,6 +86,15 @@ export interface Claim {
   supports: string[];
   /** What the claim is about, such as trajectory:P3; claims on one topic are checked against each other. */
   topic?: string;
+  /** Structured data behind the claim's text, for a chart or timeline instead of dense prose. */
+  detail?: Record<string, unknown>;
+}
+
+export interface Sighting {
+  tracklet_id: string;
+  camera_id: string;
+  start_ts: number;
+  end_ts: number;
 }
 
 // One explanation sentence. The backend sends `text` and `claim_ids`.
@@ -842,7 +851,10 @@ export interface ClassKey {
 
 export type CampusFrame<R> = AnalyticFrame<R> & { set: "campus"; rows_note?: string | null };
 export type Attendance = CampusFrame<ClassKey & { present: number; peak_visible: number; observed: boolean }> & { bin_seconds?: number };
-export type Punctuality = CampusFrame<ClassKey & { present: number; late: string[]; early_exit: string[]; late_share: number | null; early_exit_share: number | null }> & {
+export type Punctuality = CampusFrame<ClassKey & {
+  present: number; late: string[]; early_exit: string[]; late_share: number | null; early_exit_share: number | null;
+  late_ready: boolean; early_exit_ready: boolean;
+}> & {
   late_after_seconds?: number;
   early_exit_seconds?: number;
 };
@@ -1301,6 +1313,9 @@ export const api = {
 
 export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;
 export const snapshotUrl = (cameraId: string) => `/api/snapshot/${enc(cameraId)}`;
+// Larger, with no box or label drawn in: a camera's own detail view draws those itself from live
+// track data, so they stay legible at full screen instead of the wall tile's small, fixed size.
+export const rawSnapshotUrl = (cameraId: string) => `/api/snapshot/${enc(cameraId)}/raw`;
 export const evidenceUrl = (ref: string) => `/api/evidence/${enc(ref)}`;
 
 // A clip is named by one of an evidence reference, an event id or a tracklet id.

@@ -1,0 +1,94 @@
+how much time a person stayed -- attendance
+live camera feed analytics
+project name
+
+why hallucination by quality improvers, live feed and batch feed, stitching, plug and play, agent for judgement, product focused, competitor analysis
+
+Okay, uh, for the pipeline, first of all, I feel like there should be two pipelines. First will be the training pipeline, which will be for the developers like us. And uh, what it will have is that, first of all, let's say we are having, uh, we have the camera feed, which is coming like the data set. Then what should happen is, first of all, we should uh, perform a quality test. Which should include like the blur, occlusion, uh, night light or uh, other things like whatever things are then. Uh, according to the quality test, we should have some restoration because I have seen that uh, we, um, in the module one, we were working uh, on UCF and UCF has like really bad quality. So then there should be the restoration of the quality or like whatever thing is there, we should try and use the methods which are used to like improve the quality of the data set. Then what we should have is that um, basically then we need to um, annotate the data, right? So about the annotation of data, I think that we should have, a, we should build an automated data annotator kind of thing. Uh, which should annotate according to our requirements and obviously it cannot like uh, I think I feel like uh, first of all we will like um, um, uh, according to the according to the data that we get we should um, and the modules uh, we should like first of all uh, sketch something that what do we need in the data annotation what do we need to annotate then we as humans we should like um, uh, annotate some data like the um, gold standard data and then our automated data annotator should get that sketch that what do we need in the data annotation the gold standard and stuff and then it should automate the data annotation of the rest of the data and then uh, we should have a human in the loop or the human verifier uh, which will be basically uh, uh, which will be basically uh, the uh, human verifier which will uh, verify that the data annotation is right or wrong uh, then we will have the orchestrator like whatever the thing is it goes to the orchestrator and the orchestrator um, sees the task and according to it it like um, uh, um, or distributes the task to the specific um, module which performs the task and then we have the evaluation framework Uh, which should be like uh, the evaluation uh, framework, a proper automated evaluation framework, and then we we should have the front end.
+
+Okay, uh, so let's talk about it. First of all, the thing is that you are giving me like, okay, first of all, uh, we have met with our professor and he kind of told us that we should like um, um, do, first of all, uh, we have to do the POC or the prototype, right? So he told us that we should uh, make the POCs and prototype with the concept that our project is more product focused. and uh, less research focused and after that um, we will see if like first of all we have to make our system efficient and um, you can say effective and uh, uh, latest like to the up updated to the latest architectures and the best architect uh, best architecture for our specific uh, use cases
+
+and like a complete product and uh, not uh, just a research thing then when we have something working like we have a product which is working properly then we will think that whether uh, that how should we um, introduce the research related things in it okay so first thing is this secondly the ethics approval is done by both schools and by schools we mean the institutes uh, and we do not mean uh, the minors so first of all minors are not included anywhere okay then uh, basically uh, there are two things that we i want to discuss first is that uh, we train on basically batch feed right we have a data set which has batch uh, which has uh, stuff in batch right and not in live but when we uh, deploy it real time then we have a live feed so we also have to see that how our project should work in live camera feed okay then we also have stitching stitching by stitching i mean that when we um, uh, deploy in real time then our camera feed is coming live so it may have like clips and frames but when we train so uh, i was training on a public data set and it has like images okay and uh, it does not even have mini clips or something so we also have to stitch those clips uh, those basically uh, images to make clips and all that uh, so, uh, for testing for training and like for our demo and everything so we uh, we can also include that in the pipeline as well then uh, i had this question that why are you saying that if we include the quality improve or restoration thing it will uh, hallucinate like uh, i want you to basically research in this specific area and find that how does it work right now okay uh, then we have uh, the thing that uh, i wanted to uh, say as plug and play uh, basically what i want is that we are not thinking about specifically re-ID right now or anomaly detection right now we are thinking about all the three modules and basically we are uh, kind of thinking about the whole um, project on a broader level like the pipeline and inside the pipeline we will have these modules right so uh, first of all we have to think uh, as a system that when this whole project works as a system how will this be work and let's say if today i am including three modules and tomorrow i want to add another module it should be plug and play and uh, then i also wanted to uh, ask you that right um, uh, let me tell you Uh, yeah, so in the agentic AI stuff, I, I, I talked about orchestration, but I was also thinking that maybe, as you said, that the annotator cannot judge, right, that whether it is anomaly or not. But what about an agent, like the AI agents, can they judge that whether an, a thing is anomaly or not? Then uh, I also want you to do a proper competitor analysis of how or whether these kind of systems exist in the world. If yes, then how? Like uh, we have uh, campus domain. So campus domain uh, projects, uh, systems exist or not. Then similarly, uh, if we have like uh, the overall like Pakistan and outside world uh, competitor analysis. And also, uh, I remember that at some point we were looking at some explainable AI or the forensics or like cybersecurity angle in the project as well. But I forgot. Uh, completely that we uh, what we discussed in that so we will also discuss about that and some other research questions as well now about the uh, training and the uh, real-time pipeline I also wanted to say that in the real-time pipeline we will also almost have the same things like let's say if a real-time cam live camera feed is coming so it should be quality tested it should have restoration it should be annotated Uh, and then it should like um, uh, go to the um, uh, our agent or our system and then it should perform the task and something. and the evaluation framework, whether it did right or wrong and everything and front end. And also, uh, we also want the live um, uh, camera feed analytics, like it, there can be some latency or a delay which we should uh, like work on minimum, uh, minimizing it like in real uh, time. It should be very minimum. But there can be a delay of some seconds, but it should give the real-time analytics. And uh, there should be two kind of modes in the uh, real-time uh, scenario. Where first is the human operating the, um, um, uh, like human should have control over everything of the um, system, but it should also have some auto triggers. Like for example, if on um, in, in uh, front of uh, department A an anomaly occurs, so the system should auto trigger it. But if the uh, operator uh, like wants to specifically ask for a specific person with a description or something, so he should have the manual control as well. And uh, apart from that, I also wanted to talk about the modules we were discussing. So right now we have like three modules, right? But I somehow feel that uh, I don't know whether it is um, like uh, doable as a final year project or not. So uh, can we think about some other modules that we can add in this kind of project uh, based on uh, like uh, the research and the product and competitor and everything analysis? I know I have told you a lot, so you can like uh, organize everything into smaller chunks or smaller divisions, and then we can talk about everything. one by one but uh, do store everything that i have said till now okay
+
+Okay, uh, so the thing is that we, uh, I also have some other threads in mind. Uh, I'm just telling you so that you can add those in it as well. Uh, first of all is that uh, we have to, uh, um, like uh, after all the discussion, we have to go back to the like module, module uh, research or basically every component of the whole project discussion kind of thing. And for every component, we have to uh, like uh, research the current architecture, the best architecture and stuff like from a uh, product and research uh, angle and then like basically we have to build architecture for every module and uh, then we also have to uh, decide on the tech stack for the project and uh, uh, like uh, in in the tech stack uh, what i mean is basically the whole project tech stack the module module tech stack and also the storage or like uh, for example if we are uh, think, uh, thinking of hosting it, uh, like uh, building it as a product. So uh, we have to go for some uh, scalability and stuff. So we need to see that whether we need to use uh, AWS or what and stuff. And similarly, um, for evaluation and observ observability and stuff, we also need like uh, evaluation dashboards and all. And um, apart from that, we also need to make the, uh, like we also need to decide on a Git structure so that uh, everyone can follow that structure. And uh, if three people are working on different things, so uh, combining all the work does not need too much restructuring or something.
+
+Uh, okay, you can start by that, but also include the uh, another thread that is basically specifically the agent uh, agentic stuff. Like if we are including the agentic stuff, then where are we including it? And to what extent are we including it? Like we can't just have uh, a simple LangChain orchestrator because like it can it has already done a lot and stuff. And uh, also. Um, I have something in mind related to the multi, yeah. And there's another thing, uh, which is basically the multi-module um, interaction, which basically means that uh, the uh, scenarios where we have to consult more than one um, more than one uh, modules. Like for example, if someone is using the, uh, now there are two th uh, kind of uh, this stuff, multi-module. First is that we are deliberately using uh, multi modules and uh, uh, for, uh, the other is that uh, up, uh, the operator does not know that multi modules are being used but uh, his way of using the platform includes multi module for example if uh, someone goes to the text prompt and says that a person wearing red shoes and black bag was fighting now it has like that um, uh, third module but it also has the word fighting so fighting is basically anomaly right and um, Uh, like uh, now it will include the uh, module three, module one, module uh, two, etc. Then also uh, there was another thing that let's say if uh, this was something I was thinking, maybe it can be another module or something. It was that let's say if uh, a student A is fighting, okay, now it's uh, let's say Monday and he's fighting. Now let's say if after 10 days he fights again. Okay, and uh, let's say after like 20 days, He fights again. So there is a pattern to it, right? Like this person usually fights or something. So maybe we can do something like um, uh, if there is a pattern in a specific kind of event over the days or something, over the same person or over the same location or something. So our system can trigger it or like at least record it and uh, flag it to the uh, um, operator that uh, this needs, uh, following cases need your... Um, Uh, uh, need your uh, following cases need uh, need your um, um, focus or like stuff so that the operator sees and he sees that if it is worth giving uh, uh, like um, warning or a call to that person and like advisory or something that uh, you need to like a warning something uh, then he can give or something like that so this is what I was thinking Uh, and uh, apart from that, I also had another thing which I forgot. Uh, yeah, so there was another thing that we also have to see the overall uh, different research directions. Uh, which were like uh, the overall product directions, like the in, uh, additions we have talked about that. And apart from that, the research directions as well. Like I saw some research directions, but I was not sure that which research direction has uh, uh, what going on right now. And what can uh, we include in our project uh, related to that uh, research direction?
+
+observability, secruity and deployment, link between pipelines. zone aware stuff, rag based chatbot for the platform as well
+That gap, evidential soundness, is a genuinely new evaluation angle.
+
+edge devices
+Simulate the edge seriously, don't just promise it. Set yourself a real latency budget and a memory ceiling now, and hold every deployed model to it. Otherwise train-expensive quietly becomes deploy-expensive, because the fine-tuned model is still too big for the camera.
+Pakistani conditions
+privacy conditions
+
+data of prototype and system
+module specific research angles
+overall angles project level
+attendance module
+module 2: floor plan for camera and corridor id and trajectory stitching
+escalation and expensive and normal compute
+pipelines
+compare your results with benchmarks
+Ethics and consent
+niqabi identification
+desktop app or what
+automation
+evaluation automation in production
+Baseline and actual pipelines
+data type for each module, labelling, public datasets for each module and then the actual our own datasets
+
+Your to-do list
+
+1. Understand the project
+
+Walk through each part, first the concept and then the architecture: the platform idea, the four pipelines, each module, the orchestrator, evaluation, and the research questions.
+Keep a one-page glossary of terms.
+
+2. Close the open decisions
+
+Confirm the research questions and objectives above, and the scope tiers.
+Confirm roles, including who owns evaluation.
+Ask the coordinator about the track.
+Settle hosting, the reasoning model and the SMS provider, which the costing depends on.
+
+3. Redraw the architecture diagrams
+
+Reflect today's decisions: alerts to one operator, capped outfit profiles, an optional transition model, three dashboards, and Module 4 reframed around presence intervals.
+Do the three proposal figures first, then the other ten.
+
+4. Complete both proposal documents
+
+Update the research questions, objectives and scope tiers.
+Fill in the placeholders: registration numbers, timeline and Gantt chart, milestones, costing, market size, AI declaration and roles.
+Insert the redrawn figures.
+Check formatting against the guidelines.
+Proofread and verify every claim and reference, including MAVEN's author order.
+Run a plagiarism check; similarity must be under 10 percent.
+
+5. Slides for the defence
+
+Build them from the final documents, following the rubric order: problem, literature, solution, scale, innovation, tools, SDGs.
+
+6. Two scripts
+
+One for the supervisor meeting: the decisions and what changed since the last meeting.
+One for the defence presentation.
+Also a list of likely committee questions with answers.
+
+7. Team alignment
+
+Notes for Sana covering Module 1, the reframed Module 4 and the Apache licence decision.
+A note for Furqan covering Module 3's research question and the web app.
+
+What is the date of the defence? I'll put the list in the task tracker with a timeline once I know it. The understanding sessions and the diagram redraw are the two items that everything else depends on.
+
+General to specific detail of persons 
+every 5 min, a summary of cctv video of that 5 mins is logged , which says "10 person passed from this camera , no anomoly detected"
+now against that log of a camera , there should be 10 entries in detailed audit log, which mentions person id , camera id and timestamp person passed from
+and on clicking any one of those 10 detailed audit log entry, there should be video frame openning showing that person id passed from camera
+this should be done each 5 minute , for each camera
+
+chirla has anomaly
+
+IS MCP NECESSARY FOR THE RESONING AGENT., LIKE WHAT IF MODULES ARE NOT EXPOSED AS TOOLS THROIUGH MCP, WHAT ALTERNATIVE AND TRADEOFFS WOULD BE THERE

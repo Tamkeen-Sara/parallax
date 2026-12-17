@@ -93,6 +93,8 @@
   --media-muted: #9aa5a8;
   --media-alert: #f2a6a8;
   --media-scrim: rgba(5, 9, 11, 0.72);
+  --media-scrim-strong: rgba(5, 9, 11, 0.86);
+  --media-border: rgba(236, 232, 223, 0.35);
 }
 
 /*

@@ -38,6 +38,7 @@ def run(
     strict: bool = typer.Option(False, "--strict", help="Exit with code 1 when any suite fails, errors or regresses"),
     site: str = typer.Option(DEFAULT_SITE, "--site", help="Site file, or a site id from configs/sites/index.yaml"),
     write_results: bool = typer.Option(True, "--results/--no-results", help="On a site of configs/sites/index.yaml, write results/eval_<site>.json and its README row"),
+    pushgateway: Optional[str] = typer.Option(None, "--pushgateway", help="Push this run's numbers to a Prometheus Pushgateway at this base URL, for the Model quality Grafana dashboard"),
 ) -> None:
     """Run evaluation suites and write runs/eval/<run_id>/report.md and report.json.
 
@@ -76,6 +77,14 @@ def run(
     s = result["summary"]
     typer.echo(f"run {result['run_id']}: {s['status']} ({s['pass']} pass, {s['fail']} fail, {s['skipped']} skipped, {s['error']} error, {s['regressions']} regressions)")
     typer.echo(f"report: {Path(result['report_dir']) / 'report.md'}")
+    if pushgateway:
+        from parallax.pipelines.evaluation.pushgateway import push_run
+
+        try:
+            push_run(result, site_id, pushgateway)
+            typer.echo(f"pushed to {pushgateway} (job=parallax_eval, site={site_id})")
+        except RuntimeError as e:
+            typer.secho(f"pushgateway push failed: {e}", fg=typer.colors.RED, err=True)
     if for_results:
         from parallax.pipelines.evaluation.results import write_site_results
 

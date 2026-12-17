@@ -136,15 +136,99 @@ class SlicedDetector(Detector):
                 cut.append(bool(edge))
         if not boxes:
             return Detections.empty()
-        keep = merge_boxes(np.asarray(boxes, np.float32), np.asarray(scores, np.float32), labels, cut, self.iou)
-        return Detections(np.asarray(boxes, np.float32)[keep], np.asarray(scores, np.float32)[keep], [labels[i] for i in keep])
+        boxes_a, scores_a, cut_a = np.asarray(boxes, np.float32), np.asarray(scores, np.float32), list(cut)
+        boxes_a, scores_a, labels, cut_a = fuse_split_boxes(boxes_a, scores_a, labels, cut_a)
+        keep = merge_boxes(boxes_a, scores_a, labels, cut_a, self.iou)
+        return Detections(boxes_a[keep], scores_a[keep], [labels[i] for i in keep])
+
+
+def fuse_split_boxes(boxes: np.ndarray, scores: np.ndarray, labels: list[str], cut: list[bool], gap_tol: float = 4.0, overlap_thr: float = 0.5, cover_thr: float = 0.5) -> tuple[np.ndarray, np.ndarray, list[str], list[bool]]:
+    """Union pairs of same-label boxes that were each cut by a crop edge and are the same split
+    person, such as a person's head and torso in one tile and their legs in the one below. Two tiles
+    overlap by default, so the two fragments usually share some pixels rather than sitting exactly
+    flush; a box pair counts as one split person either when their overlap covers most of the smaller
+    one (the usual case, from the shared strip between tiles) or, with no tile overlap configured,
+    when they sit flush against each other across the cut edge. Plain IoU-based NMS misses both
+    cases, since two stacked fragments of one person overlap far less than two duplicate boxes of the
+    whole person do. Runs to a fixed point so a box split across two tile borders (four tiles meeting
+    at a point) still fuses into one.
+    """
+    boxes, scores, labels, cut = list(boxes), list(scores), list(labels), list(cut)
+    changed = True
+    while changed:
+        changed = False
+        n = len(boxes)
+        for i in range(n):
+            if not cut[i]:
+                continue
+            for j in range(n):
+                if i == j or not cut[j] or labels[i] != labels[j]:
+                    continue
+                a, b = boxes[i], boxes[j]
+                if _same_split_person(a, b, gap_tol, overlap_thr, cover_thr):
+                    fused = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+                    keep_idx, drop_idx = (i, j) if i < j else (j, i)
+                    boxes[keep_idx] = fused
+                    scores[keep_idx] = max(scores[i], scores[j])
+                    del boxes[drop_idx], scores[drop_idx], labels[drop_idx], cut[drop_idx]
+                    changed = True
+                    break
+            if changed:
+                break
+    return np.asarray(boxes, np.float32).reshape(-1, 4), np.asarray(scores, np.float32), labels, cut
+
+
+def _same_split_person(a: list[float], b: list[float], gap_tol: float, overlap_thr: float, cover_thr: float) -> bool:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    if inter > 0:
+        area_a = (a[2] - a[0]) * (a[3] - a[1])
+        area_b = (b[2] - b[0]) * (b[3] - b[1])
+        if min(area_a, area_b) > 0 and inter / min(area_a, area_b) >= cover_thr:
+            return True
+    vgap = b[1] - a[3]
+    if -gap_tol <= vgap <= gap_tol and _axis_overlap(a, b, axis=0) >= overlap_thr:
+        return True
+    hgap = b[0] - a[2]
+    if -gap_tol <= hgap <= gap_tol and _axis_overlap(a, b, axis=1) >= overlap_thr:
+        return True
+    return False
+
+
+def _axis_overlap(a: list[float], b: list[float], axis: int) -> float:
+    """Fraction of the narrower box's extent, on the axis perpendicular to the split, that the two
+    boxes share. High for a head/torso box above a legs box from the same person, low for two
+    unrelated people who happen to be cut by the same tile edge."""
+    if axis == 0:
+        lo, hi, span = max(a[0], b[0]), min(a[2], b[2]), min(a[2] - a[0], b[2] - b[0])
+    else:
+        lo, hi, span = max(a[1], b[1]), min(a[3], b[3]), min(a[3] - a[1], b[3] - b[1])
+    return max(0.0, hi - lo) / span if span > 0 else 0.0
 
 
 def merge_boxes(boxes: np.ndarray, scores: np.ndarray, labels: list[str], cut: list[bool], iou_thr: float = 0.5, cut_cover: float = 0.6) -> list[int]:
-    """Indices to keep: greedy by score, dropping same class duplicates and boxes cut by a crop edge."""
-    order = np.argsort(-scores)
-    kept: list[int] = []
+    """Indices to keep: drop a cut box that a bigger same-label box already covers (such as the
+    whole-frame pass seeing the same person that a tile fragment also found), then greedy NMS by
+    score for ordinary duplicates. The covering check runs by box area, not by score order: a tile
+    fragment of a small, far person often scores higher than the whole-frame box of the same person,
+    so an order keyed on score alone would keep both."""
     area = np.maximum(0.0, boxes[:, 2] - boxes[:, 0]) * np.maximum(0.0, boxes[:, 3] - boxes[:, 1])
+    n = len(boxes)
+    absorbed = [False] * n
+    for i in range(n):
+        if not cut[i] or area[i] <= 0:
+            continue
+        for j in range(n):
+            if i == j or labels[i] != labels[j] or area[j] <= area[i]:
+                continue
+            ix = max(0.0, min(boxes[i, 2], boxes[j, 2]) - max(boxes[i, 0], boxes[j, 0]))
+            iy = max(0.0, min(boxes[i, 3], boxes[j, 3]) - max(boxes[i, 1], boxes[j, 1]))
+            if (ix * iy) / area[i] >= cut_cover:
+                absorbed[i] = True
+                break
+    order = [i for i in np.argsort(-scores) if not absorbed[i]]
+    kept: list[int] = []
     for i in order:
         drop = False
         for j in kept:
@@ -154,9 +238,6 @@ def merge_boxes(boxes: np.ndarray, scores: np.ndarray, labels: list[str], cut: l
             union = area[i] + area[j] - inter
             if labels[i] == labels[j] and union > 0 and inter / union >= iou_thr:
                 drop = True
-            elif cut[i] and area[i] > 0 and inter / area[i] >= cut_cover:
-                drop = True
-            if drop:
                 break
         if not drop:
             kept.append(int(i))

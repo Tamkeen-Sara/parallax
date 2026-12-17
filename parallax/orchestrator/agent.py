@@ -273,7 +273,7 @@ class Orchestrator:
                     log("tool_call", "orchestrator", {"name": call.name, "arguments": call.arguments, "output": out}, case_id=case.case_id)
                 history.append({"name": call.name, "arguments": call.arguments, "summary": _summary(out), "raw": _raw(out)})
                 for cl in out.get("claims", []):
-                    board.add(cl["text"], out.get("_source") or call.name, cl.get("topic", ""), cl.get("confidence", 0.5), cl.get("direct_data", False), cl.get("evidence_refs"))
+                    board.add(cl["text"], out.get("_source") or call.name, cl.get("topic", ""), cl.get("confidence", 0.5), cl.get("direct_data", False), cl.get("evidence_refs"), cl.get("detail"))
                     if cl.get("topic", "").startswith(("identity:", "search_rank:")):
                         gid = cl["topic"].split("=")[-1]
                         if gid and gid != "None" and gid not in identities:

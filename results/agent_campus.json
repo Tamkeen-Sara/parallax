@@ -42,5 +42,6 @@
     }
   ],
   "run_id": "not recorded; local run, output runs/campus_check/report.json",
-  "code_commit": "6844e14 (commit that recorded the file)"
+  "code_commit": "6844e14 (commit that recorded the file)",
+  "notes": "Evidential soundness is reported after the guardrail only. The source run (runs/campus_check/report.json) that would give the sentences the model proposed before the guardrail stripped any is not kept locally, so the before/after guardrail breakdown shown for site A and site B cannot be reconstructed for this report without a fresh run."
 }

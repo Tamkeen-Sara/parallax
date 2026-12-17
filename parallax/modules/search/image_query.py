@@ -100,6 +100,7 @@ class ImageSearcher:
         self.ctx = ctx
         self._embedder_fn = embedder_fn
         self.limiter = RateLimiter()
+        self._live_fallback_embedder: Optional[Any] = None
 
     @property
     def cfg(self) -> Any:
@@ -107,9 +108,32 @@ class ImageSearcher:
 
     def embedder(self) -> Any:
         e = self._embedder_fn()
-        if e is None or not getattr(e, "can_embed_images", True):
-            raise ImageSearchError(503, "The appearance model cannot embed a new photo on this site (it replays cached vectors).")
-        return e
+        if e is not None and getattr(e, "can_embed_images", True):
+            return e
+        # A site that replays its live pipeline from a perception cache gives Module 2 a
+        # CachedEmbedder, which can only replay vectors already in the cache. A fresh query photo
+        # still needs embedding, so a live instance of the exact bundle version the cache was
+        # built with is built once here and reused, keeping the query in the same vector space as
+        # every stored tracklet (the embedder is still shared, just not the same object).
+        live = self._live_fallback(e)
+        if live is not None:
+            return live
+        raise ImageSearchError(503, "The appearance model cannot embed a new photo on this site (it replays cached vectors).")
+
+    def _live_fallback(self, cached_embedder: Any) -> Optional[Any]:
+        if self._live_fallback_embedder is not None:
+            return self._live_fallback_embedder
+        cache = getattr(cached_embedder, "cache", None)
+        version = cache.meta.get("appearance") if cache is not None else None
+        if not version:
+            return None
+        bdir = self.ctx.registry.resolve("reid", "appearance", version)
+        if bdir is None:
+            return None
+        from parallax.modules.reid.embedders import build_embedder
+
+        self._live_fallback_embedder = build_embedder("bundle", bdir)
+        return self._live_fallback_embedder
 
     def validate(self, reason: Optional[str], ts_from: Optional[float], ts_to: Optional[float]) -> str:
         reason = (reason or "").strip()

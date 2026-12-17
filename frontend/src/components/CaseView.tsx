@@ -1,9 +1,43 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, sentenceCites, sentenceText, type Case, type Claim, type LogRecord, type ReplayResult, type Verdict } from "../api";
-import { fmtDateTime, fmtDuration, fmtPct, fmtUsd, humanize } from "../util";
+import { api, sentenceCites, sentenceText, type Case, type Claim, type LogRecord, type ReplayResult, type Sighting, type Verdict } from "../api";
+import { fmtDateTime, fmtDuration, fmtPct, fmtShortTime, fmtUsd, humanize } from "../util";
 import { useSession } from "../session";
 import { ClaimStatusBadge, ClipButton, ClipPlayer, Empty, Lightbox, Thumb, VerdictBadge } from "./ui";
+
+// A claim's structured detail, when its tool attached one (so far: the sightings behind a
+// trajectory claim), read defensively since it travelled through a free-form JSON field.
+function sightingsOf(c: Claim): Sighting[] | null {
+  const s = c.detail?.sightings;
+  if (!Array.isArray(s) || s.length === 0) return null;
+  const rows = s.filter((r): r is Sighting => !!r && typeof r === "object" && typeof (r as Sighting).camera_id === "string" && typeof (r as Sighting).start_ts === "number");
+  return rows.length ? rows : null;
+}
+
+const TIMELINE_SHOWN = 20;
+
+// A prose sentence that lists ten sightings in one run-on line is hard to scan; this timeline
+// replaces that with a row of labelled stops, one per sighting, in time order.
+function SightingTimeline({ claim }: { claim: Claim }) {
+  const sightings = sightingsOf(claim);
+  if (!sightings) return null;
+  const shown = sightings.slice(0, TIMELINE_SHOWN);
+  const hidden = sightings.length - shown.length;
+  return (
+    <div className="sighting-timeline-wrap">
+      <ol className="sighting-timeline" aria-label="Sightings in time order">
+        {shown.map((s, i) => (
+          <li key={`${s.tracklet_id}-${i}`}>
+            <span className="st-dot" aria-hidden="true" />
+            <span className="st-camera">{s.camera_id}</span>
+            <span className="st-time muted">{fmtShortTime(s.start_ts)}</span>
+          </li>
+        ))}
+      </ol>
+      {hidden > 0 ? <p className="muted small">+{hidden} more, oldest to newest.</p> : null}
+    </div>
+  );
+}
 
 // The clip for a claim: the event it rests on if there is one, otherwise its first sighting.
 function clipRef(refs: string[]): string | undefined {
@@ -210,6 +244,7 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
                       {c.supports.length > 0 ? (
                         <span className="claim-supports">Agrees with {c.supports.map((s) => labels.get(s) ?? s).join(", ")}</span>
                       ) : null}
+                      <SightingTimeline claim={c} />
                     </td>
                     <td>
                       <span className="source">{c.source}</span>

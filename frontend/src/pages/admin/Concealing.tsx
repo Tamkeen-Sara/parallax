@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type AttireAnalysis, type AttireReport, type AttireScope, type AttireStratum } from "../../api";
 import { AsyncBlock, Empty, PageHeader } from "../../components/ui";
 import { fmtDateTime, fmtNumber, fmtPct, humanize, useAsync } from "../../util";
@@ -229,7 +230,23 @@ export default function ConcealingPage() {
         title="Attire analysis"
         sub="How identity matching performs for people in concealing garments compared with open attire, measured on a schedule in site time. This is an evaluation view only: nothing here changes how anyone is matched, searched or alerted on."
       />
-      <AsyncBlock state={state} empty={<Empty title="No reports yet">A report is written every {state.data?.interval_minutes ?? 30} minutes of site time while the pipeline runs or replays footage.</Empty>} isEmpty={(d) => d.reports.length === 0}>
+      <AsyncBlock
+        state={state}
+        empty={
+          <Empty title={state.data?.reports.length ? "No clothing coverage labels on this site yet" : "No reports yet"}>
+            {state.data?.reports.length ? (
+              <>
+                This site has not been through the attire annotation pass, so every tracklet is tagged unknown and there is
+                nothing to compare concealing against open attire with yet. This is expected on a site that has not been
+                labelled, not a fault with the pipeline; see <Link to="/label/studies">Label</Link> to run that pass.
+              </>
+            ) : (
+              <>A report is written every {state.data?.interval_minutes ?? 30} minutes of site time while the pipeline runs or replays footage.</>
+            )}
+          </Empty>
+        }
+        isEmpty={(d) => d.reports.length === 0 || d.reports.every((r) => r.cumulative.labelled_tracklets === 0)}
+      >
         {(d) => (
           <>
             <p className="note small">{d.limit_note}</p>
