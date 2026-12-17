@@ -987,3 +987,14 @@ and both pages show that instead. Checked separately: the People and Search page
 duplicate an untracked or unidentified tracklet, since each one that was never matched to an
 identity already shows as itself, once; what looked like a possible duplicate is the expected limit
 of not knowing two separate glimpses are the same person.
+
+## 2026-12-18 (PKT): Module 2 numbers for campus_gpu, read only, no refitting
+
+Wrote `scripts/reid_site_report.py`, a small read-only script that counts tracklets and identities
+straight from the store for one site, without ever opening a frame, a crop or a per-person row,
+so it is safe to run on real campus footage. On campus_gpu it found 16709 tracklets decided, 14159
+known, 72 unknown, 2478 ambiguous (an unknown rate of 0.004), and 95 identities, one of them still
+provisional. The report states plainly that campus_gpu has not been calibrated on its own labelled
+pairs, so these counts run on the appearance bundle's generic thresholds, and that the 12 second
+flat transit floor between cameras is a hand-authored stopgap rather than a fitted prior; nothing
+was refit to produce these numbers, and they are not measured against ground truth.
