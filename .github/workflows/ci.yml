@@ -24,8 +24,14 @@ jobs:
       - name: Evaluation suites
         run: parallax eval run --all || true
       - name: Publish coverage to the Model quality dashboard
-        if: ${{ secrets.PARALLAX_PUSHGATEWAY_URL != '' }}
-        run: python scripts/push_coverage.py coverage.xml "${{ secrets.PARALLAX_PUSHGATEWAY_URL }}" "${{ github.sha }}"
+        env:
+          PARALLAX_PUSHGATEWAY_URL: ${{ secrets.PARALLAX_PUSHGATEWAY_URL }}
+        run: |
+          if [ -n "$PARALLAX_PUSHGATEWAY_URL" ]; then
+            python scripts/push_coverage.py coverage.xml "$PARALLAX_PUSHGATEWAY_URL" "${{ github.sha }}"
+          else
+            echo "PARALLAX_PUSHGATEWAY_URL is not set, skipping the coverage push."
+          fi
         continue-on-error: true
   test-postgres:
     runs-on: ubuntu-latest
