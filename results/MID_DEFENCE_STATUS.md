@@ -52,8 +52,9 @@ stand-in model output as a result.
 ## Running on the GPU workstation
 
 - Main six-camera perception cache build (`campus_gpu`, 17 September 09:30 to 10:30): started
-  around 02:30 PKT, steady at roughly 1.7 to 2 frames per second, about 3,200 of an estimated
-  44,000 frames done as of 03:01 PKT. Several more hours remain; well inside the day.
+  around 02:30, steady at roughly 1.8 to 1.9 frames per second, about 33,200 of an estimated
+  43,200 frames done as of 07:25 (six cameras times one hour times sample_fps 2). Roughly 1.5
+  hours left at the current rate.
 - UG corridor whole-day occupancy run (addendum item 3): not started yet, queued behind the run
   above.
 
