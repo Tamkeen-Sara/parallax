@@ -920,3 +920,58 @@ showed up in the full suite turned out to be a test that depended on this machin
 file never having been loaded yet by an earlier test, which is now handled explicitly rather than
 assumed away. Both are written up in the defect log, and the test plan and traceability matrix
 now carry the corrected figures instead of the earlier wrong ones.
+
+## 2026-12-17 19:55 (PKT): 3D site map deferred for the mid defense demo
+
+Decided to keep tomorrow's demo to the screens that are ready, and hold the 3D floor plan of
+SEECS for after the mid defense. The nav entry and the route are gone, the camera page's link to
+it and the public home page's live view button now go to the live wall instead, and the two
+tests that exercised the 3D page are removed or trimmed. The 3D page's own code is untouched, so
+bringing it back later is one line in the route table and one in the nav list, not a rewrite.
+
+## 2026-12-18 (PKT): CI failures traced to two unpinned dependencies releasing breaking versions
+
+CI on main had gone red overnight with no code change of ours involved: five tests failed in both
+the plain and the PostgreSQL job. The tokenizers library released a new major version that removed
+the padding methods the search module calls, and the CPU build of PyTorch moved to a release whose
+TorchScript support the training wrap step depends on no longer works, and both packages were
+installed with no upper bound, so CI quietly picked up the new releases the moment they appeared.
+Both are now capped below the breaking release in pyproject.toml and in the workflow's own explicit
+torch install, which keeps CI on the same versions already proven to work on the lab workstation.
+
+## 2026-12-18 (PKT): The 14-15 December Kaggle exception for campus batch jobs is withdrawn
+
+The team decided that campus data (SEECS) is processed and trained only on the lab GPU workstation
+from now on, never on Kaggle or Hugging Face, which stay public data only; this withdraws the 14
+and 15 December decision that had allowed campus batch jobs on Kaggle in a private, deleted dataset.
+CLAUDE.md's rule 3 and its 15 December decision line, the README's rules summary, the test plan's
+environment table and the mid-defence drafting material (the architecture diagram's Kaggle box, the
+SRS and SDS talking points, and the V-JEPA note in the defense notes) are updated to say so. Places
+that already only ever meant the public demo site named `campus` (CHIRLA and Avenue footage), such
+as `docs/OPERATING.md` and `docs/PROGRESS.md`, were checked and left alone, since public data on
+Kaggle was never the problem.
+
+## 2026-12-18 (PKT): Traceability summary recomputed from its own rows
+
+The traceability matrix's summary line (74 Tested, 15 Partial, 7 Planned) did not match a direct
+count of its own 96 rows, which actually give 79 Tested, 9 Partial and 8 Planned. The summary is
+corrected to the real count, the test plan's copy of the same numbers is brought in line with it,
+and the NFR-SEC-2 row's description, which still cited the now-withdrawn Kaggle exception for
+campus batch jobs, is updated to match today's rule.
+
+## 2026-12-18 (PKT): Monitoring runs end to end natively, Pushgateway and the verdict page included
+
+The monitoring stack only ever ran in Docker, which is not available on this machine, so Prometheus
+and Grafana already had a native fallback but the Pushgateway and the reviewer-verdict page did not,
+and the native Prometheus config was stale: it was missing the campus_gpu scrape job Prometheus
+already had in the Docker config, and the Pushgateway job that lets an evaluation run's numbers
+reach Grafana at all. Separately, `docker-compose.yml` defined the pushgateway service twice, a
+leftover duplicate key that would have silently taken whichever definition came last. The lab kit's
+native template is fixed to match the Docker config, the duplicate service is removed, and
+`Start-Pushgateway`, `Start-VerdictPage` and a new `Start-EvalMonitoring` that starts all four pieces
+and prints their URLs are added to `lab_env.ps1` (kept outside the repository, since it is the lab
+PC's own operational kit). All four endpoints (Prometheus, Grafana, Pushgateway, the verdict page)
+were started and confirmed answering on this machine; the three site targets in Prometheus still
+read down with a 401, because the `parallax serve` process already running since yesterday was
+started before today's metrics token was wired in, which only a restart can fix, and that restart is
+already planned for later today once main is updated.

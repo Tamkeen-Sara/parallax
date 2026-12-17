@@ -174,7 +174,7 @@ has not been bypassed.
 |---|---|
 | Lab GPU workstation (Windows, NVIDIA GPU, CUDA 12) | The real platform, real RF-DETR/RTMPose/CLIP-ReID, campus batch jobs, performance baselines |
 | Laptop (CPU only) | Development, reduced frame rate, no pose, development-only performance figures |
-| Kaggle | Public-data training and evaluation, and approved campus batch jobs in private datasets deleted after use (15 December 2026 decision) |
+| Kaggle | Public-data training and evaluation only. Campus batch jobs run only on the lab GPU workstation (18 December 2026 decision, which withdraws the 15 December 2026 decision that had allowed campus batch jobs on Kaggle) |
 | GitHub Actions CI | `test` job (SQLite), `test-postgres` job (PostgreSQL with pgvector), `web` job (frontend build and test) |
 
 CI today cannot fail a push on an evaluation regression: `.github/workflows/ci.yml` runs
@@ -196,8 +196,8 @@ only for schema and display checks, never to tune a threshold.
 
 [docs/TRACEABILITY_MATRIX.md](TRACEABILITY_MATRIX.md): all 96 SRS requirement ids
 (`FR-<feature>-<n>`, `NFR-<area>-<n>`), each mapped to the real test file or suite that verifies
-it, with a status of Tested, Partial or Planned and the reason for any gap. Summary: 74 Tested
-(77 percent), 15 Partial (16 percent), 7 Planned (7 percent).
+it, with a status of Tested, Partial or Planned and the reason for any gap. Summary: 79 Tested
+(82.3 percent), 9 Partial (9.4 percent), 8 Planned (8.3 percent).
 
 ## 8. Evidence
 

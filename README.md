@@ -72,9 +72,9 @@ In progress or waiting:
   it (`FootageGuard`), and the tools that read it snapshot the tree before and after a run and report
   any change. Retention and cleanup jobs work on the work area only.
 - A site file declares `data_class: campus` (the default) or `public`. On a campus site, the live
-  platform and the agent refuse every model host outside the lab network. Campus data trains on the
-  lab workstation. Batch jobs on campus footage may also run on Kaggle in private datasets that are
-  deleted after use. Hugging Face holds public data only.
+  platform and the agent refuse every model host outside the lab network. Campus data (SEECS) is
+  processed and trained only on the lab GPU workstation, never on Kaggle or Hugging Face, which hold
+  public data only.
 - Face recognition is one channel of Module 2. Identities stay pseudonymous everywhere in the
   platform, and no mapping to real names leaves the lab machine. There is no emotion or intent
   inference. Attire is a search attribute, never an alert rule.
