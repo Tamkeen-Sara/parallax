@@ -872,3 +872,20 @@ it read "woman in a white shalwar kameez", which implied the search understands 
 attribute model behind it (by design) carries no sex or age attribute at all, so a word for either
 is simply never matched against anything; the placeholder no longer implies it does, and a small
 note now says so directly next to the search box.
+
+## 2026-12-17 15:05 (PKT): Root cause of the impossible cross-room trajectories on campus_gpu
+
+A person's trajectory page showed them moving between three different classrooms inside two
+minutes, and one identity's sightings mixed several visibly different people of different genders.
+Two real gaps, not one bug: campus_gpu has never been site-calibrated (every one of its 5624
+tracklets carries a gt_identity key with no value, confirmed by a direct query), so Module 2 is
+matching on the appearance bundle's generic CHIRLA thresholds instead of anything tuned to this
+site; and campus_gpu's site file had no spatial section at all, so no camera-to-camera walking
+time ever blocked a same-moment move between two non-adjacent rooms. Site calibration needs ground
+truth this site does not have yet and is its own task. As an immediate stopgap, added a hand
+authored, deliberately conservative transit table (a flat 12 second floor between every pair of
+this site's six cameras, runs/calibration/campus_gpu_transitions_manual.json, both files kept out
+of git as usual for a site's own data) and wired it into campus_gpu.yaml's new spatial section.
+This only blocks the clearest case, a same-moment or near-instant jump between two cameras; it is
+not a fix for the underlying calibration gap and is written up as a stopgap, not a result. Needs a
+restart of parallax serve to take effect, since site config is read once at startup.
