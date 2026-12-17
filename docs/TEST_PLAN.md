@@ -196,8 +196,8 @@ only for schema and display checks, never to tune a threshold.
 
 [docs/TRACEABILITY_MATRIX.md](TRACEABILITY_MATRIX.md): all 96 SRS requirement ids
 (`FR-<feature>-<n>`, `NFR-<area>-<n>`), each mapped to the real test file or suite that verifies
-it, with a status of Tested, Partial or Planned and the reason for any gap. Summary: 74 Tested
-(77 percent), 15 Partial (16 percent), 7 Planned (7 percent).
+it, with a status of Tested, Partial or Planned and the reason for any gap. Summary: 79 Tested
+(82.3 percent), 9 Partial (9.4 percent), 8 Planned (8.3 percent).
 
 ## 8. Evidence
 

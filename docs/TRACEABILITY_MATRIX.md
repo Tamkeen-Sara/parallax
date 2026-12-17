@@ -181,7 +181,7 @@ extension.
 | ID | Requirement | Verified by | Status |
 |---|---|---|---|
 | NFR-SEC-1 | Identities are pseudonymous (P17); any link to a real name stays on the lab machine | `tests/test_annotate_auto.py::test_ids_are_pseudonymous_and_no_ground_truth_leaks`, `tests/test_timetable_import.py::test_teacher_names_never_reach_the_output` | Tested |
-| NFR-SEC-2 | Campus footage, frames, crops and derived text never reach an external model or general API, except the approved Kaggle batch exception | `tests/test_campus_egress.py` (5 tests) | Tested |
+| NFR-SEC-2 | Campus footage, frames, crops and derived text never reach an external model or general API; campus batch jobs run only on the lab GPU workstation, never on Kaggle (18 December 2026 decision) | `tests/test_campus_egress.py` (5 tests) | Tested |
 | NFR-SEC-3 | Every API route checks the caller's role; photo search requires a stated reason and is logged | `tests/test_accounts.py::test_roles_are_enforced_across_the_api`, `tests/test_image_search.py::test_missing_reason_is_rejected_and_nothing_is_logged` | Tested |
 | NFR-SEC-4 | Every prompt, response, tool call, model version and verdict correction is written to a hash-chained, append-only log | `tests/test_eventlog.py` (tamper detection, fork detection, archive integrity) | Tested |
 | NFR-SEC-5 | Secrets live in an ignored settings file or the OS credential store, never in the repository; CI checks for committed keys | `tests/test_groq_keys.py`, `scripts/check_licences.py` step in CI | Partial. Key rotation and masking are tested. A dedicated secret-scanning CI step (for example, a check that no API key pattern appears in a diff) was not located; `.env` is gitignored, which is the main control in place today. |
@@ -192,9 +192,12 @@ extension.
 
 | Status | Count | Share |
 |---|---|---|
-| Tested | 74 | 77 percent |
-| Partial | 15 | 16 percent |
-| Planned | 7 | 7 percent |
+| Tested | 79 | 82.3 percent |
+| Partial | 9 | 9.4 percent |
+| Planned | 8 | 8.3 percent |
+
+Recomputed on 18 December 2026 directly from the 96 rows above, not carried forward from an
+earlier count.
 
 Every row above names a real file that exists in this repository today, checked directly, not
 assumed from a naming convention. Where a requirement is Partial or Planned, the gap is stated

@@ -950,3 +950,11 @@ SRS and SDS talking points, and the V-JEPA note in the defense notes) are update
 that already only ever meant the public demo site named `campus` (CHIRLA and Avenue footage), such
 as `docs/OPERATING.md` and `docs/PROGRESS.md`, were checked and left alone, since public data on
 Kaggle was never the problem.
+
+## 2026-12-18 (PKT): Traceability summary recomputed from its own rows
+
+The traceability matrix's summary line (74 Tested, 15 Partial, 7 Planned) did not match a direct
+count of its own 96 rows, which actually give 79 Tested, 9 Partial and 8 Planned. The summary is
+corrected to the real count, the test plan's copy of the same numbers is brought in line with it,
+and the NFR-SEC-2 row's description, which still cited the now-withdrawn Kaggle exception for
+campus batch jobs, is updated to match today's rule.
