@@ -758,3 +758,19 @@ compared. As the addendum asked, this count is reported as proposed candidates o
 for accuracy: no ground truth exists for either recording, the 18 September file only covers the
 middle part of its class period, and every row is a lead for a person to check by eye, never a
 reported identity count. Output goes to the gitignored work area.
+
+## 2026-12-17 12:15 (PKT): Campus sites moved off the SQLite stand-in onto the running PostgreSQL
+
+A reported login bug (a password that worked once stopped working on a later run) traced back to
+where accounts live: a store's accounts belong to whichever site is listed first when the server
+is started, and campus_gpu's own site file still pointed at its own local SQLite file while
+meva_a and chirla already pointed at the PostgreSQL instance already running on the lab
+workstation. Serving campus_gpu on its own, or in a different order, meant signing in against a
+different, often empty accounts table each time, with no connection to the sign-ins made before.
+campus_gpu.yaml, campus_real.yaml and campus_real_live.yaml now point at the same PostgreSQL
+instance as the two public sites, kept apart only by site_id, the separation the store already
+supports; the SQLite stand-in line is removed from all three. Postgres already held real
+campus_gpu history, 1603 rows, from an earlier run that happened to set the database by hand, so
+switching the site file back to it resumed that history instead of starting over. The health
+check now reports no stand-ins at all for campus_gpu. These are gitignored site files, so this
+is a local change on the lab workstation, not a commit.
