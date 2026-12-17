@@ -928,3 +928,13 @@ SEECS for after the mid defense. The nav entry and the route are gone, the camer
 it and the public home page's live view button now go to the live wall instead, and the two
 tests that exercised the 3D page are removed or trimmed. The 3D page's own code is untouched, so
 bringing it back later is one line in the route table and one in the nav list, not a rewrite.
+
+## 2026-12-18 (PKT): CI failures traced to two unpinned dependencies releasing breaking versions
+
+CI on main had gone red overnight with no code change of ours involved: five tests failed in both
+the plain and the PostgreSQL job. The tokenizers library released a new major version that removed
+the padding methods the search module calls, and the CPU build of PyTorch moved to a release whose
+TorchScript support the training wrap step depends on no longer works, and both packages were
+installed with no upper bound, so CI quietly picked up the new releases the moment they appeared.
+Both are now capped below the breaking release in pyproject.toml and in the workflow's own explicit
+torch install, which keeps CI on the same versions already proven to work on the lab workstation.

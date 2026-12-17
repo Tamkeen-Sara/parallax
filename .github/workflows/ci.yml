@@ -15,7 +15,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -e '.[serve,dev]'
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install "torch<2.16" torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install nbformat
       - name: Tests (includes the end-to-end demo on synthetic footage), with coverage
         run: python -m pytest -q --cov=parallax --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=80
@@ -56,7 +56,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -e '.[serve,dev,postgres]'
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install "torch<2.16" torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install nbformat
       - name: Tests on PostgreSQL with pgvector
         run: python -m pytest -q
