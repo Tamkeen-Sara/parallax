@@ -1,5 +1,6 @@
 import { api, type ResultReport, type ResultTable, type TrainedModel } from "../../api";
 import { AsyncBlock, Empty, PageHeader } from "../../components/ui";
+import { Bar, isRatio, ResultPlot } from "../../components/charts";
 import { fmtNumber, humanize, useAsync } from "../../util";
 
 // Modules in the order the platform describes them; anything else is listed after.
@@ -31,6 +32,7 @@ function Table({ t }: { t: ResultTable }) {
   return (
     <div className="table-wrap">
       {t.title ? <h4 className="results-table-title">{t.title}</h4> : null}
+      {t.chart ? <ResultPlot t={t} c={t.chart} /> : null}
       <table className="table">
         <thead>
           <tr>
@@ -46,6 +48,11 @@ function Table({ t }: { t: ResultTable }) {
             <tr key={i}>
               {row.map((v, j) => (
                 <td key={j} className={j > 0 ? "col-num num" : undefined}>
+                  {j > 0 && isRatio(v) ? (
+                    <>
+                      <Bar value={v} max={1} label={`${t.columns[j]}: ${cell(v)}`} />{" "}
+                    </>
+                  ) : null}
                   {cell(v)}
                 </td>
               ))}
@@ -103,7 +110,14 @@ function ModelCard({ m }: { m: TrainedModel }) {
                 {metrics.map(([k, v]) => (
                   <tr key={k}>
                     <td>{k}</td>
-                    <td className="col-num num">{cell(v)}</td>
+                    <td className="col-num num">
+                      {isRatio(v) ? (
+                        <>
+                          <Bar value={v} max={1} label={`${k}: ${cell(v)}`} />{" "}
+                        </>
+                      ) : null}
+                      {cell(v)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -120,7 +134,14 @@ function ModelCard({ m }: { m: TrainedModel }) {
                 {calib.map(([k, v]) => (
                   <tr key={k}>
                     <td>{k}</td>
-                    <td className="col-num num">{cell(typeof v === "boolean" ? String(v) : v)}</td>
+                    <td className="col-num num">
+                      {isRatio(v) ? (
+                        <>
+                          <Bar value={v} max={1} label={`${k}: ${cell(v)}`} />{" "}
+                        </>
+                      ) : null}
+                      {cell(typeof v === "boolean" ? String(v) : v)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

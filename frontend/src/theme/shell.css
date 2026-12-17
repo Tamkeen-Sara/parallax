@@ -1074,6 +1074,36 @@ a.area-stat:hover {
   overflow-wrap: anywhere;
 }
 
+.audit-breakdown {
+  margin: 10px 0 16px;
+}
+
+.audit-breakdown ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-breakdown li {
+  display: grid;
+  grid-template-columns: 14ch 1fr 4ch;
+  align-items: center;
+  gap: 10px;
+}
+
+.audit-breakdown-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-breakdown .an-cellbar {
+  width: 100%;
+}
+
 /* Profile, notifications. */
 .notify-choice fieldset {
   border: 1px solid var(--rule);

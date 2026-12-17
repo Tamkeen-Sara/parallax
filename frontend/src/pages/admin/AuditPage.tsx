@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api, type AuditGroup, type AuditRecord } from "../../api";
+import { Bar } from "../../components/charts";
 import { AsyncBlock, Empty, PageHeader } from "../../components/ui";
 import { useAsync } from "../../util";
 
@@ -58,6 +59,38 @@ function when(ts: number): string {
   return new Date(ts * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+const KIND_RANK_SHOWN = 7;
+
+/** Counts by kind, largest first, with anything past the top few folded into "Other". */
+export function byKind(records: AuditRecord[]): { label: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const r of records) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const shown = ranked.slice(0, KIND_RANK_SHOWN).map(([k, n]) => ({ label: KINDS[k] ?? k, count: n }));
+  const rest = ranked.slice(KIND_RANK_SHOWN).reduce((n, [, c]) => n + c, 0);
+  return rest > 0 ? [...shown, { label: "Other", count: rest }] : shown;
+}
+
+/** A glance at what kind of thing people did, before the row-by-row detail below. */
+function KindBreakdown({ records }: { records: AuditRecord[] }) {
+  const rows = useMemo(() => byKind(records), [records]);
+  const max = rows[0]?.count ?? 0;
+  if (rows.length === 0) return null;
+  return (
+    <div className="audit-breakdown" aria-label="Records by kind, in this filtered page">
+      <ol>
+        {rows.map((r) => (
+          <li key={r.label}>
+            <span className="audit-breakdown-label small">{r.label}</span>
+            <Bar value={r.count} max={max} label={`${r.label}: ${r.count}`} />
+            <span className="num small">{r.count}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export default function AuditPage() {
   const [group, setGroup] = useState<AuditGroup | "">("");
   const [typed, setTyped] = useState("");
@@ -110,6 +143,7 @@ export default function AuditPage() {
             <p className="muted small">
               {d.records.length < d.total ? `The newest ${d.records.length} of ${d.total} records.` : `${d.total} records.`}
             </p>
+            <KindBreakdown records={d.records} />
             <div className="table-wrap">
               <table className="table audit-table">
                 <thead>

@@ -523,12 +523,16 @@ describe("roles", () => {
   it("reads the audit log newest first and filters it by kind", async () => {
     serve({ pseudonym: "sadm01", roles: ["site_admin"] });
     at("/admin/audit");
-    await waitFor(() => expect(screen.getByText("Set roles")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const table = () => within(screen.getByRole("table"));
+    expect(table().getByText("Set roles")).toBeTruthy();
     const rows = screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[2].textContent);
     expect(rows).toEqual(["Set roles", "Signed in"]);
+    // The breakdown above the table counts the same kinds, so both appear there too.
+    expect(screen.getByLabelText("Records by kind, in this filtered page")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "sign_in" } });
-    await waitFor(() => expect(screen.queryByText("Set roles")).toBeNull());
-    expect(screen.getByText("Signed in")).toBeTruthy();
+    await waitFor(() => expect(table().queryByText("Set roles")).toBeNull());
+    expect(table().getByText("Signed in")).toBeTruthy();
   });
 
   it("keeps sites, data and the audit log from an operator", async () => {

@@ -86,6 +86,15 @@ export interface Claim {
   supports: string[];
   /** What the claim is about, such as trajectory:P3; claims on one topic are checked against each other. */
   topic?: string;
+  /** Structured data behind the claim's text, for a chart or timeline instead of dense prose. */
+  detail?: Record<string, unknown>;
+}
+
+export interface Sighting {
+  tracklet_id: string;
+  camera_id: string;
+  start_ts: number;
+  end_ts: number;
 }
 
 // One explanation sentence. The backend sends `text` and `claim_ids`.

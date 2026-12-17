@@ -18,7 +18,16 @@ class EvidenceBoard:
         self.claims: list[Claim] = []
         self._topics: dict[str, list[tuple[str, str]]] = {}  # topic key -> [(claim_id, value)]
 
-    def add(self, text: str, source: str, topic: str, confidence: float = 0.5, direct_data: bool = False, evidence_refs: Optional[list[str]] = None) -> Claim:
+    def add(
+        self,
+        text: str,
+        source: str,
+        topic: str,
+        confidence: float = 0.5,
+        direct_data: bool = False,
+        evidence_refs: Optional[list[str]] = None,
+        detail: Optional[dict[str, Any]] = None,
+    ) -> Claim:
         cid = f"C{len(self.claims) + 1}"
         c = Claim(
             claim_id=cid,
@@ -29,6 +38,7 @@ class EvidenceBoard:
             evidence_refs=list(evidence_refs or []),
             status=ClaimStatus.verified if direct_data else ClaimStatus.candidate,
             topic=topic,
+            detail=dict(detail or {}),
         )
         self.claims.append(c)
         key, _, value = topic.partition("=")

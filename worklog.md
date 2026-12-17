@@ -889,3 +889,17 @@ of git as usual for a site's own data) and wired it into campus_gpu.yaml's new s
 This only blocks the clearest case, a same-moment or near-instant jump between two cameras; it is
 not a fix for the underlying calibration gap and is written up as a stopgap, not a result. Needs a
 restart of parallax serve to take effect, since site config is read once at startup.
+
+## 2026-12-17 18:00 (PKT): Charts in place of dense prose on the evidence board and admin pages
+
+Several screens only had numbers as a sentence or a plain table, which is harder to scan than it
+needs to be. A claim on the evidence board can now carry structured data behind its text (so far,
+the sightings behind a trajectory claim), and the case view draws that as a row of labelled stops
+in time order instead of one long run-on sentence. The audit log page now opens with a small bar
+breakdown of what kinds of records are in the current filtered page before the row-by-row detail.
+The training page's result tables and model cards now show an inline bar next to any ratio value
+(0 to 1), and a result table that declares a chart gets a small plot above it. The classes page's
+teacher activity table now says plainly that it records observed posture and action, not teaching
+quality, so it is not misread as a judgement. The shared chart pieces moved into
+frontend/src/components/charts.tsx so the results page and these other screens draw from the same
+place instead of each building its own.

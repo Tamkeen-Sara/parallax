@@ -684,8 +684,17 @@ class ReIDModule(Module):
         sightings = [{"tracklet_id": d["tracklet_id"], "camera_id": d["camera_id"], "start_ts": d["start_ts"], "end_ts": d["end_ts"]} for d in docs]
         claims = []
         if sightings:
-            path = " then ".join(f"{s['camera_id']} at {_fmt(s['start_ts'])}" for s in sightings[:12])
-            claims.append({"text": f"{global_id} was seen {len(sightings)} times: {path}.", "topic": f"trajectory:{global_id}", "confidence": 1.0, "direct_data": True, "evidence_refs": [d["thumb_ref"] for d in docs[:6] if d.get("thumb_ref")]})
+            cameras = sorted({s["camera_id"] for s in sightings})
+            span = f"{_fmt(sightings[0]['start_ts'])} to {_fmt(sightings[-1]['start_ts'])}" if len(sightings) > 1 else _fmt(sightings[0]["start_ts"])
+            text = f"{global_id} was seen {len(sightings)} times across {len(cameras)} camera{'s' if len(cameras) != 1 else ''}, {span}. See the timeline below."
+            claims.append({
+                "text": text,
+                "topic": f"trajectory:{global_id}",
+                "confidence": 1.0,
+                "direct_data": True,
+                "evidence_refs": [d["thumb_ref"] for d in docs[:6] if d.get("thumb_ref")],
+                "detail": {"sightings": sightings},
+            })
         else:
             claims.append({"text": f"No sightings of {global_id} in the requested range.", "topic": f"trajectory:{global_id}", "confidence": 1.0, "direct_data": True, "evidence_refs": []})
         return {"result": {"global_id": global_id, "sightings": sightings}, "claims": claims}

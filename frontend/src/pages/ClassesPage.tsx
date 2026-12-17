@@ -312,6 +312,10 @@ export default function ClassesPage() {
                   <div className="an-pair">
                     <div>
                       <h3>Teacher activity</h3>
+                      <p className="small muted">
+                        What the teacher was visibly doing (at the board, writing, presenting, explaining), by share of time. This is a record of
+                        observed posture and action, not a judgement of teaching quality or attendance.
+                      </p>
                       {teacher && teacher.samples ? (
                         <table className="table">
                           <tbody>
