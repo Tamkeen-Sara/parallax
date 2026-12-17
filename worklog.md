@@ -975,3 +975,15 @@ were started and confirmed answering on this machine; the three site targets in 
 read down with a 401, because the `parallax serve` process already running since yesterday was
 started before today's metrics token was wired in, which only a restart can fix, and that restart is
 already planned for later today once main is updated.
+
+## 2026-12-18 (PKT): Sightings on the People and Identity pages now count visits, not tracklets
+
+The "Sightings" figure on the People list and the Identity page came straight from the identity's
+stored tracklet count, but a long stay on one camera is cut into several tracklets by the tracker,
+so one real visit could already read as two or three sightings. The API now also returns a
+`visits` count, computed from the identity's stored time intervals by merging tracklets on the same
+camera that are close enough together in time (the same gap the dwell-time analytic already uses),
+and both pages show that instead. Checked separately: the People and Search pages do not in fact
+duplicate an untracked or unidentified tracklet, since each one that was never matched to an
+identity already shows as itself, once; what looked like a possible duplicate is the expected limit
+of not knowing two separate glimpses are the same person.

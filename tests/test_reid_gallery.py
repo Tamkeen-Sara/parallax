@@ -6,7 +6,7 @@ from parallax.core.config import ReIDConfig
 from parallax.core.schemas import IdentityVerdictKind, Tracklet
 from parallax.modules.base import TrackletData
 from parallax.modules.reid.gait import HeuristicGait
-from parallax.modules.reid.gallery import Gallery
+from parallax.modules.reid.gallery import Gallery, count_visits
 from parallax.modules.reid.calibrate import calibrate
 
 
@@ -175,3 +175,18 @@ def test_a_higher_cost_of_a_wrong_id_never_accepts_more_wrong_ids_in_calibration
     strict = calibrate(gallery(calibration_wrong_cost=8.0), ts)
     assert strict["replay_wrong"] <= lenient["replay_wrong"]
     assert strict["tau_accept"] >= lenient["tau_accept"]
+
+
+def test_count_visits_merges_chunks_of_one_stay_but_not_a_camera_change_or_a_long_gap():
+    # Three tracklets of one long stay on the same camera, cut by the tracker, are one visit.
+    chunked_stay = [(0, 30, "c1"), (30, 60, "c1"), (60, 90, "c1")]
+    assert count_visits(chunked_stay, gap_s=10) == 1
+    # A camera change starts a new visit even with no gap at all.
+    camera_change = [(0, 30, "c1"), (30, 60, "c2")]
+    assert count_visits(camera_change, gap_s=10) == 2
+    # A gap longer than the threshold on the same camera is a second visit, a shorter one is not.
+    short_gap = [(0, 30, "c1"), (35, 60, "c1")]
+    long_gap = [(0, 30, "c1"), (45, 60, "c1")]
+    assert count_visits(short_gap, gap_s=10) == 1
+    assert count_visits(long_gap, gap_s=10) == 2
+    assert count_visits([], gap_s=10) == 0

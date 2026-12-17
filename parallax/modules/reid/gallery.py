@@ -32,6 +32,26 @@ from scipy.optimize import linear_sum_assignment
 from parallax.core.config import ReIDConfig
 from parallax.core.schemas import ChannelScores, IdentityVerdict, IdentityVerdictKind
 from parallax.core.sitetime import local
+
+
+def count_visits(intervals: list[tuple[float, float, str]], gap_s: float = 60.0) -> int:
+    """How many separate visits a person's tracklets represent, not how many tracklets.
+
+    A long stay on one camera is cut into several tracklets by the tracker (see
+    ``parallax.modules.reid.module``), so counting tracklets over-counts how many times a person
+    was actually seen. Tracklets on the same camera less than ``gap_s`` apart are one visit; a
+    change of camera or a longer gap starts a new one.
+    """
+    ordered = sorted(intervals, key=lambda iv: iv[0])
+    visits = 0
+    last_end: Optional[float] = None
+    last_cam: Optional[str] = None
+    for start, end, cam in ordered:
+        if last_end is None or cam != last_cam or start - last_end > gap_s:
+            visits += 1
+        last_end = max(last_end or end, end)
+        last_cam = cam
+    return visits
 from parallax.modules.base import TrackletData
 from parallax.modules.reid.companion import (
     CompanionGraph,

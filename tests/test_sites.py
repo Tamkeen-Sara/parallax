@@ -202,6 +202,7 @@ def test_the_same_id_on_two_sites_names_two_people(served):
     a = _get(served, "admin1", "/api/identities/P1", site="meva_a").json()
     b = _get(served, "admin1", "/api/identities/P1", site="chirla_b").json()
     assert a["identity"]["from"] == "a" and b["identity"]["from"] == "b"
+    assert a["identity"]["visits"] == 0 and b["identity"]["visits"] == 0  # no intervals stored in this fixture
     assert [s["site_id"] for s in _get(served, "admin1", "/api/sites").json()] == ["meva_a", "chirla_b"]
 
 
