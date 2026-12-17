@@ -268,6 +268,50 @@ def test_model_quality_dashboard_only_queries_metrics_the_publisher_emits():
     assert used, "the dashboard should reference at least one published metric"
 
 
+def test_pushgateway_coverage_metrics_text(tmp_path):
+    from parallax.pipelines.evaluation.pushgateway import coverage_metrics_text
+
+    xml = tmp_path / "coverage.xml"
+    xml.write_text(
+        '<?xml version="1.0" ?>\n'
+        '<coverage line-rate="0.8164" lines-valid="22594" lines-covered="18446"></coverage>\n',
+        encoding="utf-8",
+    )
+    text = coverage_metrics_text(xml, commit="f8d04f8")
+    lines = text.strip().splitlines()
+    assert 'parallax_test_coverage_percent{commit="f8d04f8"} 81.64' in lines
+    assert 'parallax_test_coverage_lines_covered{commit="f8d04f8"} 18446' in lines
+    assert 'parallax_test_coverage_lines_total{commit="f8d04f8"} 22594' in lines
+
+
+def test_pushgateway_push_coverage_reports_an_unreachable_gateway(tmp_path, monkeypatch):
+    from parallax.pipelines.evaluation import pushgateway
+
+    xml = tmp_path / "coverage.xml"
+    xml.write_text('<coverage line-rate="0.8" lines-valid="10" lines-covered="8"></coverage>', encoding="utf-8")
+
+    def boom(*a, **k):
+        raise pushgateway.urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(pushgateway.urllib.request, "urlopen", boom)
+    with pytest.raises(RuntimeError, match="could not reach the pushgateway"):
+        pushgateway.push_coverage(xml, "http://localhost:9091")
+
+
+def test_model_quality_dashboard_coverage_panel_matches_the_publisher():
+    import json
+    import re
+    from pathlib import Path
+
+    dash_path = Path(__file__).resolve().parents[1] / "configs" / "monitoring" / "grafana" / "dashboards" / "parallax_model_quality.json"
+    dash = json.loads(dash_path.read_text())
+    used = set()
+    for p in dash["panels"]:
+        for t in p.get("targets", []):
+            used |= set(re.findall(r"parallax_test_coverage_\w+", t["expr"]))
+    assert "parallax_test_coverage_percent" in used, "add a panel that reads parallax_test_coverage_percent"
+
+
 def test_pushgateway_push_run_reports_an_unreachable_gateway(monkeypatch):
     from parallax.pipelines.evaluation import pushgateway
 

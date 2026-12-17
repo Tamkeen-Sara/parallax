@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -322,9 +323,21 @@ def served(tmp_path_factory):
                store={"url": f"sqlite:///{root}/p.db", "evidence_dir": str(root / "e"), "eventlog_path": str(root / "l.jsonl"), "artifacts_dir": str(root / "a")})
     cfg["reid"]["site_calibration"] = None
     cfg.setdefault("auth", {})["required"] = True
+    # Pinned explicitly in the site file, but also cleared from the process environment below: a
+    # real .env on this machine can set PARALLAX__ALERTS__PUSH / PARALLAX__ALERTS__FCM_PROJECT_ID
+    # for actual deployment, parallax.cli.main loads it as a side effect of import, and
+    # parallax.core.config._apply_env_overrides always lets an env var win over the site file. This
+    # fixture must not depend on the ambient process environment to get "push is off" right.
+    cfg["alerts"] = {**cfg.get("alerts", {}), "push": False, "fcm_project_id": ""}
     site = root / "meva_a.yaml"
     site.write_text(yaml.safe_dump(cfg))
-    ctx = Context.load(str(site))
+    saved = {k: os.environ.pop(k, None) for k in ("PARALLAX__ALERTS__PUSH", "PARALLAX__ALERTS__FCM_PROJECT_ID")}
+    try:
+        ctx = Context.load(str(site))
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
     app = create_app(ctx, start_live=False)
     for name, roles in (("opa01", ["operator"]), ("viewa1", ["viewer"]), ("sadm01", ["site_admin"])):
         A.create_user(ctx, name, PASSWORD, roles, on="meva_a")

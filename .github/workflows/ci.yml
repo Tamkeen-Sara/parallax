@@ -17,12 +17,16 @@ jobs:
           pip install -e '.[serve,dev]'
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install nbformat
-      - name: Tests (includes the end-to-end demo on synthetic footage)
-        run: python -m pytest -q
+      - name: Tests (includes the end-to-end demo on synthetic footage), with coverage
+        run: python -m pytest -q --cov=parallax --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=80
       - name: Every named component is in the licence register
         run: python scripts/check_licences.py
       - name: Evaluation suites
         run: parallax eval run --all || true
+      - name: Publish coverage to the Model quality dashboard
+        if: ${{ secrets.PARALLAX_PUSHGATEWAY_URL != '' }}
+        run: python scripts/push_coverage.py coverage.xml "${{ secrets.PARALLAX_PUSHGATEWAY_URL }}" "${{ github.sha }}"
+        continue-on-error: true
   test-postgres:
     runs-on: ubuntu-latest
     services:
@@ -57,4 +61,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: cd frontend && npm ci && npm run build && npm test
+      - run: cd frontend && npm ci && npm run build && npm run coverage

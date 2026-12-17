@@ -1359,6 +1359,87 @@
           }
         }
       ]
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Code coverage (Lane A)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Test coverage (parallax package)",
+      "description": "Line coverage from the last pytest --cov=parallax run, pushed by scripts/push_coverage.py. Floor is 80 percent; coverage.xml measured 81.6 percent on 17 December 2026.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "max(parallax_test_coverage_percent)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "green",
+                "value": 80
+              }
+            ]
+          },
+          "decimals": 1,
+          "noValue": "not measured yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      }
     }
   ]
 }

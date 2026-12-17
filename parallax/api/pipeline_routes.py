@@ -52,15 +52,21 @@ def pipeline_router(ctx: Any) -> APIRouter:
         ctx.log.append("pipeline.job_started", "pipeline_api", {"job_id": job["job_id"], "kind": kind, "label": label, "by": by})
 
         def run() -> None:
+            status = "done"
             try:
-                job["result"] = fn()
-                job["status"] = "done"
+                result = fn()
             except Exception as e:  # noqa: BLE001 - a failed job is reported to the admin with its message
-                job["status"] = "failed"
+                status = "failed"
                 job["error"] = f"{type(e).__name__}: {e}"
                 job["trace"] = traceback.format_exc(limit=4)
+            else:
+                job["result"] = result
             job["finished"] = time.time()
-            ctx.log.append("pipeline.job_finished", "pipeline_api", {"job_id": job["job_id"], "status": job["status"], "error": job["error"]})
+            # The log entry is written before the status flips to its final value, so a caller
+            # that polls the job and sees anything other than "running" can trust that the matching
+            # pipeline.job_finished entry is already in the log.
+            ctx.log.append("pipeline.job_finished", "pipeline_api", {"job_id": job["job_id"], "status": status, "error": job["error"]})
+            job["status"] = status
 
         threading.Thread(target=in_zone(ctx.settings.timezone, run), name=job["job_id"], daemon=True).start()
         return job

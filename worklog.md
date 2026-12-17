@@ -903,3 +903,20 @@ teacher activity table now says plainly that it records observed posture and act
 quality, so it is not misread as a judgement. The shared chart pieces moved into
 frontend/src/components/charts.tsx so the results page and these other screens draw from the same
 place instead of each building its own.
+
+## 2026-12-17 18:40 (PKT): Real coverage numbers, edge case tests, and two defects they found
+
+A coverage figure from earlier today turned out to be measured with two stale exclusion flags
+left over from an earlier step, which hid that admin_routes.py and alert_routes.py were already
+well tested (86 percent, not 30 and 36). The real gaps were pipeline_routes.py and
+annotate_cmd.py, each now carries new tests for its error paths (a second job refused while one
+runs, a failed job recorded with its error, CVAT not configured or unreachable, a weak password,
+a missing answer file, an unknown queue), raising them from 51 to 81 percent and 32 to 50 percent.
+Frontend coverage tooling did not exist before today; it does now, with a measured baseline.
+Chasing down why one pipeline test kept failing only when run with another led to a real bug: a
+background job's status could read "done" before its own log entry existed, because the code
+wrote the status before the log line instead of after. A second, unrelated failure that only
+showed up in the full suite turned out to be a test that depended on this machine's real .env
+file never having been loaded yet by an earlier test, which is now handled explicitly rather than
+assumed away. Both are written up in the defect log, and the test plan and traceability matrix
+now carry the corrected figures instead of the earlier wrong ones.

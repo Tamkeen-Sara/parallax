@@ -151,6 +151,53 @@ def run_metrics_text(run: dict[str, Any], site: str, verdicts: Optional[dict] = 
     return "\n".join(lines) + "\n"
 
 
+COVERAGE_JOB = "parallax_coverage"
+
+
+def coverage_metrics_text(xml_path: Path, commit: str = "unknown") -> str:
+    """Render a ``coverage.py`` Cobertura XML report (``--cov-report=xml``) as Prometheus text.
+
+    Read straight from the XML's own root attributes, not recomputed, so the pushed number is
+    exactly what the test run measured.
+    """
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(xml_path).getroot()
+    rate = float(root.get("line-rate", 0.0)) * 100.0
+    covered = int(root.get("lines-covered", 0))
+    valid = int(root.get("lines-valid", 0))
+    lines = [
+        "# HELP parallax_test_coverage_percent Line coverage of the parallax package, last measured run.",
+        "# TYPE parallax_test_coverage_percent gauge",
+        f'parallax_test_coverage_percent{{commit="{_esc(commit)}"}} {_num(round(rate, 2))}',
+        "# HELP parallax_test_coverage_lines_covered Statements covered in the last measured run.",
+        "# TYPE parallax_test_coverage_lines_covered gauge",
+        f'parallax_test_coverage_lines_covered{{commit="{_esc(commit)}"}} {_num(covered)}',
+        "# HELP parallax_test_coverage_lines_total Statements measured in the last measured run.",
+        "# TYPE parallax_test_coverage_lines_total gauge",
+        f'parallax_test_coverage_lines_total{{commit="{_esc(commit)}"}} {_num(valid)}',
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def push_coverage(xml_path: Path, gateway_url: str, commit: str = "unknown", timeout: float = 5.0) -> None:
+    """POST the coverage report at ``xml_path`` to ``gateway_url`` under job ``parallax_coverage``.
+
+    One group for the whole repository (there is one coverage run, not one per suite), so a later
+    push always replaces the earlier one rather than accumulating stale series.
+    """
+    text = coverage_metrics_text(xml_path, commit=commit)
+    url = f"{gateway_url.rstrip('/')}/metrics/job/{COVERAGE_JOB}"
+    req = urllib.request.Request(url, data=text.encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "text/plain; version=0.0.4"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status >= 300:
+                raise RuntimeError(f"pushgateway at {gateway_url} refused the coverage push: HTTP {resp.status}")
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"could not reach the pushgateway at {gateway_url}: {e}") from e
+
+
 def push_run(run: dict[str, Any], site: str, gateway_url: str, timeout: float = 5.0) -> None:
     """POST a finished run's numbers to ``gateway_url`` under job ``parallax_eval``, grouped by site
     and suite.
