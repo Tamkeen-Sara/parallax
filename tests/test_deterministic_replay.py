@@ -130,11 +130,22 @@ def test_the_wall_shows_the_servers_frame_time(tmp_path, calibration):
     assert row["frame_ts"] == rt.latest_ts[cam] and row["frame_idx"] == rt.latest_frame_idx[cam] and row["mode"] == "replay"
     snap = client.get(f"/api/snapshot/{cam}")
     assert snap.status_code == 200 and float(snap.headers["X-Frame-Ts"]) == pytest.approx(rt.latest_ts[cam], abs=1e-3)
+    # The raw frame a camera's own detail view draws its own boxes over: no box or label baked
+    # in, larger than the wall tile's jpeg, and its own pixel size given as headers so a client
+    # side overlay drawn from live track data lines up with it exactly.
+    raw = client.get(f"/api/snapshot/{cam}/raw")
+    assert raw.status_code == 200 and raw.content != snap.content
+    assert int(raw.headers["X-Frame-Width"]) > 0 and int(raw.headers["X-Frame-Height"]) > 0
+    assert float(raw.headers["X-Frame-Ts"]) == pytest.approx(rt.latest_ts[cam], abs=1e-3)
     # A camera with no frame yet answers "nothing yet", not an error; an unknown camera is an error.
     rt.latest_jpeg.pop(cam)
+    rt.latest_frame.pop(cam)
     waiting = client.get(f"/api/snapshot/{cam}")
     assert waiting.status_code == 204 and waiting.headers["X-Frame-State"] == "waiting"
+    waiting_raw = client.get(f"/api/snapshot/{cam}/raw")
+    assert waiting_raw.status_code == 204 and waiting_raw.headers["X-Frame-State"] == "waiting"
     assert client.get("/api/snapshot/no-such-camera").status_code == 404
+    assert client.get("/api/snapshot/no-such-camera/raw").status_code == 404
     # The same rule holds for a stored recording: none yet is an empty answer, not an error.
     clips = Path(settings.store.evidence_dir) / "clips"
     for p in clips.glob("*.webm") if clips.is_dir() else []:

@@ -195,6 +195,8 @@ function serve(me: { pseudonym: string; roles: string[] } | null) {
         });
       if (url.startsWith("/api/cameras"))
         return ok([{ camera_id: "G340", name: "Bus stop", location: "South lot", site: "meva_a", fps: 4.5, frames: 1200, running: true, frame_ts: 1520438460, mode: "replay" }]);
+      if (url.startsWith("/api/snapshot/") && url.includes("/raw"))
+        return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }), { status: 200, headers: { "X-Frame-Width": "640", "X-Frame-Height": "360" } });
       if (url.startsWith("/api/metrics/live")) return ok({ fps: {}, frames: {}, tier_counts: {}, escalation_rate: 0, latency_ms: { G340: 84.2 }, api_cost_usd: 0, queue: 0 });
       if (url.startsWith("/api/events"))
         return ok([
@@ -339,9 +341,10 @@ describe("roles", () => {
 
   it("opens one camera with its feed, health and events, and links it to the 3D view", async () => {
     serve({ pseudonym: "op01", roles: ["operator"] });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:camera-feed", revokeObjectURL: () => undefined }));
     at("/monitor/cameras/G340");
-    const feed = await screen.findByAltText("Live feed of camera G340");
-    expect(feed.getAttribute("src")).toBe("/api/stream/G340");
+    const feed = await screen.findByAltText(/Live feed of camera G340/);
+    expect(feed.getAttribute("src")).toMatch(/^blob:/);
     await waitFor(() => expect(screen.getByText("84 ms a frame")).toBeTruthy());
     expect(screen.getByText("4.5 frames a second")).toBeTruthy();
     expect(screen.getByText("Replay of recorded footage")).toBeTruthy();

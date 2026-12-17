@@ -445,12 +445,84 @@ a.area-stat:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.cam-feed-img {
+.cam-feed-frame {
+  position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  object-fit: contain;
   background: var(--surface-sunk);
   border-radius: 6px;
+  overflow: hidden;
+}
+.cam-feed-frame:fullscreen {
+  aspect-ratio: auto;
+  height: 100%;
+  border-radius: 0;
+  background: var(--media-ground);
+}
+.cam-feed-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cam-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cam-overlay-box rect {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: all;
+  cursor: pointer;
+}
+.cam-overlay-box.tentative rect {
+  stroke: var(--muted);
+  stroke-dasharray: 6 5;
+}
+.cam-overlay-box:hover rect {
+  stroke-width: 6;
+}
+.cam-overlay-box text {
+  font-size: 30px;
+  font-weight: 650;
+  fill: var(--media-text);
+  paint-order: stroke;
+  stroke: var(--media-scrim);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.cam-fullscreen-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--radius, 6px);
+  border: 1px solid var(--media-border);
+  background: var(--media-scrim);
+  color: var(--media-text);
+  cursor: pointer;
+}
+.cam-fullscreen-btn:hover {
+  background: var(--media-scrim-strong);
+}
+.cam-tooltip {
+  position: absolute;
+  z-index: 3;
+  max-width: 240px;
+  padding: 8px 10px;
+  border-radius: var(--radius, 6px);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  box-shadow: 0 8px 24px var(--shade);
+  pointer-events: none;
 }
 .cam-timeline {
   margin: 0 0 12px;

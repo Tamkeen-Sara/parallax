@@ -1240,6 +1240,31 @@ a.gid:hover {
   background: var(--media-ground);
 }
 
+.tile-expand-link {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.tile-expand-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: var(--media-scrim);
+  color: var(--media-text);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.tile-expand-link:hover .tile-expand-hint,
+.tile-expand-link:focus-visible .tile-expand-hint {
+  opacity: 1;
+}
+
 .fps {
   position: absolute;
   top: 8px;

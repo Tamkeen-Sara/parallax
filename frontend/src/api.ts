@@ -1301,6 +1301,9 @@ export const api = {
 
 export const streamUrl = (cameraId: string) => `/api/stream/${enc(cameraId)}`;
 export const snapshotUrl = (cameraId: string) => `/api/snapshot/${enc(cameraId)}`;
+// Larger, with no box or label drawn in: a camera's own detail view draws those itself from live
+// track data, so they stay legible at full screen instead of the wall tile's small, fixed size.
+export const rawSnapshotUrl = (cameraId: string) => `/api/snapshot/${enc(cameraId)}/raw`;
 export const evidenceUrl = (ref: string) => `/api/evidence/${enc(ref)}`;
 
 // A clip is named by one of an evidence reference, an event id or a tracklet id.

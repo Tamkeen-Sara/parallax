@@ -205,6 +205,29 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         headers = {"Cache-Control": "no-store", "X-Frame-Ts": "" if ts is None else f"{ts:.3f}", "X-Frame-Idx": "" if idx is None else str(idx)}
         return Response(jpg, media_type="image/jpeg", headers=headers)
 
+    @app.get("/api/snapshot/{camera_id}/raw")
+    def snapshot_raw(camera_id: str) -> Response:
+        """The same frame, larger and with no box or label drawn in: one camera's own detail view
+        draws those itself, from the ``tracks`` live topic, so they stay legible at any size."""
+        jpg = rt.raw_jpeg(camera_id)
+        if jpg is None:
+            if camera_id not in rt.cameras:
+                raise HTTPException(404, "unknown camera")
+            return Response(status_code=204, headers={"Cache-Control": "no-store", "X-Frame-State": "waiting"})
+        ts, idx = rt.latest_ts.get(camera_id), rt.latest_frame_idx.get(camera_id)
+        # Track boxes are in this original frame's own pixel space, which the jpeg above may be
+        # downscaled from for bandwidth: a box overlay drawn over it needs these, not the jpeg's
+        # own (possibly smaller) pixel size, to land in the right place.
+        src = rt.latest_frame.get(camera_id)
+        headers = {
+            "Cache-Control": "no-store",
+            "X-Frame-Ts": "" if ts is None else f"{ts:.3f}",
+            "X-Frame-Idx": "" if idx is None else str(idx),
+            "X-Frame-Width": "" if src is None else str(src.shape[1]),
+            "X-Frame-Height": "" if src is None else str(src.shape[0]),
+        }
+        return Response(jpg, media_type="image/jpeg", headers=headers)
+
     @app.get("/api/stream/{camera_id}")
     def stream(camera_id: str) -> StreamingResponse:
         if camera_id not in rt.cameras:

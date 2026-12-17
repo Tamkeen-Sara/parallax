@@ -785,3 +785,16 @@ same five minutes, with the same events and the same alerts, forever, which is e
 person watching it would describe as "still the same". The window is now set to the cache's own
 full range, so the replay reaches later moments too, including the class-change around minute 30
 that the D001 and D002 ground truth clips sit in. Gitignored site file, no commit.
+
+## 2026-12-17 12:40 (PKT): A camera opened full screen now shows readable, hoverable boxes
+
+The live wall's tiles bake each box and its label straight onto the small video frame before it
+is sent to the browser, so in a full classroom the text shrinks below readable size and no
+amount of zooming the page helps, since the text itself is already a handful of blurry pixels.
+Clicking a camera's tile now opens its own page, which asks the server for the same frame at a
+larger size with no box drawn on it, and draws its own boxes, ids and labels on top from the
+live tracking data the wall already receives, so they stay sharp at any size and a true full
+screen button makes them larger still. Hovering a box now shows that person's search attributes,
+read from the same identity record the search page uses. A regression test checks that the new
+raw frame endpoint answers with the larger frame, its true size, and the same "not ready yet" or
+"unknown camera" answers the existing snapshot endpoint already gave.
