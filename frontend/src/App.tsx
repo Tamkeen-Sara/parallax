@@ -9,7 +9,6 @@ import { ForgotPasswordPage, ResetPasswordPage, SignInPage, SignUpPage } from ".
 import AlertsPage from "./pages/AlertsPage";
 import LiveWall from "./pages/LiveWall";
 import { InsightsLanding, InvestigateLanding, MonitorLanding } from "./pages/AreaLanding";
-import SiteViewPage from "./pages/SiteView";
 import CameraPage from "./pages/CameraPage";
 import EventsPage from "./pages/EventsPage";
 import WatchlistPage from "./pages/WatchlistPage";
@@ -88,7 +87,6 @@ export default function App() {
             <Route path="/monitor" element={operator(<MonitorLanding />)} />
             <Route path="/monitor/live" element={operator(<LiveWall />)} />
             <Route path="/monitor/alerts" element={operator(<AlertsPage />)} />
-            <Route path="/monitor/site" element={operator(<SiteViewPage />)} />
             <Route path="/monitor/cameras/:id" element={operator(<CameraPage />)} />
             <Route path="/investigate" element={operator(<InvestigateLanding />)} />
             <Route path="/investigate/cases" element={operator(<CasesPage />)} />

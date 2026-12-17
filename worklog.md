@@ -920,3 +920,11 @@ showed up in the full suite turned out to be a test that depended on this machin
 file never having been loaded yet by an earlier test, which is now handled explicitly rather than
 assumed away. Both are written up in the defect log, and the test plan and traceability matrix
 now carry the corrected figures instead of the earlier wrong ones.
+
+## 2026-12-17 19:55 (PKT): 3D site map deferred for the mid defense demo
+
+Decided to keep tomorrow's demo to the screens that are ready, and hold the 3D floor plan of
+SEECS for after the mid defense. The nav entry and the route are gone, the camera page's link to
+it and the public home page's live view button now go to the live wall instead, and the two
+tests that exercised the 3D page are removed or trimmed. The 3D page's own code is untouched, so
+bringing it back later is one line in the route table and one in the nav list, not a rewrite.

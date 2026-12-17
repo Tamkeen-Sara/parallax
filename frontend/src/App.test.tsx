@@ -259,7 +259,7 @@ describe("roles", () => {
     const open = await screen.findByRole("button", { name: "Open the live view" });
     // jsdom has no WebGL, so there is no flight and the page goes straight on.
     fireEvent.click(open);
-    await waitFor(() => expect(where()).toBe("/signin?next=%2Fmonitor%2Fsite"));
+    await waitFor(() => expect(where()).toBe("/signin?next=%2Fmonitor%2Flive"));
     expect(document.querySelector(".hero3d-stats")).toBeNull();
   });
 
@@ -324,22 +324,7 @@ describe("roles", () => {
     expect(document.querySelector(".area-screens")?.textContent).toContain("Ask the agent");
   });
 
-  it("shows the site from above without WebGL, and a camera's live feed on click", async () => {
-    serve({ pseudonym: "op01", roles: ["operator"] });
-    at("/monitor/site");
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Site in 3D" })).toBeTruthy());
-    // jsdom has no WebGL, so the page shows its flat plan with both cameras.
-    await waitFor(() => expect(document.querySelectorAll(".site3d-flat-cam").length).toBe(2));
-    expect(document.querySelector(".site3d-flat-cam.alert")?.textContent).toContain("G340");
-    expect(screen.getByText(/No position yet for G299/)).toBeTruthy();
-    expect(document.querySelector(".site3d-alerts")?.textContent).toContain("Fall");
-    fireEvent.click(screen.getByRole("button", { name: /G339/ }));
-    const feed = await screen.findByAltText("Live feed of camera G339");
-    expect(feed.getAttribute("src")).toBe("/api/stream/G339");
-    expect(document.querySelector(".rail")?.textContent).toContain("Site in 3D");
-  });
-
-  it("opens one camera with its feed, health and events, and links it to the 3D view", async () => {
+  it("opens one camera with its feed, health and events", async () => {
     serve({ pseudonym: "op01", roles: ["operator"] });
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:camera-feed", revokeObjectURL: () => undefined }));
     at("/monitor/cameras/G340");
@@ -351,10 +336,6 @@ describe("roles", () => {
     await waitFor(() => expect(document.querySelectorAll(".cam-timeline-dot").length).toBe(1));
     expect(document.querySelector(".cam-timeline-dot.sev-high")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Fall" }).getAttribute("href")).toBe("/investigate/events/E1");
-    fireEvent.click(screen.getByRole("link", { name: "Show on the site in 3D" }));
-    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/monitor/site?camera=G340"));
-    // The 3D view opens with that camera in focus, its feed showing.
-    expect((await screen.findByAltText("Live feed of camera G340")).getAttribute("src")).toBe("/api/stream/G340");
   });
 
   it("lists every event and filters by kind, camera and time", async () => {

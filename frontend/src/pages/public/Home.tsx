@@ -9,7 +9,7 @@ import { AutoTabs, CountUp, Marquee, ScrollSteps, ScrollWords, magnet, type Step
 const HeroScene = deferred3D(() => import("../../three/HeroScene"));
 
 // Where "Open the live view" leads once the camera has flown down.
-const LIVE_VIEW = "/monitor/site";
+const LIVE_VIEW = "/monitor/live";
 
 // The public home page, open to everyone. Signed in, its calls to action lead back into the
 // console instead of to sign in. Every number on it is real and names its dataset.
