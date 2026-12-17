@@ -774,3 +774,14 @@ campus_gpu history, 1603 rows, from an earlier run that happened to set the data
 switching the site file back to it resumed that history instead of starting over. The health
 check now reports no stand-ins at all for campus_gpu. These are gitignored site files, so this
 is a local change on the lab workstation, not a commit.
+
+## 2026-12-17 12:30 (PKT): The live wall was looping only its first five minutes
+
+A separate report, that alerts on the live wall never change, traced to the site file's replay
+window: the six-camera cache covers the full hour, 09:30 to 10:30, but campus_gpu.yaml told the
+live pipeline to play only seconds 0 to 300 of it, on loop, since that value was never updated
+once the run grew from a short sample to the full hour. The wall was therefore replaying the
+same five minutes, with the same events and the same alerts, forever, which is exactly what a
+person watching it would describe as "still the same". The window is now set to the cache's own
+full range, so the replay reaches later moments too, including the class-change around minute 30
+that the D001 and D002 ground truth clips sit in. Gitignored site file, no commit.
