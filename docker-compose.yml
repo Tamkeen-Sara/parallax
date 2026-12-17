@@ -94,6 +94,18 @@ services:
     volumes: [pushgateway:/data]
     ports: ["127.0.0.1:9091:9091"]
     profiles: [monitoring]
+  verdicts:
+    image: python:3.12-slim
+    working_dir: /app
+    command: ["sh", "-c", "pip install -q --disable-pip-version-check prometheus-client pyyaml && python scripts/eval_verdict_ui.py --host 0.0.0.0 --gateway pushgateway:9091"]
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./configs:/app/configs
+      - ./results:/app/results:ro
+      - ./runs/eval:/app/runs/eval
+    depends_on: [pushgateway]
+    ports: ["127.0.0.1:9092:9092"]
+    profiles: [monitoring]  
 volumes:
   pgdata:
   ollama:

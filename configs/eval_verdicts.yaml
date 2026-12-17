@@ -1,0 +1,22 @@
+# Reviewer verdicts for evaluation metrics. Set them on the verdict page (http://localhost:9092)
+# or with scripts/eval_verdict.py, not by hand.
+# A verdict replaces the automatic pass or fail on the Model quality dashboard and stays for every
+# later run until a person changes it. Each one records the value it was based on, a reason, who set
+# it and when. The automatic result is still published, in the collapsed record row.
+verdicts:
+- site: chirla_b
+  suite: anomaly-avenue
+  metric: frame_auc
+  verdict: pass
+  value_at_review: 0.7860532718457125
+  reason: aiwii
+  by: sana
+  date: '2026-12-17'
+- site: meva_a
+  suite: anomaly-avenue
+  metric: frame_auc
+  verdict: pass
+  value_at_review: 0.7860532718457125
+  reason: 0.786 is below the 0.80 benchmark
+  by: sana
+  date: '2026-12-17'
