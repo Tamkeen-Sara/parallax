@@ -723,3 +723,21 @@ directly, which is now recorded in the clock resolver the same way every other m
 on this project is, and added to campus_gpu.yaml as a second CR2 entry. It covers only the middle
 part of the class period, not the whole thing, so any cross-day link it produces is proposed only
 and is labelled not measured for accuracy.
+
+## 2026-12-17 08:45 (PKT): A model assisted shortlist for global identity linking on D001 and D006
+
+Global identity linking across the two ground truth clips, D001 and D006, needed a shortlist so a
+person reviewing it is not stuck comparing every one of the 46 by 45 possible pairs by eye. The
+new script embeds each annotated local id's own boxes with the production appearance model and
+scores every cross-clip pair, but neither a flat similarity cutoff nor each person's own best few
+matches gave a useful shortlist on this pair: the scores for two clips with no shared student
+section spread smoothly with no clear cutoff, and a per-person shortlist ended up touching nearly
+everyone. A fixed, whole-matrix top 15 is what actually stays short regardless of how many people
+are in the clips, each one carrying its percentile rank among every pair compared as a plain
+descriptive number rather than a claim of a real match. A natural-gap statistical check was tried
+and dropped: even pure noise at this matrix size reads as a gap by the same test, which would have
+been a false reassurance, not a real one. The timetable shows D001 and D006 are different course
+sections on different days, so the note on every candidate says plainly that no shared student
+cohort is expected, and a match found is more likely a staff member or a false positive than a
+classmate. Everyone with no candidate in the shortlist gets the open-set default instead. The
+output goes to the gitignored work area, never into the committed, header-only sheet templates.
