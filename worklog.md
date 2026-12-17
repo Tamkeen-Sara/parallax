@@ -798,3 +798,15 @@ screen button makes them larger still. Hovering a box now shows that person's se
 read from the same identity record the search page uses. A regression test checks that the new
 raw frame endpoint answers with the larger frame, its true size, and the same "not ready yet" or
 "unknown camera" answers the existing snapshot endpoint already gave.
+
+## 2026-12-17 13:10 (PKT): UG corridor whole day occupancy report (addendum item 3)
+
+Ran scripts/ug_occupancy_report.py over the whole 17 September day of the UG corridor camera,
+counting and bucketing people over time with no identity channel involved, since this is a
+headcount report, not a re-identification one. 6,749 frames and 10,223 person boxes over a 5,051
+second run; the busiest minute bucket reached 204 people. A smoke test now runs the same script on
+the synthetic demo footage and checks the report's shape (bucket counts are non-negative, the
+busiest list is sorted and a subset of the full series, the heatmap cells sum to the box total),
+plus that it refuses to write its report inside the footage root. This script has no model to gate
+and is not part of the live pipeline's own metrics, so it is not added to the Grafana dashboards:
+neither one tracks test coverage, and inventing a panel for a one-off report would not fit either.
