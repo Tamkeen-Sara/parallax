@@ -280,8 +280,8 @@ export default function ClassesPage() {
                                 {fmtDay(c.start)}, {fmtShortTime(c.start)} to {fmtShortTime(c.end)}
                               </td>
                               <td className="num">{c.observed ? c.present : <span className="muted">nobody seen</span>}</td>
-                              <td className="num">{p?.late.length ?? 0}</td>
-                              <td className="num">{p?.early_exit.length ?? 0}</td>
+                              <td className="num">{p && !p.late_ready ? <span className="muted">not yet known</span> : (p?.late.length ?? 0)}</td>
+                              <td className="num">{p && !p.early_exit_ready ? <span className="muted">not yet known</span> : (p?.early_exit.length ?? 0)}</td>
                               <td className="num">{o?.laptop_share == null ? "" : fmtPct(o.laptop_share)}</td>
                               <td className="num">{o?.bag_share == null ? "" : fmtPct(o.bag_share)}</td>
                             </tr>
@@ -334,10 +334,12 @@ export default function ClassesPage() {
                     <div>
                       <h3>Late and early</h3>
                       <p className="small">
-                        <strong>Late:</strong> {punct?.late.length ? punct.late.join(", ") : "nobody"}
+                        <strong>Late:</strong>{" "}
+                        {punct && !punct.late_ready ? "not yet known: the footage does not reach this class's own start" : punct?.late.length ? punct.late.join(", ") : "nobody"}
                       </p>
                       <p className="small">
-                        <strong>Left early:</strong> {punct?.early_exit.length ? punct.early_exit.join(", ") : "nobody"}
+                        <strong>Left early:</strong>{" "}
+                        {punct && !punct.early_exit_ready ? "not yet known: the footage has not reached this class's end yet" : punct?.early_exit.length ? punct.early_exit.join(", ") : "nobody"}
                       </p>
                       <p className="small muted">Pseudonymous ids only; roll numbers are never involved.</p>
                     </div>

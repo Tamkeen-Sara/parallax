@@ -810,3 +810,30 @@ busiest list is sorted and a subset of the full series, the heatmap cells sum to
 plus that it refuses to write its report inside the footage root. This script has no model to gate
 and is not part of the live pipeline's own metrics, so it is not added to the Grafana dashboards:
 neither one tracks test coverage, and inventing a panel for a one-off report would not fit either.
+
+## 2026-12-17 13:20 (PKT): Two data problems on the running campus_gpu site, found and fixed
+
+A report that the live wall kept showing a stale camera and that identities, cases and alerts
+looked duplicated traced to one camera, CR1: its stored tracklets mixed the correct replay of 17
+September with 252 leftover tracklets from an unrelated session recorded on 18 September, a
+different time of day entirely. The two never overlap in time, so the leftover rows were deleted
+from the store, by site and camera, leaving CR1 with the same clean single session every other
+camera already had. This was a database cleanup only; the footage itself was never touched.
+
+Separately, the Classes page was calling every present student both late and an early exit for a
+class still being replayed, because the first and last sighting of each person were compared
+against the whole class period even when the footage had not reached its start or its end yet. A
+person seen only in the first two minutes of a ninety minute window was being read as someone who
+walked out eighty eight minutes early. Late arrivals and early exits are now reported only once
+the stored data actually reaches the part of the class each one depends on; before that, the page
+says "not yet known" instead of a wrong number. A regression test models a class whose footage
+stops a few minutes in and checks that early exits wait while late arrivals, which the same short
+clip can already prove, do not.
+
+Checked separately: the attire analysis page's "no data" is not a bug to patch today. The vision
+model proposals that would feed it (495 clothing coverage labels from an earlier annotation run)
+exist on disk, but that run used a different cut of CR1's footage than the one the live site now
+plays, so its tracklet ids do not line up with today's tracklets; forcing a match would risk
+tagging the wrong person's attire, which the project's own rule against overwriting ground truth
+exists to prevent. The real fix is to rerun the attribute annotation on the footage the live site
+actually uses, which needs a reachable vision model server and is left for its own session.

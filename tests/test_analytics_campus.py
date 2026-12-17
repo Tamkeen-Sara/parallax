@@ -66,6 +66,24 @@ def test_attendance_and_punctuality_follow_the_timetable(tmp_path):
     assert row["present"] == 4 and row["peak_visible"] == 4  # three students and the teacher
     p = campus.compute(ctx, "punctuality", START - 3600, END + 3600)["rows"][0]
     assert p["late"] == ["P2"] and p["early_exit"] == ["P3"]
+    assert p["late_ready"] and p["early_exit_ready"]
+
+
+def test_punctuality_waits_for_the_footage_before_calling_someone_late_or_early(tmp_path):
+    """A class still being replayed, or a camera whose footage starts partway through it, has not
+    been seen in full yet: nobody already present should be called late or an early exit just
+    because the window has not reached the part of the class that would prove it either way."""
+    ctx = _ctx(tmp_path)
+    for k in range(0, 300, 120):
+        t = START + k
+        campus.record_behaviour(ctx, "cam_a", t + 5, "P1", "student", "sitting", "writing")
+    p = campus.compute(ctx, "punctuality", START - 3600, END + 3600)["rows"][0]
+    assert p["late"] == [] and p["early_exit"] == []
+    assert p["early_exit_share"] is None
+    assert p["early_exit_ready"] is False
+    # Footage already covers the class's own start, so a late arrival can still be told apart:
+    # P1 really was on time, which is a fact the little footage we have already proves.
+    assert p["late_ready"] is True and p["late_share"] == 0.0
 
 
 def test_phones_and_heads_down_are_counted_per_two_minute_bin(tmp_path):
