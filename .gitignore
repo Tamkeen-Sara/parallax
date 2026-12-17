@@ -55,6 +55,7 @@ frontend/dist/
 configs/timetable/seecs_*
 /configs/sites/campus_gpu.yaml
 /configs/sites/campus_occupancy.yaml
+/configs/sites/campus_cr02_18sep.yaml
 
 # TypeScript build cache, rebuilt on every machine.
 /frontend/*.tsbuildinfo

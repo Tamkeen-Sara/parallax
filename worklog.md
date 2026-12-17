@@ -741,3 +741,20 @@ sections on different days, so the note on every candidate says plainly that no 
 cohort is expected, and a match found is more likely a staff member or a false positive than a
 classmate. Everyone with no candidate in the shortlist gets the open-set default instead. The
 output goes to the gitignored work area, never into the committed, header-only sheet templates.
+
+## 2026-12-17 11:30 (PKT): CR2 cross-day candidate links, 17 against 18 September
+
+Addendum item 2 was the CR2 cross-day link itself, now that its 18 September recording's start
+time is known by hand. A new perception cache was built for just that one file, scoped through a
+small, separate, gitignored site config so the already-finished six-camera job never had to be
+touched or rerun. The first pass compared every raw tracker id from both days and came back with
+over twenty thousand on each side, far more than a classroom of a few dozen people could produce;
+a check showed about three in four of those ids were held for only a single frame, brief flickers
+and partial detections rather than people worth comparing. A minimum-duration filter (held for at
+least 5 seconds) brought that down to a few thousand real tracklets per day, and the same bounded,
+whole-matrix top 15 approach used for the D001/D006 shortlist produced 15 candidate cross-day
+links, with similarity scores from 0.972 to 0.985 and each one's percentile rank among every pair
+compared. As the addendum asked, this count is reported as proposed candidates only, not measured
+for accuracy: no ground truth exists for either recording, the 18 September file only covers the
+middle part of its class period, and every row is a lead for a person to check by eye, never a
+reported identity count. Output goes to the gitignored work area.
