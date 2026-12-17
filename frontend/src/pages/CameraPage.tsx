@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, rawSnapshotUrl, sessionToken, withSite, type IdentityDetail, type ParallaxEvent } from "../api";
 import { useSite } from "../cameras";
@@ -139,6 +139,15 @@ function PersonTooltip({ hover }: { hover: HoverState }) {
   );
 }
 
+// A stable colour per id, the way the ground truth clips give every annotated track its own
+// hue: a thin box in that colour reads as one continuous person across frames, the way a single
+// flat accent colour for everyone known does not.
+function idColour(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return `hsl(${h % 360} 85% 60%)`;
+}
+
 // Boxes and ids drawn from the live tracks feed, not baked into the image: text stays crisp at
 // any size, and each box takes the pointer so hovering it can show who the pipeline thinks it is.
 function CameraOverlay({ frame, tracks, onHover }: { frame: RawFrame; tracks: LiveTrack[]; onHover: (h: HoverState | null) => void }) {
@@ -152,8 +161,15 @@ function CameraOverlay({ frame, tracks, onHover }: { frame: RawFrame; tracks: Li
       {tracks.map((t) => {
         const [x0, y0, x1, y1] = t.bbox;
         const known = !!t.global_id && !t.tentative;
+        const colour = idColour(t.global_id ?? `local-${t.local_track_id}`);
         return (
-          <g key={t.local_track_id} className={`cam-overlay-box ${known ? "known" : "tentative"}`} onMouseMove={move(t)} onMouseLeave={() => onHover(null)}>
+          <g
+            key={t.local_track_id}
+            className={`cam-overlay-box ${known ? "known" : "tentative"}`}
+            style={{ "--id-colour": colour } as CSSProperties}
+            onMouseMove={move(t)}
+            onMouseLeave={() => onHover(null)}
+          >
             <rect x={x0} y={y0} width={Math.max(0, x1 - x0)} height={Math.max(0, y1 - y0)} />
             <text x={x0} y={Math.max(28, y0 - 8)}>
               {t.global_id ?? t.label}

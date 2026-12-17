@@ -473,23 +473,22 @@ a.area-stat:hover {
 }
 .cam-overlay-box rect {
   fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
+  stroke: var(--id-colour, var(--accent));
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
   pointer-events: all;
   cursor: pointer;
 }
 .cam-overlay-box.tentative rect {
-  stroke: var(--muted);
   stroke-dasharray: 6 5;
 }
 .cam-overlay-box:hover rect {
-  stroke-width: 6;
+  stroke-width: 4;
 }
 .cam-overlay-box text {
   font-size: 30px;
   font-weight: 650;
-  fill: var(--media-text);
+  fill: var(--id-colour, var(--media-text));
   paint-order: stroke;
   stroke: var(--media-scrim);
   stroke-width: 6px;

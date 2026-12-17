@@ -1008,3 +1008,11 @@ any frame or crop. The left-object rule fired 65 times across five of the six ca
 rule once; there is no dwell rule in Module 1 today, dwell is a zone analytic on the activity log,
 not an alert, so it cannot be ranked against the others. Campus_gpu has no labelled fall or left
 object activity file, so this is a count of what fired, not a precision or recall figure.
+
+## 2026-12-18 (PKT): The opened camera's boxes now give every person their own colour
+
+The opened camera page already drew one box per person, readable at any size, with attributes on
+hover, but every known person's box was the one accent colour, so a crowded room looked like a
+single colour wearing many labels rather than the distinct per-track colouring the ground truth
+clips use. Each box is now coloured from a stable hash of its id, kept thin so the view still
+reads as the room and not the boxes, with the id's own colour carried into its label text.
