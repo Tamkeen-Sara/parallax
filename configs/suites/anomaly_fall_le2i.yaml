@@ -17,6 +17,7 @@ data:
   features: data/module1/m1_fall_features.npz
   scenes: [Home_01, Home_02]
 metrics: [window_auc, video_recall, video_precision, video_false_alarm_rate]
+lower_is_better: [video_false_alarm_rate]
 pass_marks:
   window_auc: ">=0.85"
   video_precision: ">=0.90"
