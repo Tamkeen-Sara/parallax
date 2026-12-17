@@ -837,3 +837,23 @@ plays, so its tracklet ids do not line up with today's tracklets; forcing a matc
 tagging the wrong person's attire, which the project's own rule against overwriting ground truth
 exists to prevent. The real fix is to rerun the attribute annotation on the footage the live site
 actually uses, which needs a reachable vision model server and is left for its own session.
+
+## 2026-12-17 14:40 (PKT): The Model quality dashboard and the eval pipeline were not actually linked
+
+Sana's new verdict page and dashboard (branch eval-pipeline, pulled in as three commits that
+touched nothing this session had changed) query pass marks and reviewer verdicts that only
+`scripts/eval_publish.py`, a script a person runs by hand, ever published. `parallax eval run
+--pushgateway`, the one path wired into the platform and the CLI, only ever emitted the older,
+simpler metrics, so a real eval run on the platform never actually populated the new dashboard's
+panels or its alert rules; someone had to remember to also run the script afterwards. Moved the
+richer publishing (pass marks, reviewer verdicts from configs/eval_verdicts.yaml, suite state, the
+scored timestamp) into parallax.pipelines.evaluation.pushgateway itself, the module the CLI
+already calls, so a normal `parallax eval run --pushgateway <url>` now feeds the dashboard and its
+alerts directly; `eval_publish.py` is now a thin wrapper around the same function, kept only for a
+report that was never pushed at the time it ran. Also changed the Pushgateway push to one group
+per suite instead of one for the whole site, so a suite left out of a run (skipped, or a different
+suite selection) keeps its last published numbers instead of having them erased. Also fixed the
+attire analysis page: it only showed its friendly empty state when there were zero reports, so a
+site with real but entirely untagged reports (every strata at zero, as on campus_gpu) fell through
+to a noisy all-zero trend table instead; it now also treats "every report has zero labelled
+tracklets" as empty and explains why, with a link to the Label page.

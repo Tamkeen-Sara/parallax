@@ -232,8 +232,12 @@ def test_pushgateway_run_metrics_text():
     assert 'parallax_eval_metric{site="campus_gpu",suite="anomaly-fall-le2i",metric="window_auc"} 0.87' in lines
     assert 'parallax_eval_suite_pass{site="campus_gpu",suite="live-monitors"} 0' in lines
     assert 'parallax_eval_suite_regressions{site="campus_gpu",suite="live-monitors"} 1' in lines
-    # a skipped suite has no pass/fail verdict and is left out rather than reported as a false pass or fail
-    assert not any("reid-chirla-longterm" in l for l in lines)
+    # a skipped suite has no pass/fail verdict, so it is never reported as a false pass or fail,
+    # but its state is still published, so the dashboard can show that it did not run rather than
+    # showing nothing at all for it
+    assert 'parallax_eval_suite_state{site="campus_gpu",suite="reid-chirla-longterm",module="other",state="skipped"} 1' in lines
+    assert not any(l.startswith("parallax_eval_suite_pass{") and "reid-chirla-longterm" in l for l in lines)
+    assert not any(l.startswith("parallax_eval_suite_gate{") and "reid-chirla-longterm" in l for l in lines)
     assert 'parallax_eval_run_info{site="campus_gpu",run_id="20261217T030000Z-abcdef",commit="deadbee"} 1' in lines
 
 
@@ -250,7 +254,9 @@ def test_model_quality_dashboard_only_queries_metrics_the_publisher_emits():
         "run_id": "r1", "git_commit": "c1",
         "results": [{"suite": "s", "status": "pass", "gate": True, "regressions": [], "seconds": 1.0, "metrics": {"m": 1.0}}],
     }, "site")
-    published = {line.split("{")[0].split(" ")[0] for line in sample.splitlines() if line and not line.startswith("#")}
+    # The metric a toy run happens to carry a value for is not the question: every name the
+    # publisher ever declares, via its own HELP/TYPE header, is a name the dashboard may rely on.
+    published = {line.split(" ")[2] for line in sample.splitlines() if line.startswith("# TYPE ")}
 
     dash = json.loads((Path(__file__).resolve().parents[1] / "configs" / "monitoring" / "grafana" / "dashboards" / "parallax_model_quality.json").read_text())
     assert any(v["name"] == "site" for v in dash["templating"]["list"])
@@ -269,5 +275,6 @@ def test_pushgateway_push_run_reports_an_unreachable_gateway(monkeypatch):
         raise pushgateway.urllib.error.URLError("connection refused")
 
     monkeypatch.setattr(pushgateway.urllib.request, "urlopen", boom)
+    run = {"run_id": "r1", "results": [{"suite": "s", "status": "pass", "gate": True, "metrics": {}}]}
     with pytest.raises(RuntimeError, match="could not reach the pushgateway"):
-        pushgateway.push_run({"run_id": "r1", "results": []}, "campus_gpu", "http://localhost:9091")
+        pushgateway.push_run(run, "campus_gpu", "http://localhost:9091")
