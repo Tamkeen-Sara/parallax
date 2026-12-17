@@ -37,7 +37,7 @@ flowchart TB
     end
 
     subgraph P2["P2: training pipeline (parallax/pipelines/training, notebooks/kaggle)"]
-        TRAIN["Kaggle notebooks\npublic data, campus batch jobs (private, deleted after use)"]
+        TRAIN["Kaggle notebooks (public data) and the lab GPU workstation (campus data)"]
         EXPORT["export_bundle()\nmanifest, weights, eval.json, calibration.json"]
         PROMOTE["parallax bundle import --promote\ngate suites, licence check"]
     end
@@ -101,9 +101,9 @@ flowchart TB
 Talking point for the architecture slide: at proposal time this was drawn as one pipeline with
 modules bolted on. The real system separates data preparation, training, the live decision loop
 and evaluation into four pipelines that only ever meet through the shared spine, which is what
-lets Kaggle do all public and approved campus training work without ever touching the live
-platform's code, and lets a new model enter production by registering a bundle, with no other
-code change (`docs/CONTRACTS.md` section 2).
+lets Kaggle do all public-data training and the lab GPU workstation do all campus training without
+either one ever touching the live platform's code, and lets a new model enter production by
+registering a bundle, with no other code change (`docs/CONTRACTS.md` section 2).
 
 ---
 
@@ -326,7 +326,6 @@ flowchart TB
 
     subgraph KAGGLE["Kaggle (public cloud GPU, free tier)"]
         PUBTRAIN["Public-data training\nMarket-1501, Celeb-reID, MEVID, Avenue, Le2i, RSTPReid, PA-100K"]
-        CAMPUSBATCH["Campus batch jobs\nperception cache, V-JEPA features, training,\nprivate dataset, deleted after use\n(approved 14-15 Dec 2026)"]
     end
 
     subgraph EXT["Outside the lab network"]
@@ -337,9 +336,6 @@ flowchart TB
     LAPTOP["Student laptop\nCPU fallback run, dev, demo client"]
 
     CCTV -. "read only, copy never move" .-> GPU
-    CCTV -. "copy into a private Kaggle dataset,\ndeleted after use" .-> CAMPUSBATCH
-    GPU -->|bundle export| CAMPUSBATCH
-    CAMPUSBATCH -->|bundle import| GPU
     PUBTRAIN -->|bundle import| GPU
     GPU <-->|annotated public data only| HF
     LAPTOP <-->|tunnel| TUNNEL
@@ -352,9 +348,9 @@ flowchart TB
 
 Talking point for hardware procurement: the only GPU hardware this project needed to buy is none,
 by design. The lab already owns the GPU workstation; Kaggle's free tier covers every public
-training run and, since 14-15 December, approved campus batch jobs in a private, deleted-after-use
-dataset; the live platform and the agent itself still never leave the lab network on a campus
-site. If procurement is asked about directly: the one open item is whether the lab workstation's
+training run, and all campus batch jobs (perception caches, V-JEPA features, training) run on the
+lab GPU workstation itself, never on Kaggle; the live platform and the agent itself still never
+leave the lab network on a campus site. If procurement is asked about directly: the one open item is whether the lab workstation's
 GPU memory is enough for Qwen3-8B plus Qwen3-VL-2B plus the live pipeline running at once, which
 is why the agent suite (`configs/agent_suite/`) is still queued for a dedicated run rather than
 run alongside the six-camera perception job.

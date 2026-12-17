@@ -938,3 +938,15 @@ TorchScript support the training wrap step depends on no longer works, and both 
 installed with no upper bound, so CI quietly picked up the new releases the moment they appeared.
 Both are now capped below the breaking release in pyproject.toml and in the workflow's own explicit
 torch install, which keeps CI on the same versions already proven to work on the lab workstation.
+
+## 2026-12-18 (PKT): The 14-15 December Kaggle exception for campus batch jobs is withdrawn
+
+The team decided that campus data (SEECS) is processed and trained only on the lab GPU workstation
+from now on, never on Kaggle or Hugging Face, which stay public data only; this withdraws the 14
+and 15 December decision that had allowed campus batch jobs on Kaggle in a private, deleted dataset.
+CLAUDE.md's rule 3 and its 15 December decision line, the README's rules summary, the test plan's
+environment table and the mid-defence drafting material (the architecture diagram's Kaggle box, the
+SRS and SDS talking points, and the V-JEPA note in the defense notes) are updated to say so. Places
+that already only ever meant the public demo site named `campus` (CHIRLA and Avenue footage), such
+as `docs/OPERATING.md` and `docs/PROGRESS.md`, were checked and left alone, since public data on
+Kaggle was never the problem.

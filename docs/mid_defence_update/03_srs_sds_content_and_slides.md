@@ -28,10 +28,10 @@ states what the real evidence in `results/`, `worklog.md` and the git history su
   defence its footage is labelled with the same semi-automatic and automatic pipeline, and the
   system (built and tuned on SEECS ground truth) is evaluated on it cold, which is a cleaner test
   of RQ2 than training on both sites together would be.
-- **Kaggle now runs approved campus batch jobs**, not only public-data training (decision, 14 to
-  15 December 2026, agreed by the supervisor). The batch job runs in a private dataset deleted
-  after use; the live platform and the agent still refuse every model host outside the lab network
-  on a campus site, so this is a separate, narrower exception, not a change to that rule.
+- **Campus data (SEECS) is processed and trained only on the lab GPU workstation** (decision, 18
+  December 2026, which withdraws the 14 to 15 December decision that had allowed campus batch jobs
+  on Kaggle). Kaggle and Hugging Face stay public-data only; the live platform and the agent still
+  refuse every model host outside the lab network on a campus site.
 
 ### Slide: what is built and running end to end
 

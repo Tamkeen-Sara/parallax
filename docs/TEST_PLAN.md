@@ -174,7 +174,7 @@ has not been bypassed.
 |---|---|
 | Lab GPU workstation (Windows, NVIDIA GPU, CUDA 12) | The real platform, real RF-DETR/RTMPose/CLIP-ReID, campus batch jobs, performance baselines |
 | Laptop (CPU only) | Development, reduced frame rate, no pose, development-only performance figures |
-| Kaggle | Public-data training and evaluation, and approved campus batch jobs in private datasets deleted after use (15 December 2026 decision) |
+| Kaggle | Public-data training and evaluation only. Campus batch jobs run only on the lab GPU workstation (18 December 2026 decision, which withdraws the 15 December 2026 decision that had allowed campus batch jobs on Kaggle) |
 | GitHub Actions CI | `test` job (SQLite), `test-postgres` job (PostgreSQL with pgvector), `web` job (frontend build and test) |
 
 CI today cannot fail a push on an evaluation regression: `.github/workflows/ci.yml` runs
