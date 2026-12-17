@@ -1,0 +1,1364 @@
+{
+  "uid": "parallax-model-quality",
+  "title": "Parallax model quality",
+  "tags": [
+    "parallax",
+    "evaluation"
+  ],
+  "description": "Benchmarks, current values and reviewer verdicts for every evaluation suite.",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": true,
+  "refresh": "30s",
+  "graphTooltip": 1,
+  "links": [
+    {
+      "title": "Set verdicts",
+      "type": "link",
+      "url": "http://localhost:9092",
+      "targetBlank": true,
+      "icon": "external link"
+    }
+  ],
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Site",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "parallax-prometheus"
+        },
+        "query": {
+          "query": "label_values(parallax_eval_suite_state, site)",
+          "refId": "site"
+        },
+        "definition": "label_values(parallax_eval_suite_state, site)",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "allValue": ".*",
+        "sort": 1
+      },
+      {
+        "name": "module",
+        "label": "Module",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "parallax-prometheus"
+        },
+        "query": {
+          "query": "label_values(parallax_eval_metric, module)",
+          "refId": "module"
+        },
+        "definition": "label_values(parallax_eval_metric, module)",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "allValue": ".*",
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "<div style=\"display:flex;align-items:center;gap:16px\"><a href=\"http://localhost:9092\" target=\"_blank\" style=\"background:#3d71d9;color:#fff;padding:8px 18px;border-radius:4px;font-weight:600;text-decoration:none\">Set verdicts</a><span style=\"color:#8e8e8e\">Choose PASS or FAIL for each metric on the verdict page. The dashboard updates within about 30 seconds. No tests are run again.</span></div>"
+      }
+    },
+    {
+      "id": 2,
+      "type": "row",
+      "title": "Overview",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Passed (your verdict)",
+      "description": "Metrics you marked as pass.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count(parallax_eval_verdict_ok{site=~\"$site\"} == 1) or vector(0)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Failed (your verdict)",
+      "description": "Metrics you marked as fail.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 3,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count(parallax_eval_verdict_ok{site=~\"$site\"} == 0) or vector(0)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Waiting for your verdict",
+      "description": "Metrics with a benchmark that nobody has judged yet. Set one with scripts/eval_verdict.py.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 3,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count(parallax_eval_pass_mark{site=~\"$site\"} unless on (site, suite, metric) parallax_eval_verdict_ok) or vector(0)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#6e6e6e",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Changed since your verdict",
+      "description": "Verdicts whose metric value is different now from the value you judged. Review these again.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 3,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count((max by (site, module, suite, metric) (parallax_eval_metric{site=~\"$site\"}) - max by (site, module, suite, metric) (parallax_eval_verdict_value{site=~\"$site\"})) and abs((max by (site, module, suite, metric) (parallax_eval_metric{site=~\"$site\"}) - max by (site, module, suite, metric) (parallax_eval_verdict_value{site=~\"$site\"}))) > 0.0001) or vector(0)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Days since last run",
+      "description": "Age of the newest score. Orange after 8 days, the same limit as the EvalStale alert.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "min((time() - parallax_eval_scored_timestamp_seconds{site=~\"$site\"}) / 86400)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 8
+              }
+            ]
+          },
+          "decimals": 1,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Scorecard: benchmark, current value and your verdict",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Every gated metric",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "description": "Benchmark is the pass mark from the suite. Verdict is yours and stays for every run until you change it. Change since verdict is filled only when a later run gives a different value.",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 13
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "max by (site, module, suite, metric, op) (parallax_eval_pass_mark{site=~\"$site\"})",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "max by (site, module, suite, metric) (parallax_eval_metric{site=~\"$site\"}) and on (site, suite, metric) parallax_eval_pass_mark",
+          "refId": "B",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "max by (site, module, suite, metric, verdict, reason, by, date) (parallax_eval_verdict_info{site=~\"$site\"})",
+          "refId": "C",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "max by (site, module, suite, metric) (parallax_eval_verdict_value{site=~\"$site\"})",
+          "refId": "D",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "(max by (site, module, suite, metric) (parallax_eval_metric{site=~\"$site\"}) - max by (site, module, suite, metric) (parallax_eval_verdict_value{site=~\"$site\"})) and abs((max by (site, module, suite, metric) (parallax_eval_metric{site=~\"$site\"}) - max by (site, module, suite, metric) (parallax_eval_verdict_value{site=~\"$site\"}))) > 0.0001",
+          "refId": "E",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #C": true
+            },
+            "renameByName": {
+              "site": "Site",
+              "module": "Module",
+              "suite": "Suite",
+              "metric": "Metric",
+              "op": "Rule",
+              "Value #A": "Benchmark",
+              "Value #B": "Current",
+              "verdict": "Verdict",
+              "reason": "Reason",
+              "by": "By",
+              "date": "Date",
+              "Value #D": "Value judged",
+              "Value #E": "Change since verdict"
+            },
+            "indexByName": {
+              "site": 0,
+              "module": 1,
+              "suite": 2,
+              "metric": 3,
+              "op": 4,
+              "Value #A": 5,
+              "Value #B": 6,
+              "verdict": 7,
+              "reason": 8,
+              "by": 9,
+              "date": 10,
+              "Value #D": 11,
+              "Value #E": 12
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Module"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          },
+          "decimals": 4
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "pass": {
+                        "color": "green",
+                        "text": "PASS",
+                        "index": 0
+                      },
+                      "fail": {
+                        "color": "red",
+                        "text": "FAIL",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "empty",
+                      "result": {
+                        "color": "#6e6e6e",
+                        "text": "waiting for verdict",
+                        "index": 2
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "color": "#6e6e6e",
+                        "text": "waiting for verdict",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Current"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Benchmark"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B7B7B7"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rule"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reason"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 320
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change since verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Module",
+            "desc": false
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Each module against its benchmark",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "barchart",
+      "title": "$module: current value against benchmark",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "description": "Blue is the current value, grey is the benchmark. For metrics marked <= in the scorecard, lower is better.",
+      "repeat": "module",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "max by (item) (label_join(max by (site, suite, metric) (parallax_eval_metric{site=~\"$site\", module=~\"$module\"}), \"item\", \" / \", \"site\", \"suite\", \"metric\") and on (site, suite, metric) parallax_eval_pass_mark)",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "max by (item) (label_join(max by (site, suite, metric) (parallax_eval_pass_mark{site=~\"$site\", module=~\"$module\"}), \"item\", \" / \", \"site\", \"suite\", \"metric\"))",
+          "refId": "B",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "item": "Metric",
+              "Value #A": "Current",
+              "Value #B": "Benchmark"
+            },
+            "indexByName": {
+              "item": 0,
+              "Value #A": 1,
+              "Value #B": 2
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3,
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0,
+            "gradientMode": "none",
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Current"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Benchmark"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8E8E8E"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Metric",
+        "barWidth": 0.8,
+        "groupWidth": 0.75,
+        "showValue": "always",
+        "stacking": "none",
+        "xTickLabelMaxLength": 40,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Verdicts by module",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "barchart",
+      "title": "Your verdicts per module",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "description": "How many gated metrics in each module you passed, failed or have not judged yet.",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count by (module) (parallax_eval_verdict_ok{site=~\"$site\"} == 1)",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count by (module) (parallax_eval_verdict_ok{site=~\"$site\"} == 0)",
+          "refId": "B",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count by (module) (parallax_eval_pass_mark{site=~\"$site\"} unless on (site, suite, metric) parallax_eval_verdict_ok)",
+          "refId": "C",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "module": "Module",
+              "Value #A": "Pass",
+              "Value #B": "Fail",
+              "Value #C": "Waiting"
+            },
+            "indexByName": {
+              "module": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pass"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fail"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Waiting"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#6E6E6E"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Module",
+        "stacking": "normal",
+        "showValue": "auto",
+        "barWidth": 0.7,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "piechart",
+      "title": "All verdicts",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "parallax-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count(parallax_eval_verdict_ok{site=~\"$site\"} == 1)",
+          "refId": "A",
+          "instant": true,
+          "legendFormat": "Pass"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count(parallax_eval_verdict_ok{site=~\"$site\"} == 0)",
+          "refId": "B",
+          "instant": true,
+          "legendFormat": "Fail"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "expr": "count(parallax_eval_pass_mark{site=~\"$site\"} unless on (site, suite, metric) parallax_eval_verdict_ok)",
+          "refId": "C",
+          "instant": true,
+          "legendFormat": "Waiting"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pass"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fail"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Waiting"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#6E6E6E"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "pieType": "donut",
+        "displayLabels": [
+          "value"
+        ],
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Record: automatic checks, runs and regressions",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 15,
+          "type": "table",
+          "title": "Automatic pass mark checks (record only)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "description": "The pass or fail the runner computed. Your verdicts replace these on this dashboard; they are kept here as the record.",
+          "gridPos": {
+            "x": 0,
+            "y": 42,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "parallax-prometheus"
+              },
+              "expr": "max by (site, suite, metric) (parallax_eval_check_ok{site=~\"$site\"})",
+              "refId": "A",
+              "format": "table",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "Value": "Automatic"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Automatic"
+                },
+                "properties": [
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "1": {
+                            "color": "green",
+                            "text": "pass",
+                            "index": 0
+                          },
+                          "0": {
+                            "color": "red",
+                            "text": "fail",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm"
+          }
+        },
+        {
+          "id": 16,
+          "type": "table",
+          "title": "Run, commit and bundle",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 42,
+            "w": 12,
+            "h": 10
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "parallax-prometheus"
+              },
+              "expr": "max by (site, suite, run_id, commit, version) (parallax_eval_run_info{site=~\"$site\"})",
+              "refId": "A",
+              "format": "table",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true
+                },
+                "renameByName": {
+                  "version": "bundle version"
+                }
+              }
+            }
+          ],
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm"
+          }
+        },
+        {
+          "id": 17,
+          "type": "stat",
+          "title": "Regressions (against the previous run, not a pinned baseline)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "parallax-prometheus"
+          },
+          "description": "From the runner, which compares each run with the previous one. The test guide shows this misses slow drops, so do not read 0 as no regression. Pinned baselines are planned.",
+          "gridPos": {
+            "x": 0,
+            "y": 52,
+            "w": 12,
+            "h": 5
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "parallax-prometheus"
+              },
+              "expr": "sum by (site) (parallax_eval_regressions{site=~\"$site\"})",
+              "refId": "A",
+              "instant": true,
+              "legendFormat": "{{site}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "not measured yet",
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "background",
+            "textMode": "value_and_name"
+          }
+        }
+      ]
+    }
+  ]
+}
