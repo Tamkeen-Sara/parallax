@@ -1137,3 +1137,15 @@ otherwise left a plain still frame with nothing happening. It now plays the real
 sighting the playhead is currently on, muted and looped since the footage-time slider can move
 faster or slower than the clip's own length, falling back to the same explanatory note only for
 the moments the identity is between cameras.
+
+## 2026-12-18 (PKT): Replay's clip stage used the wrong, site-wide check, and watch clip floated over it
+
+The clip stage added earlier today only switched on when the whole site had no camera with a
+ground path, which missed the ordinary case: a site where some cameras are modelled and some are
+not, where the earlier fix still showed a bare 3D scene with nothing drawn for a sighting on an
+unmodelled camera. Each sighting already carries its own `ground_path`, which is the signal the
+page's own text next to each sighting already reads; the stage now uses that per-sighting signal
+instead of a whole-site one. Separately, clicking "Watch clip" in the sightings list opened a
+floating lightbox over the stage, including over a stage that was itself already playing a clip;
+it now plays inside the stage in the same place, with a "Back to the trajectory" button, and
+playing, scrubbing or jumping to a sighting from the list returns to the trajectory automatically.

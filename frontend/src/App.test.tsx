@@ -600,11 +600,11 @@ describe("roles", () => {
     expect(document.querySelector(".replay-flat-all")?.getAttribute("points")).toBe("0,0 0,-10");
     expect(screen.getByText(/placed on the ground from its camera model/)).toBeTruthy();
     expect(screen.getByText(/1 of 2 sightings are on cameras without a camera model/)).toBeTruthy();
-    // Jumping to the second sighting lights its camera, which has no model and so no position.
+    // Jumping to the second sighting, which has no camera model and so no position, plays its
+    // own clip instead of trying to place a marker nowhere.
     fireEvent.click(screen.getByRole("button", { name: "Bus stop" }));
     await waitFor(() => expect(screen.getByText(/which has no camera model, so the camera is lit/)).toBeTruthy());
-    expect(document.querySelector(".site3d-flat-cam.on")?.textContent).toContain("G340");
-    expect(document.querySelector(".replay-flat-marker")).toBeNull();
+    expect(document.querySelector(".replay-clip-stage")?.getAttribute("src")).toContain("tracklet_id=t2");
   });
 
   it("says so when the site has no camera with the id", async () => {

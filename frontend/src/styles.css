@@ -2857,6 +2857,12 @@ a.gid:hover {
   background: var(--media-ground);
 }
 
+.replay-clip-back {
+  position: absolute;
+  left: 18px;
+  bottom: 14px;
+}
+
 .lightbox figure .loading,
 .lightbox figure .error-note {
   min-width: min(520px, 80vw);

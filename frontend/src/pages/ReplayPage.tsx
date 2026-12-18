@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, clipUrl, type IdentityPath, type SiteLayout } from "../api";
 import { useSite } from "../cameras";
-import { ClipButton, ClipPlayer, Empty, ErrorNote, Loading, PageHeader } from "../components/ui";
+import { ClipButton, Empty, ErrorNote, Loading, PageHeader } from "../components/ui";
 import { buildReplay } from "../replay";
 import { deferred3D } from "../three/Deferred3D";
 import { useReducedMotion } from "../three/palette";
@@ -124,12 +124,17 @@ export default function ReplayPage() {
       {replay && layout.data && trail && t !== null ? (
         <div className="site3d-grid">
           <section className="site3d-stage" aria-label="Replay on the site in 3D">
-            {layout.data.cameras.length === 0 && !layout.data.plan ? (
-              now?.segment && !now.marker ? (
-                <ClipStage trackletId={now.segment.tracklet_id} />
-              ) : (
-                <FlatTrail layout={layout.data} trail={trail} active={active} />
-              )
+            {clip ? (
+              <>
+                <ClipStage trackletId={clip} />
+                <button type="button" className="btn btn-small replay-clip-back" onClick={() => setClip(null)}>
+                  Back to the trajectory
+                </button>
+              </>
+            ) : now?.segment && !now.marker ? (
+              // This sighting's camera has no ground path to place a marker from (no camera model),
+              // so there is nothing a 3D or flat view could draw for this moment: play its own clip.
+              <ClipStage trackletId={now.segment.tracklet_id} />
             ) : (
               <SiteScene layout={layout.data} tracks={{}} alerts={[]} focus={null} onPick={() => undefined} trail={trail} active={active} fallback={<FlatTrail layout={layout.data} trail={trail} active={active} />} />
             )}
@@ -146,6 +151,7 @@ export default function ReplayPage() {
                   className="btn"
                   onClick={() => {
                     if (t >= replay.t1) setT(replay.t0);
+                    setClip(null);
                     setPlaying((p) => !p);
                   }}
                 >
@@ -172,6 +178,7 @@ export default function ReplayPage() {
                   value={t}
                   onChange={(e) => {
                     setPlaying(false);
+                    setClip(null);
                     setT(Number(e.target.value));
                   }}
                   aria-valuetext={fmtDateTime(t)}
@@ -189,6 +196,7 @@ export default function ReplayPage() {
                       className="linklike"
                       onClick={() => {
                         setPlaying(false);
+                        setClip(null);
                         setT(s.start_ts);
                       }}
                     >
@@ -198,7 +206,12 @@ export default function ReplayPage() {
                       {fmtDateTime(s.start_ts)}, {fmtDuration(s.end_ts - s.start_ts)}
                     </span>
                     {s.ground_path ? null : <span className="muted small"> (no camera model)</span>}{" "}
-                    <ClipButton onClick={() => setClip(s.tracklet_id)} />
+                    <ClipButton
+                      onClick={() => {
+                        setPlaying(false);
+                        setClip(s.tracklet_id);
+                      }}
+                    />
                   </li>
                 ))}
               </ol>
@@ -213,16 +226,6 @@ export default function ReplayPage() {
             </section>
           </aside>
         </div>
-      ) : null}
-      {clip ? (
-        <ClipPlayer
-          subject={{ tracklet_id: clip }}
-          caption={(() => {
-            const s = segs.find((x) => x.tracklet_id === clip);
-            return s ? `${cameraName(s.camera_id)}, ${fmtDateTime(s.start_ts)}` : clip;
-          })()}
-          onClose={() => setClip(null)}
-        />
       ) : null}
     </div>
   );
