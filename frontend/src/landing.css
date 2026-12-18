@@ -1063,6 +1063,15 @@
   pointer-events: auto;
 }
 
+/* The generic .btn colour is tuned for the page surface, not the hero backdrop: in the ink
+   theme the page is light and the hero is dark, so a non primary button's text would read as
+   near black on a near black background. The hero's own text and line tokens stay legible on
+   its own backdrop in every theme. */
+.hero3d-copy .btn:not(.btn-primary) {
+  color: var(--hero-text);
+  border-color: var(--hero-line);
+}
+
 .hero3d.live .hero3d-copy {
   opacity: 0;
   transform: translateY(24px);
