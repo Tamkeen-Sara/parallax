@@ -47,8 +47,8 @@ export default function IdentityPage() {
                   </div>
                   <dl className="identity-stats">
                     <div>
-                      <dt>Sightings</dt>
-                      <dd className="num">{id.sightings}</dd>
+                      <dt title="Separate visits, not raw tracklets: a long stay cut into several tracklets counts once.">Sightings</dt>
+                      <dd className="num">{id.visits}</dd>
                     </div>
                     <div>
                       <dt>Cameras</dt>

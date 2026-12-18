@@ -24,11 +24,11 @@ say which parts are still stand-ins when the banner names them.
 
 ## Part 1. Monitor (6 minutes, operator)
 
-1. Landing page: the site in 3D with live tracks. Say: one platform, five areas, roles per site.
+1. Landing page: the hero animation, then "Open the live view". Say: one platform, five areas,
+   roles per site.
 2. Monitor, Live: the camera wall. Say: Tier 1 runs on every frame; uncertain cases go to a second
-   look and only then to the reasoning agent.
-3. Monitor, Site in 3D: click a camera to fly to it and open its feed.
-4. Monitor, Alerts: the alert centre with the lifecycle. Acknowledge one alert and resolve it with a
+   look and only then to the reasoning agent. Click a camera's tile to open its own page.
+3. Monitor, Alerts: the alert centre with the lifecycle. Acknowledge one alert and resolve it with a
    note. Say: every step is in the tamper-evident log with who did it.
 
 ## Part 2. Investigate (8 minutes, operator)
@@ -59,9 +59,6 @@ say which parts are still stand-ins when the banner names them.
    health. Each says which rule fired; the alerts appear at once on the operator's screen and in the
    alert centre. Say: the signal is scripted and logged as a test; the rule, the engine, the delivery
    and the lifecycle are the real ones.
-3. Phone push: show Profile, Notifications. Push reaches a phone only when a Firebase project is
-   configured for the site; until then the page says so, and this step is skipped. On a campus site a
-   push carries only a fixed message and the alert id.
 
 ## Part 5. Insights and Label (4 minutes)
 

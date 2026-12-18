@@ -178,6 +178,8 @@ export default function AnalyticsPage() {
   const maxFlow = d ? Math.max(0, ...d.flows.rows.map((r) => r.moves)) : 0;
   const maxDwell = d ? Math.max(0, ...d.dwell.rows.map((r) => r.p90_s)) : 0;
   const maxObserved = d ? Math.max(0, ...d.health.rows.map((r) => r.observed_s)) : 0;
+  // A flow is a move from one camera to another, so it cannot exist on a site with only one.
+  const multiCamera = (cameras.data?.length ?? 0) > 1;
 
   return (
     <div className="page">
@@ -248,7 +250,7 @@ export default function AnalyticsPage() {
                   value={busiest ? `${busiest.people} people` : "Nobody"}
                   sub={busiest ? `${cameraName(busiest.camera_id)}, ${fmtDateTime(busiest.bin_start)}` : "in this range"}
                 />
-                <Tile label="Moves between cameras" value={String(moves)} sub={`by ${d.flows.identities} identified people`} />
+                {multiCamera ? <Tile label="Moves between cameras" value={String(moves)} sub={`by ${d.flows.identities} identified people`} /> : null}
                 <Tile
                   label="Unknown person rate"
                   value={d.unknown.site.unknown_rate === null ? "None decided" : fmtPct(d.unknown.site.unknown_rate, 1)}
@@ -263,43 +265,45 @@ export default function AnalyticsPage() {
                 <Provenance source={d.occupancy.source} truth={d.occupancy.ground_truth} />
               </section>
 
-              <section className="panel an-block" aria-labelledby="an-flows">
-                <h2 id="an-flows">{d.flows.title}</h2>
-                {d.flows.rows.length === 0 ? (
-                  <p className="muted">No identified person was seen on two cameras in this range.</p>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th scope="col">From</th>
-                          <th scope="col">To</th>
-                          <th scope="col">Moves</th>
-                          <th scope="col">People</th>
-                          <th scope="col">Median transit</th>
-                          <th scope="col">Shortest</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {d.flows.rows.slice(0, 20).map((r) => (
-                          <tr key={`${r.from_camera}>${r.to_camera}`}>
-                            <td>{cameraName(r.from_camera)}</td>
-                            <td>{cameraName(r.to_camera)}</td>
-                            <td className="num">
-                              <Bar value={r.moves} max={maxFlow} label={`${r.moves} moves`} /> {r.moves}
-                            </td>
-                            <td className="num">{r.people}</td>
-                            <td className="num">{fmtDuration(r.median_transit_s)}</td>
-                            <td className="num">{fmtDuration(r.min_transit_s)}</td>
+              {multiCamera ? (
+                <section className="panel an-block" aria-labelledby="an-flows">
+                  <h2 id="an-flows">{d.flows.title}</h2>
+                  {d.flows.rows.length === 0 ? (
+                    <p className="muted">No identified person was seen on two cameras in this range.</p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th scope="col">From</th>
+                            <th scope="col">To</th>
+                            <th scope="col">Moves</th>
+                            <th scope="col">People</th>
+                            <th scope="col">Median transit</th>
+                            <th scope="col">Shortest</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                {d.flows.rows.length > 20 ? <p className="small muted">The 20 busiest of {d.flows.rows.length} pairs of cameras.</p> : null}
-                <Provenance source={d.flows.source} truth={d.flows.ground_truth} />
-              </section>
+                        </thead>
+                        <tbody>
+                          {d.flows.rows.slice(0, 20).map((r) => (
+                            <tr key={`${r.from_camera}>${r.to_camera}`}>
+                              <td>{cameraName(r.from_camera)}</td>
+                              <td>{cameraName(r.to_camera)}</td>
+                              <td className="num">
+                                <Bar value={r.moves} max={maxFlow} label={`${r.moves} moves`} /> {r.moves}
+                              </td>
+                              <td className="num">{r.people}</td>
+                              <td className="num">{fmtDuration(r.median_transit_s)}</td>
+                              <td className="num">{fmtDuration(r.min_transit_s)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {d.flows.rows.length > 20 ? <p className="small muted">The 20 busiest of {d.flows.rows.length} pairs of cameras.</p> : null}
+                  <Provenance source={d.flows.source} truth={d.flows.ground_truth} />
+                </section>
+              ) : null}
 
               <section className="panel an-block" aria-labelledby="an-dwell">
                 <h2 id="an-dwell">{d.dwell.title}</h2>

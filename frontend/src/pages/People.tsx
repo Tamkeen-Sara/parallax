@@ -40,7 +40,7 @@ export default function PeoplePage() {
         // The top bar's camera filter keeps people seen on that camera at least once.
         (!cameraFilter || i.cameras.includes(cameraFilter)),
     );
-    const key = (i: IdentitySummary) => (sort === "last_seen" ? i.last_seen : sort === "sightings" ? i.sightings : i.cameras.length);
+    const key = (i: IdentitySummary) => (sort === "last_seen" ? i.last_seen : sort === "sightings" ? i.visits : i.cameras.length);
     return list.sort((a, b) => key(b) - key(a));
   }, [state.data, filter, sort, hideProvisional, cameraFilter]);
 
@@ -87,7 +87,7 @@ export default function PeoplePage() {
                   <tr>
                     <th className="col-thumb">Crop</th>
                     <th>Identity</th>
-                    <th className="col-num">Sightings</th>
+                    <th className="col-num" title="Separate visits, not raw tracklets: a long stay cut into several tracklets counts once.">Sightings</th>
                     <th>Cameras</th>
                     <th className="col-num">Days</th>
                     <th>First seen</th>
@@ -106,7 +106,7 @@ export default function PeoplePage() {
                           {i.provisional ? <span className="badge provisional">Provisional</span> : null}
                         </div>
                       </td>
-                      <td className="col-num num">{i.sightings}</td>
+                      <td className="col-num num">{i.visits}</td>
                       <td>
                         <span className="cam-list">{i.cameras.map(cameraName).join(", ")}</span>
                       </td>

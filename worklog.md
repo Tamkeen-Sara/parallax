@@ -975,3 +975,81 @@ were started and confirmed answering on this machine; the three site targets in 
 read down with a 401, because the `parallax serve` process already running since yesterday was
 started before today's metrics token was wired in, which only a restart can fix, and that restart is
 already planned for later today once main is updated.
+
+## 2026-12-18 (PKT): Sightings on the People and Identity pages now count visits, not tracklets
+
+The "Sightings" figure on the People list and the Identity page came straight from the identity's
+stored tracklet count, but a long stay on one camera is cut into several tracklets by the tracker,
+so one real visit could already read as two or three sightings. The API now also returns a
+`visits` count, computed from the identity's stored time intervals by merging tracklets on the same
+camera that are close enough together in time (the same gap the dwell-time analytic already uses),
+and both pages show that instead. Checked separately: the People and Search pages do not in fact
+duplicate an untracked or unidentified tracklet, since each one that was never matched to an
+identity already shows as itself, once; what looked like a possible duplicate is the expected limit
+of not knowing two separate glimpses are the same person.
+
+## 2026-12-18 (PKT): Module 2 numbers for campus_gpu, read only, no refitting
+
+Wrote `scripts/reid_site_report.py`, a small read-only script that counts tracklets and identities
+straight from the store for one site, without ever opening a frame, a crop or a per-person row,
+so it is safe to run on real campus footage. On campus_gpu it found 16709 tracklets decided, 14159
+known, 72 unknown, 2478 ambiguous (an unknown rate of 0.004), and 95 identities, one of them still
+provisional. The report states plainly that campus_gpu has not been calibrated on its own labelled
+pairs, so these counts run on the appearance bundle's generic thresholds, and that the 12 second
+flat transit floor between cameras is a hand-authored stopgap rather than a fitted prior; nothing
+was refit to produce these numbers, and they are not measured against ground truth.
+
+## 2026-12-18 (PKT): Which Module 1 rules fire on the campus_gpu six camera run
+
+Wrote `scripts/anomaly_rule_report.py` and `results/m1_anomaly_rules_campus_gpu.json`, counting
+the stored events of the six camera campus_gpu run by rule, camera, footage time and duration,
+with the object class for abandoned-object events, all read from event schema fields rather than
+any frame or crop. The left-object rule fired 65 times across five of the six cameras and the fall
+rule once; there is no dwell rule in Module 1 today, dwell is a zone analytic on the activity log,
+not an alert, so it cannot be ranked against the others. Campus_gpu has no labelled fall or left
+object activity file, so this is a count of what fired, not a precision or recall figure.
+
+## 2026-12-18 (PKT): The opened camera's boxes now give every person their own colour
+
+The opened camera page already drew one box per person, readable at any size, with attributes on
+hover, but every known person's box was the one accent colour, so a crowded room looked like a
+single colour wearing many labels rather than the distinct per-track colouring the ground truth
+clips use. Each box is now coloured from a stable hash of its id, kept thin so the view still
+reads as the room and not the boxes, with the id's own colour carried into its label text.
+
+## 2026-12-18 (PKT): The cross-camera flows panel hides itself on a one-camera site
+
+The Analytics page's "moves between cameras" panel and tile always rendered, even on a site with
+only one camera, where a move from one camera to another cannot exist and the panel could only
+ever say so was empty. Both now show only when the site's camera list has more than one camera.
+Fixed a stale test fixture at the same time: the mocked camera list for the test site had one
+entry even though its flow rows and site metadata already describe two cameras, which would have
+made the new panel disappear under the existing test; the fixture now lists both.
+
+## 2026-12-18 (PKT): Demo script no longer walks a page that is not in the demo build
+
+`docs/DEMO_SCRIPT.md` still told the presenter to open "Monitor, Site in 3D" and to demonstrate
+phone push, but the 3D monitor page was deferred out of the mid defence build on 17 December and
+phone push is out of scope for this defence. Both steps are removed; the landing page step now
+describes what it actually does (the hero animation, then the live view), and the live wall step
+gained the one sentence that used to live on the removed 3D step, that a camera's tile opens its
+own page.
+
+## 2026-12-18 (PKT): A run order for the mid defence, commands and fallback per step
+
+Wrote `docs/DEMO_RUN_ORDER.md`: the exact PowerShell commands to bring up PostgreSQL, the lab GPU
+reasoning model, the platform with all three sites, and native monitoring, then a click path
+through the five areas on real data with a stated fallback for every step that depends on a cache
+still filling or a model still answering. It does not mention the second institution, and it does
+not walk the deferred 3D monitor page or phone push, which `docs/DEMO_SCRIPT.md` was also fixed to
+drop today.
+
+## 2026-12-18 (PKT): Two CI failures from the per-id colour and the new anomaly report
+
+CI caught two real problems the local run before pushing had missed. First, the per-id colour on
+the camera overlay wrote a computed `hsl(...)` value straight into the component, which breaks the
+rule that every colour lives in `theme/themes.css` and nowhere else, so a theme switch always
+reaches every colour at once; fixed by adding a fixed eight-colour track palette to that file and
+having the component pick an index into it, never a colour value. Second, the new
+`results/m1_anomaly_rules_campus_gpu.json` was never added to `configs/results.yaml`, which the
+suite checks on every commit so a results table is never silently left out of the catalogue; added.

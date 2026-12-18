@@ -21,6 +21,7 @@ from parallax.core.context import Context
 from parallax.core.schemas import Correction
 from parallax.core.store import path_inside
 from parallax.live.runtime import Runtime
+from parallax.modules.reid.gallery import count_visits
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -337,10 +338,12 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
     # People.
     @app.get("/api/identities")
     def identities(limit: int = 500) -> list[dict[str, Any]]:
+        gap = ctx.settings.analytics.visit_gap_seconds
         docs = [d for d in ctx.store.query("identity", limit=limit, newest_first=False) if not d.get("merged_into")]
         for d in docs:
             d.pop("outfit_vectors", None)
             d.pop("gait_vector", None)
+            d["visits"] = count_visits([tuple(iv) for iv in d.get("intervals", [])], gap)
         docs.sort(key=lambda d: int(d["global_id"][1:]) if d["global_id"][1:].isdigit() else 0)
         return docs
 
@@ -351,6 +354,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             raise HTTPException(404, "unknown identity")
         d.pop("outfit_vectors", None)
         d.pop("gait_vector", None)
+        d["visits"] = count_visits([tuple(iv) for iv in d.get("intervals", [])], ctx.settings.analytics.visit_gap_seconds)
         traj = ctx.store.query("tracklet", global_id=global_id, limit=1000, newest_first=False)
         audit("identity_viewed", "operator", {"global_id": global_id})
         return {"identity": d, "trajectory": traj}

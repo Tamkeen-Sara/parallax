@@ -1,0 +1,45 @@
+{
+  "title": "Module 1 rule firing, campus_gpu six camera run (M1)",
+  "module": "anomaly",
+  "description": "Counts from the stored event docs of the six camera campus_gpu run, by rule and by camera, with footage time and duration from each event's own start and end, and object class for abandoned object events. Campus_gpu has no labelled fall or left object ground truth, so this reports what the rules raised, not a precision or recall figure. No frame, crop or bbox is read or printed; every number comes from the event schema fields (kind, camera_id, ts_start, ts_end, payload.object_label) read through the store.",
+  "source": "runs/parallax.db (site campus_gpu), scripts/anomaly_rule_report.py",
+  "tables": [
+    {
+      "title": "Events by rule, most frequent first",
+      "columns": ["Rule", "Count"],
+      "rows": [
+        ["abandoned_object", 65],
+        ["fall", 1]
+      ]
+    },
+    {
+      "title": "Events by rule and camera",
+      "columns": ["Rule", "Camera", "Count"],
+      "rows": [
+        ["abandoned_object", "cr01", 25],
+        ["abandoned_object", "cr04", 18],
+        ["abandoned_object", "cr03", 9],
+        ["abandoned_object", "cr05", 7],
+        ["abandoned_object", "cr02", 6],
+        ["fall", "cr03", 1]
+      ]
+    },
+    {
+      "title": "Abandoned object events by object class",
+      "columns": ["Object class", "Count"],
+      "rows": [
+        ["backpack", 43],
+        ["handbag", 21],
+        ["suitcase", 1]
+      ]
+    }
+  ],
+  "notes": [
+    "abandoned_object (the left object, track rule) fires far more than fall on this run: 65 against 1, and on every one of the six cameras that produced any event at all. There is no dwell rule in Module 1; dwell time is a zone analytic on the activity log, not an anomaly rule, so it raises no event and cannot be ranked here.",
+    "ug01, the sixth camera, raised no event in this run.",
+    "campus_gpu has no labelled fall or left object activity file, unlike MEVA site A (results/m2_anomaly_meva_a.json), so these counts are not checked against ground truth and no false alarm rate is claimed.",
+    "The single fall event is one Tier 1 flag, not a confirmed fall: Tier 2 and the agent decide whether it is real, and that decision is not part of this report."
+  ],
+  "run_id": "20261218-reid-report-34b44cb",
+  "code_commit": "34b44cb"
+}

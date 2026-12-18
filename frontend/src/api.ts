@@ -165,6 +165,8 @@ export interface IdentitySummary {
   global_id: string;
   provisional: boolean;
   sightings: number;
+  /** Visits (contiguous presence), not raw tracklet count: a long stay cut into several tracklets is one visit. */
+  visits: number;
   cameras: string[];
   first_seen: number;
   last_seen: number;
