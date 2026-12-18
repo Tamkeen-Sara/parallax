@@ -1025,3 +1025,12 @@ ever say so was empty. Both now show only when the site's camera list has more t
 Fixed a stale test fixture at the same time: the mocked camera list for the test site had one
 entry even though its flow rows and site metadata already describe two cameras, which would have
 made the new panel disappear under the existing test; the fixture now lists both.
+
+## 2026-12-18 (PKT): Demo script no longer walks a page that is not in the demo build
+
+`docs/DEMO_SCRIPT.md` still told the presenter to open "Monitor, Site in 3D" and to demonstrate
+phone push, but the 3D monitor page was deferred out of the mid defence build on 17 December and
+phone push is out of scope for this defence. Both steps are removed; the landing page step now
+describes what it actually does (the hero animation, then the live view), and the live wall step
+gained the one sentence that used to live on the removed 3D step, that a camera's tile opens its
+own page.
