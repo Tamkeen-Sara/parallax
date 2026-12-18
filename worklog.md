@@ -1063,3 +1063,12 @@ light and the hero is dark, so that colour resolved to near black text on a near
 background, making both buttons unreadable. They now take their colour and border from the
 hero's own tokens, which stay legible on the hero in every theme; the contrast checker and the
 no-literal-colour UI test both still pass.
+
+## 2026-12-18 (PKT): Narrowed the hero button fix, dropped a specific Ask example
+
+The first pass at the hero button contrast fix went too far: it also changed "Request access",
+which keeps its own light background and already had the right dark text, so the fix made that
+button unreadable instead of the one it was meant for. Narrowed the change to the one button with
+no background of its own ("How it works"). Separately, the Ask page's example questions included
+one built from a specific corridor camera on the current site; removed it, so the examples shown
+are always the same three generic ones, naming no real location.
