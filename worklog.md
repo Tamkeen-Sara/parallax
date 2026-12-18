@@ -1159,3 +1159,18 @@ trajectory) now points at the plain identity page instead. The page's own code i
 bringing it back later is one line in the route table and one on the identity page, not a rewrite.
 The one test that exercised the page is removed along with it, the same way the earlier 3D site
 map deferral was handled.
+
+## 2026-12-18 (PKT): Dropped stale anomaly events whose window no camera ever recorded (D-23)
+
+An abandoned-object alert's "Watch clip" button said no recording of CR3 covered that time, and
+checking it was correct: that alert's own stored end time fell about thirty minutes after CR3's
+only recording of the day ends. Checked in aggregate, by camera id and timestamp only, this
+turned out to affect 343 of campus_gpu's 400 stored fall and abandoned-object events, spread
+across nearly every camera, not just this one alert. These are leftovers from an earlier
+processing run, made before this week's footage and camera-config edits, that were never
+cleared before the site was reprocessed; they point at a time nothing was ever recorded on that
+camera, so a clip for them can never exist. `scripts/anomaly_drop_stale_events.py` finds exactly
+these events by comparing each one's window against its own camera's real recording sessions,
+with the same tolerance the clip player itself uses, and drops them along with the 230 alerts
+that named them; a dry run and the applied run agreed exactly, and the same check afterward
+found zero left. The held-out sites (meva_a, chirla) were checked the same way and had none.
