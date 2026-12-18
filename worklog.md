@@ -1053,3 +1053,13 @@ reaches every colour at once; fixed by adding a fixed eight-colour track palette
 having the component pick an index into it, never a colour value. Second, the new
 `results/m1_anomaly_rules_campus_gpu.json` was never added to `configs/results.yaml`, which the
 suite checks on every commit so a results table is never silently left out of the catalogue; added.
+
+## 2026-12-18 (PKT): Hero button contrast on the landing page, ink theme
+
+The landing page's hero section always sits on a dark backdrop, but the two secondary buttons
+in it ("Request access" and "How it works") picked up the generic button text colour, which is
+tuned for the page's own surface instead of the hero's. In the ink theme the page surface is
+light and the hero is dark, so that colour resolved to near black text on a near black
+background, making both buttons unreadable. They now take their colour and border from the
+hero's own tokens, which stay legible on the hero in every theme; the contrast checker and the
+no-literal-colour UI test both still pass.
