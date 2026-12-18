@@ -471,29 +471,40 @@ a.area-stat:hover {
   width: 100%;
   height: 100%;
 }
+.cam-overlay-box {
+  color: var(--accent);
+}
+.cam-overlay-box.id-track-0 { color: var(--id-track-0); }
+.cam-overlay-box.id-track-1 { color: var(--id-track-1); }
+.cam-overlay-box.id-track-2 { color: var(--id-track-2); }
+.cam-overlay-box.id-track-3 { color: var(--id-track-3); }
+.cam-overlay-box.id-track-4 { color: var(--id-track-4); }
+.cam-overlay-box.id-track-5 { color: var(--id-track-5); }
+.cam-overlay-box.id-track-6 { color: var(--id-track-6); }
+.cam-overlay-box.id-track-7 { color: var(--id-track-7); }
 .cam-overlay-box rect {
   fill: none;
-  stroke: var(--id-colour, var(--accent));
+  stroke: currentColor;
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
   pointer-events: all;
   cursor: pointer;
+}
+.cam-overlay-box text {
+  font-size: 30px;
+  font-weight: 650;
+  fill: currentColor;
+  paint-order: stroke;
+  stroke: var(--media-scrim);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 .cam-overlay-box.tentative rect {
   stroke-dasharray: 6 5;
 }
 .cam-overlay-box:hover rect {
   stroke-width: 4;
-}
-.cam-overlay-box text {
-  font-size: 30px;
-  font-weight: 650;
-  fill: var(--id-colour, var(--media-text));
-  paint-order: stroke;
-  stroke: var(--media-scrim);
-  stroke-width: 6px;
-  stroke-linejoin: round;
-  pointer-events: none;
 }
 .cam-fullscreen-btn {
   position: absolute;

@@ -95,6 +95,17 @@
   --media-scrim: rgba(5, 9, 11, 0.72);
   --media-scrim-strong: rgba(5, 9, 11, 0.86);
   --media-border: rgba(236, 232, 223, 0.35);
+  /* A fixed rotation of distinct, readable colours for live boxes, one per track or identity id
+     (picked by id hash, never by what the person looks like), the way the ground truth clips give
+     every annotated track its own hue. Always these eight, in every theme: footage looks the same. */
+  --id-track-0: #e8623d;
+  --id-track-1: #4fb0c6;
+  --id-track-2: #e0b83a;
+  --id-track-3: #8bc96a;
+  --id-track-4: #c77dd6;
+  --id-track-5: #5c8fe0;
+  --id-track-6: #e98bb0;
+  --id-track-7: #7fd1a3;
 }
 
 /*

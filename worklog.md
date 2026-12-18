@@ -1043,3 +1043,13 @@ through the five areas on real data with a stated fallback for every step that d
 still filling or a model still answering. It does not mention the second institution, and it does
 not walk the deferred 3D monitor page or phone push, which `docs/DEMO_SCRIPT.md` was also fixed to
 drop today.
+
+## 2026-12-18 (PKT): Two CI failures from the per-id colour and the new anomaly report
+
+CI caught two real problems the local run before pushing had missed. First, the per-id colour on
+the camera overlay wrote a computed `hsl(...)` value straight into the component, which breaks the
+rule that every colour lives in `theme/themes.css` and nowhere else, so a theme switch always
+reaches every colour at once; fixed by adding a fixed eight-colour track palette to that file and
+having the component pick an index into it, never a colour value. Second, the new
+`results/m1_anomaly_rules_campus_gpu.json` was never added to `configs/results.yaml`, which the
+suite checks on every commit so a results table is never silently left out of the catalogue; added.

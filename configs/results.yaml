@@ -42,6 +42,9 @@ ui_audit_meva_a.json:
 ui_audit_chirla_b.json:
   sites: [chirla_b]
   stamped_by: scripts/ui_audit.py
+m1_anomaly_rules_campus_gpu.json:
+  sites: [campus_gpu]
+  command: [scripts/anomaly_rule_report.py, --site, configs/sites/campus_gpu.yaml]
 
 # Benchmark and module tables that belong to no Phase A site.
 components.json:
