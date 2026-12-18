@@ -240,16 +240,24 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
           <ol className="handoffs" aria-label="Camera changes">
             {steps
               .filter((s) => s.move)
-              .map(({ a, b, gap, newDay }, k) => (
-                <li key={k} className={hoverStay(a) || hoverStay(b) ? "lit" : undefined}>
-                  <span>{cameraName(a.camera)}</span>
-                  <span className="handoff-arrow" aria-hidden="true" />
-                  <span>{cameraName(b.camera)}</span>
-                  <span className="muted">
-                    {newDay ? `next day, ${fmtDay(b.start)}` : gap <= 2 ? "at the same moment, the cameras overlap" : `after ${fmtDuration(Math.max(0, gap))}`}
-                  </span>
-                </li>
-              ))}
+              .map(({ a, b, gap, newDay }, k) => {
+                const tooFast = !newDay && gap <= 2;
+                const classes = [hoverStay(a) || hoverStay(b) ? "lit" : null, tooFast ? "too-fast" : null].filter(Boolean).join(" ") || undefined;
+                return (
+                  <li key={k} className={classes}>
+                    <span>{cameraName(a.camera)}</span>
+                    <span className="handoff-arrow" aria-hidden="true" />
+                    <span>{cameraName(b.camera)}</span>
+                    <span className={tooFast ? "warn" : "muted"}>
+                      {newDay
+                        ? `next day, ${fmtDay(b.start)}`
+                        : tooFast
+                          ? `after ${fmtDuration(Math.max(0, gap))}, too fast for two different cameras (flagged)`
+                          : `after ${fmtDuration(Math.max(0, gap))}`}
+                    </span>
+                  </li>
+                );
+              })}
           </ol>
         ) : null}
       </section>

@@ -2388,8 +2388,16 @@ a.gid:hover {
   border-color: var(--accent);
 }
 
+.handoffs li.too-fast {
+  border-color: var(--status-warn);
+}
+
 .handoffs li > .num:first-child {
   color: var(--muted);
+}
+
+.handoffs .warn {
+  color: var(--status-warn);
 }
 
 .handoff-arrow {

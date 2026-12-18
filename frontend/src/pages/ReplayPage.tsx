@@ -117,7 +117,11 @@ export default function ReplayPage() {
       {replay && layout.data && trail && t !== null ? (
         <div className="site3d-grid">
           <section className="site3d-stage" aria-label="Replay on the site in 3D">
-            <SiteScene layout={layout.data} tracks={{}} alerts={[]} focus={null} onPick={() => undefined} trail={trail} active={active} fallback={<FlatTrail layout={layout.data} trail={trail} active={active} />} />
+            {layout.data.cameras.length === 0 && !layout.data.plan ? (
+              <FlatTrail layout={layout.data} trail={trail} active={active} />
+            ) : (
+              <SiteScene layout={layout.data} tracks={{}} alerts={[]} focus={null} onPick={() => undefined} trail={trail} active={active} fallback={<FlatTrail layout={layout.data} trail={trail} active={active} />} />
+            )}
             <div className="site3d-overlay">
               <span className="num">{fmtDateTime(t)}</span>
               <span>{where}</span>

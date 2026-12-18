@@ -1072,3 +1072,22 @@ button unreadable instead of the one it was meant for. Narrowed the change to th
 no background of its own ("How it works"). Separately, the Ask page's example questions included
 one built from a specific corridor camera on the current site; removed it, so the examples shown
 are always the same three generic ones, naming no real location.
+
+## 2026-12-18 (PKT): Identity page stopped mislabelling D-15 as normal, and a black replay stage explained
+
+Two reports on the same identity page. First, a near-instant handoff between two cameras was
+captioned "the cameras overlap", but this project's cameras never overlap on any site; the page
+was asserting a fact about the site layout it never actually checked, which hid the real D-15
+defect (physically impossible cross-room moves) behind a false explanation. It now says plainly
+that the move was faster than two different cameras allow and marks it as flagged, with no claim
+about why. Second, re-ran the aggregate, read-only count behind D-15 against campus_gpu's current
+stored data (tracklet-level fields only, camera ids and timestamps, no frame, crop or per-person
+row opened): of 729 cross-camera moves, 148 are still faster than the site's own 12 second stopgap
+floor allows, so the 2026-12-17 stopgap is not preventing these in the data already stored, only
+in assignments made after a site's `parallax serve` restart going forward; which existing moves
+predate that stopgap, versus being produced after it with the floor somehow not applied, is not
+yet separated out, and is now the open follow-up on D-15 rather than a closed defect. Separately,
+the replay page's 3D stage renders nothing at all for a site with no camera positions and no floor
+plan, which campus_gpu is, so the stage was a plain black rectangle with no explanation; it now
+shows the same "no camera positions or floor plan yet" note the flat, no-WebGL fallback already
+had, instead of silently rendering an empty scene.
