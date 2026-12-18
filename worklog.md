@@ -1034,3 +1034,12 @@ phone push is out of scope for this defence. Both steps are removed; the landing
 describes what it actually does (the hero animation, then the live view), and the live wall step
 gained the one sentence that used to live on the removed 3D step, that a camera's tile opens its
 own page.
+
+## 2026-12-18 (PKT): A run order for the mid defence, commands and fallback per step
+
+Wrote `docs/DEMO_RUN_ORDER.md`: the exact PowerShell commands to bring up PostgreSQL, the lab GPU
+reasoning model, the platform with all three sites, and native monitoring, then a click path
+through the five areas on real data with a stated fallback for every step that depends on a cache
+still filling or a model still answering. It does not mention the second institution, and it does
+not walk the deferred 3D monitor page or phone push, which `docs/DEMO_SCRIPT.md` was also fixed to
+drop today.
