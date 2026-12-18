@@ -206,7 +206,17 @@ class ImageSearcher:
                 continue
             rows.append(self._row(d, hit["score"]))
         rows.sort(key=lambda r: -r["score"])
-        rows = rows[:k]
+        # One row per person: keep each person's best sighting, list the others, same as the text
+        # search. Without this, the same identity's several tracklets in the window each scored
+        # their own row, so one person could fill most of the results.
+        grouped: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            key = r["module2_id"] or r["tracklet_id"]
+            if key not in grouped:
+                grouped[key] = {**r, "other_sightings": []}
+            else:
+                grouped[key]["other_sightings"].append({"tracklet_id": r["tracklet_id"], "camera_id": r["camera_id"], "ts": r["ts"]})
+        rows = list(grouped.values())[:k]
         self.ctx.log.append(
             "search_by_image",
             actor,

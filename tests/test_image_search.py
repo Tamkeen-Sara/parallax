@@ -143,8 +143,12 @@ def test_results_are_ordered_by_score_and_stay_in_the_window(env):
     r = post(app, form(ts_from=T0 + 1200 * 2 - 1, ts_to=T0 + 1200 * 6 + 1))
     assert r.status_code == 200
     body = r.json()
+    # Five tracklets fall in this window but they are only three people (P0, P1, P2 cycle through
+    # every camera); one row per person, not one row per tracklet.
     scores = [x["score"] for x in body["results"]]
-    assert scores == sorted(scores, reverse=True) and len(scores) == 5
+    assert scores == sorted(scores, reverse=True) and len(scores) == 3
+    assert {x["module2_id"] for x in body["results"]} == {"P0", "P1", "P2"}
+    assert sum(len(x["other_sightings"]) for x in body["results"]) == 2
     assert all(T0 + 1200 * 2 - 1 <= x["ts"] <= T0 + 1200 * 6 + 1 for x in body["results"])
     assert body["searched_tracklets"] == 5 and body["faces_masked"] and body["logged"]
     # A red query ranks the red tracklets first.
@@ -153,6 +157,25 @@ def test_results_are_ordered_by_score_and_stay_in_the_window(env):
     for x in body["results"]:
         assert set(x) >= {"tracklet_id", "score", "camera_id", "ts", "thumb_ref", "clip_url", "module2_verdict", "module2_id"}
         assert "name" not in x
+
+
+def test_the_same_person_fills_only_one_row_even_with_many_sightings(env):
+    """A person seen on every camera in the window must not push other people out of the results."""
+    ctx, _, _, app = env
+    for i in range(5):
+        tid = f"camX:{900 + i}:0"
+        crop = person(COLOURS["red"])
+        ref = f"thumbs/extra_{i}.jpg"
+        ctx.store.save_image(ref, crop, quality=100)
+        ts = T0 + 300.0 * i
+        ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "camX", "start_ts": ts, "end_ts": ts + 5, "thumb_ref": ref,
+                                        "crop_refs": [ref], "global_id": "P0", "verdict": "known"},
+                      camera_id="camX", ts=ts, global_id="P0", status="known")
+        ctx.store.add_vector("reid_tracklet", tid, HistogramEmbedder().embed([crop])[0], owner="P0", camera_id="camX", ts=ts)
+    body = post(app, form(ts_from=T0 - 10, ts_to=T0 + 1200.0)).json()
+    p0_rows = [x for x in body["results"] if x["module2_id"] == "P0"]
+    assert len(p0_rows) == 1
+    assert len(p0_rows[0]["other_sightings"]) >= 5
 
 
 def test_camera_filter_restricts_results(env):

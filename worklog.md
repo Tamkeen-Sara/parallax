@@ -1091,3 +1091,39 @@ the replay page's 3D stage renders nothing at all for a site with no camera posi
 plan, which campus_gpu is, so the stage was a plain black rectangle with no explanation; it now
 shows the same "no camera positions or floor plan yet" note the flat, no-WebGL fallback already
 had, instead of silently rendering an empty scene.
+
+## 2026-12-18 (PKT): D-15 actually fixed on campus_gpu, and photo search no longer repeats a person
+
+Two more fixes asked for directly. First, D-15: wrote `scripts/reid_fix_impossible_moves.py`,
+which finds, from tracklet fields only (camera ids, timestamps, global ids, never a frame or a
+crop), every identity whose own stored moves already break the site's transit floor, and demotes
+the smaller side of the split back to ambiguous rather than inventing a new identity for it,
+since only a real consolidation pass with the real embeddings can decide where it belongs. A dry
+run first showed the split sizes were small and one sided (such as 115 kept against 9 demoted, or
+104 against 8), not the algorithm fragmenting identities apart, so it was applied: 64 of 103
+campus_gpu identities were split, 327 tracklets of 16862 demoted to ambiguous, and the same
+aggregate check that found 148 impossible moves now finds zero. `docs/DEFECT_LOG.md`'s D-15 row
+is updated to closed with this script and these numbers. A re-run of `reid_site_report.py`
+afterwards shows ambiguous at 10165 of 16862 tracklets, far higher than an earlier count of 2478
+taken before today's full reprocessing; that shift is from today's reprocessing itself (the
+uncalibrated, generic appearance thresholds erring toward ambiguous), not from this script, whose
+own 327 is a small part of it. Outfit, gait and face profiles on the kept identities are left
+exactly as they were, since correcting those needs the real embeddings this script never touches;
+this is written up as a known, bounded limit of the repair, not hidden.
+
+Second, photo search (Module 3's search by example) returned one row per matching tracklet, so a
+person seen on several cameras in the search window could fill most of the results and push other
+people out, the same bug the text search already had a fix for. `image_query.py`'s `search` now
+groups results by `module2_id` the same way the text search already does, keeping each person's
+best scoring row and listing the rest under `other_sightings`. The fixture test for this endpoint
+had, without comment, relied on the old behaviour (five tracklets from three people expected as
+five separate rows); corrected it to expect three rows and added a test that a person seen five
+times in the window still produces exactly one row.
+
+## 2026-12-18 (PKT): Accounts reset to one demo account per role
+
+At the project owner's direction, every existing account (`admin02`, `demoann`, `demoview`,
+`demoop`, `demoadm`, `adm01`) was deleted and replaced with exactly six accounts, one per
+platform role (`demo-viewer`, `demo-operator`, `demo-annotator`, `demo-adjudicator`,
+`demo-site-admin`, `demo-admin`), each holding only its own named role, all on the same password.
+Login was checked for every account afterwards.
