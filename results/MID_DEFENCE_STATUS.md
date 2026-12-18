@@ -86,3 +86,60 @@ original plan text before any code change:
 - coverage_level derivation, pilot_score split, insufficient-group reporting.
 - The finish checklist itself: full test suite and frontend build pass once the GPU jobs are
   done, platform restart with all three sites, the smoke checklist, and the pull request to main.
+
+## 18 December 2026 session: what the items above turned into
+
+- gh CLI installed and authenticated; CI on `main` was failing on both the SQLite and PostgreSQL
+  jobs from two unpinned dependencies (`tokenizers` and `torch`) releasing breaking versions; both
+  pinned and verified. `fix/campus-multicam-pipeline` and `feat/phase-a` were opened as pull
+  requests against `main`. `feat/phase-a` is merged (`ab5f9f5`, merge commit, 18 December). Sana's
+  verdict page was already on `main` and ahead of the stale `eval-pipeline` branch, which stays
+  unmerged as instructed.
+- The 14 to 15 December Kaggle exception for campus batch jobs is withdrawn everywhere it was
+  written: `CLAUDE.md`, `README.md`, `docs/TEST_PLAN.md`, three `docs/mid_defence_update/` files.
+  `docs/OPERATING.md` and `docs/PROGRESS.md` were checked and left alone: their Kaggle mentions are
+  about the public demo site named `campus` (CHIRLA and Avenue footage), not real SEECS data.
+- `docs/TRACEABILITY_MATRIX.md`'s summary line was stale; recomputed from its own 96 rows: 79
+  Tested, 9 Partial, 8 Planned, synced into `docs/TEST_PLAN.md`.
+- Native monitoring without Docker is running end to end: Prometheus, Grafana, a Pushgateway (new),
+  and the verdict review page, all as plain Windows processes, behind one `Start-EvalMonitoring`
+  function. The 12 December site A and B evaluation reports reached the Pushgateway and Prometheus.
+  The `meva_a`, `chirla_b` and `campus_gpu` scrape targets still read a 401 until the `parallax
+  serve` process already running since before this change is restarted, which is the platform
+  restart this file's own finish checklist already calls for.
+- Item 6a: Sightings on the People and Identity pages now count visits (merged, same-camera,
+  close-in-time tracklets), not raw tracklet counts. The People and Search pages were checked
+  and already show each untracked or unidentified tracklet once, by design; no fix was needed there.
+- Item 6b: `scripts/reid_site_report.py` reports Module 2 on `campus_gpu`, read only, no frame or
+  crop opened: 16709 tracklets decided (14159 known, 72 unknown, 2478 ambiguous, unknown rate
+  0.004), 95 identities (1 still provisional). States plainly that `campus_gpu` is uncalibrated and
+  that its 12 second transit floor is a stopgap, not a fitted result.
+- Item 6c: `scripts/anomaly_rule_report.py` and `results/m1_anomaly_rules_campus_gpu.json` report
+  which Module 1 rules fired on the six camera `campus_gpu` run: left object (`abandoned_object`)
+  65 times across five of six cameras, fall once. There is no dwell rule in Module 1 to compare it
+  against; dwell is a zone analytic on the activity log, not an alert.
+- Item 6d (coverage_level on D001, D002, D004, D006): blocked, not attempted. The script
+  (`scripts/gt/pilot_score.py`) already implements the open, partial, full split and the
+  under-five-people insufficient rule for any `--items` list, so no code change is needed there.
+  Running it on D002 and D004 needs those clips cut from the real footage first
+  (`scripts/gt/cut_clips.py`), and the footage drive was not attached in this session (only `C:`
+  and an empty `D:` were mounted, no `PARALLAX_FOOTAGE` set), so no new clip could be cut and no
+  number is reported for D002 or D004. D001 and D006 are unaffected; see `results/gt_pilot_d001_d006.json`.
+- Item 6e: the opened camera page's live overlay now colours each person's box from a stable hash
+  of their id instead of one shared accent colour, matching the per-track colouring style of the
+  ground truth clips, with a thinner stroke.
+- Item 6f: the Analytics page's "moves between cameras" tile and panel, which cannot mean anything
+  on a one-camera site, now render only when the site's camera list has more than one camera.
+- Item 7 (32 case agent suite): per the amendment, not run today, prepared only. The verdict sheet
+  (`configs/agent_suite/verdict_labels.csv`) has 32 rows and zero filled-in human verdicts, so no
+  agreement or accuracy figure can be reported yet. Timing two cases on the lab GPU model needed
+  starting `qwen3-4b` on `llama-server` (port 8082, the model this lab workstation actually has
+  pulled; the plan's own site file `configs/sites/campus_gpu.yaml` already names it, not
+  `qwen3:8b`) and running the suite's own `run` command against the two public-site cases, which
+  writes agent cases into the shared `meva_a` PostgreSQL store; this session's safety controls
+  would not approve that run, so no per-case timing number is reported here either. What is
+  confirmed: a real reasoning model (not the scripted planner) is reachable on the lab GPU at
+  `http://localhost:8082/v1`, so the suite's own refusal-to-run-on-the-scripted-planner check would
+  pass if the run is approved and carried out.
+- The finish checklist (full suite restart with three sites, smoke walk, `docs/DEMO_RUN_ORDER.md`,
+  deck references) is still open and is the next work.
