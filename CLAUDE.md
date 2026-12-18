@@ -16,10 +16,10 @@ stand-ins, and what to build next.
    3D site views, prototypes, the frontend, artifacts and shareable pages (team decision,
    8 December 2026). Apart from that, no footage, frame, crop or text derived from campus
    footage goes to an external model, training service or general API.
-   Campus data trains on the lab workstation, and batch jobs on campus footage may also run on Kaggle in
-   private datasets that are deleted after use (team decision of 14 December 2026, agreed by Dr. Fraz on
-   15 December 2026). Hugging Face stays public data only. The live platform and the agent still refuse
-   every model host outside the lab network on a campus site; a Kaggle batch job is a separate run.
+   Campus data (SEECS) is processed and trained only on this lab GPU, never on Kaggle or Hugging Face.
+   Kaggle and Hugging Face are for public data only (decision of 18 December 2026, which replaces the
+   14 and 15 December 2026 decision that had allowed campus batch jobs on Kaggle). The live platform
+   and the agent still refuse every model host outside the lab network on a campus site.
    A site file declares `data_class: campus` or `public`; the default is `campus`, and on a campus site the agent refuses every model host outside the lab
    network (`parallax.orchestrator.llm.check_egress`). Alert push through Firebase is allowed on a
    campus site only as a content-free notification: a fixed message and the alert id (team decision,
@@ -224,10 +224,15 @@ acceptance test, one commit per task). The items below are the model and data wo
 
 ## Decisions of 15 December 2026
 
-- Kaggle for campus batch jobs (perception caches, V-JEPA features, training) is approved by the supervisor; see rule 3.
 - Ethics: the approval covers faces, the face channel of Module 2, photo search and annotation of campus footage. Identities stay pseudonymous in the platform.
 - Licences: the project is not being promoted to a product for now, so research-licensed components may be used; the product and research tags stay in place for later.
 - Second institution: not deferred. It is the generalisation test set. After the mid defense its footage is labelled with the semi-automatic and automatic annotation pipeline and the system, built and tested on SEECS ground truth, is evaluated on it.
 - Ground truth release v1 is frozen in January 2027. Global identity linking starts now, on the clips already annotated (D001, D006).
 - The mid defense (18 December 2026) is the FYP-I demonstration.
 - Module 2 (16 December 2026): the CHIRLA-tuned appearance bundle (2026.11.10-181557) stays in production for the demo. Module 2 results report two rows side by side: the surveillance-tuned model and the clothing-change model (2026.10.07-061608, Celeb-reID Rank-1 0.66, mAP 0.28), so the Celeb-reID gate failure is shown as a trade-off, not hidden.
+
+## Decisions of 18 December 2026
+
+- The 14 and 15 December decision that let campus batch jobs run on Kaggle is withdrawn. Campus data
+  (SEECS) is processed and trained only on the lab GPU workstation from now on; Kaggle and Hugging Face
+  stay public data only. Rule 3 above reflects this.

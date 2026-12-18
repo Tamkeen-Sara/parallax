@@ -65,13 +65,6 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:9090:9090"]
     profiles: [monitoring]
-  # Holds the last pushed evaluation run per site (job parallax_eval), since an evaluation run
-  # is not a running server that Prometheus can scrape. `parallax eval run --pushgateway
-  # http://localhost:9091` pushes here after a run; Prometheus then scrapes it like any target.
-  pushgateway:
-    image: prom/pushgateway:v1.9.0
-    ports: ["127.0.0.1:9091:9091"]
-    profiles: [monitoring]
   grafana:
     image: grafana/grafana-oss:11.2.0
     depends_on: [prometheus]
@@ -87,6 +80,10 @@ services:
       - grafana:/var/lib/grafana
     ports: ["127.0.0.1:3001:3000"]
     profiles: [monitoring]
+  # Holds the last pushed evaluation run per site (job parallax_eval), since an evaluation run
+  # is not a running server that Prometheus can scrape. `parallax eval run --pushgateway
+  # http://localhost:9091` pushes here after a run; Prometheus then scrapes it like any target.
+  # --persistence.file keeps pushed metrics across a restart of the container.
   pushgateway:
     image: prom/pushgateway:v1.9.0
     command: ["--persistence.file=/data/metrics.db"]
@@ -105,7 +102,7 @@ services:
       - ./runs/eval:/app/runs/eval
     depends_on: [pushgateway]
     ports: ["127.0.0.1:9092:9092"]
-    profiles: [monitoring]  
+    profiles: [monitoring]
 volumes:
   pgdata:
   ollama:

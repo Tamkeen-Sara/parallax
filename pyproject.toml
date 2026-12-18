@@ -35,12 +35,14 @@ dependencies = [
 [project.optional-dependencies]
 # Live system and API.
 # tokenizers reads the search bundle's tokenizer.json.
-serve = ["fastapi>=0.110", "python-multipart>=0.0.9", "uvicorn[standard]>=0.29", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "tokenizers>=0.15"]
+# tokenizers 1.0 dropped the Tokenizer.no_padding/enable_padding methods the search module calls.
+serve = ["fastapi>=0.110", "python-multipart>=0.0.9", "uvicorn[standard]>=0.29", "supervision>=0.20,<0.31", "onnxruntime>=1.17", "tokenizers>=0.15,<1.0"]
 # Real perception models. Install on the GPU workstation, not needed for the synthetic demo.
 perception = ["rfdetr>=1.2", "rtmlib>=0.0.13", "onnxruntime-gpu>=1.17"]
 # Training inside Kaggle or on the workstation.
 # onnxruntime is needed by training too: the export step checks the ONNX model against torch with it.
-train = ["torch>=2.2", "torchvision>=0.17", "open_clip_torch>=2.24", "onnx>=1.15", "onnxruntime>=1.17", "scikit-learn>=1.4"]
+# torch 2.16 dropped working torch.jit.script/load, which the torchscript-to-onnx wrap step needs.
+train = ["torch>=2.2,<2.16", "torchvision>=0.17", "open_clip_torch>=2.24", "onnx>=1.15", "onnxruntime>=1.17", "scikit-learn>=1.4"]
 # Data pipeline extras.
 data = ["kaggle>=1.6", "huggingface_hub>=0.23"]
 # PostgreSQL with pgvector instead of the default SQLite store (store.url: postgresql://...).

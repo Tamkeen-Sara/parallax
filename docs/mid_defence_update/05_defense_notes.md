@@ -101,7 +101,7 @@ defence.
 
 The extraction script (`scripts/jepa/vjepa_campus.py`) is written and already picks the correct
 6,054 clips from the real campus inventory; it is unit-tested, not yet run. Once it runs on the lab
-GPU (or as a private Kaggle campus batch job, the route approved 14 to 15 December), the intended
+GPU workstation, which is where every campus batch job runs, the intended
 output is a per-camera normality score from frozen V-JEPA 2 features, with the held-out room (CR5)
 used the same way it is used everywhere else in this project: never tuned on, only checked against,
 to show whether a normality signal trained on four rooms generalises to a fifth it has never seen.

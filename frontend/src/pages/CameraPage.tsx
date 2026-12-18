@@ -239,7 +239,7 @@ export default function CameraPage() {
         sub={
           <>
             One camera: its live feed, the events it raised and how the pipeline is keeping up with it.{" "}
-            <Link to="/monitor/live">Live wall</Link> <span aria-hidden="true">|</span> <Link to={`/monitor/site?camera=${encodeURIComponent(id)}`}>Show on the site in 3D</Link>
+            <Link to="/monitor/live">Live wall</Link>
           </>
         }
       />
