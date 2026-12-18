@@ -19,8 +19,7 @@ export default function IdentityPage() {
         title="Identity"
         sub={
           <>
-            <Link to="/investigate/people">All people</Link> <span aria-hidden="true">|</span>{" "}
-            <Link to={`/investigate/people/${encodeURIComponent(gid)}/replay`}>Replay this path on the site</Link>
+            <Link to="/investigate/people">All people</Link>
             {canAct ? (
               <>
                 {" "}

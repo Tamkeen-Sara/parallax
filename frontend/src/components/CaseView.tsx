@@ -269,8 +269,8 @@ export function CaseView({ data, log }: { data: Case; log?: LogRecord[] }) {
                           {c.evidence_refs.length > 4 ? <span className="muted small">+{c.evidence_refs.length - 4}</span> : null}
                         </div>
                         {trajectoryOf(c) ? (
-                          <Link className="btn btn-small" to={`/investigate/people/${encodeURIComponent(trajectoryOf(c) as string)}/replay`} onClick={(e) => e.stopPropagation()}>
-                            Replay the path of {trajectoryOf(c)}
+                          <Link className="btn btn-small" to={`/investigate/people/${encodeURIComponent(trajectoryOf(c) as string)}`} onClick={(e) => e.stopPropagation()}>
+                            View the path of {trajectoryOf(c)}
                           </Link>
                         ) : clipRef(c.evidence_refs) ? (
                           <span onClick={(e) => e.stopPropagation()}>

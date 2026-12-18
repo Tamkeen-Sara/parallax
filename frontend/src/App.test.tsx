@@ -593,20 +593,6 @@ describe("roles", () => {
     expect(screen.queryByLabelText("Identity")).toBeNull();
   });
 
-  it("replays an identity's path from above without WebGL, and jumps to a sighting", async () => {
-    serve({ pseudonym: "op01", roles: ["operator"] });
-    at("/investigate/people/P1/replay");
-    await waitFor(() => expect(document.querySelector(".replay-flat")).toBeTruthy());
-    expect(document.querySelector(".replay-flat-all")?.getAttribute("points")).toBe("0,0 0,-10");
-    expect(screen.getByText(/placed on the ground from its camera model/)).toBeTruthy();
-    expect(screen.getByText(/1 of 2 sightings are on cameras without a camera model/)).toBeTruthy();
-    // Jumping to the second sighting, which has no camera model and so no position, plays its
-    // own clip instead of trying to place a marker nowhere.
-    fireEvent.click(screen.getByRole("button", { name: "Bus stop" }));
-    await waitFor(() => expect(screen.getByText(/which has no camera model, so the camera is lit/)).toBeTruthy());
-    expect(document.querySelector(".replay-clip-stage")?.getAttribute("src")).toContain("tracklet_id=t2");
-  });
-
   it("says so when the site has no camera with the id", async () => {
     serve({ pseudonym: "op01", roles: ["operator"] });
     at("/monitor/cameras/NOPE");

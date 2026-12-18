@@ -1149,3 +1149,13 @@ instead of a whole-site one. Separately, clicking "Watch clip" in the sightings 
 floating lightbox over the stage, including over a stage that was itself already playing a clip;
 it now plays inside the stage in the same place, with a "Back to the trajectory" button, and
 playing, scrubbing or jumping to a sighting from the list returns to the trajectory automatically.
+
+## 2026-12-18 (PKT): Hid the replay page for the demo
+
+The replay page's own entry points, a link on the identity page and a route, stayed exposed even
+though the page underneath was still rough for a live demo. The link on the identity page and the
+route to the page are removed, and the one place elsewhere that pointed at it (a case's linked
+trajectory) now points at the plain identity page instead. The page's own code is untouched, so
+bringing it back later is one line in the route table and one on the identity page, not a rewrite.
+The one test that exercised the page is removed along with it, the same way the earlier 3D site
+map deferral was handled.

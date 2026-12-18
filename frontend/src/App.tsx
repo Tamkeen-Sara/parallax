@@ -16,7 +16,6 @@ import AnalyticsPage from "./pages/AnalyticsPage";
 import ClassesPage from "./pages/ClassesPage";
 import LabelQualityPage from "./pages/LabelQualityPage";
 import LabelReleasesPage from "./pages/LabelReleasesPage";
-import ReplayPage from "./pages/ReplayPage";
 import CasesPage from "./pages/Cases";
 import CasePage from "./pages/CasePage";
 import EventPage from "./pages/EventPage";
@@ -95,7 +94,6 @@ export default function App() {
             <Route path="/investigate/events/:id" element={operator(<EventPage />)} />
             <Route path="/investigate/people" element={operator(<PeoplePage />)} />
             <Route path="/investigate/people/:gid" element={operator(<IdentityPage />)} />
-            <Route path="/investigate/people/:gid/replay" element={operator(<ReplayPage />)} />
             <Route path="/investigate/search" element={operator(<SearchPage />)} />
             <Route path="/investigate/photo-search" element={actor(<PhotoSearchPage />)} />
             <Route path="/investigate/watchlist" element={actor(<WatchlistPage />)} />
