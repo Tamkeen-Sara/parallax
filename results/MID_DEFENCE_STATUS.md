@@ -141,5 +141,18 @@ original plan text before any code change:
   confirmed: a real reasoning model (not the scripted planner) is reachable on the lab GPU at
   `http://localhost:8082/v1`, so the suite's own refusal-to-run-on-the-scripted-planner check would
   pass if the run is approved and carried out.
-- The finish checklist (full suite restart with three sites, smoke walk, `docs/DEMO_RUN_ORDER.md`,
-  deck references) is still open and is the next work.
+- Finish checklist: both pull requests are merged into `main` (merge commits, `ab5f9f5` then
+  `8bc8dd6`). On `main`: `python -m pytest tests/ -k "not training and not kaggle and not gpu"`
+  gives 768 passed, 3 skipped, 0 failed; the frontend installs and builds clean. The platform was
+  restarted with all three sites (`parallax serve --site campus_gpu --site meva_a --site chirla
+  --speed 4`, the lab GPU `qwen3-4b` model, PostgreSQL); `/api/health?site=<id>` for all three
+  reports `standins: []` and a real `openai_compatible` agent client, not the scripted planner.
+  The Prometheus targets `campus_gpu`, `meva_a`, `chirla_b` and `parallax_eval` all read `up`
+  (the 401 was exactly the stale process the restart was meant to fix). Grafana and the
+  Pushgateway are healthy. What this checked without signing in: the platform starts, serves all
+  three sites, exposes metrics, and the monitoring stack reads them. What it did not check: the
+  authenticated pages themselves (live wall, cases, replay, search, activity, insights, attire,
+  evaluation) in a real browser. Doing that needs the project owner's own account; creating or
+  resetting one without being asked, or approving a self-service signup, so this session could
+  sign in itself, is not this session's call to make, so that walk is left for the owner to do
+  before the defence, following `docs/DEMO_RUN_ORDER.md`.
