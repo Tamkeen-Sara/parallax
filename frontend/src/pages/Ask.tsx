@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Case } from "../api";
 import { CaseView } from "../components/CaseView";
-import { useSite } from "../cameras";
 import { ErrorNote, Loading, PageHeader } from "../components/ui";
 import { fmtTime } from "../util";
 
@@ -22,17 +21,10 @@ interface Asked {
 }
 
 export default function AskPage() {
-  const { cameras } = useSite();
   const [question, setQuestion] = useState("");
   const [history, setHistory] = useState<Asked[]>([]);
   const [pending, setPending] = useState(false);
-
-  // One example built from this site's own cameras, so it never names a room the site has none of.
-  const examples = useMemo(() => {
-    const corridor = (cameras.data ?? []).find((c) => /corridor|stair|gate|entrance/i.test(c.location || c.name));
-    const siteExample = corridor ? `Was anyone on ${corridor.name} after 18:00?` : null;
-    return siteExample ? [...GENERIC_EXAMPLES, siteExample] : GENERIC_EXAMPLES;
-  }, [cameras.data]);
+  const examples = GENERIC_EXAMPLES;
 
   const ask = async (q: string) => {
     const text = q.trim();
