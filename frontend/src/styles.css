@@ -2847,6 +2847,16 @@ a.gid:hover {
   background: var(--media-ground);
 }
 
+/* The replay stage's own clip, filling the same area the 3D scene or flat plan would. */
+.replay-clip-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--media-ground);
+}
+
 .lightbox figure .loading,
 .lightbox figure .error-note {
   min-width: min(520px, 80vw);

@@ -1127,3 +1127,13 @@ At the project owner's direction, every existing account (`admin02`, `demoann`, 
 platform role (`demo-viewer`, `demo-operator`, `demo-annotator`, `demo-adjudicator`,
 `demo-site-admin`, `demo-admin`), each holding only its own named role, all on the same password.
 Login was checked for every account afterwards.
+
+## 2026-12-18 (PKT): Replay plays the real clip when there is no 3D model
+
+The replay page's flat, no-WebGL fallback already explained that a site with no camera positions
+and no floor plan has nothing to draw from above; the 3D stage now shown for the same case (added
+earlier today) only repeated that same explanation while the playhead was between cameras, and
+otherwise left a plain still frame with nothing happening. It now plays the real clip of whichever
+sighting the playhead is currently on, muted and looped since the footage-time slider can move
+faster or slower than the clip's own length, falling back to the same explanatory note only for
+the moments the identity is between cameras.

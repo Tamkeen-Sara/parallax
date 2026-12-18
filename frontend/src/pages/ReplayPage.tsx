@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type IdentityPath, type SiteLayout } from "../api";
+import { api, clipUrl, type IdentityPath, type SiteLayout } from "../api";
 import { useSite } from "../cameras";
 import { ClipButton, ClipPlayer, Empty, ErrorNote, Loading, PageHeader } from "../components/ui";
 import { buildReplay } from "../replay";
@@ -46,6 +46,13 @@ function FlatTrail({ layout, trail, active }: { layout: SiteLayout; trail: Trail
       {trail.marker ? <circle cx={trail.marker[0]} cy={trail.marker[1]} r={2} className="replay-flat-marker" /> : null}
     </svg>
   );
+}
+
+/** With no camera position to place a marker at, play the real clip of whichever sighting the
+ * playhead is on, instead of leaving the stage with nothing to look at. Muted and looped since the
+ * footage-time slider can move faster or slower than the clip's own length. */
+function ClipStage({ trackletId }: { trackletId: string }) {
+  return <video key={trackletId} className="replay-clip-stage" src={clipUrl({ tracklet_id: trackletId })} autoPlay muted loop playsInline />;
 }
 
 export default function ReplayPage() {
@@ -118,7 +125,11 @@ export default function ReplayPage() {
         <div className="site3d-grid">
           <section className="site3d-stage" aria-label="Replay on the site in 3D">
             {layout.data.cameras.length === 0 && !layout.data.plan ? (
-              <FlatTrail layout={layout.data} trail={trail} active={active} />
+              now?.segment && !now.marker ? (
+                <ClipStage trackletId={now.segment.tracklet_id} />
+              ) : (
+                <FlatTrail layout={layout.data} trail={trail} active={active} />
+              )
             ) : (
               <SiteScene layout={layout.data} tracks={{}} alerts={[]} focus={null} onPick={() => undefined} trail={trail} active={active} fallback={<FlatTrail layout={layout.data} trail={trail} active={active} />} />
             )}
