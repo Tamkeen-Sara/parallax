@@ -31,7 +31,6 @@ import ProfilePage from "./pages/Profile";
 import OverviewPage from "./pages/admin/Overview";
 import UsersPage from "./pages/admin/Users";
 import RegistryPage from "./pages/admin/Registry";
-import EvalPage from "./pages/admin/Eval";
 import TrainingPage from "./pages/admin/Training";
 import SystemPage from "./pages/admin/System";
 import ConcealingPage from "./pages/admin/Concealing";
@@ -113,8 +112,6 @@ export default function App() {
             <Route path="/admin/users" element={accounts(<UsersPage />)} />
             <Route path="/admin/models" element={admin(<RegistryPage />)} />
             <Route path="/admin/training" element={admin(<TrainingPage />)} />
-            <Route path="/admin/evaluation" element={admin(<EvalPage />)} />
-            <Route path="/admin/evaluation/:runId" element={admin(<EvalPage />)} />
             <Route path="/admin/technical/pipeline" element={admin(<PipelinePage />)} />
             <Route path="/admin/system" element={admin(<SystemPage />)} />
             <Route path="/admin/rules" element={admin(<AlertRulesPage />)} />

@@ -1174,3 +1174,9 @@ these events by comparing each one's window against its own camera's real record
 with the same tolerance the clip player itself uses, and drops them along with the 230 alerts
 that named them; a dry run and the applied run agreed exactly, and the same check afterward
 found zero left. The held-out sites (meva_a, chirla) were checked the same way and had none.
+
+## 2026-12-18 (PKT): Hid the admin Evaluation tab for the demo
+
+Removed the "Evaluation" entry from the admin rail, its route and the old `/admin/eval`
+redirect that pointed at it, the same way the replay page was hidden earlier today: the page's
+own code is untouched, so it is one nav entry and one route away from coming back.
