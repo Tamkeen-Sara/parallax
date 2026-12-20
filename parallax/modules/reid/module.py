@@ -190,8 +190,25 @@ class ReIDModule(Module):
             if cam is not None and end is not None:
                 self._stored_until[cam] = max(self._stored_until.get(cam, float("-inf")), float(end))
         self.gallery.restore(state, identities, store.query("companion_edge", limit=1_000_000), used)
+        self._restore_intervals(tracklets)
         self._restore_seen(tracklets)
         return len(self.gallery.ids)
+
+    def _restore_intervals(self, tracklets: list[dict[str, Any]]) -> None:
+        """Replace each restored identity's interval list with the full one from its own
+        tracklets (D-15). ``Identity.to_doc`` keeps only the most recent 200 intervals, to bound
+        the document's size; ``Gallery.feasible`` needs every sighting to catch a transit
+        infeasible match, so an identity with more sightings than that loses protection for its
+        older ones on every restart. A long processing run restarted several times let exactly
+        this happen: a later sighting was accepted against a transit-infeasible earlier one that
+        had already rolled off the stored, truncated list."""
+        by_gid: dict[str, list[tuple[float, float, str]]] = {}
+        for d in tracklets:
+            gid = d.get("global_id")
+            if gid and d.get("verdict") in ("known", "unknown") and gid in self.gallery.ids:
+                by_gid.setdefault(gid, []).append((float(d["start_ts"]), float(d["end_ts"]), d["camera_id"]))
+        for gid, intervals in by_gid.items():
+            self.gallery.ids[gid].intervals = sorted(intervals, key=lambda iv: iv[0])
 
     def _restore_seen(self, tracklets: list[dict[str, Any]]) -> None:
         """Rebuild the consolidation pool from the stored tracklets and their saved embeddings (the

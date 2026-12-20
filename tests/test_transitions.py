@@ -89,3 +89,40 @@ def test_the_cli_learns_from_a_store_and_module_two_logs_the_floors(tmp_path):
     assert m.gallery.transit is not None and m.gallery.transit.floors == {("A", "B"): pytest.approx(30.2)}
     logged = [r for r in m.ctx.log.records(kind="reid_transit_prior")]
     assert logged and logged[-1]["payload"]["pairs"] == 1 and len(logged[-1]["payload"]["sha1"]) == 16
+
+
+def test_a_restart_restores_the_full_interval_history_not_just_the_last_200(tmp_path):
+    """D-15: ``Identity.to_doc`` keeps only the most recent 200 intervals, to bound the stored
+    document's size. The feasibility gate needs every sighting, so a restart that trusted only
+    the document's list would stop protecting an identity's older sightings once it passed 200.
+    """
+    s = Settings(site="t", data_class="public", strict_models=False,
+                 spatial={"transitions_file": str(tmp_path / "tr.json"), "transition_slack_s": 2.0},
+                 store={"url": f"sqlite:///{tmp_path}/p.db", "evidence_dir": str(tmp_path / "e"),
+                        "eventlog_path": str(tmp_path / "l.jsonl"), "artifacts_dir": str(tmp_path / "a")})
+    tr.save(tr.learn(TRACKS, min_moves=3), tmp_path / "tr.json")
+    ctx = Context.from_settings(s)
+
+    # An early sighting on camera B, then 250 later ones on camera A, for the same identity.
+    # ``Identity.to_doc``'s own [-200:] cap would drop this early one from the stored document.
+    early = _t("old-b", "P9", "B", 0.0, 5.0)
+    later = [_t(f"a{i}", "P9", "A", 1000.0 + i * 10, 1005.0 + i * 10) for i in range(250)]
+    all_tracklets = [early] + later
+    for t in all_tracklets:
+        ctx.store.put("tracklet", t["tracklet_id"], t, camera_id=t["camera_id"], ts=t["start_ts"], global_id=t["global_id"], status=t["verdict"])
+    capped = [(t["start_ts"], t["end_ts"], t["camera_id"]) for t in all_tracklets[-200:]]
+    ctx.store.put("identity", "P9", {"global_id": "P9", "provisional": False, "created_ts": 0.0, "outfit_vectors": [], "outfit_meta": [], "intervals": capped}, global_id="P9", status="confirmed")
+
+    from parallax.modules.reid.module import ReIDModule
+
+    m = ReIDModule()
+    m.load(ctx)
+    ident = m.gallery.ids["P9"]
+    assert len(ident.intervals) == 251, "the restored identity must carry every tracklet, not only the document's capped 200"
+    assert (0.0, 5.0, "B") in ident.intervals
+    # A new sighting on B straight after the identity's existing B interval is a same-camera
+    # continuation: no transit check applies, so this only exercises that the interval is there.
+    m.gallery.transit = tr.TransitPrior({("A", "B"): 30.0, ("B", "A"): 30.0}, slack_s=2.0)
+    # A sighting on A that starts 3 s after the identity left B at ts 5.0 is far too fast for a
+    # real walk between rooms; feasible() must reject it, which needs the early B interval.
+    assert not m.gallery.feasible(ident, "A", 8.0, 9.0)
