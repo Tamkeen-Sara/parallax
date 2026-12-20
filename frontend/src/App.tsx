@@ -23,6 +23,7 @@ import AskPage from "./pages/Ask";
 import SearchPage, { PhotoSearchPage } from "./pages/Search";
 import PeoplePage from "./pages/People";
 import IdentityPage from "./pages/Identity";
+import ReplayPage from "./pages/ReplayPage";
 import ActivityPage from "./pages/Activity";
 import LabelLanding from "./pages/Work";
 import ReviewPage from "./pages/Review";
@@ -93,6 +94,7 @@ export default function App() {
             <Route path="/investigate/events/:id" element={operator(<EventPage />)} />
             <Route path="/investigate/people" element={operator(<PeoplePage />)} />
             <Route path="/investigate/people/:gid" element={operator(<IdentityPage />)} />
+            <Route path="/investigate/people/:gid/replay" element={operator(<ReplayPage />)} />
             <Route path="/investigate/search" element={operator(<SearchPage />)} />
             <Route path="/investigate/photo-search" element={actor(<PhotoSearchPage />)} />
             <Route path="/investigate/watchlist" element={actor(<WatchlistPage />)} />

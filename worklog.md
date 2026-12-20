@@ -1180,3 +1180,21 @@ found zero left. The held-out sites (meva_a, chirla) were checked the same way a
 Removed the "Evaluation" entry from the admin rail, its route and the old `/admin/eval`
 redirect that pointed at it, the same way the replay page was hidden earlier today: the page's
 own code is untouched, so it is one nav entry and one route away from coming back.
+
+## 2026-12-21 (PKT): Restored the replay page, and found and fixed why D-15 kept coming back
+
+The mid defence is postponed, which gives room to properly fix the pages deferred for it instead
+of just hiding them. Restored "Replay this path on the site" (its link on the identity page, its
+route and the case page's link into it, all reversing the 18 December hide). Before calling it
+fixed, re-ran the same aggregate check that found D-15 (impossible cross-room trajectories) in
+the first place, since that is exactly what this page shows, and it had come back worse than
+before: 79 identities and 1142 tracklets now, against 64 and 327 on 18 December. The earlier fix
+had only cleared the data of the day; the actual cause was that an identity's document keeps only
+its most recent 200 sightings, to bound its size, and every restart of the live pipeline rebuilt
+the trajectory feasibility check from that capped document, so an identity with more sightings
+than that silently lost protection for its older ones. Fixed in the re-identification module,
+which now rebuilds an identity's full sighting history from its own stored tracklets on every
+restart instead of from the capped document, with a test that fails without the fix. The stopgap
+script was re-run to clear what had already gone wrong; the next restart should not reopen it.
+The admin "Site in 3D" page stays hidden: it needs real camera positions and a measured floor
+plan for SEECS, which do not exist yet, and nothing about its own code is broken.
