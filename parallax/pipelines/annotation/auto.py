@@ -665,9 +665,14 @@ def run_auto(opts: AutoOptions) -> dict[str, Any]:
             for name in opts.vlm_tasks or VLM_TASKS:
                 spec = _vlm_spec(_spec(opts, name), opts.vlm_model)
                 res = run_task(ctx, spec, tracklets, {"proposer": backend}, thumb_images(ctx))
-                labels[spec.label_type] += _engine_labels(ctx, spec, res["item_ids"])
+                new_labels = _engine_labels(ctx, spec, res["item_ids"])
+                labels[spec.label_type] += new_labels
                 specs_run.append(spec)
                 info[name] = res["counts"]
+                if name == "attribute_coverage_level":
+                    from parallax.pipelines.evaluation.attire import ingest_attribute_proposals
+
+                    info["attire_tags"] = ingest_attribute_proposals(ctx, new_labels)
         else:
             for name in VLM_TASKS:
                 st.skip(name, "no vision language model server was given (--vlm-base-url); these specs need Qwen3-VL on the lab network, "
@@ -686,6 +691,10 @@ def run_auto(opts: AutoOptions) -> dict[str, Any]:
             info["note"] = str(e)
 
     human = collect_human_labels(ctx, specs_run)
+    if human.get("attributes"):
+        from parallax.pipelines.evaluation.attire import ingest_attribute_labels
+
+        ingest_attribute_labels(ctx, human["attributes"])
     return _finish(ctx, opts, st, labels, human, withheld, er, cap, queue, started)
 
 

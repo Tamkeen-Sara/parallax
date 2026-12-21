@@ -65,14 +65,41 @@ def set_tag(ctx: Any, tracklet_id: str, coverage_level: Optional[str], source: s
 
 
 def ingest_attribute_labels(ctx: Any, records: list[dict[str, Any]]) -> int:
-    """Turn label records of type ``attributes`` that carry a ``coverage_level`` into annotator tags."""
+    """Turn human-reviewed label records of type ``attributes`` that carry a ``coverage_level`` into annotator tags.
+
+    Only for records a person decided (``produced_by.kind == "human"``); a model's own proposal goes
+    through ``ingest_attribute_proposals`` instead, so it is never mistaken for a gold label.
+    """
     n = 0
     for rec in records:
         tid = (rec.get("source") or {}).get("tracklet_id")
         level = (rec.get("attributes") or {}).get("coverage_level")
-        if rec.get("type") == "attributes" and tid and level:
-            set_tag(ctx, tid, level, "annotator", producer=(rec.get("produced_by") or {}).get("kind"))
+        if rec.get("type") == "attributes" and tid and level and (rec.get("produced_by") or {}).get("kind") == "human":
+            set_tag(ctx, tid, level, "annotator", producer="human")
             n += 1
+    return n
+
+
+def ingest_attribute_proposals(ctx: Any, records: list[dict[str, Any]]) -> int:
+    """Turn the local vision model's own ``coverage_level`` proposals into proposal tags.
+
+    ``records`` are the engine's label records for an auto-annotation run (never a human review), so
+    every one becomes a tag with source ``proposal``, its confidence read off the matching stored
+    ``proposal`` document (the label record itself carries no confidence).
+    """
+    from parallax.pipelines.annotation.engine import item_id
+
+    n = 0
+    for rec in records:
+        tid = (rec.get("source") or {}).get("tracklet_id")
+        level = (rec.get("attributes") or {}).get("coverage_level")
+        if rec.get("type") != "attributes" or not tid or not level:
+            continue
+        task, record_id = rec.get("task"), rec.get("event_record_id")
+        p = ctx.store.get("proposal", f"p-{item_id(task, record_id)}") if task and record_id else None
+        conf = float(p["confidence"]) if p else 0.5
+        set_tag(ctx, tid, level, "proposal", confidence=conf, producer=(rec.get("produced_by") or {}).get("name") or "vision-model")
+        n += 1
     return n
 
 

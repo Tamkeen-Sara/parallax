@@ -1349,3 +1349,18 @@ burying that in a sentence, and the module sections on Training and Results now 
 colour tag so Module 1, 2, 3 and the agent are easy to tell apart at a glance. This extended the
 app's existing panel, table and badge styles rather than introducing a new look, and changed no
 data fetching or API contract.
+
+## 2026-12-22 (PKT): Found why the attire analysis page was empty, and fixed the real gap
+
+The admin page for clothing coverage showed "no labels yet" even though its periodic report job
+was running correctly: 155 real reports already existed for the campus site. Checked, and
+ruled out, that per tracklet clothing attributes (hat, bag, sleeve length, and so on) were
+missing; almost all of them were already stored. The actual gap was that the function which is
+supposed to turn a clothing coverage label into the tag the report reads from had never been
+called anywhere in the pipeline, for any site, human reviewed or model proposed. Wired it in at
+both places labels are finished (the auto-annotation run and human review), and split it into
+two paths so a model's own guess is correctly recorded as a provisional proposal rather than
+being mistaken for a confirmed human label. For the campus site itself there is still nothing to
+show, because the one attempt at this particular label ran on the CPU before the lab GPU was
+available and was skipped partway through; that part is unchanged tonight and needs a real run
+once the GPU is free.
