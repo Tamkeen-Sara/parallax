@@ -81,9 +81,9 @@ describe("search for a viewer", () => {
 });
 
 describe("search by photo", () => {
-  it("says faces are hidden and the search is logged, and blocks a search without reason or window", async () => {
+  it("says faces are used by default and the search is logged, and blocks a search without reason or window", async () => {
     await open();
-    expect(screen.getByRole("note").textContent).toMatch(/Faces are hidden/);
+    expect(screen.getByRole("note").textContent).toMatch(/Faces are used/);
     expect(screen.getByRole("note").textContent).toMatch(/audit log/);
     const submit = screen.getByRole("button", { name: "Search by photo" }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);

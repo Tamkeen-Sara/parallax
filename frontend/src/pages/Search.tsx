@@ -34,7 +34,7 @@ export default function SearchPage() {
 export function PhotoSearchPage() {
   return (
     <div className="page">
-      <PageHeader title="Photo search" sub="Find tracklets that look like a person in a photo. Faces are hidden and the search is logged." />
+      <PageHeader title="Photo search" sub="Find tracklets that look like a person in a photo. The search is logged, and you can choose to hide the face." />
       <PhotoSearch />
     </div>
   );
