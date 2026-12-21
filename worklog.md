@@ -1288,16 +1288,18 @@ genuinely separate people it had been wrongly merged into, keeping each split in
 any such conflict and grouping only tracklets that do not conflict and look like the same person.
 Confirmed zero such conflicts remain afterward, across all of the real data. Recorded as D-27.
 
-## 2026-12-21 (PKT): Extended four classroom cameras' and the corridor camera's local footage past the first hour
+## 2026-12-21 (PKT): Extended the five classroom cameras' and the corridor camera's local footage past the first hour
 
 The checked-in demo clips only covered the first hour of what the real live run actually
 processed for each camera, so just over half of all real sightings had no local recording to
 play back, which is the main reason replay sometimes showed a broken clip. Found the exact
-source files on the read-only share for CR1 through CR5, cut and joined the needed extra
-minutes with the same footage guard every other script that touches the share uses, and
-confirmed the share was unchanged by the run. Also made the replay page's clip player show a
-plain message instead of a blank broken video whenever a sighting genuinely has no recording to
-play, since a gap in the footage is not the same thing as a software error.
+source files on the read-only share for CR1 through CR5 and the ground-floor corridor camera,
+cut and joined the needed extra minutes with the same footage guard every other script that
+touches the share uses, and confirmed the share was unchanged by the run. Every camera in this
+site now covers 09:30 to 11:31, the full window the real run actually processed. Also made the
+replay page's clip player show a plain message instead of a blank broken video whenever a
+sighting genuinely has no recording to play, since a gap in the footage is not the same thing as
+a software error.
 
 ## 2026-12-21 (PKT): Ran a quality check over the campus footage share and picked a clean week for V-JEPA
 
