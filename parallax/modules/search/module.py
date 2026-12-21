@@ -28,6 +28,12 @@ from parallax.core.sitetime import local
 from parallax.modules.base import Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import HistogramEmbedder
 from parallax.modules.search.attributes import OnnxAttributes, attribute_filter, parse_attributes
+
+# A word for a person's sex matches here (team decision, 21 December 2026), but its threshold is
+# the untuned PA-100K default (CLAUDE.md, decisions of 21 December 2026), not one checked on a
+# labelled split the way an attire threshold is, so it never gates a tracklet out or in on its
+# own; it only nudges the score, the same way a named colour does.
+SEX_ATTRIBUTES = ("Female", "Male")
 from parallax.modules.search.image_query import ImageSearcher, ImageSearchError
 
 # Reference colours in HSV-friendly BGR, named the way operators describe clothing.
@@ -215,15 +221,24 @@ class SearchModule(Module):
             docs = [d for d in docs if local(d["start_ts"]).hour >= parsed["after_hour"]]
         if parsed["before_hour"] is not None:
             docs = [d for d in docs if local(d["start_ts"]).hour < parsed["before_hour"]]
+        gate_attrs = [a for a in wanted if a not in SEX_ATTRIBUTES]
+        sex_attrs = [a for a in wanted if a in SEX_ATTRIBUTES]
         attr_match: dict[str, tuple[float, list[str]]] = {}
-        if wanted:
+        if gate_attrs:
             kept = []
             for d in docs:
-                ok, p, words = attribute_filter(d, wanted, self.attributes)
+                ok, p, words = attribute_filter(d, gate_attrs, self.attributes)
                 if ok:
                     kept.append(d)
                     attr_match[d["tracklet_id"]] = (p, words)
             docs = kept
+        sex_match: dict[str, tuple[float, list[str]]] = {}
+        if sex_attrs and self.attributes is not None:
+            for d in docs:
+                probs = (d.get("attributes") or {}).get("pedestrian") or {}
+                vals = [float(probs[n]) for n in sex_attrs if n in probs]
+                if vals:
+                    sex_match[d["tracklet_id"]] = (float(np.mean(vals)), [self.attributes.search_terms.get(n, n) for n in sex_attrs])
         # Colour and garment words named in the query (upper, lower, any slot), independent of the
         # text-image backend: a trained embedding space can still miss an explicit colour word on
         # footage far from what it was tuned on, so a named colour is always checked against the
@@ -261,6 +276,10 @@ class SearchModule(Module):
                 r["matched"] = list(dict.fromkeys(r["matched"] + attr_match[r["tracklet_id"]][1]))
             if r["tracklet_id"] in colour_match:
                 r["matched"] = list(dict.fromkeys(r["matched"] + colour_match[r["tracklet_id"]][1]))
+            if r["tracklet_id"] in sex_match:
+                p, words = sex_match[r["tracklet_id"]]
+                r["score"] = (r["score"] + p) / 2
+                r["matched"] = list(dict.fromkeys(r["matched"] + words))
         results.sort(key=lambda r: -r["score"])
         # One row per person: keep each person's best sighting, list the others.
         grouped: dict[str, dict[str, Any]] = {}
