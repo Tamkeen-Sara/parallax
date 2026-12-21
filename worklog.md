@@ -1403,3 +1403,13 @@ Sites now opens each site with the same headline-figure tiles the other admin ta
 count, recording count, whether the perception cache is in use) and shows each camera's
 recording count as a bar relative to that site's busiest camera; Model registry now draws the
 same bar beside every ratio metric (rank-1, mAP and the like) that it already lists as text.
+
+## 2026-12-22 (PKT): Confirmed the evaluation and pipeline run buttons do real work
+
+Traced the Evaluation page's "run all suites" button and the Pipeline tools page's automatic
+labelling run button all the way from the click to the backend. Both start the real suite
+runner and the real automatic annotation pipeline in a background thread, store a real result,
+and are already covered by tests, not a stand-in. The evaluation route had no test that actually
+posted to it over HTTP and polled the job to completion, so added one that runs a real suite end
+to end through the API and checks the stored result, rather than only testing the runner
+function directly as the existing tests did.

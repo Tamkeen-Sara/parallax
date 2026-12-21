@@ -441,3 +441,38 @@ def test_kaggle_push_mocked(tmp_path, monkeypatch):
 
     monkeypatch.setattr(K.subprocess, "run", lambda cmd, **kw: R(0, "ready") if cmd[2] == "status" else R(0, "ok"))
     assert K.push_release(rel, "tamkeen/parallax-demo")["action"] == "version"
+
+
+def test_the_eval_run_api_route_runs_real_suites_not_a_stub(env):
+    """The admin page's 'Run all suites' and 'Run selected' buttons post here; checks the whole
+    path a browser takes: the job really runs the real suite runner in a background thread, is
+    polled by job id, and its result is the same kind of summary run_suites itself returns."""
+    from fastapi.testclient import TestClient
+
+    from parallax.api.app import create_app
+
+    ctx, tmp = env
+    app = create_app(ctx, start_live=False)
+    client = TestClient(app)
+
+    r = client.post("/api/eval/run", json={"suites": ["companion-prior"]})
+    assert r.status_code == 200
+    job = r.json()
+    assert job["status"] == "running" and job["kind"] == "eval" and job["label"] == "companion-prior"
+
+    deadline = time.time() + 90
+    while job["status"] == "running" and time.time() < deadline:
+        time.sleep(1)
+        job = client.get(f"/api/eval/jobs/{job['job_id']}").json()
+    assert job["status"] == "done", job.get("error")
+    result = job["result"]
+    assert result["run_id"] and result["summary"]["total"] == 1
+    # The run is really stored, the same as a CLI run would store it, not just handed back once.
+    stored = ctx.store.get("eval_run", result["run_id"])
+    assert stored is not None and stored["results"][0]["suite"] == "companion-prior"
+
+    listed = client.get("/api/eval/jobs").json()
+    assert any(j["job_id"] == job["job_id"] for j in listed)
+
+    # A suite name that matches nothing is refused rather than silently running everything.
+    assert client.post("/api/eval/run", json={"suites": ["not-a-real-suite"]}).status_code == 400
