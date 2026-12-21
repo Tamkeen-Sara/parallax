@@ -1198,3 +1198,23 @@ restart instead of from the capped document, with a test that fails without the 
 script was re-run to clear what had already gone wrong; the next restart should not reopen it.
 The admin "Site in 3D" page stays hidden: it needs real camera positions and a measured floor
 plan for SEECS, which do not exist yet, and nothing about its own code is broken.
+
+## 2026-12-21 (PKT): Found and fixed a camera-code bug while indexing the full campus footage share
+
+With the mid defence postponed, started indexing the complete SEECS footage share (read only,
+over the network, about 5,468 videos and 2.48 terabytes) instead of the small subset used so far,
+so the footage index can support the next phase of work (self-supervised pretraining, wiring in
+the two entrance cameras, fine-tuning without ground truth). The first full run's summary listed
+an eleventh camera code with no location, which should not exist: the share has ten real cameras.
+The cause was a stray top-level folder holding one week's footage (23 to 30 November) for every
+camera, filed under that week's own export folder instead of inside each camera's own folder as
+every other week was. Because camera codes are assigned in order over top-level folder names,
+this bogus eleventh folder shifted every real camera's code by one position, which would have
+silently broken anything keyed by camera code later: clock offsets, floor-plan camera ids, the
+room held out for self-supervised evaluation, entrance-camera wiring. Fixed in the footage indexer,
+which now recognises this kind of pass-through export folder and re-homes its files to the real
+camera folder they belong to, matching subfolder names; two subfolders (the entrance cameras)
+needed an explicit, human-written alias because they dropped a name prefix used everywhere else,
+rather than being matched by guesswork that could merge two different cameras. Re-ran the full
+index afterward and confirmed all ten documented camera codes now map to exactly one real camera
+each, with no stray code and no misfiled video.

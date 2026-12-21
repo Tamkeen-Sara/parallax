@@ -1,16 +1,29 @@
-# Camera map for the SEECS campus footage (17 to 30 September 2026, ten cameras).
+# Camera map for the SEECS campus footage (17 September onward, ten cameras).
 #
 # Codes F01 to F10 are given to the top-level camera folders in natural sort order, the same rule
 # that audit_footage.py uses, so the codes in its reports and in the footage index agree. The real
 # folder names never appear in the repository. If the folder list ever changes, point
 # private_folder_map at the private_mapping.json the audit wrote on the workstation, which keeps
 # the folder to code table fixed.
+#
+# A week of footage (23 to 30 November 2026) was exported as its own top-level folder instead of
+# inside each camera's own folder, which would otherwise count as an eleventh camera and shift
+# every code after it in natural order. The footage index (resolve_passthrough_tops) re-homes it
+# to the real camera folders by matching its subfolder names against the other top folders. Two
+# of its subfolders, for the two outside cameras, dropped this map's "SEECS " prefix; that is
+# confirmed by elimination (every other subfolder name matches exactly, and these are the only
+# two cameras otherwise missing from that week), not guessed, and named explicitly below so nothing
+# is merged without a human-readable record of why. Confirm the F08 to F10 identities themselves,
+# per the note below, before relying on them for anything beyond this bookkeeping.
 site: seecs
 data_class: campus
 # File name stamps are local time. Container creation_time tags are UTC and are converted.
 timezone: "+05:00"
 folder_codes: natural_order
 private_folder_map: null
+passthrough_aliases:
+  "UG CR Outside": "SEECS UG CR Outside"
+  "UG Outside": "SEECS UG Outside"
 skip_dirs: [Player]
 extensions: [.mp4, .mkv, .avi, .mov, .ts]
 cameras:

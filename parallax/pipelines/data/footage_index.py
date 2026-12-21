@@ -15,6 +15,12 @@ styles:
 
 Anything else is ``other`` and needs a manual resolver row.
 
+A recorder export sometimes adds a whole extra top-level folder for one date range, holding its
+own copy of each camera's subfolder (seen on the SEECS share: a week's export sat beside the
+per-camera folders instead of inside them). Such a folder is not a camera; its files are
+re-homed under the matching camera folder's own code instead of being given a bogus code of
+their own, which would otherwise misnumber every camera after it under natural order.
+
 Each row records the camera code, the path relative to the footage root, size, duration, start
 time, where the start time came from (``file_name``, ``creation_tag``, ``order`` or ``manual``),
 the camera's clock offset, the corrected start time (start plus offset) that every time based
@@ -117,6 +123,38 @@ def load_camera_config(path: Optional[str | Path]) -> dict[str, Any]:
     if not p.exists():
         raise DataPipelineError(f"camera map {p} not found; pass --cameras configs/sites/campus_cameras.yaml")
     return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+
+
+def resolve_passthrough_tops(files: list[dict[str, Any]], aliases: Optional[dict[str, str]] = None) -> None:
+    """Re-home files sitting under a pass-through top folder (one whose own immediate
+    subfolders are themselves other top folders' names) to the camera folder they actually
+    belong to, in place, by rewriting each such file's ``top``. A camera folder legitimately
+    named after another one does not trigger this: the test is that the folder holds mostly
+    *other folders* named like siblings, not files of its own.
+
+    ``aliases`` names a child folder that is the same camera as another top folder under a
+    different name (seen on the SEECS share: the same two cameras' folders dropped their common
+    "SEECS " prefix inside one week's export). This is never guessed: a mismatch is left alone,
+    with its own folder code, until a person adds the pair to ``passthrough_aliases`` in the
+    camera map, so two different cameras are never silently merged."""
+    aliases = aliases or {}
+    children: dict[str, set[str]] = defaultdict(set)
+    own_files: dict[str, int] = defaultdict(int)
+    for f in files:
+        parts = f["rel"].split("/")
+        if len(parts) > 2:
+            children[parts[0]].add(parts[1])
+        elif len(parts) == 2:
+            own_files[parts[0]] += 1
+    all_tops = set(children) | set(own_files)
+    for top, kids in children.items():
+        named = {k: aliases.get(k, k) for k in kids}
+        matching = {k for k, real in named.items() if real in all_tops and real != top}
+        if own_files.get(top, 0) == 0 and matching and len(matching) >= len(kids) / 2:
+            for f in files:
+                parts = f["rel"].split("/")
+                if parts[0] == top and len(parts) > 2 and parts[1] in matching:
+                    f["top"] = named[parts[1]]
 
 
 def assign_folder_codes(tops: list[str], cfg: dict[str, Any]) -> dict[str, str]:
@@ -278,6 +316,7 @@ def build_footage_index(root: str | Path, out_dir: str | Path, cameras: Optional
     if not files:
         raise DataPipelineError(f"no video files with extensions {sorted(exts)} were found under {root}")
 
+    resolve_passthrough_tops(files, cfg.get("passthrough_aliases"))
     codes = assign_folder_codes(sorted({f["top"] for f in files}), cfg)
     for f in files:
         f["code"] = codes[f["top"]]

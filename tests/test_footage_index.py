@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 
 from parallax.cli.data_cmd import data_app
 from parallax.core.footage import FootageGuard, FootageWriteRefused, compare_snapshots, snapshot_tree
-from parallax.pipelines.data.footage_index import build_footage_index, read_index, resolve_bare_names
+from parallax.pipelines.data.footage_index import build_footage_index, read_index, resolve_bare_names, resolve_passthrough_tops
 
 ROOT = Path(__file__).resolve().parents[1]
 CAMERAS = ROOT / "configs" / "sites" / "campus_cameras.yaml"
@@ -79,6 +79,50 @@ def test_three_naming_styles_index_correctly(mock_tree, tmp_path):
     assert summary["counts"]["time_status"] == {"resolved": 7, "unresolved": 1}
     assert summary["integrity"]["unchanged"] is True
     assert summary["cameras"]["F01"]["location"] == "Classroom camera 1"
+
+
+def test_a_pass_through_export_folder_is_re_homed_to_its_real_cameras(mock_tree, tmp_path):
+    """A recorder export sometimes adds a whole extra top folder for one date range, holding its
+    own copy of each camera's subfolder, instead of filing it inside each camera's own folder
+    (seen on the real SEECS share: a week's export sat beside "cam a" and "cam b" rather than
+    inside them). Natural order would otherwise give it a camera code of its own and shift every
+    camera after it; its files must be attributed to the real camera folder they belong to."""
+    tiny_video(mock_tree / "november export" / "cam a" / "CH01_20261123083000.mp4")
+    tiny_video(mock_tree / "november export" / "cam b" / "CH02_20261123091500.mp4")
+    work = tmp_path / "work"
+    resolver = tmp_path / "resolver.csv"
+    with open(resolver, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["folder_code", "date_folder", "digits", "start_time", "start_time_source"])
+        w.writerow(["F03", "2026-09-19", "00000000000123", "2026-09-19T08:00:00+05:00", "creation_tag"])
+        w.writerow(["F03", "2026-09-19", "00000000000124", "2026-09-19T08:30:00+05:00", "manual"])
+    build_footage_index(mock_tree, work, cameras=CAMERAS, resolver=resolver)
+    rows = by_name(read_index(work))
+    # cam a and cam b keep the same codes as before the export folder was added (F01, F02), and
+    # the export folder itself never becomes a camera (there is no F04).
+    assert rows["CH01_20260917083000_20260917083002.mp4"]["camera_code"] == "F01"
+    assert rows["18092026101500.mp4"]["camera_code"] == "F02"
+    assert rows["CH01_20261123083000.mp4"]["camera_code"] == "F01"
+    assert rows["CH02_20261123091500.mp4"]["camera_code"] == "F02"
+    assert {r["camera_code"] for r in rows.values()} == {"F01", "F02", "F03"}
+
+
+def test_a_passthrough_child_with_a_different_name_only_merges_when_aliased():
+    """A mismatch is never guessed into a merge: it keeps its own folder code until a person
+    names the pair in ``passthrough_aliases``."""
+    files = [
+        {"rel": "cam a/17-09-2026/f1.mp4", "top": "cam a"},
+        {"rel": "cam b/17-09-2026/f2.mp4", "top": "cam b"},
+        {"rel": "november export/cam a/f3.mp4", "top": "november export"},
+        {"rel": "november export/cam b renamed/f4.mp4", "top": "november export"},
+    ]
+    resolve_passthrough_tops(files)
+    assert {f["top"] for f in files} == {"cam a", "cam b", "november export"}
+    assert next(f for f in files if f["rel"].endswith("f3.mp4"))["top"] == "cam a"
+    assert next(f for f in files if f["rel"].endswith("f4.mp4"))["top"] == "november export"
+
+    resolve_passthrough_tops(files, aliases={"cam b renamed": "cam b"})
+    assert next(f for f in files if f["rel"].endswith("f4.mp4"))["top"] == "cam b"
 
 
 def test_output_inside_root_is_refused(mock_tree):
