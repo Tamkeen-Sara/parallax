@@ -1324,6 +1324,22 @@ as many short clips with their own start times, was not capped the same way and 
 Widened the window to match the extended footage and confirmed, by connecting to the live
 WebSocket feed directly, that every camera now sends real detections continuously.
 
+## 2026-12-21 (PKT): Looked into why one identity's sighting on a different camera was wrong
+
+Asked to find the general cause behind a reported wrong camera on one identity's path (P279),
+not just fix that one case. Traced it to a real appearance-matching limitation: a near-empty
+sighting, barely visible and built from only the bare minimum of usable crops, can still score a
+confident-looking match against the wrong identity. Added an optional setting that holds back a
+known verdict when the evidence behind it is too thin, the same way an existing setting already
+holds back a verdict that is too short. Measured how often real classroom sightings are this
+thin before turning it on here: on this footage, occlusion from desks and other students means
+over a quarter of all correctly identified sightings have only one usable crop, so a floor tight
+enough to catch the P279 kind of error would also wrongly doubt roughly half of the sightings
+that are actually fine. Left the setting off for this site rather than trade one problem for a
+much bigger one; a real fix needs to compare a sighting against that specific identity's own
+established look over time, not a single flat confidence number, which is a larger change not
+attempted tonight.
+
 ## 2026-12-21 (PKT): Redesigned the five admin tabs for clearer layout
 
 Reworked the visual layout of the Models, Audit log, Training, Results and System tabs so they
