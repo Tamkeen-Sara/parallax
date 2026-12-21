@@ -162,6 +162,24 @@ def test_a_glimpse_that_matches_is_left_ambiguous_until_it_has_enough_frames():
     assert g.assign([(stay, stay.appearance)])[0].global_id == a.gid
 
 
+def test_a_weak_sighting_that_matches_by_chance_is_left_ambiguous_not_known():
+    # D-27's P279 case: a near-empty sighting (low reliability) can still clear tau_accept with a
+    # clean margin against the wrong identity. A reliability floor catches what a frame-count
+    # floor alone does not.
+    g = gallery(min_known_reliability=0.6)
+    a = enrol(g, make("c1:1:0", "c1", 0, 5, [1, 0, 0, 0]))
+    weak = make("c2:1:0", "c2", 10, 15, [0.95, 0.1, 0, 0], rel=0.4)
+    v = g.assign([(weak, weak.appearance)])[0]
+    assert v.verdict == IdentityVerdictKind.ambiguous and v.global_id is None
+    assert "too little reliable evidence" in v.reason
+    # The same sighting, with the floor off (the default), is still accepted as known.
+    g2 = gallery()
+    a2 = enrol(g2, make("c1:1:0", "c1", 0, 5, [1, 0, 0, 0]))
+    weak2 = make("c2:1:0", "c2", 10, 15, [0.95, 0.1, 0, 0], rel=0.4)
+    v2 = g2.assign([(weak2, weak2.appearance)])[0]
+    assert v2.verdict == IdentityVerdictKind.known and v2.global_id == a2.gid
+
+
 def test_a_higher_cost_of_a_wrong_id_never_accepts_more_wrong_ids_in_calibration():
     rng = np.random.default_rng(3)
     shared = rng.normal(0, 1, 8)

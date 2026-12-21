@@ -423,9 +423,14 @@ class Gallery:
                 # A near-tie only matters when the runner-up is itself a plausible match.
                 contested = runner_up is not None and runner_up >= self.tau_accept and margin < self.margin
                 thin = self.cfg.min_known_frames > 0 and r.n_frames < self.cfg.min_known_frames
-                if S[i, j] >= self.tau_accept and not contested and not thin:
+                reliability = _reliability(t, app)
+                unreliable = self.cfg.min_known_reliability > 0 and reliability < self.cfg.min_known_reliability
+                if S[i, j] >= self.tau_accept and not contested and not thin and not unreliable:
                     kind = IdentityVerdictKind.known
                     reason = f"{sc.channels.route} match"
+                elif unreliable and S[i, j] >= self.tau_accept and not contested:
+                    kind = IdentityVerdictKind.ambiguous
+                    reason = f"too little reliable evidence ({reliability} reliability, {self.cfg.min_known_reliability} needed)"
                 elif S[i, j] >= self.tau_accept and not contested:
                     kind = IdentityVerdictKind.ambiguous
                     reason = f"too little evidence ({r.n_frames} frames, {self.cfg.min_known_frames} needed)"

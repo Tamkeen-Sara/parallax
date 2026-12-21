@@ -73,6 +73,16 @@ class ReIDConfig(BaseModel):
                      "match is left ambiguous. A one or two second glimpse matched people who only shared a colour of top. 0 turns "
                      "the check off"),
     )
+    min_known_reliability: float = Field(
+        default=0.0,
+        ge=0.0, le=1.0,
+        description=("The better channel's reliability (visibility and kept crops for appearance, walking frames and keypoint "
+                     "confidence for gait) a tracklet needs before it may be declared a known person, even if its score clears "
+                     "tau_accept with a clean margin: a near-empty sighting, barely visible and built from only the bare minimum "
+                     "number of kept crops, can still score a false match by chance against the wrong identity. A tracklet below "
+                     "this floor is left ambiguous instead. 0 turns the check off (D-27's P279 case: 0.55 visibility, 2 kept "
+                     "crops, the minimum, which the reliability formula alone treats as full confidence)"),
+    )
     margin_ambiguous: float = 0.04
     calibration_wrong_cost: float = Field(default=4.0, ge=1.0, description=("How many correctly identified seconds one wrongly "
         "identified second costs when site calibration chooses the accept threshold. A higher value makes the site leave more people "
