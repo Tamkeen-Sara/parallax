@@ -1,11 +1,53 @@
 import { useMemo, useState } from "react";
 import { api, type ActivitySummary } from "../api";
 import { useSite } from "../cameras";
+import { Bar, Tile } from "../components/charts";
 import { AsyncBlock, Empty, GidChip, Lightbox, PageHeader, Thumb } from "../components/ui";
 import { useLiveTopic } from "../useLive";
 import { fmtDateTime, fmtDay, fmtShortTime, fmtTime, useAsync } from "../util";
 
 const key = (a: ActivitySummary) => `${a.camera_id}:${a.window_start}`;
+
+const SHOWN_CAMERAS = 8;
+
+function Summary({ data, cameraName }: { data: ActivitySummary[]; cameraName: (id: string) => string }) {
+  const byCamera = useMemo(() => {
+    const m = new Map<string, { persons: number; events: number }>();
+    for (const a of data) {
+      const row = m.get(a.camera_id) ?? { persons: 0, events: 0 };
+      row.persons += a.persons;
+      row.events += a.events;
+      m.set(a.camera_id, row);
+    }
+    return [...m.entries()].map(([camera_id, v]) => ({ camera_id, ...v })).sort((a, b) => b.persons - a.persons);
+  }, [data]);
+  if (data.length === 0) return null;
+  const persons = data.reduce((s, a) => s + a.persons, 0);
+  const events = data.reduce((s, a) => s + a.events, 0);
+  const busiest = byCamera[0];
+  const top = Math.max(1, ...byCamera.map((c) => c.persons));
+  return (
+    <section aria-label="Activity summary for this range">
+      <div className="an-tiles">
+        <Tile label="Windows" value={String(data.length)} sub="five-minute summaries in this range" />
+        <Tile label="People" value={String(persons)} sub="counted across every window, not distinct people" />
+        <Tile label="Events" value={String(events)} sub="flagged in these windows" />
+        <Tile label="Busiest camera" value={busiest ? cameraName(busiest.camera_id) : "none"} sub={busiest ? `${busiest.persons} people` : ""} />
+      </div>
+      {byCamera.length > 1 ? (
+        <ul className="plain-list an-cam-bars">
+          {byCamera.slice(0, SHOWN_CAMERAS).map((c) => (
+            <li key={c.camera_id} className="row-between">
+              <span className="small">{cameraName(c.camera_id)}</span>
+              <Bar value={c.persons} max={top} label={`${cameraName(c.camera_id)}: ${c.persons} people`} />
+              <span className="small muted num">{c.persons}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
 
 export default function ActivityPage() {
   // The page's camera buttons and the top bar's camera filter are one setting, so choosing a
@@ -56,8 +98,9 @@ export default function ActivityPage() {
         ))}
       </div>
       <AsyncBlock state={state} empty={<Empty title="No activity has been summarised yet.">A summary is written for each camera every five minutes of footage.</Empty>}>
-        {() => (
+        {(d) => (
           <div className="activity">
+            <Summary data={d} cameraName={cameraName} />
             {grouped.map((g) => (
               <section key={g.day} className="activity-day">
                 <h2 className="activity-day-label">{g.day}</h2>

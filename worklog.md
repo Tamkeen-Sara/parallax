@@ -1459,3 +1459,15 @@ call needed, then queued and assigned sixty of them to the demo annotator accoun
 project's existing commands. This is real public data and a real rule proposer, not a simulated
 or fabricated result, and the review screen now has a real study to work through end to end. The
 old study pointing at the missing account was left alone rather than guessed at and deleted.
+
+## 2026-12-22 (PKT): The activity log page now summarizes what it lists
+
+The activity log showed only a long, expandable list of five minute windows with no sense of
+the whole range being looked at: no total, no sense of which camera was busiest, nothing to
+glance at before digging into entries. Added a summary at the top of the page, built from the
+same windows the page already loads, showing how many windows, people and events are in the
+chosen range, which camera was busiest, and a bar for each camera's share of people seen,
+reusing the same tile and bar components the analytics page already uses rather than a new
+chart library. The analytics page itself was checked first and already has its own camera,
+hour of day and occupancy charts, so it was left unchanged; this entry is about the activity
+log only.
