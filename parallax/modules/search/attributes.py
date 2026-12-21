@@ -6,8 +6,12 @@ answers to (``io.search_attributes``), and one threshold per attribute in ``cali
 chosen on the validation split. A tracklet keeps the mean probability over its crops, so a filter
 can be applied later with any threshold, and the stored value says how sure the model was.
 
-Attire is a search attribute only. Nothing in this file raises an alert, and the bundle carries no
-sex or age attribute for search.
+Attire is a search attribute. Nothing in this file raises an alert. The bundle also carries a sex
+attribute, "Female" (team decision, 21 December 2026, to let a query such as "a woman in a white
+shirt" match on the person described): its threshold is the untuned PA-100K default of 0.5, not
+grid-searched on a validation split the way the attire thresholds are, because that split was never
+labelled for sex when the attire thresholds were chosen; see eval.json's per_attribute for which
+attributes do have a tuned threshold. There is still no age attribute for search.
 """
 
 from __future__ import annotations
@@ -48,9 +52,14 @@ class OnnxAttributes:
         return self.session.run(None, {self.input: x})[0]
 
     def predict(self, crops: list[np.ndarray]) -> dict[str, float]:
-        """Mean probability per search attribute over the crops of one tracklet."""
+        """Mean probability per search attribute over the crops of one tracklet. "Male" is not a
+        model output; it is 1 minus "Female" so a query can ask for either sex with the same
+        threshold comparison as every other attribute."""
         p = self.probabilities(crops).mean(0)
-        return {n: round(float(p[i]), 4) for i, n in enumerate(self.names) if n in self.search_terms}
+        out = {n: round(float(p[i]), 4) for i, n in enumerate(self.names) if n in self.search_terms}
+        if "Female" in out and "Male" in self.search_terms:
+            out["Male"] = round(1.0 - out["Female"], 4)
+        return out
 
     def threshold(self, name: str) -> float:
         return self.thresholds.get(name, 0.5)

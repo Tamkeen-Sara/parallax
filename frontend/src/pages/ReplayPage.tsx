@@ -50,9 +50,29 @@ function FlatTrail({ layout, trail, active }: { layout: SiteLayout; trail: Trail
 
 /** With no camera position to place a marker at, play the real clip of whichever sighting the
  * playhead is on, instead of leaving the stage with nothing to look at. Muted and looped since the
- * footage-time slider can move faster or slower than the clip's own length. */
+ * footage-time slider can move faster or slower than the clip's own length. A video element gives
+ * no reason for a failure on its own, so on error the reason is read back from the API, the same
+ * way ClipPlayer does for the lightbox clip view. */
 function ClipStage({ trackletId }: { trackletId: string }) {
-  return <video key={trackletId} className="replay-clip-stage" src={clipUrl({ tracklet_id: trackletId })} autoPlay muted loop playsInline />;
+  const [message, setMessage] = useState<string | null>(null);
+  const url = clipUrl({ tracklet_id: trackletId });
+  const onError = async () => {
+    try {
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      const body = await res.json();
+      setMessage(typeof body?.detail === "string" ? body.detail : `The clip could not be loaded (${res.status}).`);
+    } catch {
+      setMessage("The clip could not be loaded. Check that the backend is running.");
+    }
+  };
+  if (message) {
+    return (
+      <p className="muted small replay-flat-none">
+        {message} The sighting is still recorded; only the footage to play it back from is missing.
+      </p>
+    );
+  }
+  return <video key={trackletId} className="replay-clip-stage" src={url} autoPlay muted loop playsInline onError={onError} />;
 }
 
 export default function ReplayPage() {

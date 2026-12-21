@@ -56,8 +56,10 @@ def main() -> int:
             rel, start_s, duration_s = parse_segment(spec)
             src = Path(args.footage_root) / rel
             dst = tmp_dir / f"part{i:03d}.mp4"
+            # Video only: the recorders on this share mux a pcm_mulaw audio track that mp4 cannot
+            # hold without re-encoding, and the clip is always played back muted, so it is dropped.
             subprocess.run(
-                ["ffmpeg", "-y", "-ss", str(start_s), "-i", str(src), "-t", str(duration_s), "-c", "copy", str(dst)],
+                ["ffmpeg", "-y", "-ss", str(start_s), "-i", str(src), "-t", str(duration_s), "-an", "-c", "copy", str(dst)],
                 check=True,
                 capture_output=True,
             )

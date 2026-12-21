@@ -1272,3 +1272,29 @@ model was trained on. Fixed so a named colour is always checked against the trac
 colours, whether or not the trained model is active, with a test built around an untrained,
 randomly weighted bundle so only the colour check itself, never a lucky embedding match, can make
 the test pass.
+
+## 2026-12-21 (PKT): Let search ask for a person by sex, and fixed a bug where one identity could show as two people at once
+
+Two changes to the real campus data tonight. First, a deliberate earlier decision had left sex out
+of search entirely, even though the attribute model already computes it per crop; by team decision
+this was turned on, so "a woman in a white shirt" now actually filters on sex as well as colour.
+Second, and more serious: a direct check of every identity's sightings found that 93 of the 130
+identities on the real campus data were, at some point, recorded on two different cameras at the
+same moment, which cannot happen in real life and is exactly what the system's own matching rule
+is supposed to prevent. The rule itself is correctly written in code; the stored data was simply
+produced before an earlier fix this same session (restoring full interval history on a restart,
+D-15) and was never regenerated. Repaired by splitting every affected identity back into the
+genuinely separate people it had been wrongly merged into, keeping each split internally free of
+any such conflict and grouping only tracklets that do not conflict and look like the same person.
+Confirmed zero such conflicts remain afterward, across all of the real data. Recorded as D-27.
+
+## 2026-12-21 (PKT): Extended four classroom cameras' and the corridor camera's local footage past the first hour
+
+The checked-in demo clips only covered the first hour of what the real live run actually
+processed for each camera, so just over half of all real sightings had no local recording to
+play back, which is the main reason replay sometimes showed a broken clip. Found the exact
+source files on the read-only share for CR1 through CR5, cut and joined the needed extra
+minutes with the same footage guard every other script that touches the share uses, and
+confirmed the share was unchanged by the run. Also made the replay page's clip player show a
+plain message instead of a blank broken video whenever a sighting genuinely has no recording to
+play, since a gap in the footage is not the same thing as a software error.
