@@ -50,13 +50,17 @@ function FlatTrail({ layout, trail, active }: { layout: SiteLayout; trail: Trail
 
 /** With no camera position to place a marker at, play the real clip of whichever sighting the
  * playhead is on, instead of leaving the stage with nothing to look at. Muted and looped since the
- * footage-time slider can move faster or slower than the clip's own length. A video element gives
- * no reason for a failure on its own, so on error the reason is read back from the API, the same
- * way ClipPlayer does for the lightbox clip view. */
+ * footage-time slider can move faster or slower than the clip's own length. The server cuts the
+ * clip on first request, which can take real seconds on a long sighting, so this says so instead
+ * of leaving a blank player that reads as stuck; a video element also gives no reason for a
+ * failure on its own, so on error the reason is read back from the API, the same way ClipPlayer
+ * does for the lightbox clip view. */
 function ClipStage({ trackletId }: { trackletId: string }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [message, setMessage] = useState("");
   const url = clipUrl({ tracklet_id: trackletId });
   const onError = async () => {
+    setState("error");
     try {
       const res = await fetch(url, { headers: { Accept: "application/json" } });
       const body = await res.json();
@@ -65,14 +69,30 @@ function ClipStage({ trackletId }: { trackletId: string }) {
       setMessage("The clip could not be loaded. Check that the backend is running.");
     }
   };
-  if (message) {
+  if (state === "error") {
     return (
       <p className="muted small replay-flat-none">
         {message} The sighting is still recorded; only the footage to play it back from is missing.
       </p>
     );
   }
-  return <video key={trackletId} className="replay-clip-stage" src={url} autoPlay muted loop playsInline onError={onError} />;
+  return (
+    <>
+      {state === "loading" ? <Loading label="Cutting the clip from the recording" /> : null}
+      <video
+        key={trackletId}
+        className="replay-clip-stage"
+        src={url}
+        autoPlay
+        muted
+        loop
+        playsInline
+        onCanPlay={() => setState("ready")}
+        onError={onError}
+        hidden={state !== "ready"}
+      />
+    </>
+  );
 }
 
 export default function ReplayPage() {
