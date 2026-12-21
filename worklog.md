@@ -1364,3 +1364,9 @@ being mistaken for a confirmed human label. For the campus site itself there is 
 show, because the one attempt at this particular label ran on the CPU before the lab GPU was
 available and was skipped partway through; that part is unchanged tonight and needs a real run
 once the GPU is free.
+
+## 2026-12-22 (PKT): Hid the CVAT panel on the pipeline tools page
+
+Per instruction, removed the CVAT send and pull panel from the Pipeline tools page rather than
+leaving it visible but disabled. Nothing on the backend changed, so it is a one-line revert to
+bring back if CVAT is wanted again later.
