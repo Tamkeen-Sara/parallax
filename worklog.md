@@ -1487,3 +1487,24 @@ day) is smaller and uneven across rooms, from 0.245 to 0.90, so a room's look dr
 a different amount per room rather than by a single shared rate. These are the model's real
 output on real campus footage, not a scripted or stand-in number, and are recorded here precisely
 so they are not later mistaken for one.
+
+## 2026-12-22 (PKT): Used the V-JEPA features to find open-set outliers, and reviewed them
+
+The normality run above only compared whole rooms and weeks to each other. Since V-JEPA needs no
+label, the same features can rank individual training clips by how unlike the rest of their own
+camera's normal week they are, which is a more direct test of whether self-supervision finds
+something genuinely unknown rather than just confirming rooms differ. Reusing the already computed
+features (no new GPU pass), the training clips were scored this way and the twenty most unusual
+were pulled out; their scores separate clearly from the typical clip (median 0.52, the top one at
+1.86, more than three times a typical distance), and they came from all four rooms rather than one
+camera, so the effect is not a single faulty camera. With the owner's explicit permission for this
+one review, each of the twenty was opened as a single frame to see what it actually was. Sixteen
+were students crowded close around the podium camera handling paper, quiz or assignment handouts
+and collection, which looks nothing like an ordinary sparsely seated lecture from that camera's
+angle and so scores as unusual even though it is routine. One was an off hours, empty-of-lecture
+moment with casual activity in the room. None showed a fall, aggression or anything resembling a
+safety concern. The honest reading is that the method is sensitive enough to find real, recognisable
+deviations from routine with no labels at all, but on this sample what it found was benign
+administrative activity, not a safety anomaly; a production use of this technique would need to
+separate quiz handout moments from the normal lecture baseline so they stop being flagged. The
+twenty frames were written only to the work area for this review and were not committed.
