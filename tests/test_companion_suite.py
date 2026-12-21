@@ -1,13 +1,28 @@
 """The companion_prior suite scorer and its gate, on hand made rows (no footage needed)."""
 
 import datetime as dt
+import json
 
-from parallax.pipelines.evaluation.companion import score
+from parallax.core.strict import strict_enabled
+from parallax.pipelines.evaluation.companion import scenario_settings, score
 from parallax.pipelines.evaluation.runner import check_mark
 
 DAY = 86400.0
 T0 = 1788000000.0
 TEST_DAY = T0 + 6 * DAY
+
+
+def test_the_scenario_site_is_exempt_from_strict_models_mode(tmp_path):
+    """The scenario intentionally uses several stand-ins (ground truth boxes and keypoints, the
+    auto appearance embedder, sqlite), so its site name must start with "demo", the only thing
+    strict_enabled checks to exempt a synthetic site. A site named merely *containing* "demo"
+    elsewhere is not exempt and every run of this suite would raise StrictModelsError."""
+    footage = tmp_path / "footage"
+    footage.mkdir()
+    (footage / "index.json").write_text(json.dumps([{"camera_id": "c1", "source": "c1.mp4", "start_time": "2026-01-01T00:00:00"}]))
+    settings = scenario_settings(footage, tmp_path / "work", prior=False)
+    assert settings.site.startswith("demo")
+    assert not strict_enabled(settings)
 
 
 def row(tid, gt, gid, verdict, start, supported=False):

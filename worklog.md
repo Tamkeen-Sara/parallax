@@ -1232,3 +1232,20 @@ existing camera clips were built with, and used it to cut both entrances to the 
 been checked on screen yet, so both start with a zero offset until that check is made, the same
 way every other new camera starts. The site file loads and plans correctly with the two cameras
 added; no restart has been done on the workstation yet to see their boxes on the live wall.
+
+## 2026-12-21 (PKT): Found why the admin Evaluation tab's gates did not run, and restored it
+
+The Evaluation tab had been hidden for the demo on 18 December. Asked why, the answer was that
+its gates did not run properly, so this was fixed rather than simply brought back. Running the
+same evaluation the page runs, directly, showed the companion prior gate suite failing every
+single time with "strict models mode is on", even though that suite's own synthetic scenario
+intentionally uses several stand-in models on purpose (ground truth boxes and keypoints instead
+of a detector and pose model, and so on) and is meant to be exempt from that check. The exemption
+only looks at whether a site's name starts with the word "demo", and this scenario's site was
+named "companion-demo-synthetic", which merely contains the word, so the check never recognised
+it and blocked the suite every time, regardless of which real site's evaluation page asked for
+it. Renamed it to "demo-companion-synthetic" in the evaluation pipeline, confirmed the suite now
+passes, and added a regression test on the exemption itself, which is a one line, immediate
+check, rather than only on running the whole scenario end to end. Restored the tab's nav entry,
+route and old redirect, the same way the replay page was restored, now that the real cause is
+fixed and not merely a page hidden around a known problem.

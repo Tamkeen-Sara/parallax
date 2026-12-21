@@ -28,11 +28,16 @@ from parallax.pipelines.evaluation.runner import SkipSuite
 def scenario_settings(footage: Path, work: Path, prior: bool, overrides: Optional[dict[str, Any]] = None) -> Settings:
     index = json.loads((footage / "index.json").read_text())
     cams = [
-        Camera(camera_id=m["camera_id"], name=m["camera_id"], location="synthetic", site="companion-demo", source=m["source"])
+        Camera(camera_id=m["camera_id"], name=m["camera_id"], location="synthetic", site="demo-companion", source=m["source"])
         for m in index
     ]
     s = Settings(
-        site="companion-demo-synthetic",
+        # strict_enabled() (parallax.core.strict) exempts a site only when its name starts with
+        # "demo"; this scenario intentionally uses several stand-ins (ground truth boxes and
+        # keypoints, the auto appearance embedder, sqlite), so it must be named to match that
+        # convention or every run errors with StrictModelsError, no matter which real site asked
+        # for the companion-prior gate.
+        site="demo-companion-synthetic",
         data_class="public",
         cameras=cams,
         store={"url": f"sqlite:///{(work / 'p.db').as_posix()}", "evidence_dir": str(work / "evidence"), "eventlog_path": str(work / "log.jsonl"), "artifacts_dir": str(work / "artifacts")},
