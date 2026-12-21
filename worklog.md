@@ -1413,3 +1413,11 @@ and are already covered by tests, not a stand-in. The evaluation route had no te
 posted to it over HTTP and polled the job to completion, so added one that runs a real suite end
 to end through the API and checks the stored result, rather than only testing the runner
 function directly as the existing tests did.
+
+## 2026-12-22 (PKT): Text search now survives the browser's back button
+
+Clicking a search result opened that person's identity page, and going back from there showed a
+blank search form instead of the search just run, because the query and its filters lived only
+in memory that unmounting the page threw away. They now live in the page's own URL, so leaving
+and coming back, or opening a link someone shared, restores and reruns the same search instead
+of losing it.
