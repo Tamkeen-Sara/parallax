@@ -1249,3 +1249,12 @@ passes, and added a regression test on the exemption itself, which is a one line
 check, rather than only on running the whole scenario end to end. Restored the tab's nav entry,
 route and old redirect, the same way the replay page was restored, now that the real cause is
 fixed and not merely a page hidden around a known problem.
+
+## 2026-12-21 (PKT): Checked the two entrance cameras' clocks
+
+With explicit permission to view, not edit, the footage for this one check, looked at a frame a
+couple of seconds into each entrance clip. Both on-screen clocks agree closely with the recorded
+start time (09:30:00): Entrance A reads 09:30:00 and Entrance B reads 09:30:02 at that point, well
+within the tolerance already used for the other cameras on this site. Neither camera needs a
+clock_offset_s. The site file's comment was updated to record this; the viewed frames were deleted
+once the check was done, not kept anywhere.
