@@ -1422,6 +1422,23 @@ in memory that unmounting the page threw away. They now live in the page's own U
 and coming back, or opening a link someone shared, restores and reruns the same search instead
 of losing it.
 
+## 2026-12-22 (PKT): Investigated a search returning one real person as several different ids, and fixed what search itself was doing wrong
+
+Looked into the report that a photo-description search for a woman in a particular colour
+returned the same real person as seven different ids, one of whom was male. Checked the
+identities named in that report directly: they are still six separate, independently confirmed
+identities tonight, not a stale snapshot, so Module 2's appearance and gait signatures genuinely
+do not recognise them as the same person on this occlusion-heavy classroom footage; forcing a
+merge with a blanket threshold change carries the same risk already found and rejected for a
+similar case earlier tonight (too little reliable evidence), so this half of the problem is
+recorded as a known limitation of the current embeddings rather than patched. The other half was
+a real, fixable bug in search itself: a word for a person's sex (woman, man) was hard filtering
+tracklets the same way a calibrated attire attribute does, but its threshold is the untuned
+default the 21 December decision always flagged as unreliable, so it was silently dropping
+roughly half of genuine matches and letting through roughly half of wrong ones, consistent with
+a male person's sighting surfacing under a search for a woman. Fixed so it only nudges ranking
+now, the same way a named colour does.
+
 ## 2026-12-22 (PKT): Photo search now survives the browser's back button too
 
 Photo search had the same problem as the text search page, with one difference: the uploaded
