@@ -1,0 +1,39 @@
+{
+  "title": "V-JEPA 2 open-set outlier review: what the self-supervised score actually found",
+  "module": "jepa",
+  "description": "Reusing the features from the normality run (results/jepa_campus_normality.json), every training clip was ranked by its own camera's leave-one-out k nearest neighbour distance, with no label used. The twenty highest scoring clips were pulled out and, with the project owner's explicit permission for this one review, opened as single frames to see what they actually were. This tests whether the method finds something genuinely unknown, not whether whole rooms or weeks differ.",
+  "source": "scripts/jepa/vjepa_campus.py features reused, ad hoc scoring script, site campus_gpu; frames reviewed from work/vjepa/run1/anomaly_frames (work area, not committed); worklog.md 2026-12-22",
+  "code_commit": "b52a726",
+  "tables": [
+    {
+      "title": "Per clip outlier score distribution, within each camera's own training week",
+      "columns": ["Metric", "Value"],
+      "rows": [
+        ["Training clips scored", 1897],
+        ["Cameras covered", 4],
+        ["Median score", 0.5173],
+        ["90th percentile", 0.8289],
+        ["99th percentile", 1.294],
+        ["Highest score", 1.8567]
+      ]
+    },
+    {
+      "title": "What the twenty highest scoring clips actually showed, on direct review",
+      "columns": ["Category", "Count", "Note"],
+      "rows": [
+        ["Crowd at the podium camera handling paper (quiz or assignment handout and collection)", 16, "Clusters into about 5 to 6 distinct real events, not 16 independent incidents"],
+        ["Off hours, empty of lecture, casual activity", 1, "No lecture in progress"],
+        ["Quick close pass by the camera, motion blurred", 1, ""],
+        ["Small informal group seated on the desks, facing away, room otherwise empty", 1, ""],
+        ["One person alone at the podium handling a cable", 1, ""]
+      ]
+    }
+  ],
+  "notes": [
+    "No fall, aggression or anything resembling a safety concern appears in any of the twenty.",
+    "The method is sensitive enough to find real, recognisable deviations from routine with no labels at all; on this sample what it found was benign administrative and incidental activity, not a safety anomaly.",
+    "A production use of this open-set signal for anomaly triage would need to separate quiz-handout and similar routine crowding moments from the ordinary lecture baseline, since those currently dominate the top of the ranking.",
+    "This is an exploratory method run once, not a registered Module 1 bundle and not a replacement for the fall or aggression rules.",
+    "These are the model's real output on real campus footage, reviewed directly by the assistant with the project owner's explicit, one-time permission; not a scripted or stand-in result."
+  ]
+}

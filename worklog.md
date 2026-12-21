@@ -1497,14 +1497,19 @@ something genuinely unknown rather than just confirming rooms differ. Reusing th
 features (no new GPU pass), the training clips were scored this way and the twenty most unusual
 were pulled out; their scores separate clearly from the typical clip (median 0.52, the top one at
 1.86, more than three times a typical distance), and they came from all four rooms rather than one
-camera, so the effect is not a single faulty camera. With the owner's explicit permission for this
-one review, each of the twenty was opened as a single frame to see what it actually was. Sixteen
-were students crowded close around the podium camera handling paper, quiz or assignment handouts
-and collection, which looks nothing like an ordinary sparsely seated lecture from that camera's
-angle and so scores as unusual even though it is routine. One was an off hours, empty-of-lecture
-moment with casual activity in the room. None showed a fall, aggression or anything resembling a
-safety concern. The honest reading is that the method is sensitive enough to find real, recognisable
-deviations from routine with no labels at all, but on this sample what it found was benign
-administrative activity, not a safety anomaly; a production use of this technique would need to
-separate quiz handout moments from the normal lecture baseline so they stop being flagged. The
-twenty frames were written only to the work area for this review and were not committed.
+camera, so the effect is not a single faulty camera. With the owner's explicit permission for this one review, all twenty were opened as single frames
+to see what they actually were. Sixteen showed students crowded close around the podium camera
+handling paper, quiz or assignment handouts and collection, which looks nothing like an ordinary
+sparsely seated lecture from that camera's angle and so scores as unusual even though it is
+routine; these sixteen cluster into about five or six distinct real events (the same room, day and
+few minutes recurring across nearby sampled clips), not sixteen independent incidents. The
+remaining four were each different from one another and from the paper handling pattern: an off
+hours, empty of lecture moment with casual activity in the room; a quick close pass by the camera
+with motion blur; a small informal group seated on the desks facing away from the camera in an
+otherwise empty room; and one person alone at the podium handling a cable. None of the twenty
+showed a fall, aggression or anything resembling a safety concern. The honest reading is that the
+method is sensitive enough to find real, recognisable deviations from routine with no labels at
+all, but on this sample what it found was benign administrative and incidental activity, not a
+safety anomaly; a production use of this technique would need to separate quiz handout moments
+from the normal lecture baseline so they stop being flagged. The twenty frames were written only to
+the work area for this review and were not committed.

@@ -1,0 +1,48 @@
+{
+  "title": "V-JEPA 2 frozen features on campus classrooms: per camera normality and the held-out room gap",
+  "module": "jepa",
+  "description": "A frozen, off the shelf video model (no training on campus footage) embeds short clips; a clip's distance to the nearest training clips of a model is its normality score (0.5 standard units is typical, AUC 0.5 means two sets cannot be told apart). Training weeks were the clean week 2026-11-23 to 2026-11-27 in rooms CR1 to CR4; CR5 was never trained on. This is an exploratory open-set method run once on this footage, not a registered Module 1 bundle and not compared against labelled fall or aggression ground truth.",
+  "source": "scripts/jepa/vjepa_campus.py, model facebook/vjepa2-vitl-fpc64-256, site campus_gpu, work/vjepa/run1/result.json (work area, not committed); worklog.md 2026-12-22",
+  "code_commit": "59845bf",
+  "tables": [
+    {
+      "title": "Held-out room (CR5, never trained on) against the four training rooms",
+      "columns": ["Metric", "Value"],
+      "rows": [
+        ["CR5 clips scored", 741],
+        ["In-domain holdout-day clips", 358],
+        ["In-domain score median", 0.5325],
+        ["CR5 score median", 1.7452],
+        ["AUC, CR5 against in-domain", 1.0]
+      ]
+    },
+    {
+      "title": "Leave one room out: each training room scored by a model of the other three",
+      "columns": ["Room", "Clips", "Score median", "AUC against in-domain"],
+      "rows": [
+        ["CR1", 456, 1.3019, 0.9988],
+        ["CR2", 467, 1.2238, 0.9963],
+        ["CR3", 406, 1.4201, 0.9974],
+        ["CR4", 568, 1.2128, 0.9997]
+      ]
+    },
+    {
+      "title": "Per camera: training week against its own later test week (time gap)",
+      "columns": ["Camera", "Room", "Train clips", "Holdout-day clips", "Test-week clips", "Train score median", "Holdout-day score median", "Test-week score median", "Test-week AUC against holdout day"],
+      "rows": [
+        ["F01", "CR1", 366, 90, 90, 0.6304, 0.7883, 0.6738, 0.2452],
+        ["F02", "CR2", 377, 90, 89, 0.5659, 0.5249, 0.5587, 0.5187],
+        ["F03", "CR3", 340, 66, 84, 0.5096, 0.383, 0.7704, 0.8995],
+        ["F04", "CR4", 456, 112, 108, 0.6658, 1.0679, 1.0858, 0.4853]
+      ]
+    }
+  ],
+  "notes": [
+    "A score is the mean standardised distance to the k=10 nearest training clips of the model named; AUC 0.5 means the two groups cannot be told apart, AUC 1.0 means they separate completely.",
+    "No label is used anywhere: this measures how far a room or a week looks from the normality learned elsewhere, not anomaly detection accuracy, and it is not checked against a fall or aggression ground truth.",
+    "The four training rooms are as distinct from one another (leave-one-room-out AUC 0.996 to 1.0) as the held-out room is from all of them, so a shared, single normality model across rooms is not appropriate; each room or camera needs its own baseline.",
+    "The time gap (test week against the room's own earlier holdout day) is uneven across rooms, from 0.245 (CR1, where the later week looked slightly more typical) to 0.900 (CR3, a clear drift), so normality drift over a few weeks is room specific, not a shared rate.",
+    "3009 of 3024 selected clips were embedded; 15 could not be read and were skipped. The read-only footage share was confirmed unchanged, file by file, before and after the run.",
+    "These are the frozen model's real output on real campus footage, not a scripted planner or a stand-in model number."
+  ]
+}
