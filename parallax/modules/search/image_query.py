@@ -31,11 +31,13 @@ from parallax.core.privacy import HEAD_SHARE, blur_heads
 # A photo that is not a tall, full body crop usually shows a larger face, so more of it is hidden.
 FULL_BODY_MIN_ASPECT = 1.6
 PORTRAIT_HEAD_SHARE = 0.5
-SCORE_MEANING = (
-    "The score is the cosine similarity between the clothing and body appearance of your photo and each "
-    "tracklet, after faces are hidden. A higher score means the clothes and build look more alike. It is "
-    "not a probability and it does not say that two tracklets are the same person."
-)
+def score_meaning(masked: bool) -> str:
+    """What the similarity score means, worded to match whether this search's photo had its face hidden."""
+    basis = "the clothing and body appearance of your photo, with the face hidden," if masked else "your whole photo, face included,"
+    return (
+        f"The score is the cosine similarity between {basis} and each tracklet. A higher score means they "
+        "look more alike. It is not a probability and it does not say that two tracklets are the same person."
+    )
 
 
 class ImageSearchError(Exception):
@@ -229,7 +231,7 @@ class ImageSearcher:
             "window": {"ts_from": ts_from, "ts_to": ts_to, "camera_ids": cams},
             "faces_masked": use_mask,
             "logged": True,
-            "score_meaning": SCORE_MEANING,
+            "score_meaning": score_meaning(use_mask),
             "embedder": self._embedder_fn().name,
         }
 

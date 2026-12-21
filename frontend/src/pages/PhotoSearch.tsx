@@ -7,15 +7,16 @@ import { fmtDateTime, fmtPct, toTs } from "../util";
 
 const MIN_REASON = 15;
 
-// Search by example: the operator gives a photo, a reason and a time window. The server hides faces
-// before it embeds the photo and writes the call to the audit log, and this panel says so up front.
+// Search by example: the operator gives a photo, a reason and a time window. Face recognition is an
+// allowed identity channel on this platform, so faces are used by default; an operator can still ask
+// to hide the face for one search. Every search writes to the audit log, and this panel says so up front.
 export default function PhotoSearch() {
   const { cameras, cameraName, cameraFilter } = useSite();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const [mask, setMask] = useState(true);
+  const [mask, setMask] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [picked, setPicked] = useState<string[]>(cameraFilter ? [cameraFilter] : []);
@@ -72,10 +73,10 @@ export default function PhotoSearch() {
   return (
     <section className="photo-search" aria-label="Search by photo">
       <div className="photo-note" role="note">
-        <strong>{mask ? "Faces are hidden before the search." : "Faces are NOT hidden for this search."}</strong>{" "}
+        <strong>{mask ? "Faces are hidden for this search." : "Faces are used in this search."}</strong>{" "}
         {mask
-          ? "The head in your photo is blurred before it is compared, so only clothing and body shape are used, and strangers in the photo are protected."
-          : "The whole photo is compared, which finds people more reliably (about 8 points of rank-1 in our test) but also lets the face influence the match."}{" "}
+          ? "The head in your photo is blurred before it is compared, so only clothing and body shape are used."
+          : "The whole photo is compared, including the face, which finds people more reliably (about 8 points of rank-1 in our test)."}{" "}
         Every search is written to the audit log with your name, your reason, whether faces were hidden, the time window and the results. The photo itself is not kept.
       </div>
       <form className="search-form photo-form" onSubmit={run}>
@@ -100,7 +101,7 @@ export default function PhotoSearch() {
           <input ref={input} type="file" accept="image/*" hidden aria-label="Photo file" onChange={(e) => take(e.target.files?.[0])} />
         </div>
         <label className="check photo-mask">
-          <input type="checkbox" checked={mask} onChange={(e) => setMask(e.target.checked)} /> Hide faces in this photo (recommended)
+          <input type="checkbox" checked={mask} onChange={(e) => setMask(e.target.checked)} /> Hide faces in this photo
         </label>
         <div className="photo-fields">
           <label className="field grow">
