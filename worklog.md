@@ -1382,6 +1382,18 @@ serving on the lab GPU) to propose clothing coverage labels for a sample of camp
 through the same prompt and backend the annotation engine uses, so the attire analysis page has
 genuine, if partial, coverage for the defense instead of only synthetic or public-data numbers.
 
+## 2026-12-22 (PKT): A merged identity now opens where it went, not a stub
+
+Investigated the report that clicking a search result sometimes opened the wrong identity. The
+cause was that when Module 2 merges two identities, the one absorbed only recorded that it had
+been merged, never which identity it joined, so a stale link or search result pointing at the old
+id opened an almost empty record instead. The merge now records its destination, the identity
+page follows that (through any chain of merges) and says so, and its own replay and watchlist
+links use the identity actually being shown. Separately corrected the search page's own
+description of what it can match: it still claimed a person's sex is never searched, which has
+not been true since the 21 December decision to allow it; that decision had never been written
+into CLAUDE.md, so it is now recorded there too.
+
 ## 2026-12-22 (PKT): Added visual meters to the Sites and Model registry admin pages
 
 The Results and Training pages already draw a meter beside any ratio metric and a line chart
