@@ -236,3 +236,12 @@ acceptance test, one commit per task). The items below are the model and data wo
 - The 14 and 15 December decision that let campus batch jobs run on Kaggle is withdrawn. Campus data
   (SEECS) is processed and trained only on the lab GPU workstation from now on; Kaggle and Hugging Face
   stay public data only. Rule 3 above reflects this.
+
+## Decisions of 21 December 2026
+
+- Module 3 search may match a person's sex, so a query such as "a woman in a white shirt" matches on
+  the person described. The search attributes bundle carries a "Female" attribute for this; its
+  threshold is the untuned PA-100K default, not one checked on a labelled validation split the way the
+  attire thresholds are, so search pages say this attribute is less reliable than the others. There is
+  still no age attribute for search. This does not change rule 4: identities stay pseudonymous, and
+  nothing here is emotion or intent inference.

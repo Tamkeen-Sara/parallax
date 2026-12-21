@@ -173,6 +173,8 @@ export interface IdentitySummary {
   thumb_ref: string | null;
   outfits?: number | unknown[];
   days: number | string[];
+  /** Present only when the id asked for was merged into this one; it is the id that was asked for. */
+  merged_from?: string;
 }
 
 export interface Tracklet {

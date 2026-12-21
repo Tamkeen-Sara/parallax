@@ -485,8 +485,8 @@ class ReIDModule(Module):
         for ident in self.gallery.ids.values():
             doc = ident.to_doc()
             self.ctx.store.put("identity", ident.gid, doc, ts=ident.first_ts, global_id=ident.gid, status="provisional" if ident.provisional else "confirmed")
-        for gone in [g for _, g, _ in merges]:
-            self.ctx.store.put("identity", gone, {"global_id": gone, "merged_into": True}, global_id=gone, status="merged")
+        for keep, gone, _ in merges:
+            self.ctx.store.put("identity", gone, {"global_id": gone, "merged_into": keep}, global_id=gone, status="merged")
         self.ctx.store.put("gallery_state", "reid", self.gallery.state_doc())
         self.ctx.bus.publish("identity", {"count": len(self.gallery.ids), "stats": dict(self.stats)})
 

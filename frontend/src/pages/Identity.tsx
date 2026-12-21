@@ -20,11 +20,13 @@ export default function IdentityPage() {
         sub={
           <>
             <Link to="/investigate/people">All people</Link>{" "}
-            <span aria-hidden="true">|</span> <Link to={`/investigate/people/${encodeURIComponent(gid)}/replay`}>Replay this path on the site</Link>
+            <span aria-hidden="true">|</span>{" "}
+            <Link to={`/investigate/people/${encodeURIComponent(state.data?.identity.global_id ?? gid)}/replay`}>Replay this path on the site</Link>
             {canAct ? (
               <>
                 {" "}
-                <span aria-hidden="true">|</span> <Link to={`/investigate/watchlist?add=${encodeURIComponent(gid)}`}>Add to the watchlist</Link>
+                <span aria-hidden="true">|</span>{" "}
+                <Link to={`/investigate/watchlist?add=${encodeURIComponent(state.data?.identity.global_id ?? gid)}`}>Add to the watchlist</Link>
               </>
             ) : null}
           </>
@@ -45,6 +47,11 @@ export default function IdentityPage() {
                     <GidChip gid={id.global_id} verdict={id.provisional ? "unknown" : "known"} tentative={id.provisional} link={false} />
                     {id.provisional ? <span className="badge provisional">Provisional, not yet confirmed by a second sighting</span> : null}
                   </div>
+                  {id.merged_from ? (
+                    <p className="small muted" role="status">
+                      {id.merged_from} was merged into {id.global_id} as the same person; showing {id.global_id}.
+                    </p>
+                  ) : null}
                   <dl className="identity-stats">
                     <div>
                       <dt title="Separate visits, not raw tracklets: a long stay cut into several tracklets counts once.">Sightings</dt>

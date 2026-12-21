@@ -352,11 +352,24 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         d = ctx.store.get("identity", global_id)
         if not d:
             raise HTTPException(404, "unknown identity")
+        # An id that was merged into another stores where it went, so an operator who still has
+        # the old id open (a stale search result, a saved link) lands on the identity it is now
+        # part of, not on an empty stub.
+        merged_from = None
+        chain = {global_id}
+        while isinstance(d.get("merged_into"), str) and d["merged_into"] not in chain:
+            nxt = ctx.store.get("identity", d["merged_into"])
+            if not nxt:
+                break
+            merged_from, chain = global_id, chain | {d["merged_into"]}
+            d = nxt
+        if merged_from:
+            d = {**d, "merged_from": merged_from}
         d.pop("outfit_vectors", None)
         d.pop("gait_vector", None)
         d["visits"] = count_visits([tuple(iv) for iv in d.get("intervals", [])], ctx.settings.analytics.visit_gap_seconds)
-        traj = ctx.store.query("tracklet", global_id=global_id, limit=1000, newest_first=False)
-        audit("identity_viewed", "operator", {"global_id": global_id})
+        traj = ctx.store.query("tracklet", global_id=d["global_id"], limit=1000, newest_first=False)
+        audit("identity_viewed", "operator", {"global_id": global_id, "resolved_to": d["global_id"] if merged_from else None})
         return {"identity": d, "trajectory": traj}
 
     @app.get("/api/tracklets")

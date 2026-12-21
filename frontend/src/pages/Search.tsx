@@ -71,7 +71,10 @@ function DescriptionSearch() {
 
   return (
     <>
-      <p className="muted small">Matches clothing, carried objects and build, never a person's sex or age: a word for either is not a search term here and is simply not matched against.</p>
+      <p className="muted small">
+        Matches clothing, carried objects, build, and a word for a person's sex such as "woman" or "man" (team decision, 21 December 2026); there is still no age attribute here. The sex
+        attribute uses the untuned default threshold, not one checked on a labelled validation split the way clothing attributes are, so it is less reliable.
+      </p>
       <form className="search-form" onSubmit={run}>
         <label className="field grow">
           <span>Description</span>
