@@ -116,112 +116,9 @@ function AutoPanel({ ov, reload }: { ov: PipelineOverview; reload: () => void })
   );
 }
 
-function CvatPanel({ ov, reload }: { ov: PipelineOverview; reload: () => void }) {
-  const [video, setVideo] = useState("");
-  const [clipId, setClipId] = useState("");
-  const [startS, setStartS] = useState("0");
-  const [endS, setEndS] = useState("60");
-  const [annotator, setAnnotator] = useState("perception");
-  const [clips, setClips] = useState<{ clip_id: string; tracks: number; auto: number; corrected: number; new: number }[]>([]);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-
-  const loadClips = useCallback(() => {
-    pipeline.cvatClips().then(setClips).catch(() => setClips([]));
-  }, []);
-  useEffect(() => {
-    loadClips();
-  }, [loadClips, ov.jobs]);
-
-  async function push(e: React.FormEvent) {
-    e.preventDefault();
-    setErr(null);
-    setMsg(null);
-    try {
-      await pipeline.cvatPush({ video, clip_id: clipId, start_s: startS, end_s: endS, annotator });
-      setMsg("Started. The clip is cut, tracked and uploaded in the background. Follow it under Jobs.");
-      reload();
-    } catch (x) {
-      setErr(x instanceof Error ? x.message : String(x));
-    }
-  }
-
-  async function pull(id: string) {
-    setErr(null);
-    setMsg(null);
-    try {
-      const r = await pipeline.cvatPull(id);
-      setMsg(`Corrections for ${id} imported: ${JSON.stringify(r)}`);
-      loadClips();
-    } catch (x) {
-      setErr(x instanceof Error ? x.message : String(x));
-    }
-  }
-
-  return (
-    <section className="panel form-stack" aria-label="CVAT">
-      <h2 className="panel-title">CVAT: correct boxes and tracks</h2>
-      <p className="muted small">
-        CVAT is a separate box editor. Send a clip: the system cuts a small proxy copy in the work area (never in the footage folder), tracks the people, and uploads
-        both. An annotator fixes boxes in CVAT. Bring the corrections back here and every track keeps its id, with its origin marked auto, corrected or new.
-      </p>
-      <p className={ov.cvat.reachable ? "status-ok" : "form-error"} role="status">
-        {ov.cvat.reachable ? `CVAT is reachable at ${ov.cvat.base_url}.` : ov.cvat.note || `CVAT is not reachable at ${ov.cvat.base_url}.`}
-      </p>
-      <form className="form-stack" onSubmit={push}>
-        <div className="form-row">
-          <label>
-            <span>Video file (read only)</span>
-            <input value={video} onChange={(e) => setVideo(e.target.value)} placeholder="data/chirla/videos/seq_000/camera_1_....avi" />
-          </label>
-          <label>
-            <span>Clip id</span>
-            <input value={clipId} onChange={(e) => setClipId(e.target.value)} placeholder="seq000_cam1_a" />
-          </label>
-          <label>
-            <span>From (s)</span>
-            <input value={startS} onChange={(e) => setStartS(e.target.value)} inputMode="decimal" />
-          </label>
-          <label>
-            <span>To (s, at most 600 s long)</span>
-            <input value={endS} onChange={(e) => setEndS(e.target.value)} inputMode="decimal" />
-          </label>
-          <label>
-            <span>Tracks made by</span>
-            <select value={annotator} onChange={(e) => setAnnotator(e.target.value)}>
-              <option value="perception">perception (real person detector)</option>
-              <option value="grounded_sam2">grounded_sam2 (needs a GPU)</option>
-              <option value="motion">motion (moving blobs only)</option>
-            </select>
-          </label>
-        </div>
-        <button type="submit" className="btn btn-primary" disabled={!video || !clipId || !ov.cvat.reachable}>
-          Send to CVAT
-        </button>
-      </form>
-      <h3>Clips sent so far</h3>
-      {clips.length === 0 ? <p className="muted">No clip has been sent yet.</p> : null}
-      <ul className="plain-list">
-        {clips.map((c) => (
-          <li key={c.clip_id} className="row-between">
-            <span>
-              <strong className="mono">{c.clip_id}</strong> <span className="muted small">{c.tracks} tracks, {c.corrected} corrected, {c.new} new</span>
-            </span>
-            <button type="button" className="btn" onClick={() => void pull(c.clip_id)} disabled={!ov.cvat.reachable}>
-              Bring corrections back
-            </button>
-          </li>
-        ))}
-      </ul>
-      {err ? (
-        <p className="form-error" role="alert">
-          {err}
-        </p>
-      ) : null}
-      {msg ? <p role="status">{msg}</p> : null}
-    </section>
-  );
-}
+// CVAT panel is hidden for now (team decision, 2026-12-22); the backend route and api.ts
+// client (pipeline.cvatClips, cvatPush, cvatPull) are unchanged, so it can come back by
+// restoring this component and its render call in PipelinePage below.
 
 function CompanionPanel({ ov, reload }: { ov: PipelineOverview; reload: () => void }) {
   const [rows, setRows] = useState<CompanionRow[]>([]);
@@ -308,13 +205,12 @@ export default function PipelinePage() {
   return (
     <section className="section">
       <h1>Pipeline tools</h1>
-      <p className="muted">Run the automatic labelling pipeline, send clips to CVAT and review the companion prior. Everything here is written to the event log.</p>
+      <p className="muted">Run the automatic labelling pipeline and review the companion prior. Everything here is written to the event log.</p>
       {error ? <p className="form-error">{error}</p> : null}
       {!ov && !error ? <p className="muted">Loading.</p> : null}
       {ov ? (
         <>
           <AutoPanel ov={ov} reload={load} />
-          <CvatPanel ov={ov} reload={load} />
           <CompanionPanel ov={ov} reload={load} />
           <section className="panel">
             <h2 className="panel-title">Jobs</h2>
