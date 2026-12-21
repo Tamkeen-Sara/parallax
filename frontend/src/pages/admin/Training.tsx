@@ -4,11 +4,11 @@ import { Bar, isRatio, ResultPlot } from "../../components/charts";
 import { fmtNumber, humanize, useAsync } from "../../util";
 
 // Modules in the order the platform describes them; anything else is listed after.
-const MODULES: { id: string; title: string; sub: string }[] = [
-  { id: "anomaly", title: "Module 1: anomaly detection", sub: "Fall model and the cascade" },
-  { id: "reid", title: "Module 2: re-identification", sub: "Appearance models and identity across cameras and days" },
-  { id: "search", title: "Module 3: person search", sub: "Text to person retrieval" },
-  { id: "orchestrator", title: "Agent and the whole chain", sub: "Tier 3 reasoning, evidence and replay" },
+const MODULES: { id: string; title: string; chip: string; sub: string }[] = [
+  { id: "anomaly", title: "Module 1: anomaly detection", chip: "Module 1", sub: "Fall model and the cascade" },
+  { id: "reid", title: "Module 2: re-identification", chip: "Module 2", sub: "Appearance models and identity across cameras and days" },
+  { id: "search", title: "Module 3: person search", chip: "Module 3", sub: "Text to person retrieval" },
+  { id: "orchestrator", title: "Agent and the whole chain", chip: "Agent", sub: "Tier 3 reasoning, evidence and replay" },
 ];
 
 function moduleOf(key: string): string {
@@ -174,9 +174,13 @@ export default function TrainingPage() {
                   const reports = d.reports.filter((r) => (r.module ?? "other") === id);
                   const models = d.models.filter((m) => moduleOf(m.key) === id);
                   if (reports.length === 0 && models.length === 0) return null;
+                  const chip = (meta as { chip?: string }).chip;
                   return (
                     <div key={id} className="training-module">
-                      <h2 className="training-module-title">{meta.title}</h2>
+                      <div className="training-module-head">
+                        {chip ? <span className={`module-chip module-chip-${id}`}>{chip}</span> : null}
+                        <h2 className="training-module-title">{meta.title}</h2>
+                      </div>
                       {meta.sub ? <p className="muted small">{meta.sub}</p> : null}
                       {reports.map((r) => (
                         <Report key={r.file} r={r} />

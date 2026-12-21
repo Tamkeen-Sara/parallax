@@ -140,9 +140,22 @@ export default function AuditPage() {
       >
         {(d) => (
           <section className="panel" aria-label="Audit records">
-            <p className="muted small">
-              {d.records.length < d.total ? `The newest ${d.records.length} of ${d.total} records.` : `${d.total} records.`}
-            </p>
+            <div className="admin-stats">
+              <div className="admin-stat">
+                <span className="admin-stat-value num">{d.total}</span>
+                <span className="admin-stat-label">{group || q ? "Matching this filter" : "Total records"}</span>
+              </div>
+              {d.records.length < d.total ? (
+                <div className="admin-stat tone-warn">
+                  <span className="admin-stat-value num">{d.records.length}</span>
+                  <span className="admin-stat-label">Shown, newest first</span>
+                </div>
+              ) : null}
+              <div className="admin-stat">
+                <span className="admin-stat-value num">{byKind(d.records).length}</span>
+                <span className="admin-stat-label">Distinct kinds, this page</span>
+              </div>
+            </div>
             <KindBreakdown records={d.records} />
             <div className="table-wrap">
               <table className="table audit-table">

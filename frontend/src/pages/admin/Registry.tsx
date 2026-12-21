@@ -103,13 +103,35 @@ export default function RegistryPage() {
         isEmpty={(d) => normalise(d).length === 0}
         empty={<Empty title="No bundles have been imported.">Import a bundle with the registry command line, then run the evaluation gate to promote it.</Empty>}
       >
-        {(d) => (
+        {(d) => {
+          const groups = normalise(d);
+          const versions = groups.reduce((n, g) => n + g.rows.length, 0);
+          const withoutProduction = groups.filter((g) => !g.production).length;
+          return (
           <div className="registry">
-            {normalise(d).map((g) => (
+            <div className="admin-stats">
+              <div className="admin-stat">
+                <span className="admin-stat-value num">{groups.length}</span>
+                <span className="admin-stat-label">Components registered</span>
+              </div>
+              <div className="admin-stat">
+                <span className="admin-stat-value num">{versions}</span>
+                <span className="admin-stat-label">Bundle versions imported</span>
+              </div>
+              <div className={`admin-stat${withoutProduction ? " tone-warn" : " tone-ok"}`}>
+                <span className="admin-stat-value num">{groups.length - withoutProduction}</span>
+                <span className="admin-stat-label">With a production version</span>
+              </div>
+            </div>
+            {groups.map((g) => (
               <section key={g.key} className="panel">
                 <div className="panel-title-row">
                   <h2 className="panel-title mono-title">{g.key}</h2>
-                  <span className="muted small">{g.production ? `Production: ${g.production}` : "No production version"}</span>
+                  {g.production ? (
+                    <span className="muted small">Production: {g.production}</span>
+                  ) : (
+                    <span className="badge gate gate-none">No production version</span>
+                  )}
                 </div>
                 <div className="table-wrap">
                   <table className="table">
@@ -165,7 +187,8 @@ export default function RegistryPage() {
               </section>
             ))}
           </div>
-        )}
+          );
+        }}
       </AsyncBlock>
     </div>
   );

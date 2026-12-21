@@ -77,6 +77,7 @@ function Report({ r }: { r: ResultReport }) {
         <h2 className="panel-title" id={`${anchor(r.file)}-title`}>
           {r.title}
         </h2>
+        {r.module ? <span className={`module-chip module-chip-${r.module}`}>{MODULE_TITLES[r.module] ?? r.module}</span> : null}
         <span className="muted small mono">{r.file}</span>
       </div>
       {r.description ? <p className="small res-description">{r.description}</p> : null}
@@ -122,8 +123,8 @@ export default function ResultsPage() {
                 <ol>
                   {reports.map((r) => (
                     <li key={r.file}>
-                      <a href={`#${anchor(r.file)}`}>{r.title}</a>
-                      {r.module ? <span className="muted small"> ({MODULE_TITLES[r.module] ?? r.module})</span> : null}
+                      <a href={`#${anchor(r.file)}`}>{r.title}</a>{" "}
+                      {r.module ? <span className={`module-chip module-chip-${r.module}`}>{MODULE_TITLES[r.module] ?? r.module}</span> : null}
                     </li>
                   ))}
                 </ol>

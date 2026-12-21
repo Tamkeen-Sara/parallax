@@ -85,7 +85,7 @@ export default function SystemPage() {
             <div className="stats">
               <div className="stat">
                 <span className="stat-label">Escalation rate</span>
-                <span className="stat-value num">{fmtPct(m.escalation_rate, 1)}</span>
+                <span className={`stat-value num${m.escalation_rate > 0.3 ? " tone-warn" : ""}`}>{fmtPct(m.escalation_rate, 1)}</span>
                 <Sparkline values={history.map((s) => s.escalation)} label="Escalation rate over the last two minutes" />
               </div>
               <div className="stat">

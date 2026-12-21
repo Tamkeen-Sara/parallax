@@ -2689,6 +2689,10 @@ a.gid:hover {
   font-weight: 600;
 }
 
+.stat-value.tone-warn {
+  color: var(--amber);
+}
+
 .sys-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -2919,9 +2923,20 @@ a.gid:hover {
 /* Training results */
 .training-module {
   margin-bottom: 28px;
+  padding: 14px 16px 2px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sunk);
+}
+.training-module-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
 }
 .training-module-title {
-  margin: 8px 0 2px;
+  margin: 0;
 }
 .results-table-title {
   margin: 12px 0 6px;
@@ -2935,6 +2950,11 @@ a.gid:hover {
 .table.compact td {
   padding-top: 3px;
   padding-bottom: 3px;
+}
+.metric-list .metric {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--grey-soft);
 }
 
 /* Tables: dense, tabular figures, sticky headers. */

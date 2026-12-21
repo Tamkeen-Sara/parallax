@@ -1312,3 +1312,13 @@ of clean, complete subset needed for tonight's V-JEPA run. The rest of the share
 yet checked; that is left for a later session, and the scan resumes from where it stopped rather
 than starting over. Full numbers and the exact resume command are in
 `docs/gt/INVENTORY_2026-12-21.md`.
+
+## 2026-12-21 (PKT): Redesigned the five admin tabs for clearer layout
+
+Reworked the visual layout of the Models, Audit log, Training, Results and System tabs so they
+read more clearly ahead of the defense: each now opens with a row of headline figures (how many
+components are in production, how many audit records match a filter, and so on) instead of
+burying that in a sentence, and the module sections on Training and Results now carry a small
+colour tag so Module 1, 2, 3 and the agent are easy to tell apart at a glance. This extended the
+app's existing panel, table and badge styles rather than introducing a new look, and changed no
+data fetching or API contract.
