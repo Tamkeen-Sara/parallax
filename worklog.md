@@ -1313,6 +1313,17 @@ yet checked; that is left for a later session, and the scan resumes from where i
 than starting over. Full numbers and the exact resume command are in
 `docs/gt/INVENTORY_2026-12-21.md`.
 
+## 2026-12-21 (PKT): Fixed the live wall showing no bounding boxes on the classroom cameras
+
+After tonight's footage extension the live wall stopped drawing boxes on every classroom camera,
+showing them only, sparsely, on the corridor camera. The cause was `live.window_s` in
+`configs/sites/campus_gpu.yaml`, a setting that caps how much of each camera's footage the live
+run replays: it was left at the old one-hour value from before the extension, so each classroom
+camera's single long recording hit its cap and went silent, while the corridor camera, recorded
+as many short clips with their own start times, was not capped the same way and kept running.
+Widened the window to match the extended footage and confirmed, by connecting to the live
+WebSocket feed directly, that every camera now sends real detections continuously.
+
 ## 2026-12-21 (PKT): Redesigned the five admin tabs for clearer layout
 
 Reworked the visual layout of the Models, Audit log, Training, Results and System tabs so they
