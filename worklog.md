@@ -1218,3 +1218,17 @@ needed an explicit, human-written alias because they dropped a name prefix used 
 rather than being matched by guesswork that could merge two different cameras. Re-ran the full
 index afterward and confirmed all ten documented camera codes now map to exactly one real camera
 each, with no stray code and no misfiled video.
+
+## 2026-12-21 (PKT): Wired the two entrance cameras into the campus GPU site
+
+So a person's path can be followed from a classroom out of the building instead of stopping at
+the classroom door, added the two entrance cameras (Entrance A and Entrance B, camera codes F08
+and F09 in the corrected footage index) to the campus GPU site file, alongside the five classroom
+cameras and the ground-floor corridor already there. Wrote a small, reusable script
+(`scripts/extract_campus_clip.py`) that cuts a chosen time window out of one or more footage
+files and joins them with ffmpeg stream copy, the same read-only, snapshot-checked method the
+existing camera clips were built with, and used it to cut both entrances to the same 09:30 to
+10:30 window on 17 September already used by the classroom cameras. Neither entrance's clock has
+been checked on screen yet, so both start with a zero offset until that check is made, the same
+way every other new camera starts. The site file loads and plans correctly with the two cameras
+added; no restart has been done on the workstation yet to see their boxes on the live wall.
