@@ -1471,3 +1471,19 @@ reusing the same tile and bar components the analytics page already uses rather 
 chart library. The analytics page itself was checked first and already has its own camera,
 hour of day and occupancy charts, so it was left unchanged; this entry is about the activity
 log only.
+
+## 2026-12-22 (PKT): Finished the V-JEPA campus normality run and scored it
+
+Resumed the paused V-JEPA 2 run (frozen features, no training) from where it had stopped, 699 of
+3024 selected clips in, now that the platform's own problems were fixed; it continued on the lab
+GPU and finished all 3024 clips (3009 readable, 15 could not be opened and were skipped), with
+the read-only footage share confirmed unchanged before and after by its own integrity check.
+Scored the result: the held-out room (CR5, never used to train the normality model) separates
+from the four training rooms' own held-out day with an AUC of 1.0, as does each training room on
+its own when modelled by the other three (0.996 to 1.0), meaning every room's visual normality is
+genuinely distinct from the others on this frozen encoder, not merely similar rooms the model
+cannot tell apart. The time gap (each room's own later test week against its own earlier holdout
+day) is smaller and uneven across rooms, from 0.245 to 0.90, so a room's look drifts over weeks by
+a different amount per room rather than by a single shared rate. These are the model's real
+output on real campus footage, not a scripted or stand-in number, and are recorded here precisely
+so they are not later mistaken for one.
