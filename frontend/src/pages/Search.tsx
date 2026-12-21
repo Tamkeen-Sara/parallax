@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SearchResponse } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, GidChip, Loading, PageHeader, Thumb } from "../components/ui";
@@ -43,29 +43,53 @@ export function PhotoSearchPage() {
 function DescriptionSearch() {
   const { cameras, cameraName, cameraFilter } = useSite();
   const navigate = useNavigate();
-  const [query, setQuery] = useState("");
-  // Follows the header's shared camera filter, so a choice made there carries over here too.
-  const [camera, setCamera] = useState(cameraFilter);
-  useEffect(() => setCamera(cameraFilter), [cameraFilter]);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // The query and its filters live in the URL, so following a result and then going back
+  // restores the same search instead of a blank form: the browser's own back button becomes
+  // the search page's back button.
+  const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState(params.get("q") ?? "");
+  const [camera, setCamera] = useState(params.get("camera") ?? cameraFilter);
+  useEffect(() => {
+    if (!params.get("camera")) setCamera(cameraFilter);
+  }, [cameraFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [from, setFrom] = useState(params.get("from") ?? "");
+  const [to, setTo] = useState(params.get("to") ?? "");
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const run = async (e?: React.FormEvent) => {
+  const run = async (e?: React.FormEvent, q = query, cam = camera, f = from, t = to) => {
     e?.preventDefault();
-    if (!query.trim()) return;
+    if (!q.trim()) return;
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      next.set("q", q);
+      cam ? next.set("camera", cam) : next.delete("camera");
+      f ? next.set("from", f) : next.delete("from");
+      t ? next.set("to", t) : next.delete("to");
+      return next;
+    }, { replace: true });
     setLoading(true);
     setError(null);
     try {
-      setRes(await api.search({ query: query.trim(), camera_id: camera || undefined, ts_from: toTs(from), ts_to: toTs(to), k: 48 }));
+      setRes(await api.search({ query: q.trim(), camera_id: cam || undefined, ts_from: toTs(f), ts_to: toTs(t), k: 48 }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
   };
+
+  // Restores results after coming back from a result's identity page, or on a shared link:
+  // only once, and only when the URL already names a query this component did not just set itself.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    const q = params.get("q");
+    if (q) void run(undefined, q, params.get("camera") ?? "", params.get("from") ?? "", params.get("to") ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const parsed = res ? parsedTerms(res.parsed) : [];
 
