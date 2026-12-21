@@ -1421,3 +1421,12 @@ blank search form instead of the search just run, because the query and its filt
 in memory that unmounting the page threw away. They now live in the page's own URL, so leaving
 and coming back, or opening a link someone shared, restores and reruns the same search instead
 of losing it.
+
+## 2026-12-22 (PKT): Photo search now survives the browser's back button too
+
+Photo search had the same problem as the text search page, with one difference: the uploaded
+photo itself cannot be put back in a URL or asked for again automatically. Its reason, time
+window, camera filter and face choice now live in the URL like the text search page's do, and
+its results list (not the photo) is kept for the browser tab, so following a result's identity
+link and coming back shows the same results and form instead of an empty page asking to start
+over. Choosing a new photo still requires a new upload, which is unavoidable.

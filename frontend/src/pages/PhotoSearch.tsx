@@ -1,32 +1,62 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, type ImageSearchResponse } from "../api";
 import { useSite } from "../cameras";
 import { ClipPlayer, ErrorNote, GidChip, Loading, Thumb } from "../components/ui";
 import { fmtDateTime, fmtPct, toTs } from "../util";
 
 const MIN_REASON = 15;
+const CACHE_KEY = "parallax-photo-search-results";
 
-// Search by example: the operator gives a photo, a reason and a time window. Face recognition is an
-// allowed identity channel on this platform, so faces are used by default; an operator can still ask
-// to hide the face for one search. Every search writes to the audit log, and this panel says so up front.
+// The uploaded photo cannot survive a page reload or live in a URL, but everything else about a
+// search can: the reason, time window, camera filter and face choice live in the URL (so going
+// back from a result restores the form), and the last results list is cached for this tab so
+// following a result's identity link and coming back shows it again without asking for the photo.
+function cachedResults(): ImageSearchResponse | null {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY);
+    return raw ? (JSON.parse(raw) as ImageSearchResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function PhotoSearch() {
   const { cameras, cameraName, cameraFilter } = useSite();
   const input = useRef<HTMLInputElement>(null);
+  const [params, setParams] = useSearchParams();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
-  const [mask, setMask] = useState(false);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [picked, setPicked] = useState<string[]>(cameraFilter ? [cameraFilter] : []);
-  // Follows the header's shared camera filter, so a choice made there carries over here too.
-  useEffect(() => setPicked(cameraFilter ? [cameraFilter] : []), [cameraFilter]);
-  const [res, setRes] = useState<ImageSearchResponse | null>(null);
+  const [reason, setReason] = useState(params.get("reason") ?? "");
+  const [mask, setMask] = useState(params.get("mask") === "1");
+  const [from, setFrom] = useState(params.get("from") ?? "");
+  const [to, setTo] = useState(params.get("to") ?? "");
+  const [picked, setPicked] = useState<string[]>(params.get("cams") ? params.get("cams")!.split(",").filter(Boolean) : cameraFilter ? [cameraFilter] : []);
+  // Follows the header's shared camera filter, so a choice made there carries over here too, but
+  // only before the operator has picked anything of their own or restored a previous search.
+  useEffect(() => {
+    if (!params.get("cams")) setPicked(cameraFilter ? [cameraFilter] : []);
+  }, [cameraFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [res, setRes] = useState<ImageSearchResponse | null>(() => cachedResults());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [over, setOver] = useState(false);
   const [watching, setWatching] = useState<{ tracklet_id: string; caption: string } | null>(null);
+
+  const saveFields = (next: { reason: string; mask: boolean; from: string; to: string; picked: string[] }) => {
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        next.reason ? n.set("reason", next.reason) : n.delete("reason");
+        next.mask ? n.set("mask", "1") : n.delete("mask");
+        next.from ? n.set("from", next.from) : n.delete("from");
+        next.to ? n.set("to", next.to) : n.delete("to");
+        next.picked.length ? n.set("cams", next.picked.join(",")) : n.delete("cams");
+        return n;
+      },
+      { replace: true },
+    );
+  };
 
   useEffect(() => {
     if (!file || typeof URL.createObjectURL !== "function") {
@@ -57,10 +87,17 @@ export default function PhotoSearch() {
   const run = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!file || !reasonOk || tsFrom === undefined || tsTo === undefined) return;
+    saveFields({ reason, mask, from, to, picked });
     setLoading(true);
     setError(null);
     try {
-      setRes(await api.searchByImage({ photo: file, reason: reason.trim(), ts_from: tsFrom, ts_to: tsTo, camera_ids: picked, mask_faces: mask }));
+      const out = await api.searchByImage({ photo: file, reason: reason.trim(), ts_from: tsFrom, ts_to: tsTo, camera_ids: picked, mask_faces: mask });
+      setRes(out);
+      try {
+        sessionStorage.setItem(CACHE_KEY, JSON.stringify(out));
+      } catch {
+        // A full or disabled session store just means the next back navigation re-asks for a photo.
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -68,7 +105,11 @@ export default function PhotoSearch() {
     }
   };
 
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggle = (id: string) => {
+    const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+    setPicked(next);
+    saveFields({ reason, mask, from, to, picked: next });
+  };
 
   return (
     <section className="photo-search" aria-label="Search by photo">
