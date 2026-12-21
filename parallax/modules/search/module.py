@@ -134,6 +134,23 @@ def parse_query(q: str) -> dict[str, Any]:
     return parsed
 
 
+def colour_score(doc: dict[str, Any], want: list[tuple[str, str]]) -> tuple[float, list[str]]:
+    """Mean match, 0 to 1, of a tracklet's own stored dominant colours against ``want`` (slot,
+    colour) pairs such as ``("upper", "white")``, and the words that matched. 0 when the
+    tracklet's colours were never dominated by any of the named colours in that slot."""
+    terms = doc.get("attributes", {}).get("appearance_terms", {})
+    if not want:
+        return 1.0, []
+    score, matched = 0.0, []
+    for slot, colour in want:
+        pools = [terms.get("upper", []), terms.get("lower", [])] if slot == "any" else [terms.get(slot, [])]
+        best = max((w for pool in pools for name, w in pool if name == colour), default=0.0)
+        if best > 0:
+            matched.append(f"{colour} {slot if slot != 'any' else 'clothing'}")
+        score += min(1.0, best * 2)
+    return score / len(want), matched
+
+
 class SearchModule(Module):
     name = "search"
 
@@ -207,6 +224,20 @@ class SearchModule(Module):
                     kept.append(d)
                     attr_match[d["tracklet_id"]] = (p, words)
             docs = kept
+        # Colour and garment words named in the query (upper, lower, any slot), independent of the
+        # text-image backend: a trained embedding space can still miss an explicit colour word on
+        # footage far from what it was tuned on, so a named colour is always checked against the
+        # tracklet's own stored colours and never only left to the embedding's judgement.
+        want_colours = [("upper", c) for c in parsed["upper"]] + [("lower", c) for c in parsed["lower"]] + [("any", c) for c in parsed["any"]]
+        colour_match: dict[str, tuple[float, list[str]]] = {}
+        if want_colours:
+            kept = []
+            for d in docs:
+                p, words = colour_score(d, want_colours)
+                if p > 0:
+                    kept.append(d)
+                    colour_match[d["tracklet_id"]] = (p, words)
+            docs = kept
         results = []
         if self.text_image is not None:
             q = self.text_image.embed_text(query)
@@ -214,28 +245,22 @@ class SearchModule(Module):
             for hit in self.ctx.store.search("search_tracklet", q, k=200):
                 if hit["key"] in allowed:
                     d = next(x for x in docs if x["tracklet_id"] == hit["key"])
-                    results.append(self._row(d, hit["score"], ["text-image similarity"]))
+                    score = hit["score"]
+                    if want_colours:
+                        score = (score + colour_match[d["tracklet_id"]][0]) / 2
+                    results.append(self._row(d, score, ["text-image similarity"]))
         else:
-            want = [("upper", c) for c in parsed["upper"]] + [("lower", c) for c in parsed["lower"]] + [("any", c) for c in parsed["any"]]
             for d in docs:
-                terms = d.get("attributes", {}).get("appearance_terms", {})
-                if not want:
+                if not want_colours:
                     p, words = attr_match.get(d["tracklet_id"], (0.5, []))
                     results.append(self._row(d, p, list(words)))
                     continue
-                score, matched = 0.0, []
-                for slot, colour in want:
-                    pools = [terms.get("upper", []), terms.get("lower", [])] if slot == "any" else [terms.get(slot, [])]
-                    best = max((w for pool in pools for name, w in pool if name == colour), default=0.0)
-                    if best > 0:
-                        matched.append(f"{colour} {slot if slot != 'any' else 'clothing'}")
-                    score += min(1.0, best * 2)
-                score /= len(want)
-                if score > 0:
-                    results.append(self._row(d, score, matched))
+                results.append(self._row(d, *colour_match[d["tracklet_id"]]))
         for r in results:
             if r["tracklet_id"] in attr_match:
                 r["matched"] = list(dict.fromkeys(r["matched"] + attr_match[r["tracklet_id"]][1]))
+            if r["tracklet_id"] in colour_match:
+                r["matched"] = list(dict.fromkeys(r["matched"] + colour_match[r["tracklet_id"]][1]))
         results.sort(key=lambda r: -r["score"])
         # One row per person: keep each person's best sighting, list the others.
         grouped: dict[str, dict[str, Any]] = {}

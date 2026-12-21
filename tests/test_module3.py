@@ -149,6 +149,35 @@ def test_runtime_truncates_long_queries(tiny_bundle):
     assert rt.embed_text("a man in a white shirt " * 40).shape == (8,)
 
 
+def test_a_colour_named_in_the_query_still_filters_results_with_a_text_image_bundle(tiny_bundle, tmp_path):
+    """A text-image bundle's own embedding space can miss an explicit colour word on footage far
+    from what it was tuned on (real campus footage against a bundle trained on public data), so a
+    named colour must still be checked against the tracklet's own stored colours and not only be
+    left to the embedding's judgement. This bundle's embedding is untrained (random weights), so if
+    the fix were missing every tracklet would come back regardless of colour."""
+    from parallax.modules.base import TrackletData
+    from parallax.modules.search.module import SearchModule
+    from tests.test_annotation_engine import make_ctx
+    from tests.test_search_attributes import Rec, crop
+
+    ctx = make_ctx(tmp_path)
+    m = ctx.registry.import_bundle(tiny_bundle)
+    ctx.registry.promote("search", "text_image", m["version"])
+    mod = SearchModule()
+    mod.load(ctx)
+    assert mod.text_image is not None
+
+    people = {"white": (230, 230, 230), "black": (25, 25, 25)}
+    for i, (name, bgr) in enumerate(people.items()):
+        t = TrackletData.__new__(TrackletData)
+        t.record, t.crops = Rec(f"cam01:{name}", "cam01", 1_700_000_000.0 + i), [crop(bgr)] * 3
+        mod.on_tracklet_closed(t)
+
+    out = mod.search("person in a white shirt")
+    assert [r["tracklet_id"] for r in out["results"]] == ["cam01:white"]
+    assert "white upper" in out["results"][0]["matched"]
+
+
 def _fake_rstpreid(root: Path) -> Path:
     entries = []
     for pid in range(3):

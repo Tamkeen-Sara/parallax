@@ -1258,3 +1258,17 @@ start time (09:30:00): Entrance A reads 09:30:00 and Entrance B reads 09:30:02 a
 within the tolerance already used for the other cameras on this site. Neither camera needs a
 clock_offset_s. The site file's comment was updated to record this; the viewed frames were deleted
 once the check was done, not kept anywhere.
+
+## 2026-12-21 (PKT): Fixed a text search that ignored a named colour once a real model was loaded
+
+An operator searching for a description such as "a woman in a white shirt" expects the colour to
+actually matter. Checked this directly against the real campus data: a search for a white shirt
+came back with black and brown shirts at the top. The query was parsing the colour correctly, but
+that parsed colour was only ever being checked against a tracklet's own stored colours when no
+trained search model was loaded; once the real model took over, the named colour was dropped
+entirely and results were ranked purely by how the model's embedding space read the whole
+description, which does not reliably carry an explicit colour word on footage far from what the
+model was trained on. Fixed so a named colour is always checked against the tracklet's own stored
+colours, whether or not the trained model is active, with a test built around an untrained,
+randomly weighted bundle so only the colour check itself, never a lucky embedding match, can make
+the test pass.
