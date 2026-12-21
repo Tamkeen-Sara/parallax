@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, type RegistryIndex, type RegistryVersion } from "../../api";
+import { Bar, isRatio } from "../../components/charts";
 import { AsyncBlock, Empty, PageHeader } from "../../components/ui";
 import { fmtNumber, humanize, useAsync } from "../../util";
 
@@ -166,7 +167,9 @@ export default function RegistryPage() {
                                   .slice(0, 6)
                                   .map(([k, v]) => (
                                     <span key={k} className="metric">
-                                      <span className="muted">{k}</span> <span className="num">{fmtNumber(v, 3)}</span>
+                                      <span className="muted">{k}</span>{" "}
+                                      {isRatio(v) ? <Bar value={v} max={1} label={`${k}: ${fmtNumber(v, 3)}`} /> : null}
+                                      <span className="num">{fmtNumber(v, 3)}</span>
                                     </span>
                                   ))}
                                 {flatMetrics(r.metrics).length === 0 ? <span className="muted small">None reported</span> : null}

@@ -1381,3 +1381,13 @@ made for that search. Separately, used the real local vision model (Qwen3-VL-2B,
 serving on the lab GPU) to propose clothing coverage labels for a sample of campus tracklets
 through the same prompt and backend the annotation engine uses, so the attire analysis page has
 genuine, if partial, coverage for the defense instead of only synthetic or public-data numbers.
+
+## 2026-12-22 (PKT): Added visual meters to the Sites and Model registry admin pages
+
+The Results and Training pages already draw a meter beside any ratio metric and a line chart
+where a results table declares one, but the Sites page showed only plain tables and the Model
+registry page showed its key metrics as bare numbers. Reused the same meter component on both:
+Sites now opens each site with the same headline-figure tiles the other admin tabs use (camera
+count, recording count, whether the perception cache is in use) and shows each camera's
+recording count as a bar relative to that site's busiest camera; Model registry now draws the
+same bar beside every ratio metric (rank-1, mAP and the like) that it already lists as text.

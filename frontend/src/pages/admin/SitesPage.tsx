@@ -1,4 +1,5 @@
 import { api, type AdminSite, type SiteInfo } from "../../api";
+import { Bar } from "../../components/charts";
 import { AsyncBlock, Empty, KeyValue, PageHeader } from "../../components/ui";
 import { useAsync } from "../../util";
 
@@ -47,6 +48,22 @@ function SitePanel({ info }: { info: SiteInfo }) {
                 : `${s.cameras.length} cameras with ${s.cameras.reduce((n, c) => n + c.recordings, 0)} recordings. Times are shown on the site's clock, ${s.timezone}.`}
               {s.data_class === "campus" ? " Campus data stays on the lab network; recording names are not shown." : ""}
             </p>
+            {!s.records_only ? (
+              <div className="admin-stats">
+                <div className="admin-stat">
+                  <span className="admin-stat-value num">{s.cameras.length}</span>
+                  <span className="admin-stat-label">Cameras</span>
+                </div>
+                <div className="admin-stat">
+                  <span className="admin-stat-value num">{s.cameras.reduce((n, c) => n + c.recordings, 0)}</span>
+                  <span className="admin-stat-label">Recordings</span>
+                </div>
+                <div className={`admin-stat${s.perception.cache ? " tone-ok" : ""}`}>
+                  <span className="admin-stat-value num">{s.perception.cache ? "Yes" : "No"}</span>
+                  <span className="admin-stat-label">Perception cache used</span>
+                </div>
+              </div>
+            ) : null}
             <div className="table-wrap">
               <table className="table">
                 <caption className="visually-hidden">Cameras of {s.site}</caption>
@@ -61,16 +78,21 @@ function SitePanel({ info }: { info: SiteInfo }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {s.cameras.map((c) => (
-                    <tr key={c.camera_id}>
-                      <td className="mono">{c.camera_id}</td>
-                      <td>{c.name}</td>
-                      <td>{c.location}</td>
-                      <td>{c.source}</td>
-                      <td className="num">{c.recordings}</td>
-                      <td>{span(c.first, c.last, s.timezone)}</td>
-                    </tr>
-                  ))}
+                  {(() => {
+                    const maxRecordings = Math.max(1, ...s.cameras.map((c) => c.recordings));
+                    return s.cameras.map((c) => (
+                      <tr key={c.camera_id}>
+                        <td className="mono">{c.camera_id}</td>
+                        <td>{c.name}</td>
+                        <td>{c.location}</td>
+                        <td>{c.source}</td>
+                        <td className="num">
+                          <Bar value={c.recordings} max={maxRecordings} label={`${c.recordings} recordings`} /> {c.recordings}
+                        </td>
+                        <td>{span(c.first, c.last, s.timezone)}</td>
+                      </tr>
+                    ));
+                  })()}
                 </tbody>
               </table>
             </div>
