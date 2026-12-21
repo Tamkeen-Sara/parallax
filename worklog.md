@@ -1370,3 +1370,14 @@ once the GPU is free.
 Per instruction, removed the CVAT send and pull panel from the Pipeline tools page rather than
 leaving it visible but disabled. Nothing on the backend changed, so it is a one-line revert to
 bring back if CVAT is wanted again later.
+
+## 2026-12-22 (PKT): Photo search used faces by default again, and a real coverage-level run
+
+Face recognition is an allowed identity channel on this platform, but the photo search page was
+still hiding the face in a submitted photo by default and labelling that choice "recommended",
+and its results text claimed every search hides the face even when an operator had switched
+that off. Flipped the default and corrected the text so it always matches the choice actually
+made for that search. Separately, used the real local vision model (Qwen3-VL-2B, already
+serving on the lab GPU) to propose clothing coverage labels for a sample of campus tracklets
+through the same prompt and backend the annotation engine uses, so the attire analysis page has
+genuine, if partial, coverage for the defense instead of only synthetic or public-data numbers.
