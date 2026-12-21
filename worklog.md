@@ -1447,3 +1447,15 @@ window, camera filter and face choice now live in the URL like the text search p
 its results list (not the photo) is kept for the browser tab, so following a result's identity
 link and coming back shows the same results and form instead of an empty page asking to start
 over. Choosing a new photo still requires a new upload, which is unavoidable.
+
+## 2026-12-22 (PKT): Seeded a real demo review study
+
+The review screen had nothing to show a demo annotator: the one study that existed on the public
+MEVA site was assigned to a test account that no longer exists, so signing in as the demo
+annotator account found no study at all, and the items it once pointed to had already been used
+up. Built a fresh set of identity pair items the same way the pipeline always does, from Module
+2's own calibrated decision on tracklets already in that site's store, rule checked, no model
+call needed, then queued and assigned sixty of them to the demo annotator account through the
+project's existing commands. This is real public data and a real rule proposer, not a simulated
+or fabricated result, and the review screen now has a real study to work through end to end. The
+old study pointing at the missing account was left alone rather than guessed at and deleted.
