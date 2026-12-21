@@ -1298,3 +1298,15 @@ minutes with the same footage guard every other script that touches the share us
 confirmed the share was unchanged by the run. Also made the replay page's clip player show a
 plain message instead of a blank broken video whenever a sighting genuinely has no recording to
 play, since a gap in the footage is not the same thing as a software error.
+
+## 2026-12-21 (PKT): Ran a quality check over the campus footage share and picked a clean week for V-JEPA
+
+Started a scan of the whole read-only campus share that checks every file for quality problems
+(corrupt video, wrong frame rate, dark or frozen footage) before any of it is used for ground
+truth or for self-supervised training. Stopped it partway through, with 2,495 files and 1,156
+hours already checked and zero problems found, because one of those checked blocks is a complete
+week (23 to 30 November 2026, every camera, a full operating day each) that is exactly the kind
+of clean, complete subset needed for tonight's V-JEPA run. The rest of the share's quality is not
+yet checked; that is left for a later session, and the scan resumes from where it stopped rather
+than starting over. Full numbers and the exact resume command are in
+`docs/gt/INVENTORY_2026-12-21.md`.
