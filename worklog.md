@@ -1650,3 +1650,7 @@ A class of about fifty showed an attendance of almost three hundred, because eve
 ## 2026-12-23 (PKT): Classes show their course title and teacher
 
 The owner asked for each class's teacher to be visible, and the university's timetable already names the instructor for every section. The timetable reader now keeps a teacher column alongside course and section, the campus site reads the lab machine's git ignored offerings file that carries those names, and the Classes page and live wall show the course title and teacher with each class. The name belongs to the class and is never attached to a tracked person's pseudonymous id; the decision is recorded in CLAUDE.md.
+
+## 2026-12-23 (PKT): The vision model labels classroom behaviour for the class analytics
+
+The phone, heads down, teacher activity, posture and laptop panels were empty, because nothing in the live platform wrote the behaviour records they read; only the synthetic demo did. A new labeller samples each classroom camera every two minutes, crops every person Module 2 tracked at that moment from the recording, and asks the local vision model on the lab network (Qwen3-VL-2B) for role, posture, activity, teacher activity and objects, keeping only answers inside the ground truth vocabulary and storing each under the person's pseudonymous key. The labels are a model's reading of a small crop, never used for alerts, and a run can be resumed without labelling anyone twice; a first check on CR5 took two to three seconds per person.
