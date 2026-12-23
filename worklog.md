@@ -1668,3 +1668,7 @@ Changes and team decisions were named by date ("the decision of 15 December"), w
 ## 2026-12-23 (PKT): A safe way to start a site's live results from empty
 
 The campus store had collected the results of twenty five live runs, including the runs whose looped replay shifted time, and every new run built its gallery on them. A maintenance script now exports all live results of one site (people, boxes, identities, vectors, events, alerts, cases, activity, analysis and behaviour records) to a JSON lines archive in the work area and only then deletes them, keeping configuration such as alert rules and never touching the event log, footage or evidence files. Without an explicit confirmation it only counts what it would archive.
+
+## 2026-12-23 (PKT): CI passes again: the V-JEPA result tables are in the results catalogue
+
+Continuous integration had failed on main since 21 December, because the two V-JEPA campus result tables were committed without the catalogue entry that says which run and commit produced each recorded table. Both now have entries naming the local run on the lab workstation and the commit that recorded them, so the check that no result table is without a source passes again.
