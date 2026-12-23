@@ -1638,3 +1638,7 @@ the events were restored from those copies and the restore was recorded in the e
 269 cases now link to their event (the other three are operator questions with no event). A case
 page also no longer parses every line of the event log to find its records, which cut that step
 from about one second to a tenth of one.
+
+## 2026-12-23 (PKT): A looped replay keeps the recording's real time
+
+The live wall replays one hour of classroom footage on a loop, and every later pass moved all times forward by seventy minutes so the modules would see "new" footage. That one shift caused most of the demo's breakage: alerts from later passes had no recording at their time, stored tracklets were overwritten with shifted times so older alerts lost their boxes and clips, the same people piled up as new sightings, and attendance filed people under whichever class the timetable held at the false time. Every pass now keeps the real recorder time; at the start of a later pass Module 2 treats everything this run already stored as footage seen before, so repeated people keep their stored id, and the anomaly module already skips an event it has stored. A test plays the demo footage twice on a loop and checks that the second pass ends at the same time and stores nothing new.

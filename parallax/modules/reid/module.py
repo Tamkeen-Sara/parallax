@@ -150,6 +150,8 @@ class ReIDModule(Module):
         # only repeat stored footage if it starts before this.
         self._stored_until: dict[str, float] = {}
         self._replay_cache: dict[str, tuple[float, float, list[dict[str, Any]]]] = {}
+        # Latest end time of the tracklets this run has stored, per camera (see start_replay_pass).
+        self._written_until: dict[str, float] = {}
         restored = self._restore_gallery(ctx)
         self.builder = TrackletBuilder(cfg, self.gait, ctx.settings.perception.sample_fps)
         self.pending: list[tuple[TrackletData, Optional[np.ndarray], float]] = []
@@ -269,6 +271,15 @@ class ReIDModule(Module):
             self.tracklet_gid[r.tracklet_id] = gid
         self.stats["replayed"] = self.stats.get("replayed", 0) + 1
         self.ctx.log.append("reid_replay_recognised", "reid", {"tracklet_id": r.tracklet_id, "repeats": original, "global_id": gid, "frames_matched": frames})
+
+    def start_replay_pass(self) -> None:
+        """The same recordings are about to play again, as on a looped replay. Everything this run
+        has stored so far now counts as footage already seen, so each repeated person takes the id
+        stored the first time instead of becoming a second sighting or a second person."""
+        for cam, end in self._written_until.items():
+            self._stored_until[cam] = max(self._stored_until.get(cam, float("-inf")), end)
+        self._replay_cache.clear()
+        self.ctx.log.append("reid_replay_pass", "reid", {"stored_until": {c: round(v, 3) for c, v in sorted(self._stored_until.items())}})
 
     # Tier 1, every frame.
     def on_frame(self, fc: FrameContext) -> list:
@@ -414,6 +425,7 @@ class ReIDModule(Module):
             camera_id=r.camera_id,
             ts=r.start_ts,
         )
+        self._written_until[r.camera_id] = max(self._written_until.get(r.camera_id, float("-inf")), float(r.end_ts))
         if app is not None:
             self.ctx.store.add_vector("reid_tracklet", r.tracklet_id, app, owner=r.global_id, camera_id=r.camera_id, ts=r.start_ts)
             self.seen[r.tracklet_id] = Seen(app, r.camera_id, r.start_ts, r.end_ts, v.global_id, float(r.attributes.get("crop_quality", 1.0)))

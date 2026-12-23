@@ -88,6 +88,34 @@ def test_replaying_stored_footage_changes_nothing(tmp_path, calibration):
     ctx.store.engine.dispose()
 
 
+def test_a_looped_replay_keeps_real_time_and_adds_nothing_on_its_second_pass(tmp_path, calibration):
+    from parallax.live.runtime import Runtime
+
+    settings = load_settings(_site(tmp_path / "loop", calibration, mode="replay", realtime=False, loop=True))
+    ctx = Context.from_settings(settings)
+    rt = Runtime(ctx)
+    settings.cameras = rt.sessions()[0][:1]
+    ends: list[float] = []
+    snapshots: list[dict] = []
+    play = rt._play_once
+
+    def two_passes(live_cfg, passes):
+        play(live_cfg, passes)
+        ends.append(rt.sim_time)
+        snapshots.append(run_digest(ctx.store))
+        if passes >= 1:
+            rt.stop()
+
+    rt._play_once = two_passes
+    rt.run()
+    assert len(ends) == 2 and snapshots[0]["tracklets"] > 0
+    # The second pass ends at the same recorder time as the first: no time shift.
+    assert ends[1] == pytest.approx(ends[0])
+    assert snapshots[1] == snapshots[0], "the second pass of a loop stored new people or events"
+    assert ctx.log.records(kind="reid_replay_pass")
+    ctx.store.engine.dispose()
+
+
 def _frames(site: str) -> tuple[int, int, dict]:
     from parallax.live.runtime import Runtime
 

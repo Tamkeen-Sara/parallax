@@ -164,11 +164,14 @@ class Runtime:
             self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes, "gait_memo": memo_stats})
 
     def _play_once(self, live_cfg, passes: int) -> None:
-        """One pass over the footage. On a looped replay each later pass is shifted in time, so the modules
-        see a recording that carries on instead of the same minutes arriving twice."""
-        shift = 0.0
-        if passes and live_cfg.window_s and len(live_cfg.window_s) == 2:
-            shift = passes * (float(live_cfg.window_s[1]) - float(live_cfg.window_s[0]) + 600.0)
+        """One pass over the footage. Every pass keeps the recording's real time. A later pass of a looped
+        replay shows the same minutes again, so Module 2 treats what it stored on the earlier pass as
+        footage already seen: a repeated person keeps their id and is not counted twice, and a repeated
+        event keeps its alert and case (the anomaly module skips an event it has stored). Shifting each
+        pass forward in time, as this loop once did, put alerts at times no recording covers, moved
+        stored tracklets away from their events and filed people under the wrong timetabled class."""
+        if passes:
+            self.reid.start_replay_pass()
         if True:
             for cams in self.sessions():
                 if self.stop_flag.is_set():
@@ -190,10 +193,6 @@ class Runtime:
                 for fr in merged_feeds(feeds):
                     if self.stop_flag.is_set():
                         break
-                    if shift:
-                        # The recorder time stays the same, so the perception cache still finds the frame.
-                        fr.ts += shift
-                        fr.clock_offset_s += shift
                     if sim0 is None:
                         sim0 = fr.ts
                     if live_cfg.realtime:
