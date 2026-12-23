@@ -258,7 +258,7 @@ export default function ClassesPage() {
                           <th scope="col">Room</th>
                           <th scope="col">When</th>
                           <th scope="col">Head count</th>
-                          <th scope="col">Identified</th>
+                          <th scope="col">Identified, 2 min or more</th>
                           <th scope="col">Late</th>
                           <th scope="col">Left early</th>
                           <th scope="col">Laptop</th>
@@ -307,7 +307,8 @@ export default function ClassesPage() {
                     {current.course_title ? `${current.course_title}. ` : ""}
                     {current.teacher ? `Teacher: ${current.teacher}. ` : ""}
                     Cameras: {current.cameras.map(cameraName).join(", ")}. At most {current.peak_visible} people in view at once (head count);{" "}
-                    {current.present} identified by Module 2
+                    {current.present} identified people in the room for at least two minutes
+                    {current.brief_ids ? `, plus ${current.brief_ids} ids seen only briefly, likely the same people split by Module 2` : ""}
                     {current.unidentified_fragments ? `, plus ${current.unidentified_fragments} short tracks it could not name, not counted as people` : ""}.
                   </p>
                   {phones ? (

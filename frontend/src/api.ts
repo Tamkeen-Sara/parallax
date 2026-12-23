@@ -877,7 +877,7 @@ export interface ClassKey {
 }
 
 export type CampusFrame<R> = AnalyticFrame<R> & { set: "campus"; rows_note?: string | null };
-export type Attendance = CampusFrame<ClassKey & { present: number; unidentified_fragments?: number; peak_visible: number; observed: boolean }> & { bin_seconds?: number };
+export type Attendance = CampusFrame<ClassKey & { present: number; brief_ids?: number; unidentified_fragments?: number; peak_visible: number; observed: boolean }> & { bin_seconds?: number };
 export type Punctuality = CampusFrame<ClassKey & {
   present: number; late: string[]; early_exit: string[]; late_share: number | null; early_exit_share: number | null;
   late_ready: boolean; early_exit_ready: boolean;
