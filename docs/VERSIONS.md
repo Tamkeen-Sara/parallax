@@ -35,7 +35,8 @@ grouped under the version they belong to.
 | DEC-09 | v0.5 | 16 December 2026 | Module 2 keeps the CHIRLA-tuned appearance bundle for the demo and reports the surveillance and clothing change models side by side. | CLAUDE.md |
 | DEC-10 | v0.5 | 18 December 2026 | Campus data is processed and trained only on the lab GPU workstation; Kaggle and Hugging Face are for public data only. Replaces DEC-07. | CLAUDE.md rule 3 |
 | DEC-11 | v0.6 | 21 December 2026 | Module 3 search may match a person's sex; the attribute is marked less reliable. | CLAUDE.md |
-| DEC-12 | v0.6 | 23 December 2026 | Teacher names from the published timetable are shown with each class across the platform, never attached to a tracked person's id. | CLAUDE.md |
+| DEC-12 | v0.6 | 23 December 2026 | Teacher names from the published timetable are shown with each class across the platform. | CLAUDE.md |
+| DEC-13 | v0.6 | 24 December 2026 | A teacher's name may be linked to the person id labelled teacher in that teacher's classes, shown with that id and searched by name; links carry their evidence and can be confirmed or rejected; students are never named. | CLAUDE.md rule 4 |
 
 New decisions take the next number and the version in progress, and are added here and in CLAUDE.md
 in the same commit.

@@ -142,8 +142,9 @@ function DescriptionSearch() {
               ))}
             </div>
           ) : null}
+          {res.name_match?.note ? <p className="small muted" role="status">{res.name_match.note}</p> : null}
           {res.results.length === 0 ? (
-            <Empty title="No sightings match this description.">Try fewer details, a wider time range, or all cameras.</Empty>
+            res.name_match ? null : <Empty title="No sightings match this description.">Try fewer details, a wider time range, or all cameras.</Empty>
           ) : (
             <div className="results">
               {res.results.map((r) => (
@@ -156,6 +157,7 @@ function DescriptionSearch() {
                   <div className="result-body">
                     <div className="result-top">
                       <GidChip gid={r.global_id} />
+                      {r.name ? <span className="small">{r.name}{r.name_status === "inferred" ? " (inferred)" : ""}</span> : null}
                       <span className="score num" title="Match score">
                         {fmtPct(r.score)}
                       </span>

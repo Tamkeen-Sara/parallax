@@ -205,7 +205,13 @@ class SearchModule(Module):
     def search(self, query: str, camera_id: Optional[str] = None, ts_from: Optional[float] = None, ts_to: Optional[float] = None, k: int = 20,
                attributes: Optional[list[str]] = None) -> dict[str, Any]:
         """Find tracklets matching a description. ``attributes`` names PA-100K attributes to require
-        (for example ``["Hat"]``); attributes named in the query's own words are added to them."""
+        (for example ``["Hat"]``); attributes named in the query's own words are added to them.
+
+        A query that names a teacher from the timetable, such as "Dr. Moazam", finds the people that
+        name is linked to (DEC-13, ``parallax.analytics.teachers``) instead of matching clothing."""
+        by_name = self._by_name(query, camera_id, ts_from, ts_to, k)
+        if by_name is not None:
+            return by_name
         parsed = parse_query(query)
         terms = self.attributes.search_terms if self.attributes is not None else {}
         wanted = list(dict.fromkeys([a for a in (attributes or []) if a in terms or self.attributes is None] + parse_attributes(query, terms)))
@@ -297,6 +303,30 @@ class SearchModule(Module):
                                      "no search/attributes bundle is promoted, so no tracklet can pass an attribute filter"}}
         out["rerank"] = self._rerank(query, rows, out)
         return out
+
+    def _by_name(self, query: str, camera_id: Optional[str], ts_from: Optional[float], ts_to: Optional[float], k: int) -> Optional[dict[str, Any]]:
+        from parallax.analytics import teachers
+
+        found = teachers.find_by_name(self.ctx, query)
+        if found is None:
+            return None
+        rows = []
+        for link in sorted(found["people"], key=lambda d: (d["status"] != "confirmed", -d.get("teacher_labels", 0))):
+            docs = self.ctx.store.query("tracklet", global_id=link["global_id"], camera_id=camera_id, ts_from=ts_from, ts_to=ts_to, limit=5000)
+            if not docs:
+                continue
+            docs.sort(key=lambda d: -float(d["start_ts"]))
+            row = self._row(docs[0], 1.0, [f"name: {link['name']} ({link['status']})"])
+            row["name"] = link["name"]
+            row["name_status"] = link["status"]
+            row["other_sightings"] = [{"tracklet_id": d["tracklet_id"], "camera_id": d["camera_id"], "ts": d["start_ts"]} for d in docs[1:]]
+            rows.append(row)
+        note = None if rows else (
+            f"{', '.join(found['teachers'])} is on the timetable but is not linked to any person yet: the link needs the person to be "
+            "labelled teacher several times in that teacher's own classes.")
+        return {"parsed": {"name": found["teachers"]}, "backend": "teacher name link", "results": rows[:k], "name_match": {
+                    "teachers": found["teachers"], "note": note},
+                "attribute_filters": {"applied": [], "model": None, "thresholds": {}, "note": None}, "rerank": {"status": "off"}}
 
     def _rerank(self, query: str, rows: list[dict[str, Any]], out: dict[str, Any]) -> dict[str, Any]:
         """Optional second look by the local vision model. A failure is reported, never hidden."""

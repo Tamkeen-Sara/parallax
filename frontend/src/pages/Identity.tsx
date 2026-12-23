@@ -47,6 +47,22 @@ export default function IdentityPage() {
                     <GidChip gid={id.global_id} verdict={id.provisional ? "unknown" : "known"} tentative={id.provisional} link={false} />
                     {id.provisional ? <span className="badge provisional">Provisional, not yet confirmed by a second sighting</span> : null}
                   </div>
+                  {(d.name_links ?? []).map((l) => (
+                    <p key={l.id} className="small" role="status">
+                      <strong>{l.name}</strong>, {l.status === "confirmed" ? "confirmed by an operator" : l.status === "rejected" ? "rejected by an operator" : "inferred"}:
+                      labelled teacher {l.teacher_labels} times in {l.classes.length} of this teacher's classes ({l.classes.map((c) => c.room).filter((r, k, a) => a.indexOf(r) === k).join(", ")}).{" "}
+                      {l.status !== "confirmed" ? (
+                        <button type="button" className="linklike" onClick={() => api.reviewTeacherLink(l.global_id, l.name, "confirmed").then(state.reload)}>
+                          Confirm
+                        </button>
+                      ) : null}{" "}
+                      {l.status !== "rejected" ? (
+                        <button type="button" className="linklike" onClick={() => api.reviewTeacherLink(l.global_id, l.name, "rejected").then(state.reload)}>
+                          Not this person
+                        </button>
+                      ) : null}
+                    </p>
+                  ))}
                   {id.merged_from ? (
                     <p className="small muted" role="status">
                       {id.merged_from} was merged into {id.global_id} as the same person; showing {id.global_id}.

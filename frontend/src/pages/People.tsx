@@ -36,7 +36,7 @@ export default function PeoplePage() {
     const list = (state.data ?? []).filter(
       (i) =>
         (!hideProvisional || !i.provisional) &&
-        (!filter || i.global_id.toLowerCase().includes(filter.toLowerCase())) &&
+        (!filter || i.global_id.toLowerCase().includes(filter.toLowerCase()) || (i.name ?? "").toLowerCase().includes(filter.toLowerCase())) &&
         // The top bar's camera filter keeps people seen on that camera at least once.
         (!cameraFilter || i.cameras.includes(cameraFilter)),
     );
@@ -103,6 +103,7 @@ export default function PeoplePage() {
                       <td>
                         <div className="id-cell">
                           <GidChip gid={i.global_id} verdict={i.provisional ? "unknown" : "known"} tentative={i.provisional} />
+                          {i.name ? <span className="small">{i.name}</span> : null}
                           {i.provisional ? <span className="badge provisional">Provisional</span> : null}
                         </div>
                       </td>

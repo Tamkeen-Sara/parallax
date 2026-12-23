@@ -167,6 +167,8 @@ export interface ReplayResult {
 
 export interface IdentitySummary {
   global_id: string;
+  /** A teacher's name linked to this id from the timetable and the teacher role labels (DEC-13). */
+  name?: string | null;
   provisional: boolean;
   sightings: number;
   /** Visits (contiguous presence), not raw tracklet count: a long stay cut into several tracklets is one visit. */
@@ -199,9 +201,20 @@ export interface Tracklet {
   attributes: Record<string, unknown>;
 }
 
+export interface TeacherLink {
+  id: string;
+  global_id: string;
+  name: string;
+  status: "inferred" | "confirmed" | "rejected";
+  teacher_labels: number;
+  classes: { class: string; room: string; start: number; end: number; teacher_labels: number; of: number }[];
+  source: string;
+}
+
 export interface IdentityDetail {
   identity: IdentitySummary;
   trajectory: Tracklet[];
+  name_links?: TeacherLink[];
 }
 
 export interface SearchRequest {
@@ -220,11 +233,14 @@ export interface SearchHit {
   score: number;
   thumb_ref: string | null;
   matched: string[] | Record<string, unknown>;
+  name?: string;
+  name_status?: string;
 }
 
 export interface SearchResponse {
   parsed: Record<string, unknown> | string | null;
   results: SearchHit[];
+  name_match?: { teachers: string[]; note: string | null };
 }
 
 export interface ImageSearchHit {
@@ -1261,6 +1277,8 @@ export const api = {
   ask: (question: string) => request<Case>("/api/ask", post({ question })),
   identities: (limit = 200) => request<IdentitySummary[]>(`/api/identities${qs({ limit })}`),
   identity: (gid: string) => request<IdentityDetail>(`/api/identities/${enc(gid)}`),
+  reviewTeacherLink: (global_id: string, name: string, status: "confirmed" | "rejected") =>
+    request<TeacherLink>("/api/teachers/links/review", post({ global_id, name, status })),
   tracklets: (p: { camera_id?: string; global_id?: string; limit?: number } = {}) =>
     request<Tracklet[]>(`/api/tracklets${qs(p)}`),
   search: (body: SearchRequest) => request<SearchResponse>("/api/search", post(body)),

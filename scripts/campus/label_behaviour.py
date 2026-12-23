@@ -53,6 +53,10 @@ def main() -> None:
     t0 = time.time()
     counts = label_range(ctx, cameras, ts_from, ts_to, args.every, recording_frames(ctx), labeller, say=print)
     print(f"site {s.site}: done in {time.time() - t0:.0f} s: {counts}")
+    # With new teacher labels, the links from timetable teachers to person ids are worked out again (DEC-13).
+    from parallax.analytics.teachers import infer_links
+
+    print(f"site {s.site}: teacher links {infer_links(ctx)}")
 
 
 if __name__ == "__main__":

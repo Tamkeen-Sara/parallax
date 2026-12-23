@@ -26,6 +26,9 @@ stand-ins, and what to build next.
    DEC-04, v0.4).
 4. Face recognition is allowed as an identity channel (team decision DEC-03, v0.3). Identities stay
    pseudonymous (P17) everywhere in the platform; any mapping to real names stays on the lab machine.
+   The one exception is a teacher (DEC-13, v0.6): the name the timetable gives a class's teacher may
+   be linked to the person id labelled teacher in that teacher's classes, shown with that id and
+   searched by name. Students are never named.
    No emotion or intent inference.
 5. Never commit datasets, footage of real people, weights, evidence crops or API keys.
 6. Never report scripted planner output, synthetic footage numbers or stand-in model numbers as
@@ -257,7 +260,17 @@ dates and commit. Name versions and decision numbers, not dates, in new code, do
 - Teacher names from the university's published timetable are shown with each class across the
   platform: the Classes page, the live wall's class label and the timetable API. The names come from
   the git ignored offerings file (`configs/timetable/seecs_offerings_fall2026.csv`), so they stay on
-  the lab machine and never enter the repository. A teacher name belongs to the class only. It is never
-  attached to a tracked person's pseudonymous id; naming the person the platform labels as teacher
-  would need the supervisor's agreement under the ethics approval, because identities stay
-  pseudonymous in the platform (rule 4).
+  the lab machine and never enter the repository. Linking a teacher's name to a person id is DEC-13.
+
+## Decisions in v0.6: DEC-13
+
+- Decided by Tamkeen Sara as team leader, who confirmed that the ethics approval allows it: a
+  teacher's name from the timetable may be linked to the Module 2 person id that is labelled teacher
+  again and again during that teacher's own classes, shown with that id across the platform, and
+  searched by name (for example "Dr. Moazam" in Search). Safeguards in code
+  (`parallax/analytics/teachers.py`): only identified ids are linked, a link needs repeated teacher
+  labels in the teacher's own classes, it records its evidence, starts as inferred, can be confirmed
+  or rejected by an operator, a rejected link is never inferred again, and every name search and
+  review is written to the event log. Only names the timetable gives as teachers are ever linked;
+  students are never named. Timetables are per semester (`timetable.semesters`), so teachers, rooms
+  and sections change with each semester's file.
