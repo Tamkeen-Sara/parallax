@@ -11,6 +11,18 @@ Tier 1 without a bundle:
 - Abandoned object (the track rule): a carried object that stays still for longer than
   ``abandoned_seconds`` while the person nearest to it when it appeared has moved away.
 
+Tier 1 for the classroom kinds (``parallax.modules.anomaly.classroom``):
+- Crowding: more people in view than the camera's capacity, or than a multiple of its running
+  median count, for a sustained time.
+- Phone use: during a timetabled class, a person whose pose shows a phone held in front of them
+  or at the face for most of the last few seconds.
+
+Every kind passes through Tier 2 before it can alert. Fall: the ``anomaly/fall`` specialist.
+Abandoned object: the object is checked again a few seconds later and the flag is cleared when it
+has gone. Crowding: a strict recount over the window's frames. Phone use: the local vision model
+on the person's crop. Confirmed classroom kinds alert at their configured severity and do not go
+to the agent; uncertain ones do.
+
 Tier 2 uses the ``anomaly/fall`` bundle when one is registered. A bundle may ship its own feature
 extractor as ``features.py`` with ``extract(keypoints, boxes, fps) -> np.ndarray``, so the module
 owner's feature recipe travels with the weights and nothing has to be re-implemented here. A recipe
@@ -34,6 +46,7 @@ import numpy as np
 from parallax.core.ids import stable_id
 from parallax.core.onnx import onnx_providers
 from parallax.core.schemas import Event, EventStatus, Severity
+from parallax.modules.anomaly.classroom import PHONE_PROMPT, CrowdWatch, VlmCheck, crop, parse_phone, phone_pose
 from parallax.modules.base import FrameContext, Module, ToolSpec
 
 LSH, RSH, LHIP, RHIP, LANK, RANK = 5, 6, 11, 12, 15, 16
@@ -245,7 +258,30 @@ class AnomalyModule(Module):
         self.tier2_due: list[tuple[float, str]] = []
         self.tracklet_resolver: Callable[[str, int], Optional[str]] = lambda cam, tid: None
         self.counters = {"tier1": 0, "tier2": 0, "confirmed": 0, "closed_normal": 0, "escalated": 0}
-        ctx.log.append("module_loaded", "anomaly", {"fall": self.fall.name})
+        self.crowd = CrowdWatch(self.cfg, self.fps)
+        self.phone_flagged: dict[tuple[str, int], float] = {}
+        # Tier 2 inputs kept from the Tier 1 moment: the person's crop and the vision model's pending answer.
+        self.crops: dict[str, np.ndarray] = {}
+        self.pending: dict[str, Any] = {}
+        self.timetable = None
+        tt_cfg = getattr(ctx.settings, "timetable", None)
+        if self.cfg.phone_use and self.cfg.phone_class_only and tt_cfg is not None and tt_cfg.configured:
+            from parallax.core.timetable import load_site_timetable
+
+            try:
+                self.timetable = load_site_timetable(tt_cfg)
+            except Exception as e:  # a broken timetable must not stop the module; phone use then stays off
+                ctx.log.append("anomaly_timetable_unreadable", "anomaly", {"error": f"{type(e).__name__}: {e}"})
+        self.vlm: Optional[VlmCheck] = None
+        ag = ctx.settings.agent
+        if self.cfg.tier2_vlm and ag.vlm_base_url:
+            try:
+                self.vlm = VlmCheck(ag.vlm_base_url, ag.vlm_model, ctx.settings.data_class, tuple(ag.lab_hosts))
+            except Exception as e:  # refused by the egress check or misconfigured: Tier 2 decides without it
+                ctx.log.append("anomaly_vlm_refused", "anomaly", {"error": f"{type(e).__name__}: {e}"})
+        ctx.log.append("module_loaded", "anomaly", {"fall": self.fall.name, "crowding": self.cfg.crowding, "phone_use": self.cfg.phone_use,
+                                                    "phone_needs_class": self.cfg.phone_class_only, "timetable": self.timetable is not None,
+                                                    "tier2_vlm": self.vlm.name if self.vlm else None})
 
     # Tier 1.
     def on_frame(self, fc: FrameContext) -> list[Event]:
@@ -261,11 +297,94 @@ class AnomalyModule(Module):
             ev = self._fall_check(key, fc)
             if ev:
                 out.append(ev)
+            ev = self._phone_check(key, fc, o)
+            if ev:
+                out.append(ev)
         for ob in fc.objects:
             ev = self._object_check(ob, fc, persons_now)
             if ev:
                 out.append(ev)
+        if self.cfg.crowding:
+            ev = self._crowd_check(fc)
+            if ev:
+                out.append(ev)
         return out
+
+    def _in_class(self, camera_id: str, ts: float):
+        """The timetabled class in the camera's room at this moment, None outside a class. With the
+        class requirement off, any moment counts (the slot is then the string \"any\")."""
+        if not self.cfg.phone_class_only:
+            return "any"
+        if self.timetable is None:
+            return None
+        return self.timetable.session_for_camera(camera_id, ts)
+
+    def _phone_check(self, key, fc: FrameContext, o) -> Optional[Event]:
+        if not self.cfg.phone_use:
+            return None
+        last = self.phone_flagged.get(key)
+        if last is not None and fc.ts - last < self.cfg.phone_cooldown_seconds:
+            return None
+        h = [x for x in self.hist[key] if fc.ts - x[0] <= self.cfg.phone_sustain_seconds]
+        if not h or fc.ts - h[0][0] < 0.8 * self.cfg.phone_sustain_seconds or len(h) < 3:
+            return None
+        cues = [phone_pose(k, b) for _, b, k in h]
+        share = sum(c is not None for c in cues) / len(cues)
+        if share < self.cfg.phone_min_share or cues[-1] is None:
+            return None
+        slot = self._in_class(fc.camera_id, fc.ts)
+        if slot is None:
+            return None
+        self.phone_flagged[key] = fc.ts
+        box = o.bbox.as_list()
+        cue = max(set(c for c in cues if c), key=lambda c: cues.count(c))
+        tracklet = self.tracklet_resolver(key[0], key[1])
+        ev = Event(
+            event_id=stable_id("ev", key[0], "phone_use", float(fc.ts), _cell(box)),
+            kind="phone_use",
+            camera_id=key[0],
+            ts_start=h[0][0],
+            ts_end=fc.ts,
+            frame_idx=fc.frame_idx,
+            tracklet_ids=[tracklet] if tracklet else [],
+            score=round(share, 3),
+            severity=self.cfg.phone_severity,
+            tier=1,
+            source_module="anomaly",
+            payload={"local_track_id": key[1], "bbox": box, "pose_cue": cue, "pose_share": round(share, 2),
+                     "class": None if slot == "any" else slot.label(), "tier1": "phone pose held during a class"},
+        )
+        if not self._register(ev, due=fc.ts + 2.0):
+            return None
+        if fc.image is not None:
+            c = crop(fc.image, box)
+            if c is not None:
+                self.crops[ev.event_id] = c
+                if self.vlm is not None:
+                    self.pending[ev.event_id] = self.vlm.submit(c, PHONE_PROMPT)
+        return ev
+
+    def _crowd_check(self, fc: FrameContext) -> Optional[Event]:
+        boxes = [o.bbox.as_list() for o in fc.persons]
+        scores = [float(getattr(o, "score", 1.0) or 0.0) for o in fc.persons]
+        spell = self.crowd.update(fc.camera_id, fc.ts, boxes, scores)
+        if spell is None:
+            return None
+        ev = Event(
+            event_id=stable_id("ev", fc.camera_id, "crowding", float(spell["start"])),
+            kind="crowding",
+            camera_id=fc.camera_id,
+            ts_start=spell["start"],
+            ts_end=fc.ts,
+            frame_idx=fc.frame_idx,
+            tracklet_ids=[],
+            score=round(min(1.0, spell["count_median"] / max(1.0, spell["limit"]) * 0.8), 3),
+            severity=self.cfg.crowding_severity,
+            tier=1,
+            source_module="anomaly",
+            payload={**spell, "tier1": f"{spell['count_now']} people in view, limit {spell['limit']} ({spell['basis']}), for {spell['sustained_seconds']} s"},
+        )
+        return ev if self._register(ev, due=fc.ts + 5.0) else None
 
     def _fall_check(self, key, fc: FrameContext) -> Optional[Event]:
         h = self.hist[key]
@@ -350,8 +469,9 @@ class AnomalyModule(Module):
             self.objects[key] = st
             return None
         if np.linalg.norm(c - st["center"]) > 8:
-            st.update(first_ts=fc.ts, center=c, moved=True)
+            st.update(first_ts=fc.ts, center=c, moved=True, last_ts=fc.ts)
             return None
+        st["last_ts"] = fc.ts
         if st["flagged"] or fc.ts - st["first_ts"] < self.cfg.abandoned_seconds:
             return None
         radius = self.cfg.abandoned_owner_distance * st["owner_h"] * 0.5
@@ -378,9 +498,10 @@ class AnomalyModule(Module):
             severity=Severity.medium,
             tier=1,
             source_module="anomaly",
-            payload={"object_label": ob.label, "still_seconds": round(fc.ts - st["first_ts"], 1), "owner_tracklet": st.get("owner_tracklet"), "bbox": ob.bbox.as_list(), "tier1": "track rule: object still, owner moved away"},
+            payload={"object_label": ob.label, "still_seconds": round(fc.ts - st["first_ts"], 1), "owner_tracklet": st.get("owner_tracklet"), "bbox": ob.bbox.as_list(),
+                     "object_key": [ob.camera_id, ob.local_track_id], "tier1": "track rule: object still, owner moved away"},
         )
-        return ev if self._register(ev, due=fc.ts + 0.5) else None
+        return ev if self._register(ev, due=fc.ts + self.cfg.abandoned_recheck_seconds) else None
 
     def _register(self, ev: Event, due: float) -> bool:
         """Keep a new Tier 1 flag and schedule its second look. Returns False when the same event
@@ -398,10 +519,16 @@ class AnomalyModule(Module):
 
     # Tier 2.
     def due_second_looks(self, now: float) -> list[Event]:
-        ready = [eid for t, eid in self.tier2_due if t <= now]
+        ready = [(t, eid) for t, eid in self.tier2_due if t <= now]
         self.tier2_due = [(t, eid) for t, eid in self.tier2_due if t > now]
         out = []
-        for eid in ready:
+        for due, eid in ready:
+            fut = self.pending.get(eid)
+            # A second look that needs the vision model waits for its answer, for at most
+            # tier2_vlm_wait_seconds of footage, and is then decided without it.
+            if fut is not None and not fut.done() and now - due < self.cfg.tier2_vlm_wait_seconds:
+                self.tier2_due.append((now + 1.0, eid))
+                continue
             ev = self.events[eid]
             self.second_look(ev, now)
             out.append(ev)
@@ -424,10 +551,33 @@ class AnomalyModule(Module):
         elif ev.kind == "abandoned_object":
             owner = ev.payload.get("owner_tracklet")
             known_owner = bool(owner)
+            key = tuple(ev.payload.get("object_key") or ())
+            st = self.objects.get(key) if key else None
+            last = st.get("last_ts") if st else None
+            # The object is looked at again: if the tracker has not seen it still in place for the
+            # last few seconds, it was picked up or was never there, and the flag is cleared.
+            still_there = last is not None and now - last <= max(3.0, self.cfg.abandoned_recheck_seconds) and not (st or {}).get("moved_since_flag")
+            if not still_there:
+                ev.score = 0.1
+                ev.payload["tier2"] = {"specialist": "rule:object-recheck", "still_there": False, "last_seen_ts": last, "p_harm": ev.score}
+                return self._decide(ev, closed=True)
             # The owner has left; whether that is harmful depends on where they went, which is a
             # question for Module 2 and the reasoning agent, so Tier 2 stays deliberately uncertain.
             ev.score = 0.55 if known_owner else 0.6
-            ev.payload["tier2"] = {"specialist": "rule:owner-departed", "owner_known": known_owner, "p_harm": ev.score}
+            ev.payload["tier2"] = {"specialist": "rule:owner-departed", "still_there": True, "owner_known": known_owner, "p_harm": ev.score}
+        elif ev.kind == "crowding":
+            p = ev.payload
+            rc, nf = self.crowd.recount(ev.camera_id, ev.ts_start, now)
+            lim = float(p.get("limit") or 1.0)
+            ev.payload["tier2"] = {"specialist": f"rule:strict-recount (score >= {self.cfg.crowding_min_score})", "recount_median": rc, "frames": nf, "limit": lim}
+            if rc is None:
+                return self._decide(ev, escalate=True)
+            ev.score = round(min(1.0, rc / max(1.0, lim) * 0.8), 3)
+            if rc >= lim:
+                return self._decide(ev, confirmed=True)
+            return self._decide(ev, closed=rc < 0.8 * lim, escalate=rc >= 0.8 * lim)
+        elif ev.kind == "phone_use":
+            return self._phone_second_look(ev)
         p = ev.score
         # A fall bundle's calibrated threshold can only make the cascade more careful: a fall is
         # confirmed only at or above both the cascade's confident-harm level and the threshold,
@@ -445,6 +595,43 @@ class AnomalyModule(Module):
             ev.status = EventStatus.escalated
         self.counters[{"confirmed": "confirmed", "closed_normal": "closed_normal"}.get(ev.status.value, "escalated")] += 1
         return ev
+
+    def _decide(self, ev: Event, confirmed: bool = False, closed: bool = False, escalate: bool = False) -> Event:
+        """Set a Tier 2 outcome for a kind with its own decision rule. A confirmed classroom kind keeps
+        its configured severity; a cleared one drops to info."""
+        if confirmed:
+            ev.status = EventStatus.confirmed
+        elif closed:
+            ev.status = EventStatus.closed_normal
+            ev.severity = Severity.info
+        else:
+            ev.status = EventStatus.escalated
+        self.counters[{"confirmed": "confirmed", "closed_normal": "closed_normal"}.get(ev.status.value, "escalated")] += 1
+        self.crops.pop(ev.event_id, None)
+        self.ctx.log.append("tier2_decided", "anomaly", {"event_id": ev.event_id, "kind": ev.kind, "status": ev.status.value,
+                                                         "score": ev.score, "tier2": ev.payload.get("tier2")})
+        return ev
+
+    def _phone_second_look(self, ev: Event) -> Event:
+        fut = self.pending.pop(ev.event_id, None)
+        answer, error = None, None
+        if fut is not None and fut.done():
+            try:
+                answer = parse_phone(fut.result())
+            except Exception as e:  # the model failed; the pose decides below
+                error = f"{type(e).__name__}: {e}"
+        elif fut is not None:
+            fut.cancel()
+            error = "the vision model did not answer in time"
+        if answer is not None:
+            ev.payload["tier2"] = {"specialist": self.vlm.name if self.vlm else "vlm", "answer": answer}
+            ev.score = {"yes": 0.9, "no": 0.1}.get(answer, 0.5)
+            return self._decide(ev, confirmed=answer == "yes", closed=answer == "no", escalate=answer == "unsure")
+        # Without the model, only a pose held for almost the whole window confirms; a weak share clears.
+        share = float(ev.payload.get("pose_share") or 0.0)
+        ev.payload["tier2"] = {"specialist": "rule:pose-share (no vision model)", "pose_share": share, "error": error or "no vision model configured"}
+        ev.score = round(share, 3)
+        return self._decide(ev, confirmed=share >= 0.95, closed=share < 0.8, escalate=0.8 <= share < 0.95)
 
     # Orchestrator tools.
     def tools(self) -> list[ToolSpec]:
@@ -498,6 +685,16 @@ class AnomalyModule(Module):
             label = "fall" if p >= 0.5 else "not a fall"
             text = f"The fall specialist ({t2.get('specialist')}) gives probability {p:.2f} that this is a fall (torso angle {t2.get('torso_angle_deg')} degrees, box aspect {t2.get('aspect')})."
             return {"result": {"kind": label, "probability": p, "details": t2}, "claims": [{"text": text, "topic": f"event_kind:{event_id}={'fall' if p >= 0.5 else 'normal'}", "confidence": float(p if p >= 0.5 else 1 - p), "direct_data": False, "evidence_refs": e.get("evidence_refs", [])[:1]}]}
+        if e["kind"] == "crowding":
+            pl = e.get("payload", {})
+            text = (f"Tier 1 counted {pl.get('count_now')} people in view against a limit of {pl.get('limit')} ({pl.get('basis')}); "
+                    f"the strict recount gives a median of {t2.get('recount_median')} over {t2.get('frames')} frames.")
+            return {"result": {"kind": "crowding", "probability": e["score"], "details": t2}, "claims": [{"text": text, "topic": f"event_kind:{event_id}=crowding", "confidence": float(e["score"]), "direct_data": True, "evidence_refs": e.get("evidence_refs", [])[:1]}]}
+        if e["kind"] == "phone_use":
+            pl = e.get("payload", {})
+            text = (f"The pose showed a phone cue ({pl.get('pose_cue')}) in {pl.get('pose_share')} of the samples during {pl.get('class') or 'a class'}; "
+                    f"the second look ({t2.get('specialist')}) answered {t2.get('answer', 'nothing')}.")
+            return {"result": {"kind": "phone_use", "probability": e["score"], "details": t2}, "claims": [{"text": text, "topic": f"event_kind:{event_id}=phone_use", "confidence": float(e["score"]), "direct_data": False, "evidence_refs": e.get("evidence_refs", [])[:1]}]}
         text = f"Module 1 classifies this as an unattended object: still for {e['payload'].get('still_seconds')} s with its owner gone from view."
         return {"result": {"kind": "abandoned_object", "probability": e["score"], "details": t2}, "claims": [{"text": text, "topic": f"event_kind:{event_id}=abandoned_object", "confidence": float(e["score"]), "direct_data": False, "evidence_refs": e.get("evidence_refs", [])[:1]}]}
 
@@ -512,6 +709,10 @@ class AnomalyModule(Module):
             still = float(e["payload"].get("still_seconds") or 0)
             sev = "high" if still > 60 else "medium"
             why = f"an object has been left for {still:.0f} s"
+        elif e["kind"] == "crowding":
+            sev, why = self.cfg.crowding_severity.value, f"{e['payload'].get('count_now')} people in view against a limit of {e['payload'].get('limit')}"
+        elif e["kind"] == "phone_use":
+            sev, why = self.cfg.phone_severity.value, "a phone in use during a class"
         else:
             sev, why = e.get("severity", "medium"), "default urgency for this kind"
         return {"result": {"severity": sev, "reason": why}, "claims": [{"text": f"Urgency is {sev}: {why}.", "topic": f"urgency:{event_id}={sev}", "confidence": 0.7, "direct_data": False, "evidence_refs": []}]}

@@ -15,7 +15,7 @@ from typing import Any, Literal, Optional
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from parallax.core.schemas import Camera
+from parallax.core.schemas import Camera, Severity
 
 
 class PerceptionConfig(BaseModel):
@@ -200,6 +200,27 @@ class CascadeConfig(BaseModel):
     fall_aspect_ratio: float = 1.15
     fall_drop_fraction: float = 0.25
     protected_harms: list[str] = Field(default_factory=lambda: ["fall", "fight", "assault", "abandoned_object", "weapon"])
+    abandoned_recheck_seconds: float = Field(default=5.0, description="Seconds after the Tier 1 flag at which Tier 2 checks the object is still there")
+    # Crowding: more people in view than a camera's capacity, or than a multiple of its usual count.
+    crowding: bool = Field(default=True, description="Flag crowding on every camera")
+    crowding_capacity: dict[str, int] = Field(default_factory=dict, description="Camera id to the most people it should show at once; a camera without one uses its running median")
+    crowding_median_multiple: float = Field(default=1.8, description="Flag when the people in view reach this multiple of the camera's running median count")
+    crowding_min_people: int = Field(default=10, description="Never flag fewer people than this on the median rule")
+    crowding_baseline_seconds: float = Field(default=1800.0, description="Footage seconds of occupied frames the running median covers")
+    crowding_warmup_seconds: float = Field(default=300.0, description="Occupied footage seconds a camera needs before its median rule is used")
+    crowding_sustain_seconds: float = Field(default=20.0, description="Seconds the count must stay above the limit before Tier 1 flags")
+    crowding_min_score: float = Field(default=0.5, description="Detector score a box needs to count in the Tier 2 recount")
+    crowding_cooldown_seconds: float = Field(default=600.0, description="Seconds before the same camera is flagged for crowding again")
+    crowding_severity: Severity = Severity.medium
+    # Phone use in class: a pose cue at Tier 1, the local vision model on the person's crop at Tier 2.
+    phone_use: bool = Field(default=True, description="Flag phone use during a timetabled class")
+    phone_class_only: bool = Field(default=True, description="Flag phone use only while the timetable has a class in the camera's room")
+    phone_sustain_seconds: float = Field(default=5.0, description="Seconds of the person's history the phone pose must cover")
+    phone_min_share: float = Field(default=0.7, description="Share of those samples that must show the phone pose")
+    phone_cooldown_seconds: float = Field(default=300.0, description="Seconds before the same person is flagged for phone use again")
+    phone_severity: Severity = Severity.low
+    tier2_vlm: bool = Field(default=True, description="Use the local vision model (agent.vlm_base_url) for Tier 2 second looks that need one")
+    tier2_vlm_wait_seconds: float = Field(default=20.0, description="Footage seconds a second look waits for the vision model before deciding without it")
 
 
 class AgentConfig(BaseModel):

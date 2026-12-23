@@ -108,6 +108,10 @@ def _module(spec: FallSpecialist, fps: float = 5.0) -> AnomalyModule:
     m.events = {}
     m.counters = {"tier1": 0, "tier2": 0, "confirmed": 0, "closed_normal": 0, "escalated": 0}
     m.ctx = SimpleNamespace(store=None)
+    from parallax.modules.anomaly.classroom import CrowdWatch
+
+    m.crowd = CrowdWatch(m.cfg, fps)
+    m.phone_flagged, m.crops, m.pending, m.timetable, m.vlm = {}, {}, {}, None, None
     return m
 
 

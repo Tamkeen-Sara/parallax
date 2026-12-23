@@ -7,7 +7,9 @@ against the signals the modules produce.
 Kinds and their conditions:
 
 * ``anomaly``: an event of Module 1 or the agent. ``event_kinds`` (empty for any), ``statuses``
-  (default ``confirmed`` and ``abnormal``, the cascade's confident outcomes), ``min_score``.
+  (default ``confirmed`` and ``abnormal``, the cascade's confident outcomes), ``min_score``, and
+  ``use_event_severity`` (true: the alert takes the event's own severity, so a phone in class
+  stays low while a confirmed fall is critical; otherwise the rule's severity).
 * ``identity``: a watchlist match by Module 2. ``watchlist: true`` (anyone on the site's watchlist
   whose entry has not expired, ``parallax.alerts.watchlist``), ``identities`` (pseudonymous ids such as P17) or both,
   ``routes`` (the channels allowed to decide, such as ``face`` or ``appearance``; empty for any),
@@ -164,7 +166,7 @@ def default_rules() -> list[AlertRule]:
     edit or add the rest."""
     return [
         AlertRule(rule_id="default-anomaly", name="Confirmed anomalies", kind="anomaly",
-                  condition={"statuses": ["confirmed", "abnormal"]}, severity=Severity.high, cooldown_s=0),
+                  condition={"statuses": ["confirmed", "abnormal"], "use_event_severity": True}, severity=Severity.high, cooldown_s=0),
         AlertRule(rule_id="default-watchlist", name="Watchlist sightings", kind="identity", condition={"watchlist": True},
                   severity=Severity.high, cooldown_s=600),
         AlertRule(rule_id="default-offline", name="Camera offline", kind="health", condition={"check": "offline"},

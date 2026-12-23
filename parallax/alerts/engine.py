@@ -119,7 +119,7 @@ class AlertEngine:
         now = time.time()
         alert = {
             "alert_id": alert_id, "site_id": self.ctx.settings.site, "rule_id": rule.rule_id, "rule_name": rule.name,
-            "kind": rule.kind, "severity": rule.severity.value, "camera_id": sig.camera_id, "location": self.location_of(sig.camera_id),
+            "kind": rule.kind, "severity": _severity(rule, sig), "camera_id": sig.camera_id, "location": self.location_of(sig.camera_id),
             "ts": sig.ts, "subject": sig.subject, "source": sig.source, "refs": list(sig.refs), "facts": sig.facts,
             "state": "raised", "history": [{"state": "raised", "by": "engine", "at": now}],
         }
@@ -276,6 +276,14 @@ class HealthMonitor:
     @staticmethod
     def offline(camera_id: str, ts: float, reason: str) -> Signal:
         return Signal("health", camera_id, ts, camera_id, "health", {"check": "offline", "reason": reason})
+
+
+def _severity(rule: AlertRule, sig: Signal) -> str:
+    """The alert's severity: the rule's, or for an anomaly rule with ``use_event_severity`` the
+    event's own (a phone in class stays low while a confirmed fall is critical)."""
+    if rule.kind == "anomaly" and rule.condition.get("use_event_severity") and sig.facts.get("event_severity") in SEVERITY_ORDER:
+        return str(sig.facts["event_severity"])
+    return rule.severity.value
 
 
 def severity_at_least(severity: str, minimum: str) -> bool:

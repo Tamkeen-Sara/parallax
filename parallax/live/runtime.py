@@ -342,7 +342,10 @@ class Runtime:
         self.ctx.log.append("tier2", "anomaly", {"event_id": ev.event_id, "status": ev.status.value, "score": ev.score, "tier2": ev.payload.get("tier2")})
         if ev.status == EventStatus.confirmed:
             self._alert(ev, "Tier 2 confident")
-            self._queue_case(ev.event_id)
+            # The agent writes the case of a confirmed harm; a confirmed classroom kind (crowding,
+            # phone use) is settled by Tier 2 and goes to the agent only when uncertain.
+            if ev.kind in self.ctx.settings.cascade.protected_harms:
+                self._queue_case(ev.event_id)
         elif ev.status == EventStatus.escalated:
             self._queue_case(ev.event_id)
         self._save_event(ev, "event_update")
