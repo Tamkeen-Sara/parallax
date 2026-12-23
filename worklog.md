@@ -1664,3 +1664,7 @@ The phone, heads down, teacher activity, posture and laptop panels were empty, b
 ## 2026-12-23 (PKT): Versions and numbered decisions replace dated revisions
 
 Changes and team decisions were named by date ("the decision of 15 December"), which is hard to follow in meetings and cannot be shown as a release on GitHub. The project now has six milestone versions, v0.1 Foundations to v0.6 Live campus demo, each tagged on the commit that closes it, and twelve numbered decisions, DEC-01 to DEC-12, each belonging to a version. `docs/VERSIONS.md` maps every version and decision to its dates and commits, every dated decision reference in the code and documents now names the decision number and version, and the work log groups its dated entries under their versions; the frozen mid defense copy of CLAUDE.md is left as it was.
+
+## 2026-12-23 (PKT): A safe way to start a site's live results from empty
+
+The campus store had collected the results of twenty five live runs, including the runs whose looped replay shifted time, and every new run built its gallery on them. A maintenance script now exports all live results of one site (people, boxes, identities, vectors, events, alerts, cases, activity, analysis and behaviour records) to a JSON lines archive in the work area and only then deletes them, keeping configuration such as alert rules and never touching the event log, footage or evidence files. Without an explicit confirmation it only counts what it would archive.
