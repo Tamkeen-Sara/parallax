@@ -519,7 +519,7 @@ OFF_TASK = ("using_phone", "head_down", "talking")
 
 def class_detail(ctx: Any, room: str, start: float) -> dict[str, Any]:
     """Per person rows and class level figures for the class in ``room`` that starts at ``start``."""
-    from parallax.analytics import teachers
+    from parallax.analytics import class_mode, teachers
 
     tt = timetable_of(ctx)
     if tt is None:
@@ -573,7 +573,8 @@ def class_detail(ctx: Any, room: str, start: float) -> dict[str, Any]:
                      "recommendation": advice, "recommendation_reason": why})
     rows.sort(key=lambda r: (r["recommendation"] == "ignore", r["first_seen"]))
     series = []
-    bins: dict[int, dict[str, set[str]]] = defaultdict(lambda: {"seen": set(), "on_task": set(), "phones": set(), "writing": set()})
+    bins: dict[int, dict[str, set[str]]] = defaultdict(lambda: {"seen": set(), "on_task": set(), "phones": set(), "writing": set(),
+                                                                "writing_or_down": set()})
     for r in behaviour:
         if r["role"] != "student":
             continue
@@ -585,6 +586,8 @@ def class_detail(ctx: Any, room: str, start: float) -> dict[str, Any]:
             b["phones"].add(r["person"])
         if r["activity"] == "writing":
             b["writing"].add(r["person"])
+        if r["activity"] in ("writing", "head_down"):
+            b["writing_or_down"].add(r["person"])
     for k, v in sorted(bins.items()):
         series.append({"bin_start": c["start"] + k * bin_s, **{name: len(ids) for name, ids in v.items()}})
     students = [r for r in rows if r["role"] == "student" and r["on_task_share"] is not None]
@@ -605,6 +608,8 @@ def class_detail(ctx: Any, room: str, start: float) -> dict[str, Any]:
             "teacher_ids": [r["person"] for r in teacher_rows],
             "teacher_activity_shares": {a: tshares[a] / ttotal for a in TEACHER_ACTIVITY if tshares[a]} if ttotal else {},
             "series": series, "bin_seconds": bin_s, "rows": rows,
+            "mode": class_mode.get_mode(ctx, c["room"], c["start"]), "mode_labels": class_mode.LABELS,
+            "mode_suggestion": class_mode.suggest(series, series),
             "late_after_seconds": late_s, "early_exit_seconds": early_s, "min_presence_seconds": MIN_PRESENCE_S,
             "off_task_activities": list(OFF_TASK)}
 

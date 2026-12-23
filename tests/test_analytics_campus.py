@@ -244,3 +244,22 @@ def test_class_detail_lists_each_person_with_times_activities_and_a_register_sug
     client = TestClient(create_app(ctx, start_live=False))
     assert client.get("/api/analytics/class", params={"room": "A-101", "start": START}).json()["suggest_present"] == 2
     assert client.get("/api/analytics/class", params={"room": "A-101", "start": START + 60}).status_code == 404
+
+
+
+def test_a_class_mode_is_set_by_a_person_and_the_footage_only_suggests_it(tmp_path):
+    from parallax.analytics import class_mode
+
+    ctx = _ctx(tmp_path)
+    for k in range(0, 3600, 120):  # Nine students writing or heads down all hour: it looks like a written test.
+        for i in range(9):
+            campus.record_behaviour(ctx, "cam_a", START + k + i, f"S{i}", "student", "sitting", "writing" if i % 2 else "head_down")
+    d = campus.class_detail(ctx, "A-101", START)
+    assert d["mode"]["mode"] == "lecture" and d["mode"]["set_by"] is None
+    assert d["mode_suggestion"]["mode"] == "closed_book" and "cannot tell" in d["mode_suggestion"]["reason"]
+    with pytest.raises(class_mode.ModeError):
+        class_mode.set_mode(ctx, "A-101", START, "exam_maybe", "operator")
+    client = TestClient(create_app(ctx, start_live=False))
+    assert client.put("/api/classes/mode", json={"room": "A-101", "start": START, "mode": "open_book"}).status_code == 200
+    assert campus.class_detail(ctx, "A-101", START)["mode"]["mode"] == "open_book"
+    assert ctx.log.records(kind="class_mode_set")

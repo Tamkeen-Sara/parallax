@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type ClassDetail, type ClassPerson } from "../api";
+import { api, type ClassDetail, type ClassMode, type ClassPerson } from "../api";
 import { useSite } from "../cameras";
 import { Tile } from "../components/charts";
 import { AsyncBlock, Empty, GidChip, PageHeader } from "../components/ui";
@@ -71,6 +71,63 @@ function registerCsv(d: ClassDetail): string {
   return [head, ...rows].map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
 }
 
+const PHONE_RULE: Record<ClassMode["mode"], string> = {
+  lecture: "a phone out raises a low alert",
+  closed_book: "a phone out raises a high alert",
+  open_book: "phones are allowed, so no phone alert is raised",
+};
+
+// What the class is running. A person sets it: the footage can suggest that a written test is under
+// way, but it cannot tell a closed-book quiz from an open-book one, so the suggestion is never applied
+// on its own.
+function ModePanel({ d }: { d: ClassDetail }) {
+  const [mode, setMode] = useState<ClassMode>(d.mode);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const save = (m: ClassMode["mode"]) => {
+    setSaving(true);
+    setErr(null);
+    api
+      .setClassMode(d.room, d.start, m)
+      .then(setMode)
+      .catch((e) => setErr(String(e?.message ?? e)))
+      .finally(() => setSaving(false));
+  };
+  const s = d.mode_suggestion;
+  return (
+    <section className="panel an-block">
+      <div className="panel-head-row">
+        <h2>What this class is running</h2>
+        <label className="small">
+          <select value={mode.mode} disabled={saving} onChange={(e) => save(e.target.value as ClassMode["mode"])}>
+            {(Object.keys(d.mode_labels) as ClassMode["mode"][]).map((m) => (
+              <option key={m} value={m}>
+                {d.mode_labels[m]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="small">
+        {d.mode_labels[mode.mode]}: {PHONE_RULE[mode.mode]}.{" "}
+        <span className="muted">{mode.set_by ? `Set by ${mode.set_by}.` : "Not set yet, so the class counts as a lecture."}</span>
+      </p>
+      {s && mode.mode !== s.mode && !mode.set_by ? (
+        <p className="small" role="status">
+          <strong>Suggestion from the footage:</strong> {s.reason}{" "}
+          <button type="button" className="linklike" onClick={() => save("closed_book")}>
+            Mark as a closed-book quiz or exam
+          </button>{" "}
+          <button type="button" className="linklike" onClick={() => save("open_book")}>
+            Mark as open book
+          </button>
+        </p>
+      ) : null}
+      {err ? <p className="small" role="alert">{err}</p> : null}
+    </section>
+  );
+}
+
 export default function ClassDetailPage() {
   const { room = "", start = "" } = useParams();
   const state = useAsync(() => api.classDetail(room, Number(start)), [room, start]);
@@ -121,6 +178,8 @@ function Detail({ d, cameraName, showBrief, setShowBrief }: { d: ClassDetail; ca
             : " Nobody has been seen in this room during the class yet."}
         </p>
       </section>
+
+      <ModePanel d={d} />
 
       <div className="an-tiles">
         <Tile label="Head count" value={String(d.head_count)} sub="most people in view at once, teacher included" />

@@ -336,6 +336,19 @@ class AnomalyModule(Module):
         if slot is None:
             return None
         self.phone_flagged[key] = fc.ts
+        # How serious a phone is depends on what the class is doing, which a teacher or operator
+        # sets on the class page (parallax.analytics.class_mode): a quiet note in a lecture, a high
+        # alert in a closed-book quiz or exam, and nothing at all in an open-book activity.
+        severity, mode = self.cfg.phone_severity, None
+        if slot != "any" and getattr(self.ctx, "store", None) is not None:
+            from parallax.analytics import class_mode
+
+            m = class_mode.mode_for_slot(self.ctx, slot, fc.ts)
+            mode = {"mode": m["mode"], "set_by": m.get("set_by")}
+            if m.get("set_by"):
+                severity = class_mode.phone_severity(m["mode"])
+                if severity is None:
+                    return None
         box = o.bbox.as_list()
         cue = max(set(c for c in cues if c), key=lambda c: cues.count(c))
         tracklet = self.tracklet_resolver(key[0], key[1])
@@ -348,11 +361,11 @@ class AnomalyModule(Module):
             frame_idx=fc.frame_idx,
             tracklet_ids=[tracklet] if tracklet else [],
             score=round(share, 3),
-            severity=self.cfg.phone_severity,
+            severity=severity,
             tier=1,
             source_module="anomaly",
             payload={"local_track_id": key[1], "bbox": box, "pose_cue": cue, "pose_share": round(share, 2),
-                     "class": None if slot == "any" else slot.label, "tier1": "phone pose held during a class"},
+                     "class": None if slot == "any" else slot.label, "class_mode": mode, "tier1": "phone pose held during a class"},
         )
         if not self._register(ev, due=fc.ts + 2.0):
             return None

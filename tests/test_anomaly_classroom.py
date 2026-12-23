@@ -210,3 +210,29 @@ def test_an_anomaly_rule_can_take_the_event_severity():
     plain = AlertRule(name="Confirmed", kind="anomaly", condition={}, severity=Severity.high)
     own = AlertRule(name="Confirmed", kind="anomaly", condition={"use_event_severity": True}, severity=Severity.high)
     assert _severity(plain, sig) == "high" and _severity(own, sig) == "low"
+
+
+class ModeStore:
+    """Holds the class mode a teacher or operator set, the only record the phone check reads."""
+
+    def __init__(self, mode):
+        self.mode = mode
+
+    def get(self, kind, key):
+        if kind == "class_mode" and self.mode:
+            return {"key": key, "mode": self.mode, "set_by": "operator"}
+        return None
+
+
+def test_the_class_mode_sets_how_serious_a_phone_is():
+    severities = {}
+    for mode in (None, "lecture", "closed_book", "open_book"):
+        m = module()
+        m.ctx.store = ModeStore(mode)
+        m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
+        flags = _phone_run(m)
+        severities[mode] = flags[0].severity if flags else None
+        if flags:
+            assert flags[0].payload["class_mode"]["mode"] == (mode or "lecture")
+    # Unset is a lecture at the configured severity; a closed-book quiz is high; open book raises nothing.
+    assert severities == {None: Severity.low, "lecture": Severity.low, "closed_book": Severity.high, "open_book": None}

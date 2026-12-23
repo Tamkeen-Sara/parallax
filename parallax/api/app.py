@@ -372,6 +372,18 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         except ValueError as e:
             raise HTTPException(400, str(e))
 
+    @app.put("/api/classes/mode")
+    def put_class_mode(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """Set what a class is running (lecture, closed-book quiz or exam, open-book activity), which
+        decides how serious a phone in it is. A person sets it; the footage only suggests it."""
+        from parallax.analytics import class_mode
+
+        try:
+            return class_mode.set_mode(ctx, str(body.get("room", "")), float(body.get("start", 0)), str(body.get("mode", "")),
+                                       caller(request), str(body.get("note", ""))[:300])
+        except (class_mode.ModeError, ValueError) as e:
+            raise HTTPException(400, str(e)) from e
+
     @app.get("/api/identities/{global_id}/look")
     def identity_look(global_id: str) -> dict[str, Any]:
         """Ground truth style attire and the latest behaviour of one person, for the live hover card."""

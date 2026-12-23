@@ -1332,6 +1332,8 @@ export const api = {
   timetable: () => request<TimetableOverview>("/api/timetable"),
   analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
   personLook: (gid: string) => request<PersonLook>(`/api/identities/${enc(gid)}/look`),
+  setClassMode: (room: string, start: number, mode: ClassMode["mode"]) =>
+    request<ClassMode>("/api/classes/mode", { method: "PUT", body: JSON.stringify({ room, start, mode }) }),
   classDetail: (room: string, start: number) => request<ClassDetail>(`/api/analytics/class${qs({ room, start })}`),
   analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),
   watchlist: () => request<Watchlist>("/api/watchlist"),
@@ -1412,7 +1414,21 @@ export type ClassDetail = ClassKey & {
   early_exit_seconds: number;
   min_presence_seconds: number;
   off_task_activities: string[];
+  mode: ClassMode;
+  mode_labels: Record<ClassMode["mode"], string>;
+  mode_suggestion: { mode: ClassMode["mode"]; bins: number; from: number; to: number; reason: string } | null;
 };
+
+/** What a class is running, set by a teacher or operator; it decides how serious a phone is. */
+export interface ClassMode {
+  key: string;
+  room: string;
+  start: number;
+  mode: "lecture" | "closed_book" | "open_book";
+  set_by: string | null;
+  ts: number | null;
+  note?: string;
+}
 
 /** A person in the ground truth's own words, for the live hover card. */
 export interface PersonLook {
