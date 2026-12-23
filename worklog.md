@@ -1775,3 +1775,7 @@ Module 2 treated every pair of cameras alike, so it could put one person in two 
 ## 2026-12-24 04:30 (PKT): A person still in view on one camera is no longer matched on another
 
 Module 2 only knew where a person had been from tracklets that had already closed, so a seated student whose current 40 second chunk was still open looked absent, and someone walking on the corridor at that moment could take the student's id. The module now tells the gallery which ids are on screen through an open chunk before each assignment, and such an id is ruled out on any other camera at an overlapping time. The offline hour replay showed this hole when the new transit prior was switched on, which is also why that prior stays off for now.
+
+## 2026-12-24 04:55 (PKT): Module 2 settings for the demo and the v0.6 record
+
+The settings that reduce split ids are now on for site campus_gpu: the overlap tolerance, the seat prior, the minimum length before a new id, and the camera topology without its transit bonus. Over the cached hour they brought the ids from 361 to 234. In the first minutes of the clean live run, each classroom held about 30 ids, close to the number of people in view. The versions record now lists what v0.6 delivered, ahead of the merge and the tag.
