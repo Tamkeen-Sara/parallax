@@ -172,6 +172,9 @@ class Gallery:
         # The largest share gait may take of the decision: fitted at calibration when labelled
         # pairs with both channels exist, otherwise the configured value.
         self.gait_weight_max = float(cal.get("gait_weight_max", cfg.gait_weight_max))
+        # The largest weight of the face channel: chosen at site calibration when the labelled
+        # tracklets carry faces, otherwise the configured value (0 keeps the channel off).
+        self.face_weight_max = float(cal.get("face_weight_max", cfg.face_weight_max))
         self.ids: dict[str, Identity] = {}
         self.next_no = 1
         self.cam_mean: dict[str, np.ndarray] = {}
@@ -248,7 +251,7 @@ class Gallery:
         g_w = (t.gait_reliability * self.gait_weight_max * (1.0 - 0.5 * w_t)) if s_gait is not None else 0.0
         # A face does not change with clothes, so unlike appearance its weight does not fade with
         # the time since the person was last seen. With face_weight_max at 0 the channel is off.
-        f_w = (float(getattr(t, "face_reliability", 0.0)) * self.cfg.face_weight_max) if s_face is not None else 0.0
+        f_w = (float(getattr(t, "face_reliability", 0.0)) * self.face_weight_max) if s_face is not None else 0.0
         ch.appearance, ch.gait, ch.face = s_app, s_gait, s_face
         total = a_w + g_w + f_w
         if total < 1e-3:
@@ -575,6 +578,11 @@ class Gallery:
                 s_app = max(float(x.vec @ y.vec) for x in a.outfits for y in b.outfits)
                 s_gait = self.gait.similarity(a.gait, b.gait) if (a.gait is not None and b.gait is not None) else None
                 sim = s_app if s_gait is None else 0.5 * s_app + 0.5 * s_gait
+                # Two people in near identical clothes (a classroom in uniform colours) look the
+                # same to appearance; when the face channel is on and both have a face, different
+                # faces keep them apart.
+                if self.face_weight_max > 0 and a.face is not None and b.face is not None and float(a.face @ b.face) < FACE_SAME_MIN:
+                    continue
                 if sim >= self.cfg.provisional_merge_sim and (s_gait is None or s_gait >= 0.6):
                     self._merge(a, b)
                     merges.append((a.gid, b.gid, round(sim, 4)))
@@ -601,6 +609,11 @@ class Gallery:
         keep.provisional = keep.sightings < 2
         keep.merged_from.append(gone.gid)
         del self.ids[gone.gid]
+
+
+# The cosine similarity of two SFace vectors at and above which OpenCV's model card calls them the
+# same person (0.363 on LFW). Below it, two identities are not merged on appearance alone.
+FACE_SAME_MIN = 0.363
 
 
 def _reliability(t: TrackletData, app: Optional[np.ndarray]) -> float:

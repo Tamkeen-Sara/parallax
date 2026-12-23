@@ -132,7 +132,7 @@ class ReIDModule(Module):
         if cfg.site_calibration and Path(cfg.site_calibration).exists():
             site_cal = json.loads(Path(cfg.site_calibration).read_text())
             if site_cal.get("embedder") in (None, self.embedder.name):
-                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max")})
+                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max", "face_weight_max")})
                 self.calibration_source = f"site:{cfg.site_calibration}"
             # A learned gait encoder's score mapping applies only to the encoder it was fitted for.
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
@@ -168,7 +168,7 @@ class ReIDModule(Module):
         self._due: list[int] = []
         self.last_segment: dict[tuple[str, int], str] = {}
         self._last_consolidation: Optional[float] = None
-        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}, "restored_identities": restored, "restored_tracklets": len(self.seen), "next_id_number": self.gallery.next_no})
+        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin, "face_weight_max": self.gallery.face_weight_max}, "restored_identities": restored, "restored_tracklets": len(self.seen), "next_id_number": self.gallery.next_no})
 
     @staticmethod
     def _id_number(gid: Optional[str]) -> int:
