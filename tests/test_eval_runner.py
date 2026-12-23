@@ -460,7 +460,9 @@ def test_the_eval_run_api_route_runs_real_suites_not_a_stub(env):
     job = r.json()
     assert job["status"] == "running" and job["kind"] == "eval" and job["label"] == "companion-prior"
 
-    deadline = time.time() + 90
+    # The suite takes about 30 s on a laptop but can overrun 90 s on the shared PostgreSQL CI runner,
+    # so the wait is generous; what is checked once it ends is unchanged.
+    deadline = time.time() + 300
     while job["status"] == "running" and time.time() < deadline:
         time.sleep(1)
         job = client.get(f"/api/eval/jobs/{job['job_id']}").json()
