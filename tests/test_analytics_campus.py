@@ -220,3 +220,27 @@ def test_a_synthetic_site_says_so_and_the_generator_refuses_a_real_one(tmp_path)
     site.write_text("site: real\ndata_class: public\n")
     out = CliRunner().invoke(app, ["demo", "classes", "--site", str(site)])
     assert out.exit_code == 1 and "synthetic" in out.output
+
+
+def test_class_detail_lists_each_person_with_times_activities_and_a_register_suggestion(tmp_path):
+    ctx = _ctx(tmp_path)
+    _class(ctx)
+    d = campus.class_detail(ctx, "A-101", START)
+    assert d["found"] and d["section"] == "BSDS-5A"
+    rows = {r["person"]: r for r in d["rows"]}
+    assert set(rows) == {"P1", "P2", "P3", "T1"}
+    assert rows["T1"]["role"] == "teacher" and d["teacher_ids"] == ["T1"]
+    # P1 is seen all hour: suggested present. P2 came late and P3 left early, so both go to review.
+    assert rows["P1"]["recommendation"] == "present"
+    assert rows["P2"]["late"] and rows["P2"]["recommendation"] == "review"
+    assert rows["P3"]["left_early"] and rows["P3"]["recommendation"] == "review"
+    # P1 had a phone out for the first ten minutes (5 of 30 samples) and wrote for the rest.
+    assert rows["P1"]["activity_shares"]["using_phone"] == pytest.approx(5 / 30)
+    assert rows["P1"]["on_task_share"] == pytest.approx(25 / 30)
+    assert rows["P2"]["on_task_share"] == 0.0  # head down every sample
+    assert d["on_task_students"] == 2 and d["students_with_samples"] == 3
+    assert d["series"] and all(b["seen"] >= b["on_task"] for b in d["series"])
+    assert campus.class_detail(ctx, "A-101", START + 60)["found"] is False
+    client = TestClient(create_app(ctx, start_live=False))
+    assert client.get("/api/analytics/class", params={"room": "A-101", "start": START}).json()["suggest_present"] == 2
+    assert client.get("/api/analytics/class", params={"room": "A-101", "start": START + 60}).status_code == 404

@@ -1331,6 +1331,7 @@ export const api = {
   labelQuality: () => request<LabelQuality>("/api/label/quality"),
   timetable: () => request<TimetableOverview>("/api/timetable"),
   analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
+  classDetail: (room: string, start: number) => request<ClassDetail>(`/api/analytics/class${qs({ room, start })}`),
   analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),
   watchlist: () => request<Watchlist>("/api/watchlist"),
   watchlistHistory: () => request<WatchChange[]>("/api/watchlist/history"),
@@ -1362,3 +1363,52 @@ export function sentenceText(s: ExplanationSentence | string): string {
   if (typeof s === "string") return s;
   return typeof s.text === "string" ? s.text : String(s.sentence ?? "");
 }
+
+/** One person in one class: when they came and went, what they were seen doing, and a register suggestion. */
+export interface ClassPerson {
+  person: string;
+  name?: string | null;
+  role: "student" | "teacher" | null;
+  first_seen: number;
+  last_seen: number;
+  time_in_s: number;
+  observed_share: number | null;
+  late: boolean;
+  left_early: boolean;
+  samples: number;
+  activity_shares: Record<string, number>;
+  posture_shares: Record<string, number>;
+  on_task_share: number | null;
+  objects: string[];
+  recommendation: "present" | "review" | "ignore";
+  recommendation_reason: string;
+}
+
+/** One class in detail, from /api/analytics/class. */
+export type ClassDetail = ClassKey & {
+  site_id: string;
+  found: true;
+  head_count: number;
+  observed_from: number | null;
+  observed_to: number | null;
+  late_ready: boolean;
+  early_exit_ready: boolean;
+  suggest_present: number;
+  suggest_review: number;
+  brief_ids: number;
+  unidentified_fragments: number;
+  students_with_samples: number;
+  on_task_students: number;
+  phone_share: number | null;
+  writing_share: number | null;
+  on_task_share: number | null;
+  teacher_ids: string[];
+  teacher_activity_shares: Record<string, number>;
+  series: { bin_start: number; seen: number; on_task: number; phones: number; writing: number }[];
+  bin_seconds: number;
+  rows: ClassPerson[];
+  late_after_seconds: number;
+  early_exit_seconds: number;
+  min_presence_seconds: number;
+  off_task_activities: string[];
+};

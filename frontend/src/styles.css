@@ -3404,3 +3404,16 @@ button.linklike {
   text-decoration: underline;
   text-align: left;
 }
+
+/* A panel heading with its controls on the same line, used by the class detail page. */
+.panel-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.an-tick {
+  font-size: 11px;
+  fill: var(--muted);
+}

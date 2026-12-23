@@ -276,6 +276,9 @@ export default function ClassesPage() {
                                 <button type="button" className="linklike" aria-pressed={on} onClick={() => setPicked(c.class)}>
                                   {classLabel(c)}
                                 </button>
+                                <Link className="row-sub" to={`/insights/classes/${encodeURIComponent(c.room)}/${c.start}`}>
+                                  Open the class
+                                </Link>
                               </td>
                               <td className="small">{c.teacher || <span className="muted">not listed</span>}</td>
                               <td>{c.room}</td>
@@ -303,6 +306,11 @@ export default function ClassesPage() {
                   <h2 id="cls-one">
                     {classLabel(current)}, {current.room}, {fmtDay(current.start)} {fmtShortTime(current.start)}
                   </h2>
+                  <p className="small">
+                    <Link to={`/insights/classes/${encodeURIComponent(current.room)}/${current.start}`}>
+                      Open this class: each person's arrival, time in view, phone and writing, and a register suggestion
+                    </Link>
+                  </p>
                   <p className="small muted">
                     {current.course_title ? `${current.course_title}. ` : ""}
                     {current.teacher ? `Teacher: ${current.teacher}. ` : ""}

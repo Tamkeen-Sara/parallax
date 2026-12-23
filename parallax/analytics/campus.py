@@ -493,6 +493,111 @@ CLASS_BASED = {"attendance", "punctuality", "phones_and_heads_down", "teacher_ac
 BINNED = {"attendance", "phones_and_heads_down", "corridor_flows"}
 
 
+# One class in detail: every person seen in the room, when they came and went, what they were seen
+# doing, and a rule based suggestion for the register that an operator confirms or overrides.
+
+# Activities that count as off task. This is a description of what the camera saw a person doing,
+# not a judgement of what they were thinking: "on task" means only that none of these was seen.
+OFF_TASK = ("using_phone", "head_down", "talking")
+
+
+def class_detail(ctx: Any, room: str, start: float) -> dict[str, Any]:
+    """Per person rows and class level figures for the class in ``room`` that starts at ``start``."""
+    from parallax.analytics import teachers
+
+    tt = timetable_of(ctx)
+    if tt is None:
+        return {"found": False, "note": "This site has no timetable"}
+    found = [c for c in classes(tt, start - 1, start + 1, room=room) if abs(c["start"] - start) < 1]
+    if not found:
+        return {"found": False, "note": f"No timetabled class in {room} starts at that time"}
+    c = found[0]
+    late_s = float(ctx.settings.analytics.late_after_seconds)
+    early_s = float(ctx.settings.analytics.early_exit_seconds)
+    bin_s = float(ctx.settings.analytics.class_bin_seconds)
+    seen = _sightings(ctx, c)
+    time_in = _presence(ctx, c)
+    people = _identified(seen)
+    stamps = [t for ts in seen.values() for t in ts]
+    obs_from, obs_to = (min(stamps), max(stamps)) if stamps else (None, None)
+    observed_s = (obs_to - obs_from) if stamps else 0.0
+    behaviour = [r for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c) if not str(r["person"]).startswith(UNIDENTIFIED)]
+    per: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in behaviour:
+        per[r["person"]].append(r)
+    names = teachers.names_by_person(ctx)
+    early_ready = obs_to is not None and obs_to >= c["end"] - early_s
+    late_ready = obs_from is not None and obs_from <= c["start"] + late_s
+    rows = []
+    for p, ts in people.items():
+        recs = per.get(p, [])
+        role = Counter(r["role"] for r in recs).most_common(1)[0][0] if recs else None
+        acts = Counter(r["activity"] for r in recs if r["role"] == "student")
+        n_act = sum(acts.values())
+        postures = Counter(r["posture"] for r in recs)
+        secs = time_in.get(p, max(ts) - min(ts))
+        first, last = min(ts), max(ts)
+        late = late_ready and first > c["start"] + late_s
+        left = early_ready and last < c["end"] - early_s
+        share = secs / observed_s if observed_s else None
+        if secs < MIN_PRESENCE_S:
+            advice, why = "ignore", "Seen for under two minutes: most likely a piece of another person's id, not a separate person"
+        elif share is not None and share >= 0.5 and not late and not left:
+            advice, why = "present", f"In view for {share:.0%} of the observed class"
+        else:
+            reasons = [f"in view for only {share:.0%} of the observed class" if share is not None and share < 0.5 else None,
+                       "arrived late" if late else None, "left early" if left else None]
+            advice, why = "review", "Check before marking: " + ", ".join(r for r in reasons if r)
+        rows.append({"person": p, "name": names.get(p), "role": role, "first_seen": first, "last_seen": last, "time_in_s": secs,
+                     "observed_share": share, "late": late, "left_early": left, "samples": len(recs),
+                     "activity_shares": {a: acts[a] / n_act for a in ACTIVITY if acts[a]} if n_act else {},
+                     "posture_shares": {k: v / len(recs) for k, v in postures.items()} if recs else {},
+                     "on_task_share": (sum(v for a, v in acts.items() if a not in OFF_TASK) / n_act) if n_act else None,
+                     "objects": sorted({o for r in recs for o in r.get("objects", [])}),
+                     "recommendation": advice, "recommendation_reason": why})
+    rows.sort(key=lambda r: (r["recommendation"] == "ignore", r["first_seen"]))
+    series = []
+    bins: dict[int, dict[str, set[str]]] = defaultdict(lambda: {"seen": set(), "on_task": set(), "phones": set(), "writing": set()})
+    for r in behaviour:
+        if r["role"] != "student":
+            continue
+        b = bins[int((r["ts"] - c["start"]) // bin_s)]
+        b["seen"].add(r["person"])
+        if r["activity"] not in OFF_TASK:
+            b["on_task"].add(r["person"])
+        if r["activity"] == "using_phone":
+            b["phones"].add(r["person"])
+        if r["activity"] == "writing":
+            b["writing"].add(r["person"])
+    for k, v in sorted(bins.items()):
+        series.append({"bin_start": c["start"] + k * bin_s, **{name: len(ids) for name, ids in v.items()}})
+    students = [r for r in rows if r["role"] == "student" and r["on_task_share"] is not None]
+    teacher_rows = [r for r in rows if r["role"] == "teacher"]
+    tshares = Counter(r["teacher_activity"] for r in behaviour if r["role"] == "teacher")
+    ttotal = sum(tshares.values())
+    return {"found": True, **_class_key(c), "head_count": _headcount(ctx, c, bin_s),
+            "observed_from": obs_from, "observed_to": obs_to, "late_ready": late_ready, "early_exit_ready": early_ready,
+            "suggest_present": sum(r["recommendation"] == "present" for r in rows),
+            "suggest_review": sum(r["recommendation"] == "review" for r in rows),
+            "brief_ids": sum(r["recommendation"] == "ignore" for r in rows),
+            "unidentified_fragments": len(seen) - len(people),
+            "students_with_samples": len(students),
+            "on_task_students": sum(r["on_task_share"] >= 0.5 for r in students),
+            "phone_share": _share(behaviour, "using_phone"), "writing_share": _share(behaviour, "writing"),
+            "on_task_share": (sum(1 for r in behaviour if r["role"] == "student" and r["activity"] not in OFF_TASK) /
+                              max(1, sum(1 for r in behaviour if r["role"] == "student"))) if behaviour else None,
+            "teacher_ids": [r["person"] for r in teacher_rows],
+            "teacher_activity_shares": {a: tshares[a] / ttotal for a in TEACHER_ACTIVITY if tshares[a]} if ttotal else {},
+            "series": series, "bin_seconds": bin_s, "rows": rows,
+            "late_after_seconds": late_s, "early_exit_seconds": early_s, "min_presence_seconds": MIN_PRESENCE_S,
+            "off_task_activities": list(OFF_TASK)}
+
+
+def _share(behaviour: list[dict[str, Any]], activity: str) -> Optional[float]:
+    students = [r for r in behaviour if r["role"] == "student"]
+    return sum(r["activity"] == activity for r in students) / len(students) if students else None
+
+
 def compute(ctx: Any, name: str, ts_from: float, ts_to: float, camera_id: Optional[str] = None, section: Optional[str] = None,
             room: Optional[str] = None, bin_s: Optional[float] = None) -> dict[str, Any]:
     if name not in ANALYTICS:

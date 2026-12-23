@@ -1700,3 +1700,7 @@ The Analytics page added up every track seen in a quarter hour, so a classroom o
 ## 2026-12-24 (PKT): One row per visit in a person's sightings
 
 A person's page said one sighting but listed 42 rows, because the tracker cuts a seated student into a new track every time they are hidden for a moment, and the table showed every track. The Sightings table now groups tracks on the same camera less than a minute apart into one visit, the same rule the server uses for the Sightings figure, and each visit opens to show its tracks with their own crops and clips.
+
+## 2026-12-24 (PKT): A page for each class, with a register suggestion per person
+
+The Classes page gave one line per class, so there was no way to see who was in a lecture, when each person came and went, or what they were doing. Each class now opens its own page listing every identified person with their arrival, last sighting, time in view, the share of samples with a phone out, writing and on task, and a rule based suggestion for the register (mark present, check first, or a brief id that is likely a split), with the class over time and the teacher's activity above it. "On task" only describes what the camera saw (no phone, head not down, not talking) and the suggestion is for the operator to decide, which the page says.
