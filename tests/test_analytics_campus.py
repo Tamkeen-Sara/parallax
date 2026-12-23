@@ -69,6 +69,29 @@ def test_attendance_and_punctuality_follow_the_timetable(tmp_path):
     assert p["late_ready"] and p["early_exit_ready"]
 
 
+def _tracklet(ctx, tid: str, start: float, end: float, gid=None) -> None:
+    ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "cam_a", "start_ts": start, "end_ts": end, "global_id": gid},
+                  camera_id="cam_a", ts=start, global_id=gid)
+
+
+def test_unnamed_track_fragments_are_not_counted_as_people(tmp_path):
+    """Two identified people sit through the class while the tracker also leaves 30 short tracks it
+    could not name, three at a time. Counting each fragment as a person once turned a class of about
+    fifty into several hundred; attendance counts the two people, reports the fragments apart, and
+    the head count is the most boxes in view at once."""
+    ctx = _ctx(tmp_path)
+    _tracklet(ctx, "cam_a:1:0", START, END, "P1")
+    _tracklet(ctx, "cam_a:2:0", START, END, "P2")
+    for i in range(30):
+        t = START + 100 + (i // 3) * 300
+        _tracklet(ctx, f"cam_a:{100 + i}:{i}", t, t + 40)
+    row = campus.compute(ctx, "attendance", START - 3600, END + 3600)["rows"][0]
+    assert row["present"] == 2 and row["unidentified_fragments"] == 30
+    assert row["peak_visible"] == 5  # the two people and three fragments at once
+    p = campus.compute(ctx, "punctuality", START - 3600, END + 3600)["rows"][0]
+    assert p["present"] == 2 and p["late"] == [] and p["early_exit"] == []
+
+
 def test_punctuality_waits_for_the_footage_before_calling_someone_late_or_early(tmp_path):
     """A class still being replayed, or a camera whose footage starts partway through it, has not
     been seen in full yet: nobody already present should be called late or an early exit just

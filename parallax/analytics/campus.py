@@ -187,6 +187,7 @@ def classes(tt: Timetable, ts_from: float, ts_to: float, section: Optional[str] 
 
 def _class_key(c: dict[str, Any]) -> dict[str, Any]:
     return {"class": c["class"], "room": c["room"], "section": c["slot"].section, "course_code": c["slot"].course_code,
+            "course_title": c["slot"].course_title, "teacher": c["slot"].teacher,
             "start": c["start"], "end": c["end"], "cameras": c["cameras"]}
 
 
@@ -207,8 +208,17 @@ def _no_timetable(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional
         "The analytic appears once the timetable and room map are configured."))
 
 
+UNIDENTIFIED = "tracklet:"
+# Seconds a person must be seen in a class before they can count as a late arrival or an early exit.
+# A short fragment says nothing about when someone came or went, only that the tracker lost them.
+MIN_PRESENCE_S = 120.0
+
+
 def _sightings(ctx: Any, c: dict[str, Any]) -> dict[str, list[float]]:
-    """Every moment each person was seen in the class room: tracklet spans, behaviour samples and passages."""
+    """Every moment each person was seen in the class room: tracklet spans, behaviour samples and passages.
+
+    A tracklet without an identity is keyed by its own id (``tracklet:...``). Such a key is a fragment
+    of some person, not a person, so the class analytics count it apart from the identified people."""
     seen: dict[str, list[float]] = defaultdict(list)
     for cam in c["cameras"]:
         for t in public._tracklets(ctx, c["start"], c["end"], cam):
@@ -217,6 +227,22 @@ def _sightings(ctx: Any, c: dict[str, Any]) -> dict[str, list[float]]:
             for r in _q(ctx, kind, c["start"], c["end"], cam):
                 seen[r["person"]].append(r["ts"])
     return seen
+
+
+def _identified(seen: dict[str, list[float]]) -> dict[str, list[float]]:
+    return {p: ts for p, ts in seen.items() if not str(p).startswith(UNIDENTIFIED)}
+
+
+def _headcount(ctx: Any, c: dict[str, Any], bin_s: float) -> int:
+    """Most people in view at once during the class: in each time bin, the tracklets on the room's
+    cameras that cover the bin's middle. This counts boxes, not identities, so it does not depend on
+    Module 2 getting every id right, and it is the closest figure to a head count."""
+    spans = [(t["start_ts"], t["end_ts"]) for cam in c["cameras"] for t in public._tracklets(ctx, c["start"], c["end"], cam)]
+    best, t = 0, c["start"] + bin_s / 2
+    while t < c["end"]:
+        best = max(best, sum(1 for a, b in spans if a <= t <= b))
+        t += bin_s
+    return best
 
 
 # The analytics. Each takes the context, a range and options, and returns one result frame.
@@ -231,11 +257,15 @@ def attendance(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] = 
     rows = []
     for c in classes(tt, ts_from, ts_to, section, room):
         seen = _sightings(ctx, c)
+        people = _identified(seen)
         visible: dict[int, set[str]] = defaultdict(set)
         for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c):
             visible[int((r["ts"] - c["start"]) // bin_s)].add(r["person"])
-        rows.append({**_class_key(c), "present": len(seen), "peak_visible": max((len(v) for v in visible.values()), default=0),
-                     "observed": bool(seen)})
+        peak = max(max((len(v) for v in visible.values()), default=0), _headcount(ctx, c, bin_s))
+        # "present" counts identified people only; every tracklet Module 2 could not name is a
+        # fragment of someone, and counting each as a person inflated a class of 50 to several hundred.
+        rows.append({**_class_key(c), "present": len(people), "unidentified_fragments": len(seen) - len(people),
+                     "peak_visible": peak, "observed": bool(seen)})
     return _frame(ctx, "attendance", ts_from, ts_to, rows=rows, bin_seconds=bin_s,
                   rows_note=None if rows else "No timetabled class falls in this range")
 
@@ -248,15 +278,17 @@ def punctuality(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] =
     lo, hi = data_range(ctx)
     rows = []
     for c in classes(tt, ts_from, ts_to, section, room):
-        seen = _sightings(ctx, c)
+        seen = _identified(_sightings(ctx, c))
+        # Only people seen for a while can be called late or early; a short fragment cannot.
+        settled = {p: ts for p, ts in seen.items() if max(ts) - min(ts) >= MIN_PRESENCE_S}
         # A class still in progress, or one that starts before the cameras' own footage does, has
         # not yet been seen in full: calling someone "late" or "left early" from a partial window
         # would read a gap in the footage as a fact about the person. Each verdict waits until the
         # window it depends on has actually been observed, and says so instead of guessing.
         late_ready = lo is not None and lo <= c["start"] + late_s
         early_ready = hi is not None and hi >= c["end"] - early_s
-        late = sorted(p for p, ts in seen.items() if min(ts) > c["start"] + late_s) if late_ready else []
-        early = sorted(p for p, ts in seen.items() if max(ts) < c["end"] - early_s) if early_ready else []
+        late = sorted(p for p, ts in settled.items() if min(ts) > c["start"] + late_s) if late_ready else []
+        early = sorted(p for p, ts in settled.items() if max(ts) < c["end"] - early_s) if early_ready else []
         rows.append({**_class_key(c), "present": len(seen), "late": late, "early_exit": early,
                      "late_share": (len(late) / len(seen) if seen else None) if late_ready else None,
                      "early_exit_share": (len(early) / len(seen) if seen else None) if early_ready else None,
