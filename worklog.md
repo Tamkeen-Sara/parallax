@@ -1727,3 +1727,7 @@ A search for "a woman in white" returned men as well, because the sex attribute 
 ## 2026-12-24 (PKT): A clean run also forgets the teacher name links
 
 Clearing a site's live results empties the gallery, so the next run hands the same person ids to different people. A teacher's name linked to an old id would then name whoever receives that id, so the reset script now archives and clears the name links along with the people, and they are worked out again from the new run's teacher labels.
+
+## 2026-12-24 (PKT): A failing check no longer stops the live pipeline
+
+On the restarted campus run, the first phone event of a class read the timetable slot's label the wrong way and raised an error, and that one error stopped the live thread for every camera. The label is now read correctly, and the test that missed it uses a real timetable slot instead of a stand-in that behaved differently. The live loop also now catches an error in any one frame, counts it and writes it to the event log at most once a minute, and carries on with the next frame, so one faulty check can no longer take the whole pipeline down.

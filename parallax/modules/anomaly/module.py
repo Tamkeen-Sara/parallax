@@ -352,7 +352,7 @@ class AnomalyModule(Module):
             tier=1,
             source_module="anomaly",
             payload={"local_track_id": key[1], "bbox": box, "pose_cue": cue, "pose_share": round(share, 2),
-                     "class": None if slot == "any" else slot.label(), "tier1": "phone pose held during a class"},
+                     "class": None if slot == "any" else slot.label, "tier1": "phone pose held during a class"},
         )
         if not self._register(ev, due=fc.ts + 2.0):
             return None

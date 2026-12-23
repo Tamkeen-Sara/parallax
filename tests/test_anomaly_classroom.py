@@ -6,6 +6,7 @@ logic only and say nothing about how well the real models work.
 """
 
 from concurrent.futures import Future
+from datetime import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -13,6 +14,7 @@ import numpy as np
 from parallax.alerts.engine import Signal, _severity
 from parallax.alerts.rules import AlertRule
 from parallax.core.config import AgentConfig, CascadeConfig
+from parallax.core.timetable import Slot as TimetableSlot
 from parallax.core.schemas import BBox, EventStatus, Observation, Severity
 from parallax.modules.anomaly.classroom import parse_phone, phone_pose, strict_count
 from parallax.modules.anomaly.module import AnomalyModule
@@ -128,9 +130,9 @@ def test_the_median_rule_waits_for_a_baseline_and_ignores_a_short_dip():
     assert len(crowd) == 1 and crowd[0].payload["basis"] == "median" and crowd[0].payload["camera_median"] == 10.0
 
 
-class Slot:
-    def label(self):
-        return "BSDS-3A CS-101"
+def Slot():
+    """A real timetable slot, so the phone event reads its label the way it does on a live site."""
+    return TimetableSlot(room="A-101", weekday=0, start=time(9, 0), end=time(10, 0), section="BSDS-3A", course_code="CS-101")
 
 
 def _phone_run(m: AnomalyModule, kind: str = "phone", seconds: float = 8.0):

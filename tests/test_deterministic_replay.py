@@ -203,3 +203,28 @@ def test_event_digest_ignores_operator_acknowledgement():
             return self.docs if kind == "event" else []
 
     assert event_rows(Fake("op1")) == event_rows(Fake(None))
+
+
+def test_a_module_that_fails_on_one_frame_does_not_stop_the_live_pipeline(tmp_path, calibration):
+    from parallax.live.runtime import Runtime
+
+    settings = load_settings(_site(tmp_path / "fail", calibration, mode="replay", realtime=False, loop=False))
+    ctx = Context.from_settings(settings)
+    rt = Runtime(ctx)
+    settings.cameras = rt.sessions()[0][:1]
+    real = rt.anomaly.on_frame
+    calls = {"n": 0}
+
+    def flaky(fc):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise TypeError("a bug in one check")
+        return real(fc)
+
+    rt.anomaly.on_frame = flaky
+    rt.run()
+    assert rt.metrics["frame_errors"] == 1
+    assert calls["n"] > 3, "frames after the failing one were not processed"
+    failed = ctx.log.records(kind="live_frame_failed")
+    assert len(failed) == 1 and "TypeError" in failed[0]["payload"]["error"]
+    ctx.store.engine.dispose()
