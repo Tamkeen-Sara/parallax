@@ -1743,3 +1743,7 @@ A phone out in a lecture, in a closed-book quiz and in an open-book activity nee
 ## 2026-12-24 (PKT): Fewer false phone alerts in class
 
 The campus run raised 91 phone alerts in about 13 minutes of footage, and a check by eye of 40 sampled phone events found at most one phone in use: the first look counted a chin or cheek resting on a hand as a phone held to the face (30 of the 40 events, none a phone), the vision model's second look agreed with nearly anything, and a student whose track the tracker kept cutting was flagged again at the same desk. The hand at the face no longer counts as a phone cue unless a site turns it on, the second look now names the resting and writing poses that are not a phone (on the same 40 crops it said yes to 4 instead of 19, two of them with a phone in view), and a desk already flagged is not flagged again within the cooldown. These checks used my own labels on small local samples, so they are a sanity check, not an evaluation result.
+
+## 2026-12-24 (PKT): The PostgreSQL CI job no longer fails on a slow evaluation run
+
+One test starts an evaluation suite through the API and waited 90 seconds for it to finish; on the shared PostgreSQL CI runner the suite sometimes needs longer, so the job failed on and off although nothing was wrong. The test now waits up to five minutes and checks the same result once the run ends.
