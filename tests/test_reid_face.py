@@ -177,3 +177,30 @@ def test_the_frame_face_records_are_matched_to_their_people():
     got = frame_faces(fc)
     assert got[0] is None and np.allclose(got[1][0], FACE_B, atol=1e-3) and got[1][1] == 0.9
     assert frame_faces(FrameContext("cam01", 0, 0.0, fc.image, persons, [])) is None
+
+
+def test_the_face_veto_blocks_a_lookalike_match_without_scoring_the_face():
+    cal = {"tau_accept": 0.7, "tau_reject": 0.5, "margin_ambiguous": 0.05, "camera_norm_lambda": 0.0, "face_weight_max": 0.0}
+    for veto, known in ((False, True), (True, False)):
+        g = Gallery(ReIDConfig(), HeuristicGait(), {**cal, "face_veto": veto})
+        ident = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+        t = make("b", 100, [0.98, 0.1, 0, 0], face=FACE_B)
+        v = g.assign([(t, t.appearance)])[0]
+        assert (v.verdict == IdentityVerdictKind.known) == known
+    # The same face, or a tracklet without a face, is matched on appearance as before.
+    g = Gallery(ReIDConfig(), HeuristicGait(), {**cal, "face_veto": True})
+    ident = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+    for t in (make("c", 100, [0.98, 0.1, 0, 0], face=FACE_A), make("d", 200, [0.98, 0.1, 0, 0])):
+        v = g.assign([(t, t.appearance)])[0]
+        assert v.verdict == IdentityVerdictKind.known and v.channels.face_weight == 0.0
+
+
+def test_the_face_veto_keeps_lookalikes_apart_when_merging():
+    from parallax.modules.reid.consolidate import Seen, find_merges
+
+    g = Gallery(ReIDConfig(), HeuristicGait(), {"tau_accept": 0.7, "tau_reject": 0.5, "face_weight_max": 0.0, "face_veto": True})
+    a = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+    b = enrol(g, make("b", 100, [1, 0, 0, 0], face=FACE_B))
+    assert not g.merge_provisional()
+    seen = {"a": Seen(unit([1, 0, 0, 0]), "c1", 0, 5, a.gid), "b": Seen(unit([1, 0, 0, 0]), "c1", 100, 105, b.gid)}
+    assert find_merges(g, seen, merge=0.8) == []

@@ -175,6 +175,14 @@ class Gallery:
         # The largest weight of the face channel: chosen at site calibration when the labelled
         # tracklets carry faces, otherwise the configured value (0 keeps the channel off).
         self.face_weight_max = float(cal.get("face_weight_max", cfg.face_weight_max))
+        # The face veto: faces take no part in the score, but a tracklet is never matched to, and
+        # two identities are never merged with, an identity whose face clearly differs from its own
+        # (both sides have a face and the SFace cosine is below FACE_SAME_MIN). Chosen at site
+        # calibration; off unless the calibration file turns it on.
+        self.face_veto = bool(cal.get("face_veto", False))
+        # The cosine below which two faces count as different people. OpenCV's SFace level by
+        # default; a site calibration may set a stricter (lower) one when its faces are small.
+        self.face_veto_min = float(cal.get("face_veto_min", FACE_SAME_MIN))
         self.ids: dict[str, Identity] = {}
         self.next_no = 1
         self.cam_mean: dict[str, np.ndarray] = {}
@@ -231,6 +239,14 @@ class Gallery:
         if self.cam_n.get(camera_id, 0) < 5 or self.lam <= 0:
             return vec
         return l2n(vec - self.lam * self.cam_mean[camera_id])
+
+    def faces_differ(self, a: Optional[np.ndarray], b: Optional[np.ndarray]) -> bool:
+        """True when both faces exist and their SFace cosine says they are different people."""
+        return a is not None and b is not None and len(a) == len(b) and float(a @ b) < self.face_veto_min
+
+    def face_blocks(self, a: Optional[np.ndarray], b: Optional[np.ndarray]) -> bool:
+        """Whether a face difference forbids a match or merge: with the face channel on or the veto set."""
+        return (self.face_veto or self.face_weight_max > 0) and self.faces_differ(a, b)
 
     def score(self, t: TrackletData, app: Optional[np.ndarray], ident: Identity) -> Scored:
         r = t.record
@@ -403,6 +419,10 @@ class Gallery:
             r = t.record
             for j, ident in enumerate(ids):
                 if not self.feasible(ident, r.camera_id, r.start_ts, r.end_ts):
+                    continue
+                # With the veto set, a clearly different face rules the candidate out, as a time
+                # overlap does; the face still adds nothing to the score of the others.
+                if self.face_veto and self.faces_differ(getattr(t, "face", None), ident.face):
                     continue
                 sc = self.score(t, app, ident)
                 scored[(i, j)] = sc
@@ -579,9 +599,9 @@ class Gallery:
                 s_gait = self.gait.similarity(a.gait, b.gait) if (a.gait is not None and b.gait is not None) else None
                 sim = s_app if s_gait is None else 0.5 * s_app + 0.5 * s_gait
                 # Two people in near identical clothes (a classroom in uniform colours) look the
-                # same to appearance; when the face channel is on and both have a face, different
-                # faces keep them apart.
-                if self.face_weight_max > 0 and a.face is not None and b.face is not None and float(a.face @ b.face) < FACE_SAME_MIN:
+                # same to appearance; when the face channel or the face veto is on and both have
+                # a face, different faces keep them apart.
+                if self.face_blocks(a.face, b.face):
                     continue
                 if sim >= self.cfg.provisional_merge_sim and (s_gait is None or s_gait >= 0.6):
                     self._merge(a, b)

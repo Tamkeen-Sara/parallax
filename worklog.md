@@ -1704,3 +1704,8 @@ A person's page said one sighting but listed 42 rows, because the tracker cuts a
 ## 2026-12-24 (PKT): A page for each class, with a register suggestion per person
 
 The Classes page gave one line per class, so there was no way to see who was in a lecture, when each person came and went, or what they were doing. Each class now opens its own page listing every identified person with their arrival, last sighting, time in view, the share of samples with a phone out, writing and on task, and a rule based suggestion for the register (mark present, check first, or a brief id that is likely a split), with the class over time and the teacher's activity above it. "On task" only describes what the camera saw (no phone, head not down, not talking) and the suggestion is for the operator to decide, which the page says.
+
+
+## 2026-12-24 (PKT): The face channel tried as a veto only, measured and left off
+
+The face channel was being computed on every classroom stay while its weight in the decision was zero, so the question was whether faces could at least stop a wrong match without voting. Module 2 can now use faces purely as a veto (a tracklet is not matched to, and two identities are not merged with, an identity whose face clearly differs), switched on only by a site calibration, and a script measures it by replaying the gallery's decisions over the labelled tracklets of the four annotated clips. On those clips the veto made decisions slightly worse at every face similarity level tried (wrong identifications rose from 1.4 to 1.8 percent of labelled seconds even where no same person pair was vetoed), so the site calibration keeps it off and these within clip numbers are a guide, not an evaluation result.

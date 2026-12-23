@@ -210,6 +210,8 @@ def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, flo
     g.cam_mean, g.cam_n = gallery.cam_mean, gallery.cam_n
     g.gait_weight_max = gallery.gait_weight_max
     g.face_weight_max = gallery.face_weight_max
+    g.face_veto = bool(cal.get("face_veto", gallery.face_veto))
+    g.face_veto_min = float(cal.get("face_veto_min", gallery.face_veto_min))
     order = sorted(tracklets, key=lambda t: t.record.end_ts)
     gid_of: dict[str, str] = {}
     k = 0

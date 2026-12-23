@@ -23,7 +23,7 @@ from typing import Optional
 
 import numpy as np
 
-from parallax.modules.reid.gallery import FACE_SAME_MIN, Gallery
+from parallax.modules.reid.gallery import Gallery
 
 
 @dataclass
@@ -94,9 +94,9 @@ def find_merges(gallery: Gallery, seen: dict[str, Seen], merge: float, k: int = 
         ia, ib = gallery.ids[a], gallery.ids[b]
         if any(not gallery.feasible(ib, cam, s, e) for s, e, cam in ia.intervals):
             continue
-        # Appearance alone cannot tell apart two people dressed alike; with the face channel on,
-        # two identities whose faces differ are not merged.
-        if gallery.face_weight_max > 0 and ia.face is not None and ib.face is not None and float(ia.face @ ib.face) < FACE_SAME_MIN:
+        # Appearance alone cannot tell apart two people dressed alike; with the face channel or
+        # the face veto on, two identities whose faces differ are not merged.
+        if gallery.face_blocks(ia.face, ib.face):
             continue
         out.append((a, b, round(link, 4)))
         merged.update((a, b))

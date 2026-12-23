@@ -132,7 +132,7 @@ class ReIDModule(Module):
         if cfg.site_calibration and Path(cfg.site_calibration).exists():
             site_cal = json.loads(Path(cfg.site_calibration).read_text())
             if site_cal.get("embedder") in (None, self.embedder.name):
-                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max", "face_weight_max")})
+                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max", "face_weight_max", "face_veto", "face_veto_min")})
                 self.calibration_source = f"site:{cfg.site_calibration}"
             # A learned gait encoder's score mapping applies only to the encoder it was fitted for.
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
