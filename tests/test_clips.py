@@ -85,6 +85,16 @@ def test_clip_draws_tracked_people_with_their_ids(ctx):
     assert make_clip(ctx, w["camera_id"], w["ts_from"], w["ts_to"], w["highlight"]) != ref
 
 
+def test_an_event_lasting_hours_is_cut_from_the_recording_where_it_starts(ctx):
+    t0 = START.timestamp()
+    # A bag left in place for three hours: the middle of the event is far past the recording's end.
+    ctx.store.put("event", "ev-long", {"event_id": "ev-long", "camera_id": "cam01", "ts_start": t0 + 15, "ts_end": t0 + 3 * 3600})
+    w = resolve_window(ctx, event_id="ev-long")
+    ref = make_clip(ctx, w["camera_id"], w["ts_from"], w["ts_to"])
+    # Cut from the event's start (minus the padding) to the end of the 30 second recording.
+    assert abs(_frames(ctx.store.evidence_path(ref)) - 25 * FPS) <= 2
+
+
 def test_unknown_subjects_and_uncovered_times_are_refused(ctx):
     with pytest.raises(ClipError) as e:
         resolve_window(ctx, ref="thumbs/nobody.jpg")

@@ -73,7 +73,8 @@ export const AREAS: Area[] = [
       { path: "/insights/analytics", label: "Analytics", text: "Occupancy, flows, dwell, activity counts, unknown person rate and camera health, each with its source.", allow: reader },
       { path: "/insights/classes", label: "Classes", text: "Per class against the timetable: attendance, late arrivals, early exits and what was visible.", allow: reader },
       { path: "/insights/activity", label: "Activity log", text: "A summary per camera and window, with one entry per person.", allow: reader },
-      { path: "/insights/attire", label: "Attire analysis", text: "How attire affects each evidence channel; an evaluation slice, never an alert rule.", allow: siteAdmin },
+      // Attire analysis is hidden from navigation for the 2026-12-22 defense: not enough findings
+      // yet to be worth showing. The route and page still work at /insights/attire.
     ],
   },
   {

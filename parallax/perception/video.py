@@ -89,13 +89,19 @@ class Feed:
     def read(self) -> Optional[Frame]:
         if self.done:
             return None
-        img = None
-        for _ in range(self.step):
-            ok, img = self.cap.read()
+        # The skipped frames are only grabbed, not retrieved: grab still decodes them, which the codec
+        # needs, but skips the colour conversion and copy, which made sampling a 4-megapixel recording
+        # about three times slower than it needs to be.
+        for _ in range(self.step - 1):
             self.frame_idx += 1
-            if not ok:
+            if not self.cap.grab():
                 self.done = True
                 return None
+        ok, img = self.cap.read()
+        self.frame_idx += 1
+        if not ok:
+            self.done = True
+            return None
         size = self.cam.frame_size
         if size and (img.shape[1], img.shape[0]) != tuple(size):
             img = cv2.resize(img, tuple(size), interpolation=cv2.INTER_LINEAR)

@@ -642,6 +642,34 @@ def mtmc_identity(ctx: Any, suite: dict[str, Any], bundle_dir: Optional[Path]) -
 # Live monitoring without labels
 
 FEED_DROP_RE = re.compile(r"(feed|camera|stream).*(drop|lost|offline|stall)", re.IGNORECASE)
+_KIND_RE = re.compile(r'"kind":\s*"([^"]*)"')
+# Per log file: how far it has been read and the times of the dropped-feed records found so far.
+_DROP_SCAN: dict[str, tuple[int, list[float]]] = {}
+
+
+def _feed_drop_times(path: Any) -> list[float]:
+    """Times of the dropped-feed records in an event log, reading only what was appended since the
+    last call. The live monitors run on every metrics scrape, and parsing a long log from the start
+    each time took the processing thread's time away from the live wall."""
+    p = Path(path)
+    if not p.exists():
+        return []
+    key = str(p.resolve())
+    size = p.stat().st_size
+    offset, times = _DROP_SCAN.get(key, (0, []))
+    if size < offset:  # the log was replaced or reset
+        offset, times = 0, []
+    with p.open("rb") as f:
+        f.seek(offset)
+        for raw in f:
+            if not raw.endswith(b"\n"):
+                break  # a record still being written; read it next time
+            offset += len(raw)
+            m = _KIND_RE.search(raw.decode("utf-8", "replace"))
+            if m and FEED_DROP_RE.search(m.group(1)):
+                times.append(float(json.loads(raw).get("ts") or 0.0))
+    _DROP_SCAN[key] = (offset, times)
+    return times
 
 
 def compute_live_monitors(ctx: Any, since_ts: Optional[float] = None) -> dict[str, Any]:
@@ -666,12 +694,7 @@ def compute_live_monitors(ctx: Any, since_ts: Optional[float] = None) -> dict[st
     scores = np.asarray([float(e.get("score") or 0.0) for e in ev_sorted])
     half = len(scores) // 2
     drift = float(scores[half:].mean() - scores[:half].mean()) if half >= 1 else float("nan")
-    dropped = 0
-    for rec in ctx.log.records():
-        if since_ts is not None and float(rec.get("ts") or 0) < since_ts:
-            continue
-        if FEED_DROP_RE.search(str(rec.get("kind", ""))):
-            dropped += 1
+    dropped = sum(1 for ts in _feed_drop_times(ctx.log.path) if since_ts is None or ts >= since_ts)
     return {
         "events": len(events),
         "cases": len(cases),

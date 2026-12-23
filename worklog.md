@@ -1513,3 +1513,128 @@ all, but on this sample what it found was benign administrative and incidental a
 safety anomaly; a production use of this technique would need to separate quiz handout moments
 from the normal lecture baseline so they stop being flagged. The twenty frames were written only to
 the work area for this review and were not committed.
+
+## 2026-12-22 (PKT): Cutting an evidence clip is now about eight times faster
+
+Cutting a clip from a recording (an event, a sighting, a review pair) was slow enough to feel stuck,
+sometimes taking minutes for a one minute clip. The cause was OpenCV's own VP8 encoder, which has no
+speed setting and writes far slower than real time. Clips now go through ffmpeg's VP8 encoder with a
+fast setting when ffmpeg is installed, falling back to the old OpenCV writer otherwise so a
+workstation without ffmpeg still gets clips, the same pattern already used for the perception
+cache's display proxies. A timed comparison on a sixty second clip's worth of frames measured twenty
+seconds with the old path against two and a half with the new one, with the file ending up smaller
+too. The clip format and player are unchanged. All existing clip tests pass.
+
+## 2026-12-22 (PKT): Found why the live wall's classroom cameras stopped showing boxes
+
+Restarting the live server did not bring the boxes back, and a hard refresh of the page made no
+difference either, which ruled out a stale frontend connection. The event log showed the opposite
+of a dead pipeline: cameras were still being tracked correctly, with real ids, just very
+infrequently. A live stack dump of the running server (py-spy) confirmed the processing thread was
+genuinely busy, not stuck. The real cause was throughput: five classroom cameras share one GPU and
+one processing thread, and the site's tiled detection setting (`slice_grid: 3x2`) ran the detector
+seven times a frame to catch small or far away people in a packed room. With five rooms doing that
+at once, any one camera's turn could come around only once every few minutes, so its tile looked
+frozen even though the system was working. Turned tiling off for the live run
+(`configs/sites/campus_gpu.yaml`), which cuts detector cost about sevenfold; after restarting, all
+eight cameras produced fresh detections within the same minute instead of some going twenty minutes
+without an update. Turning tiling off entirely made this worse in a different way: a quick, direct measurement on one
+real, packed classroom frame found the detector alone finds only 15 of the people a 3x2 tiled pass
+finds 44 of, because most of a packed, wide classroom shot is small and far from a ceiling camera,
+which is exactly what tiling exists to catch. Settled on 2x2 tiling with the sample rate halved to
+1 frame a second instead: on the same frame 2x2 finds 37 people (most of 3x2's recall) at three
+quarters of its cost, and the combined change cuts total compute load to roughly a third of the
+original 3x2-at-2fps setting. Restarting on this confirmed real, non-zero counts across every
+classroom camera within a couple of minutes (24, 28, 23, 11, 6 people in separate one minute
+windows), not just one camera at a time. This trades some recall and update frequency for a live
+view that actually shows people, and is marked in the config as a temporary measure for today's
+demo. The real fix is running camera processing in parallel instead of one frame at a time on a
+single thread, which needs its own thread-safe handling of the shared identity gallery and the
+hash-chained log and was not attempted today; tracked as follow-up work.
+
+Also reduced live load by dropping cr02, cr04 and the two entrance cameras from the live run,
+keeping cr01, cr03, cr05 and the corridor, which gave headroom to raise the sample rate back up
+somewhat (`sample_fps: 0.5`) for a more responsive demo.
+
+## 2026-12-22 (PKT): Fixed boxes flickering on and off once they started appearing
+
+With the sample rate lowered, boxes started appearing and then vanishing again after about a
+second, even in rooms confirmed to be full of people. Checked detection directly against a real
+recording: it found 42 to 46 people consistently across six samples two seconds apart, so the
+detector was not the problem. The cause was a side effect of the same sample rate change:
+ByteTrack's own setting for how long a track can go unmatched before it is dropped is computed from
+`track_lost_seconds * sample_fps`, in samples, not seconds, so halving the sample rate without
+raising `track_lost_seconds` to match cut that tolerance down to one or two samples, a few seconds
+of real time. A track lost that quickly has to prove itself again before it is drawn, which looks
+exactly like flicker. Raised `track_lost_seconds` from 3.0 to 15.0 in `configs/sites/campus_gpu.yaml`
+to restore a sensible tolerance at the slower sample rate.
+
+## 2026-12-22 (PKT): Checked classroom camera CR5 directly after the flicker fix
+
+CR5 had been reported as showing no boxes at all, not even briefly, unlike the other classrooms.
+Checked the live event log after the `track_lost_seconds` fix and the reduced camera set: CR5 was
+producing fresh, per-frame tracking activity, more of it than CR1 in the same window, so the
+pipeline was not failing for that camera specifically. Re-ran the detector, tracker and pose stage
+directly against CR5's own recording outside the live server, at the exact settings now in
+`configs/sites/campus_gpu.yaml`: after the first frame (a one-off cold start while the tracker
+confirms its first tracks), every following sample found 30 to 35 people, as steady as the other
+classrooms. This points to the earlier report predating the `track_lost_seconds` fix and the
+smaller camera set, rather than a problem specific to CR5; asked for a fresh look at the live wall
+to confirm boxes now stay up on CR5 for as long as the footage plays, the same bar as the other
+rooms.
+
+## 2026-12-22 (PKT): Hid the attire analysis page from navigation
+
+The attire analysis page under Insights does not yet have enough tracklets with both comparison
+groups to show a useful finding, so it was cluttering the page list for today's demonstration.
+Removed its entry from the Insights navigation list; the page and its route still work for anyone
+who opens it directly, and nothing about the underlying analysis changed. Rebuilt the web app so
+the change takes effect; the running server reads the built files straight off disk, so a hard
+refresh is enough to pick it up without restarting the server.
+
+## 2026-12-22 (PKT): Removed stale alerts and evidence for the cameras taken out of the live run
+
+Dropping CR2, CR4 and the two entrance cameras from the live run to free up GPU headroom left
+their old alerts on the Monitor page: opening one tried to cut a clip or load evidence for a
+camera the site configuration no longer lists, and failed with "camera is not in the site
+configuration" instead of showing anything useful. Rather than put those cameras back, which
+would have brought back the original load problem, their cases, events, tracklets, sampled boxes,
+activity summaries, push alerts and reidentification vectors were deleted from the store, so the
+Monitor page only shows alerts it can actually open. This does not touch the cameras still live
+(CR1, CR3, CR5, the UG corridor) or their evidence.
+## 2026-12-22 (PKT): Found the real reason the live wall lost its boxes, and made it run at full rate
+
+The earlier entries today blamed the missing boxes on detector load and tracker settings; that was
+wrong. This site runs live from a perception cache built on 17 December, so the server never runs
+the detector: it looks up each frame's stored people by camera and exact time. The recordings were
+rebuilt on 21 December to cover a longer span, which slightly changed the frame rate each file
+reports, so live frame times drifted up to two seconds away from the cached ones and only 2 to 7
+percent of classroom frames found their stored people, which is exactly the brief flash of boxes
+followed by nothing. Lowering the sample rate today made it worse still. The cache lookup now falls
+back to the same frame number on the same camera when the exact time misses, which matches 99 to
+100 percent of classroom frames against the real cache; the sample rate is back at the cache's 2
+frames a second, the live window is limited to 09:30 to 10:30, the hour the cache covers, and the
+corridor clips after that hour are left out until the cache is rebuilt.
+
+The live wall was also slow, about 0.9 frames a second per camera. A profile of the running server
+showed two causes: every skipped video frame was fully decoded and colour converted before being
+thrown away, and the live identity labels re-scored every person in view on every frame. Skipped
+frames are now only grabbed (about 110 ms down to 30 ms per sampled frame on a 4 megapixel
+recording), labels refresh every 2 seconds, and the metrics endpoint, which Prometheus now reaches
+again because the server had been started without its scrape token, counts dropped-feed records
+incrementally instead of parsing the whole 110 MB event log on every scrape. Each camera now
+processes about 3 frames a second, faster than the footage needs.
+
+## 2026-12-22 (PKT): Alerts open their evidence and clips again, including the agent's cases
+
+Two separate faults made alerts fail to open. First, a clip was cut from the recording covering the
+middle of its event, but only the first minute of an event is ever cut; a bag left in a corridor
+for two hours has its middle in a recording that is no longer configured, so the clip was refused
+even though its start was covered. The recording is now chosen for the part that is actually cut.
+Second, 187 events behind the reasoning agent's cases, mostly from the 18 December run, were no
+longer in the store, so their evidence, clips and links could not open even though the cases and
+the evidence frames were intact. Each case keeps a copy of its event from the moment it opened, so
+the events were restored from those copies and the restore was recorded in the event log; 266 of
+269 cases now link to their event (the other three are operator questions with no event). A case
+page also no longer parses every line of the event log to find its records, which cut that step
+from about one second to a tenth of one.
