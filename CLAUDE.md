@@ -245,3 +245,13 @@ acceptance test, one commit per task). The items below are the model and data wo
   attire thresholds are, so search pages say this attribute is less reliable than the others. There is
   still no age attribute for search. This does not change rule 4: identities stay pseudonymous, and
   nothing here is emotion or intent inference.
+
+## Decisions of 23 December 2026
+
+- Teacher names from the university's published timetable are shown with each class across the
+  platform: the Classes page, the live wall's class label and the timetable API. The names come from
+  the git ignored offerings file (`configs/timetable/seecs_offerings_fall2026.csv`), so they stay on
+  the lab machine and never enter the repository. A teacher name belongs to the class only. It is never
+  attached to a tracked person's pseudonymous id; naming the person the platform labels as teacher
+  would need the supervisor's agreement under the ethics approval, because identities stay
+  pseudonymous in the platform (rule 4).

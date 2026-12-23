@@ -1642,3 +1642,11 @@ from about one second to a tenth of one.
 ## 2026-12-23 (PKT): A looped replay keeps the recording's real time
 
 The live wall replays one hour of classroom footage on a loop, and every later pass moved all times forward by seventy minutes so the modules would see "new" footage. That one shift caused most of the demo's breakage: alerts from later passes had no recording at their time, stored tracklets were overwritten with shifted times so older alerts lost their boxes and clips, the same people piled up as new sightings, and attendance filed people under whichever class the timetable held at the false time. Every pass now keeps the real recorder time; at the start of a later pass Module 2 treats everything this run already stored as footage seen before, so repeated people keep their stored id, and the anomaly module already skips an event it has stored. A test plays the demo footage twice on a loop and checks that the second pass ends at the same time and stores nothing new.
+
+## 2026-12-23 (PKT): Class attendance counts people, not track fragments
+
+A class of about fifty showed an attendance of almost three hundred, because every tracklet that Module 2 could not name was counted as a separate person, and with the old looped replay the same minutes were counted again under the wrong class. Attendance now leads with a head count, the most people in view at once in any two minute bin, which depends only on the boxes and not on identity quality, and beside it the number of people Module 2 identified; unnamed fragments are reported separately and never counted as people. Late arrival and early exit are judged only for identified people seen for at least two minutes, since a short fragment says when the tracker lost someone, not when they left.
+
+## 2026-12-23 (PKT): Classes show their course title and teacher
+
+The owner asked for each class's teacher to be visible, and the university's timetable already names the instructor for every section. The timetable reader now keeps a teacher column alongside course and section, the campus site reads the lab machine's git ignored offerings file that carries those names, and the Classes page and live wall show the course title and teacher with each class. The name belongs to the class and is never attached to a tracked person's pseudonymous id; the decision is recorded in CLAUDE.md.

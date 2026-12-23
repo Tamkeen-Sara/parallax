@@ -86,10 +86,19 @@ def test_a_bad_file_names_the_line(tmp_path):
 
 
 def test_columns_that_could_hold_names_are_ignored_and_reported(tmp_path):
+    text = "room,weekday,start,end,section,course_code,students\nCR1,Mon,09:00,10:00,CS-15E,CS101,Some Student\n"
+    t = load_timetable(write(tmp_path, "t.csv", text))
+    assert t.ignored_columns == ["students"]
+    assert "Some Student" not in str([s.to_dict() for s in t.slots])
+
+
+def test_the_published_teacher_of_a_class_is_kept_on_the_class(tmp_path):
+    # Decision of 23 December 2026: the instructor the university timetable names for a section is
+    # shown with the class. It belongs to the class, never to a tracked person's id.
     text = "room,weekday,start,end,section,course_code,teacher\nCR1,Mon,09:00,10:00,CS-15E,CS101,Dr Someone\n"
     t = load_timetable(write(tmp_path, "t.csv", text))
-    assert t.ignored_columns == ["teacher"]
-    assert "Dr Someone" not in str([s.to_dict() for s in t.slots])
+    assert t.ignored_columns == []
+    assert t.slots[0].teacher == "Dr Someone" and t.slots[0].to_dict()["teacher"] == "Dr Someone"
 
 
 def _client(tmp_path, sim_time):

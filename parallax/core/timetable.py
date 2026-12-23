@@ -2,9 +2,11 @@
 
 The timetable says which section has which course in which room at which time. Together with the room map (which
 camera watches which room) it answers "what is on in front of this camera at this moment" and "which cameras were
-watching section 15E on Monday at 9". It holds course codes and section labels only, never names of students or
-teachers: any column the reader does not know is ignored and reported, so a spreadsheet exported with extra
-columns cannot leak them into the platform.
+watching section 15E on Monday at 9". It holds course codes, section labels and, when the file has a ``teacher``
+column, the instructor named for that section in the university's published timetable (decision of 23 December
+2026). It never holds student names, and a teacher name belongs to the class only: it is never attached to a
+tracked person's pseudonymous id. Any other column the reader does not know is ignored and reported, so a
+spreadsheet exported with extra columns cannot leak them into the platform.
 
 Everything here is a pure function of its inputs. Reading the files is separate from the logic, so the logic can be
 tested without a site.
@@ -38,6 +40,7 @@ class Slot:
     section: str
     course_code: str
     course_title: str = ""
+    teacher: str = ""
 
     @property
     def label(self) -> str:
@@ -47,7 +50,7 @@ class Slot:
         return {
             "room": self.room, "weekday": WEEKDAYS[self.weekday], "start": self.start.strftime("%H:%M"),
             "end": self.end.strftime("%H:%M"), "section": self.section, "course_code": self.course_code,
-            "course_title": self.course_title, "label": self.label,
+            "course_title": self.course_title, "teacher": self.teacher, "label": self.label,
         }
 
     def contains(self, weekday: int, at: time) -> bool:
@@ -188,7 +191,7 @@ def load_rooms(path: str | Path) -> RoomMap:
 def load_timetable(timetable_csv: str | Path, rooms_csv: Optional[str | Path] = None, tz: str = "Asia/Karachi") -> Timetable:
     p = Path(timetable_csv)
     rows, extra = _read_csv(p, TIMETABLE_COLUMNS[:6])
-    ignored = [c for c in extra if c != "course_title"]
+    ignored = [c for c in extra if c not in ("course_title", "teacher")]
     slots: list[Slot] = []
     for r in rows:
         where = f"{p.name} line {r['_line']}"
@@ -197,5 +200,6 @@ def load_timetable(timetable_csv: str | Path, rooms_csv: Optional[str | Path] = 
             raise TimetableError(f"{where}: end {b:%H:%M} is not after start {a:%H:%M}")
         if not r["room"] or not r["section"] or not r["course_code"]:
             raise TimetableError(f"{where}: room, section and course_code are all required")
-        slots.append(Slot(r["room"], _weekday(r["weekday"], where), a, b, r["section"], r["course_code"], r.get("course_title", "")))
+        slots.append(Slot(r["room"], _weekday(r["weekday"], where), a, b, r["section"], r["course_code"], r.get("course_title", ""),
+                          (r.get("teacher") or "").strip()))
     return Timetable(slots=slots, rooms=load_rooms(rooms_csv) if rooms_csv else RoomMap(), tz=tz, ignored_columns=ignored)
