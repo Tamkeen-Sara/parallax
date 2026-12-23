@@ -56,7 +56,12 @@ class Feed:
         recorded = to_ts(cam.start_time) if cam.start_time else (time.time() if self.is_stream else self._start_from_name())
         self.start_ts = recorded + self.clock_offset_s
         self.sidecar = self._load_sidecar()
-        self.frame_idx = -1
+        # A recorded file numbers its frames from 0, so a replay finds the same frames again. A live
+        # stream has no first frame: counting from 0 at every connection gave a restarted server the
+        # same frame numbers, and with them the same tracklet names, as the run before it, so new
+        # people overwrote stored ones. A stream's frames are numbered on its own clock instead,
+        # which never repeats.
+        self.frame_idx = int(self.start_ts * self.fps) - 1 if self.is_stream else -1
         self.done = False
 
     def _start_from_name(self) -> float:

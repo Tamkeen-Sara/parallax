@@ -1672,3 +1672,7 @@ The campus store had collected the results of twenty five live runs, including t
 ## 2026-12-23 (PKT): CI passes again: the V-JEPA result tables are in the results catalogue
 
 Continuous integration had failed on main since 21 December, because the two V-JEPA campus result tables were committed without the catalogue entry that says which run and commit produced each recorded table. Both now have entries naming the local run on the lab workstation and the commit that recorded them, so the check that no result table is without a source passes again.
+
+## 2026-12-23 (PKT): Tracklet names from a live camera no longer repeat after a restart
+
+A tracklet is named by camera, local track and start frame. A live stream counted its frames from zero at every connection, so a restarted server produced the same names as the run before it and new people overwrote stored ones, the same failure that made older alerts lose their evidence. A live stream now numbers its frames on its own clock, which never repeats, while a recorded file still counts from zero so a replay finds the same frames and names again.
