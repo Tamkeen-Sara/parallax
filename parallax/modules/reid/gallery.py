@@ -213,6 +213,11 @@ class Gallery:
         self.enrol_min_cameras = set(cal.get("enrol_min_cameras", cfg.enrol_min_cameras) or [])
         self.same_cam_tol = float(cal.get("same_camera_overlap_tolerance_seconds", cfg.same_camera_overlap_tolerance_seconds))
         self.ids: dict[str, Identity] = {}
+        # Identities on screen right now through an open chunk that inherited their id, as
+        # gid -> [(camera, start, last seen)]; set by the module before each assignment. A closed
+        # interval list alone missed them, so a seated student whose current chunk was still open
+        # could be matched to someone walking on the corridor at the same moment.
+        self.in_view: dict[str, list[tuple[str, float, float]]] = {}
         self.next_no = 1
         self.cam_mean: dict[str, np.ndarray] = {}
         self.cam_n: dict[str, int] = {}
@@ -275,6 +280,9 @@ class Gallery:
 
     def feasible(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """Whether this identity could be the person seen on ``camera_id`` between ``start`` and ``end``."""
+        for cam, s, e in self.in_view.get(ident.gid, ()):
+            if cam != camera_id and not self.coexist(cam, camera_id) and s < end - 0.5 and start < e - 0.5:
+                return False
         return (not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist, same_camera_tol=self.same_cam_tol)
                 and not self.too_far(ident, camera_id, start, end)
                 and not self.too_fast(ident, camera_id, start, end))

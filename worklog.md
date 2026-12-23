@@ -1771,3 +1771,7 @@ The first live run with the vision model raised phone alerts for students whose 
 ## 2026-12-24 03:50 (PKT): Camera topology for Module 2, and a frozen replay
 
 Module 2 treated every pair of cameras alike, so it could put one person in two classrooms less than a minute apart, and it had no idea that a student leaving a classroom shows up on the corridor a few seconds later. A site can now list which cameras connect and how long the walk takes; a match that needs a faster move than the shortest path is ruled out, and a match across a direct link inside its time window gets a small bonus when the appearance score is already plausible. Testing it also exposed a real fault: on the corridor camera, recorded as many short clips whose frame numbers restart, two tracklets could get the same id, a chunk became its own parent and Module 2 looped forever; ids are now kept unique and the chunk walk stops on a repeat.
+
+## 2026-12-24 04:30 (PKT): A person still in view on one camera is no longer matched on another
+
+Module 2 only knew where a person had been from tracklets that had already closed, so a seated student whose current 40 second chunk was still open looked absent, and someone walking on the corridor at that moment could take the student's id. The module now tells the gallery which ids are on screen through an open chunk before each assignment, and such an id is ruled out on any other camera at an overlapping time. The offline hour replay showed this hole when the new transit prior was switched on, which is also why that prior stays off for now.

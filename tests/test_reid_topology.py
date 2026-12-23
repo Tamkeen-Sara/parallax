@@ -62,3 +62,14 @@ def test_tracklet_ids_stay_unique_when_frame_numbers_restart():
     first = b._new_segment(o)
     again = b._new_segment(o, prev_tracklet=first.tracklet_id)
     assert again.tracklet_id != first.tracklet_id and again.prev_tracklet == first.tracklet_id
+
+
+def test_a_person_still_in_view_elsewhere_cannot_be_matched():
+    g = gallery(topology_links=LINKS, topology_bonus=0.1)
+    ident = enrol(g, make("a", 0, [1, 0, 0], SEAT_A))
+    t = make("b", 26, [1, 0, 0], SEAT_A, cam="ug01")
+    assert g.feasible(ident, "ug01", 26, 46)
+    # The seated student's next chunk is open on cr01 from 20 s to now.
+    g.in_view = {ident.gid: [("cr01", 20.5, 60.0)]}
+    assert not g.feasible(ident, "ug01", 26, 46)
+    assert g.assign([(t, t.appearance)])[0].global_id != ident.gid

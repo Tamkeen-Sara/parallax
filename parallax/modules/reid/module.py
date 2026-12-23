@@ -376,6 +376,13 @@ class ReIDModule(Module):
             if inherited[i] and inherited[i] in self.gallery.ids:
                 parent = self._chunk_parent[t.record.tracklet_id]
                 self._apply(t, app, IdentityVerdict(tracklet_id=t.record.tracklet_id, verdict=IdentityVerdictKind.known, global_id=inherited[i], score=1.0, reason=f"continues {parent} in the same camera"))
+        # People still in view whose open chunk already carries an id count as seen there now.
+        in_view: dict[str, list[tuple[str, float, float]]] = {}
+        for seg in self.builder.active.values():
+            gid = self._decided_gid(seg)
+            if gid:
+                in_view.setdefault(gid, []).append((seg.camera_id, seg.start_ts, seg.last_ts))
+        self.gallery.in_view = in_view
         # Components are decided one after another and each enters the gallery before the next is
         # matched, so a person seen at once on two overlapping cameras can take one id on both.
         for comp in self.gallery.components(fresh):
