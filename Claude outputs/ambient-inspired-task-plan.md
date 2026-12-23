@@ -1,6 +1,6 @@
 # Parallax: Ambient-inspired task plan (10 November 2026)
 
-Status: proposal for team discussion. Nothing here changes the binding decisions of 28 October 2026. Owners follow the current role split (Tamkeen: Module 2, live pipeline, agent and evidence board. Sana: Module 1, data, annotation, training, activity log. Furqan: Module 3, backend, web app, alerts, evaluation suites).
+Status: proposal for team discussion. Nothing here changes the binding decision DEC-01 (v0.2). Owners follow the current role split (Tamkeen: Module 2, live pipeline, agent and evidence board. Sana: Module 1, data, annotation, training, activity log. Furqan: Module 3, backend, web app, alerts, evaluation suites).
 
 Reading guide. Claude Design means visual and interaction design work (layout, components, states, tokens). Claude Code means functionality, data, tests and wiring. Every task lists the problem, what to do, who, how, the split between the two, the acceptance test and the dependencies.
 

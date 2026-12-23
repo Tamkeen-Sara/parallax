@@ -9,7 +9,7 @@ this site (``POST /api/alerts/push-tokens``).
 Firebase is a Google service outside the lab network. On a public data site the notification
 says the rule's name, the severity and the camera's location. On a campus site the notification
 carries no text derived from footage: a fixed title and body and the alert id, which the app opens
-on the lab server (team decision of 7 December 2026; ``alerts.push_on_campus: false`` turns push
+on the lab server (team decision DEC-04, v0.4; ``alerts.push_on_campus: false`` turns push
 off for a campus site).
 No notification ever carries an image.
 """

@@ -30,7 +30,7 @@ from parallax.modules.reid.embedders import HistogramEmbedder
 from parallax.modules.search.attributes import OnnxAttributes, attribute_filter, parse_attributes
 
 # A word for a person's sex matches here (team decision, 21 December 2026), but its threshold is
-# the untuned PA-100K default (CLAUDE.md, decisions of 21 December 2026), not one checked on a
+# the untuned PA-100K default (CLAUDE.md, decision DEC-11, v0.6), not one checked on a
 # labelled split the way an attire threshold is, so it never gates a tracklet out or in on its
 # own; it only nudges the score, the same way a named colour does.
 SEX_ATTRIBUTES = ("Female", "Male")

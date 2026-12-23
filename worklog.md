@@ -2,7 +2,9 @@
 
 One entry per finished task, newest at the bottom. Each entry gives the date and time, the task, and two
 or three plain sentences on the problem and what was done about it, in conceptual terms rather than
-code details.
+code details. Entries are grouped under the version they belong to; `docs/VERSIONS.md` maps versions to dates.
+
+# v0.4: Phase A (7 to 13 December 2026)
 
 ## 2026-12-07 00:25 - F1 Persistent identities
 
@@ -602,6 +604,8 @@ On site A the boxes were measured on the full size video but drawn on half size 
 
 During the review of the site A pairs, one pair turned out to be a fire hydrant and a parked bicycle that the detector had taken for people, and no answer fitted it. Reviewers can now say "Not a person". Such pairs are counted as detector mistakes and are kept out of the matching scores and the retraining.
 
+# v0.5: Mid defense, FYP-I (14 to 18 December 2026)
+
 ## 2026-12-14 13:44 (PKT): Workstation move guide, GPU model servers and frontend speed committed
 
 The guide and scripts for moving the platform to the lab workstation existed only on the laptop, so nobody else could use them. They are now in the repository with the Docker file that runs the two local models on the GPU; the campus script takes the recording and its start time from the person running it, so no recording name is stored. The web app speed measurement of 11 December is also kept: pages load the 3D part only after the first paint, but the 3D scenes run at 13 to 30 frames per second on the laptop, below the target of 50.
@@ -1181,6 +1185,8 @@ Removed the "Evaluation" entry from the admin rail, its route and the old `/admi
 redirect that pointed at it, the same way the replay page was hidden earlier today: the page's
 own code is untouched, so it is one nav entry and one route away from coming back.
 
+# v0.6: Live campus demo (21 December 2026 onward)
+
 ## 2026-12-21 (PKT): Restored the replay page, and found and fixed why D-15 kept coming back
 
 The mid defence is postponed, which gives room to properly fix the pages deferred for it instead
@@ -1654,3 +1660,7 @@ The owner asked for each class's teacher to be visible, and the university's tim
 ## 2026-12-23 (PKT): The vision model labels classroom behaviour for the class analytics
 
 The phone, heads down, teacher activity, posture and laptop panels were empty, because nothing in the live platform wrote the behaviour records they read; only the synthetic demo did. A new labeller samples each classroom camera every two minutes, crops every person Module 2 tracked at that moment from the recording, and asks the local vision model on the lab network (Qwen3-VL-2B) for role, posture, activity, teacher activity and objects, keeping only answers inside the ground truth vocabulary and storing each under the person's pseudonymous key. The labels are a model's reading of a small crop, never used for alerts, and a run can be resumed without labelling anyone twice; a first check on CR5 took two to three seconds per person.
+
+## 2026-12-23 (PKT): Versions and numbered decisions replace dated revisions
+
+Changes and team decisions were named by date ("the decision of 15 December"), which is hard to follow in meetings and cannot be shown as a release on GitHub. The project now has six milestone versions, v0.1 Foundations to v0.6 Live campus demo, each tagged on the commit that closes it, and twelve numbered decisions, DEC-01 to DEC-12, each belonging to a version. `docs/VERSIONS.md` maps every version and decision to its dates and commits, every dated decision reference in the code and documents now names the decision number and version, and the work log groups its dated entries under their versions; the frozen mid defense copy of CLAUDE.md is left as it was.

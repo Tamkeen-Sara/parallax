@@ -3,8 +3,7 @@
 The timetable says which section has which course in which room at which time. Together with the room map (which
 camera watches which room) it answers "what is on in front of this camera at this moment" and "which cameras were
 watching section 15E on Monday at 9". It holds course codes, section labels and, when the file has a ``teacher``
-column, the instructor named for that section in the university's published timetable (decision of 23 December
-2026). It never holds student names, and a teacher name belongs to the class only: it is never attached to a
+column, the instructor named for that section in the university's published timetable (decision DEC-12, v0.6). It never holds student names, and a teacher name belongs to the class only: it is never attached to a
 tracked person's pseudonymous id. Any other column the reader does not know is ignored and reported, so a
 spreadsheet exported with extra columns cannot leak them into the platform.
 

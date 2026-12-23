@@ -437,7 +437,7 @@ class AlertsConfig(BaseModel):
     push_on_campus: bool = Field(
         default=True,
         description=(
-            "Push on a campus site (allowed by the team decision of 7 December 2026). The notification carries no text from "
+            "Push on a campus site (allowed by the team decision DEC-04, v0.4). The notification carries no text from "
             "footage, only a fixed message and the alert id. Set false to keep a campus site's alerts in the web app only"
         ),
     )

@@ -13,18 +13,18 @@ stand-ins, and what to build next.
 2. Retention, cleanup and cache jobs operate on the work area only. They reject any path under
    the footage root, and a test proves it.
 3. Campus footage, frames and crops, people included, may be used in visual and design work:
-   3D site views, prototypes, the frontend, artifacts and shareable pages (team decision,
-   8 December 2026). Apart from that, no footage, frame, crop or text derived from campus
+   3D site views, prototypes, the frontend, artifacts and shareable pages (team decision
+   DEC-05, v0.4). Apart from that, no footage, frame, crop or text derived from campus
    footage goes to an external model, training service or general API.
    Campus data (SEECS) is processed and trained only on this lab GPU, never on Kaggle or Hugging Face.
-   Kaggle and Hugging Face are for public data only (decision of 18 December 2026, which replaces the
-   14 and 15 December 2026 decision that had allowed campus batch jobs on Kaggle). The live platform
+   Kaggle and Hugging Face are for public data only (decision DEC-10, v0.5, which replaces
+   DEC-07, the decision that had allowed campus batch jobs on Kaggle). The live platform
    and the agent still refuse every model host outside the lab network on a campus site.
    A site file declares `data_class: campus` or `public`; the default is `campus`, and on a campus site the agent refuses every model host outside the lab
    network (`parallax.orchestrator.llm.check_egress`). Alert push through Firebase is allowed on a
-   campus site only as a content-free notification: a fixed message and the alert id (team decision,
-   7 December 2026).
-4. Face recognition is allowed as an identity channel (team decision, 6 December 2026). Identities stay
+   campus site only as a content-free notification: a fixed message and the alert id (team decision
+   DEC-04, v0.4).
+4. Face recognition is allowed as an identity channel (team decision DEC-03, v0.3). Identities stay
    pseudonymous (P17) everywhere in the platform; any mapping to real names stays on the lab machine.
    No emotion or intent inference.
 5. Never commit datasets, footage of real people, weights, evidence crops or API keys.
@@ -38,7 +38,7 @@ supervised by Dr. Muhammad Moazam Fraz, co-supervised by Muhammad Naseer Bajwa, 
 MachVis lab. Proposal title: "Parallax: An Automated Agentic Platform for Campus Surveillance".
 Track: Hybrid (research and market-oriented).
 
-Team and ownership (latest team agreement, Master Plan of 9 November 2026, section 15):
+Team and ownership (latest team agreement DEC-02, v0.2, Master Plan section 15):
 - Tamkeen Sara: Module 2 re-identification, the live pipeline, the agentic orchestrator and
   evidence board, offline evaluation, project coordination.
 - Sana Khan Khitran: Module 1 anomaly detection (falls, open-set discovery), the activity log,
@@ -67,14 +67,14 @@ Fixed decisions (do not change without the team):
   research only datasets are never redistributed. Keeping the tags is what lets the platform
   become a product later by swapping the few research components.
 - Cameras do not overlap. Two sites: SEECS and an Islamic institute (held out for transfer).
-- Face recognition is one channel of Module 2 (decision of 6 December 2026); ids stay pseudonymous such as P17.
+- Face recognition is one channel of Module 2 (decision DEC-03, v0.3); ids stay pseudonymous such as P17.
   No emotion or intent inference. Attire is a search attribute and an evaluation slice, never an alert rule.
 - Three-tier cascade: Tier 1 on every frame, Tier 2 specialist second look on flagged clips
   only (confident harm alerts at once), Tier 3 reasoning agent only for uncertain cases and
   operator questions.
 - The agent is a genuine reasoning model run locally on the lab workstation (Qwen3 family behind
   an OpenAI-compatible server such as vLLM or Ollama), text only, with Qwen3-VL-2B on the lab
-  network as its eyes (decision of 28 October 2026). The hosted API clients (Anthropic, Groq)
+  network as its eyes (decision DEC-01, v0.2). The hosted API clients (Anthropic, Groq)
   remain only as an optional experiment on public data, off by default, and are refused on any
   campus site. Playbooks are guidance, never executed code.
 - Gait (SkeletonGait, academic use only) is tagged `research`, so the product build refuses it.
@@ -197,7 +197,7 @@ was and what was done about it), the way you would explain it to the owner. No l
 
 ## Next work, in priority order
 
-Phase A (from 7 December 2026) is defined in `docs/mvp/PHASE_A_SPEC.md`. It takes priority over the
+Phase A (version v0.4 onward) is defined in `docs/mvp/PHASE_A_SPEC.md`. It takes priority over the
 list below wherever they differ; read it after this file.
 
 `docs/IMPLEMENTATION_PLAN.md` is the authoritative task list (phases 0 to 4, each task with its
@@ -222,22 +222,28 @@ acceptance test, one commit per task). The items below are the model and data wo
 7. Open items: decide how margin and thresholds transfer across sites; camera transition times
    (optional); live quality monitors with a hidden audit sample.
 
-## Decisions of 15 December 2026
+## Versions and decisions
+
+The project is tracked in versions (v0.1 to v0.6 so far) with a git tag per version, and team
+decisions are numbered DEC-01 onward. `docs/VERSIONS.md` maps every version and decision to its
+dates and commit. Name versions and decision numbers, not dates, in new code, docs and commits.
+
+## Decisions in v0.5: DEC-08 and DEC-09
 
 - Ethics: the approval covers faces, the face channel of Module 2, photo search and annotation of campus footage. Identities stay pseudonymous in the platform.
 - Licences: the project is not being promoted to a product for now, so research-licensed components may be used; the product and research tags stay in place for later.
 - Second institution: not deferred. It is the generalisation test set. After the mid defense its footage is labelled with the semi-automatic and automatic annotation pipeline and the system, built and tested on SEECS ground truth, is evaluated on it.
 - Ground truth release v1 is frozen in January 2027. Global identity linking starts now, on the clips already annotated (D001, D006).
 - The mid defense (18 December 2026) is the FYP-I demonstration.
-- Module 2 (16 December 2026): the CHIRLA-tuned appearance bundle (2026.11.10-181557) stays in production for the demo. Module 2 results report two rows side by side: the surveillance-tuned model and the clothing-change model (2026.10.07-061608, Celeb-reID Rank-1 0.66, mAP 0.28), so the Celeb-reID gate failure is shown as a trade-off, not hidden.
+- Module 2 (DEC-09): the CHIRLA-tuned appearance bundle (2026.11.10-181557) stays in production for the demo. Module 2 results report two rows side by side: the surveillance-tuned model and the clothing-change model (2026.10.07-061608, Celeb-reID Rank-1 0.66, mAP 0.28), so the Celeb-reID gate failure is shown as a trade-off, not hidden.
 
-## Decisions of 18 December 2026
+## Decisions in v0.5: DEC-10
 
-- The 14 and 15 December decision that let campus batch jobs run on Kaggle is withdrawn. Campus data
+- DEC-07, the decision that let campus batch jobs run on Kaggle, is withdrawn. Campus data
   (SEECS) is processed and trained only on the lab GPU workstation from now on; Kaggle and Hugging Face
   stay public data only. Rule 3 above reflects this.
 
-## Decisions of 21 December 2026
+## Decisions in v0.6: DEC-11
 
 - Module 3 search may match a person's sex, so a query such as "a woman in a white shirt" matches on
   the person described. The search attributes bundle carries a "Female" attribute for this; its
@@ -246,7 +252,7 @@ acceptance test, one commit per task). The items below are the model and data wo
   still no age attribute for search. This does not change rule 4: identities stay pseudonymous, and
   nothing here is emotion or intent inference.
 
-## Decisions of 23 December 2026
+## Decisions in v0.6: DEC-12
 
 - Teacher names from the university's published timetable are shown with each class across the
   platform: the Classes page, the live wall's class label and the timetable API. The names come from

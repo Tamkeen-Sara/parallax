@@ -93,7 +93,7 @@ def test_columns_that_could_hold_names_are_ignored_and_reported(tmp_path):
 
 
 def test_the_published_teacher_of_a_class_is_kept_on_the_class(tmp_path):
-    # Decision of 23 December 2026: the instructor the university timetable names for a section is
+    # Decision DEC-12 (v0.6): the instructor the university timetable names for a section is
     # shown with the class. It belongs to the class, never to a tracked person's id.
     text = "room,weekday,start,end,section,course_code,teacher\nCR1,Mon,09:00,10:00,CS-15E,CS101,Dr Someone\n"
     t = load_timetable(write(tmp_path, "t.csv", text))
