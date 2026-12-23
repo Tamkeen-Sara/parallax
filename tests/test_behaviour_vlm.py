@@ -23,7 +23,7 @@ def _ctx(tmp_path) -> Context:
 
 def test_answers_outside_the_vocabulary_fall_back_to_safe_defaults():
     lab = bv.parse_labels('<think>hmm</think> {"role": "student", "posture": "sitting", "activity": "using phone", "objects": ["laptop", "phone"]}')
-    assert lab == {"role": "student", "posture": "sitting", "activity": "using_phone", "teacher_activity": "none", "objects": ["laptop"]}
+    assert lab == {"role": "student", "posture": "sitting", "activity": "using_phone", "teacher_activity": "none", "objects": ["laptop"], "attire": {}}
     odd = bv.parse_labels('{"role": "principal", "posture": "flying", "activity": "sleeping", "teacher_activity": "writing_on_board"}')
     assert odd["role"] == "student" and odd["posture"] == "sitting" and odd["activity"] == "none"
     assert odd["teacher_activity"] == "none", "only a teacher carries a teacher activity"
@@ -67,3 +67,11 @@ def test_each_tracked_person_gets_one_record_and_a_resumed_run_labels_nobody_twi
 def test_a_campus_site_refuses_a_model_host_outside_the_lab_network():
     with pytest.raises(Exception):
         bv.VlmLabeller("https://api.example.com/v1", "m", "campus")
+
+
+def test_attire_is_read_in_the_ground_truth_vocabulary_and_anything_else_is_left_out():
+    lab = bv.parse_labels('{"role": "student", "posture": "sitting", "activity": "writing", "upper_type": "kameez", '
+                          '"upper_colour": "White", "lower_type": "shalwar", "outer_layer": "dupatta", "head_covering": "hijab", '
+                          '"face_covering": "none", "lower_colour": "sparkly"}')
+    assert lab["attire"] == {"upper_type": "kameez", "upper_colour": "white", "lower_type": "shalwar", "outer_layer": "dupatta",
+                             "head_covering": "hijab", "face_covering": "none"}

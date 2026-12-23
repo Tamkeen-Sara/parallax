@@ -29,13 +29,19 @@ from parallax.core.sitetime import local
 from parallax.core.timetable import Timetable, load_site_timetable
 from parallax.pipelines.gt.labels import (
     ACTIVITY,
+    COLOURS,
+    FACE_COVERING,
+    HEAD_COVERING,
     LIGHTING,
+    LOWER_GARMENT,
     NOTABLE_FAMILY,
     OBJECT_CLASS,
+    OUTER_LAYER,
     POSTURE,
     QUALITY,
     ROOM_STATE,
     TEACHER_ACTIVITY,
+    UPPER_GARMENT,
 )
 
 ROLES = ("student", "teacher")
@@ -45,6 +51,9 @@ LIMIT = public.LIMIT
 # The clothing attributes recognition quality is sliced by. Attire is an evaluation slice and a
 # search attribute only; it never feeds an alert rule.
 ATTIRE_KEYS = ("upper_type", "lower_type", "outer_layer", "head_covering", "face_covering")
+# The ground truth vocabulary of each attire field a behaviour record may carry.
+ATTIRE_VOCAB = {"upper_type": UPPER_GARMENT, "upper_colour": COLOURS, "lower_type": LOWER_GARMENT, "lower_colour": COLOURS,
+                "outer_layer": OUTER_LAYER, "head_covering": HEAD_COVERING, "face_covering": FACE_COVERING}
 
 CAMPUS_TRUTH = "The frozen manual campus ground truth (docs/gt) in Phase B; until then this is computed from the records as given"
 
@@ -98,7 +107,8 @@ def _rid(*parts: Any) -> str:
 
 
 def record_behaviour(ctx: Any, camera_id: str, ts: float, person: str, role: str, posture: str, activity: str = "none",
-                     teacher_activity: str = "none", objects: Iterable[str] = (), producer: str = "model", ref: Optional[str] = None) -> dict[str, Any]:
+                     teacher_activity: str = "none", objects: Iterable[str] = (), producer: str = "model", ref: Optional[str] = None,
+                     attire: Optional[dict[str, str]] = None) -> dict[str, Any]:
     _check("role", role, ROLES)
     _check("posture", posture, POSTURE)
     _check("activity", activity, ACTIVITY)
@@ -109,6 +119,12 @@ def record_behaviour(ctx: Any, camera_id: str, ts: float, person: str, role: str
         _check("object", o, OBJECT_CLASS)
     doc = {"id": _rid("b", camera_id, ts, person), "camera_id": camera_id, "ts": float(ts), "person": person, "role": role, "posture": posture,
            "activity": activity, "teacher_activity": teacher_activity, "objects": objs, "producer": producer, "ref": ref}
+    if attire:
+        for k, v in attire.items():
+            if k not in ATTIRE_VOCAB:
+                raise RecordError(f"attire field {k!r} is not one of {', '.join(ATTIRE_VOCAB)}")
+            _check(k, v, ATTIRE_VOCAB[k])
+        doc["attire"] = dict(attire)
     ctx.store.put("behaviour", doc["id"], doc, camera_id=camera_id, ts=doc["ts"], global_id=person)
     return doc
 

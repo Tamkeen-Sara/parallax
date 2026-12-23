@@ -3417,3 +3417,17 @@ button.linklike {
   font-size: 11px;
   fill: var(--muted);
 }
+
+/* The live hover card's attire fields, two columns like the ground truth sheet. */
+.look-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.1rem 0.6rem;
+  margin: 0.35rem 0 0;
+}
+.look-fields dt {
+  color: var(--muted);
+}
+.look-fields dd {
+  margin: 0;
+}

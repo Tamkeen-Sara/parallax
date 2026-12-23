@@ -31,7 +31,14 @@ PROMPT = (
     '{"role": "student" or "teacher", "posture": one of sitting, standing, walking, '
     '"activity": one of using_phone, using_laptop, writing, reading, hand_raised, talking, head_down, none, '
     '"teacher_activity": one of at_board, writing_on_board, presenting, explaining, none, '
-    '"objects": a list from bag, backpack, laptop}\n'
+    '"objects": a list from bag, backpack, laptop, '
+    '"upper_type": one of shirt, t_shirt, kameez, kurta, jacket, sweater, coat, other, cannot_see, '
+    '"upper_colour": one colour from black, white, grey, blue, red, green, yellow, orange, pink, purple, brown, beige, multicolour, '
+    '"lower_type": one of trousers, jeans, shalwar, skirt, shorts, other, cannot_see, '
+    '"lower_colour": one colour from the same list or cannot_see, '
+    '"outer_layer": one of none, jacket, coat, shawl, dupatta, chador, abaya, other, '
+    '"head_covering": one of none, cap, hijab, scarf, turban, other, cannot_see, '
+    '"face_covering": one of none, partial, full, cannot_see}\n'
     "A teacher usually stands at the front of the room facing the students; most people are students. "
     "Say using_phone only when a phone is clearly held in the person's hand. When unsure of a field, use none."
 )
@@ -67,8 +74,15 @@ def parse_labels(text: str) -> dict[str, Any]:
     teacher_activity = pick("teacher_activity", TEACHER_ACTIVITY, "none") if role == "teacher" else "none"
     objs = raw.get("objects") or []
     objects = sorted({str(o).strip().lower() for o in objs if str(o).strip().lower() in OBJECT_CLASS}) if isinstance(objs, list) else []
+    # Attire in the ground truth vocabulary. A value outside it is left out rather than guessed, so
+    # the record holds only what the model actually named.
+    attire = {}
+    for key, allowed in campus.ATTIRE_VOCAB.items():
+        v = str(raw.get(key, "")).strip().lower().replace(" ", "_").replace("-", "_")
+        if v and v != "unset" and v in allowed:
+            attire[key] = v
     return {"role": role, "posture": posture, "activity": activity if role == "student" else "none",
-            "teacher_activity": teacher_activity, "objects": objects}
+            "teacher_activity": teacher_activity, "objects": objects, "attire": attire}
 
 
 class VlmLabeller:
@@ -86,7 +100,7 @@ class VlmLabeller:
         if not ok:
             raise LabelError("could not encode the crop")
         body = {
-            "model": self.model, "temperature": 0, "max_tokens": 120,
+            "model": self.model, "temperature": 0, "max_tokens": 260,
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()}},
                 {"type": "text", "text": PROMPT},
@@ -159,7 +173,7 @@ def label_range(ctx: Any, cameras: list[str], ts_from: float, ts_to: float, ever
                             ctx.log.append("behaviour_label_failed", "analytics", {"camera_id": cam, "ts": t, "error": str(e)})
                             continue
                         campus.record_behaviour(ctx, cam, float(t), person, lab["role"], lab["posture"], lab["activity"],
-                                                lab["teacher_activity"], lab["objects"], producer="model")
+                                                lab["teacher_activity"], lab["objects"], producer="model", attire=lab.get("attire") or None)
                         counts["labelled"] += 1
             t += every_s
         say(f"{cam}: {counts}")

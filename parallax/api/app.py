@@ -336,6 +336,7 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return ctx.store.get("case", c.case_id) or c.model_dump(mode="json")
 
     # People.
+    from parallax.analytics import look
     from parallax.analytics import teachers as teacher_links
 
     @app.get("/api/identities")
@@ -370,6 +371,14 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             return teacher_links.review(ctx, str(body.get("global_id") or ""), str(body.get("name") or ""), str(body.get("status") or ""))
         except ValueError as e:
             raise HTTPException(400, str(e))
+
+    @app.get("/api/identities/{global_id}/look")
+    def identity_look(global_id: str) -> dict[str, Any]:
+        """Ground truth style attire and the latest behaviour of one person, for the live hover card."""
+        d = look.person_look(ctx, global_id)
+        if d["seen_at"] is not None:
+            d["phone_share_last_hour"] = look.phone_share(ctx, global_id, d["seen_at"] - 3600, d["seen_at"])
+        return d
 
     @app.get("/api/identities/{global_id}")
     def identity(global_id: str) -> dict[str, Any]:

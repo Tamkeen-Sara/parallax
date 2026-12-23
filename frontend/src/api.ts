@@ -1331,6 +1331,7 @@ export const api = {
   labelQuality: () => request<LabelQuality>("/api/label/quality"),
   timetable: () => request<TimetableOverview>("/api/timetable"),
   analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
+  personLook: (gid: string) => request<PersonLook>(`/api/identities/${enc(gid)}/look`),
   classDetail: (room: string, start: number) => request<ClassDetail>(`/api/analytics/class${qs({ room, start })}`),
   analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),
   watchlist: () => request<Watchlist>("/api/watchlist"),
@@ -1412,3 +1413,15 @@ export type ClassDetail = ClassKey & {
   min_presence_seconds: number;
   off_task_activities: string[];
 };
+
+/** A person in the ground truth's own words, for the live hover card. */
+export interface PersonLook {
+  global_id: string;
+  seen_at: number | null;
+  camera_id: string | null;
+  attire: Record<string, { value: string; source: "attribute model" | "behaviour labeller" }>;
+  carried: string[];
+  behaviour: { ts: number; role: string; posture: string; activity: string; teacher_activity: string; producer?: string | null } | null;
+  pedestrian_model?: string | null;
+  phone_share_last_hour?: number | null;
+}
