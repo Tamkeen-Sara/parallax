@@ -1,8 +1,9 @@
 """Archive and clear the live results of one site, for a clean live run.
 
 The live pipeline writes people (tracklets, boxes, identities, the gallery and their vectors), events,
-alerts, cases, the activity log, analysis reports and behaviour and attire records into the site's
-store. Runs that went wrong (for example the looped replay that shifted time, fixed in v0.6) leave
+alerts, cases, the activity log, analysis reports, behaviour and attire records and the links from
+teacher names to person ids (DEC-13) into the site's store. A cleared gallery hands the same ids to
+different people, so a name link kept across a reset would name the wrong person. Runs that went wrong (for example the looped replay that shifted time, fixed in v0.6) leave
 results that later runs build on. This script first exports every one of those records of the site to
 a JSON lines archive in the work area, then deletes them, so the next live run starts from an empty
 gallery. Configuration records such as alert rules are kept. The hash chained event log is never
@@ -25,7 +26,7 @@ from sqlalchemy import text
 from parallax.core.context import Context
 
 LIVE_KINDS = ("tracklet", "track_boxes", "identity", "gallery_state", "companion_edge", "event", "alert", "case",
-              "activity", "analysis_report", "behaviour", "attire_tag", "passage", "scene")
+              "activity", "analysis_report", "behaviour", "attire_tag", "passage", "scene", "person_name")
 LIVE_COLLECTIONS = ("reid_tracklet", "search_tracklet")
 
 
