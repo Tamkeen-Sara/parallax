@@ -44,15 +44,22 @@ CONF = 0.3
 # made Qwen3-VL-2B answer yes to 19 of 40 sampled campus phone events, nearly all of them a chin
 # or mouth resting on a hand, so the question now names the poses that are not a phone.
 # The question both phone looks ask, about a crop of one person with everything around them greyed
-# out (``person_only``). Earlier wordings on padded crops answered yes for almost anyone, because a
-# neighbour's phone was in the crop and a chin resting on a hand looked like a call; on person only
-# crops of campus students this wording said yes to 1 of 28 people labelled as writing.
+# out (``person_only``). A neighbour's phone in a padded crop, and a chin resting on a hand, made
+# earlier wordings answer yes for almost anyone. A plain "is this student using a phone" still said
+# yes to students whose hands were hidden behind a desk, so the model must now say whether the hands
+# can be seen and whether it can see the phone itself. On small local samples checked by eye on site
+# campus_gpu this wording said yes to both clear phone holders, to none of 25 students writing and to
+# one of seven earlier false alerts (a sliver at the frame edge, which ``phone_box_ok`` now skips).
 PHONE_PROMPT = (
     "The image shows one student from a classroom CCTV frame; everything outside the student is greyed out. "
-    "Is this student holding or using a mobile phone, in their hands, at their ear or in their lap? Writing with a pen, "
-    "resting the chin or face on a hand, or a phone lying on the desk is not using a phone. "
-    'Reply with one line of JSON only: {"hands": what is in their hands, "phone": "yes" or "no" or "unsure"}.'
+    "First say whether the student's hands can be seen. Then say whether a mobile phone itself can be seen in the student's hand, "
+    "at their ear or in their lap. Only answer yes if you can point to the phone; if the hands are hidden by a desk, a person or the "
+    "edge of the image, answer no. Writing with a pen or resting the chin on a hand is not a phone. Reply with one line of JSON only: "
+    '{"hands_visible": "yes" or "no", "phone_seen": "yes" or "no", "where": "hand", "ear", "lap" or "none"}.'
 )
+# A person box smaller than this, in frame pixels, is too small to show a phone, and a box cut by the
+# left or right edge of the frame shows only part of the person; neither is asked about.
+PHONE_MIN_W, PHONE_MIN_H, PHONE_EDGE_PX = 40, 80, 4
 # Share of the box width and height added around a person, so the model sees the hands and desk.
 PAD = 0.25
 
@@ -133,12 +140,22 @@ def parse_phone(text: str) -> str:
     m = re.search(r"\{.*\}", text, flags=re.S)
     if m:
         try:
-            v = str(json.loads(m.group(0)).get("phone", "")).strip().lower()
+            raw = json.loads(m.group(0))
+            if str(raw.get("hands_visible", "")).strip().lower() == "no":
+                return "no"
+            v = str(raw.get("phone_seen", raw.get("phone", ""))).strip().lower()
             return v if v in ("yes", "no") else "unsure"
         except (json.JSONDecodeError, AttributeError):
             pass
     low = text.strip().lower()
     return "yes" if low.startswith("yes") else "no" if low.startswith("no") else "unsure"
+
+
+def phone_box_ok(box: list[float], shape: tuple[int, ...]) -> bool:
+    """Whether a person box is large enough, and clear of the frame's side edges, to ask about a phone."""
+    x1, y1, x2, y2 = (float(v) for v in box)
+    width = shape[1]
+    return x2 - x1 >= PHONE_MIN_W and y2 - y1 >= PHONE_MIN_H and x1 > PHONE_EDGE_PX and x2 < width - PHONE_EDGE_PX
 
 
 def person_only(img: np.ndarray, box: list[float], pad: float = 0.15) -> Optional[np.ndarray]:

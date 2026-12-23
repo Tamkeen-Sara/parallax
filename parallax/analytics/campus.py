@@ -108,7 +108,7 @@ def _rid(*parts: Any) -> str:
 
 def record_behaviour(ctx: Any, camera_id: str, ts: float, person: str, role: str, posture: str, activity: str = "none",
                      teacher_activity: str = "none", objects: Iterable[str] = (), producer: str = "model", ref: Optional[str] = None,
-                     attire: Optional[dict[str, str]] = None) -> dict[str, Any]:
+                     attire: Optional[dict[str, str]] = None, role_by: Optional[str] = None) -> dict[str, Any]:
     _check("role", role, ROLES)
     _check("posture", posture, POSTURE)
     _check("activity", activity, ACTIVITY)
@@ -119,6 +119,10 @@ def record_behaviour(ctx: Any, camera_id: str, ts: float, person: str, role: str
         _check("object", o, OBJECT_CLASS)
     doc = {"id": _rid("b", camera_id, ts, person), "camera_id": camera_id, "ts": float(ts), "person": person, "role": role, "posture": posture,
            "activity": activity, "teacher_activity": teacher_activity, "objects": objs, "producer": producer, "ref": ref}
+    if role_by:
+        # How the role was decided, for example "scene" when the vision model chose the teacher on
+        # the whole frame rather than on one person's crop.
+        doc["role_by"] = str(role_by)
     if attire:
         for k, v in attire.items():
             if k not in ATTIRE_VOCAB:

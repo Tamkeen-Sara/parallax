@@ -46,7 +46,7 @@ import numpy as np
 from parallax.core.ids import stable_id
 from parallax.core.onnx import onnx_providers
 from parallax.core.schemas import Event, EventStatus, Severity
-from parallax.modules.anomaly.classroom import PHONE_PROMPT, CrowdWatch, VlmCheck, crop, parse_phone, person_only, phone_pose
+from parallax.modules.anomaly.classroom import PHONE_PROMPT, CrowdWatch, VlmCheck, crop, parse_phone, person_only, phone_box_ok, phone_pose
 from parallax.modules.base import FrameContext, Module, ToolSpec
 
 LSH, RSH, LHIP, RHIP, LANK, RANK = 5, 6, 11, 12, 15, 16
@@ -391,8 +391,10 @@ class AnomalyModule(Module):
         if self._in_class(fc.camera_id, fc.ts) is None:
             self.phone_next[key] = fc.ts + self.cfg.phone_scan_seconds
             return None
-        c = person_only(fc.image, o.bbox.as_list())
         self.phone_next[key] = fc.ts + self.cfg.phone_scan_seconds
+        if not phone_box_ok(o.bbox.as_list(), fc.image.shape):
+            return None
+        c = person_only(fc.image, o.bbox.as_list())
         if c is not None:
             self.phone_scans[key] = (self.vlm.submit(c, PHONE_PROMPT), fc.ts)
         return None

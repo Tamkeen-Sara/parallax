@@ -42,6 +42,18 @@ PROMPT = (
     "A teacher usually stands at the front of the room facing the students; most people are students. "
     "Say using_phone only when a phone is clearly held in the person's hand. When unsure of a field, use none."
 )
+# On one person's crop the model called every standing student a teacher (on site campus_gpu every
+# teacher label of a run was a standing sample), because a crop cannot show where in the room the
+# person is. So the crop only proposes: everyone it sees standing or walking, or calls a teacher, is
+# numbered on the whole frame and the model is asked which of them, if any, is teaching the class.
+SCENE_PROMPT = (
+    "This is a classroom CCTV frame. The yellow boxes numbered 1 to {n} mark people who are standing. Is any of them the "
+    "teacher, the adult who is teaching the class from the front of the room, usually near the board, desk or screen, facing "
+    "the seated students? A student standing up at or beside their seat is not the teacher. Reply with one line of JSON only: "
+    '{{"teacher": the box number, or 0 if none of the boxes is the teacher}}.'
+)
+# Width the whole frame is scaled to before it is sent for the scene question.
+SCENE_WIDTH = 1280
 # Share of the box width and height added around a person, so the model sees hands and the desk.
 PAD = 0.25
 # A stored box sample counts for a moment only if it is this close in time.
@@ -92,18 +104,18 @@ class VlmLabeller:
         self.model = model
         self.timeout = timeout
 
-    def label(self, crop: np.ndarray) -> dict[str, Any]:
+    def _ask(self, img: np.ndarray, text: str, max_tokens: int) -> str:
         import cv2
         import httpx
 
-        ok, buf = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
         if not ok:
-            raise LabelError("could not encode the crop")
+            raise LabelError("could not encode the image")
         body = {
-            "model": self.model, "temperature": 0, "max_tokens": 260,
+            "model": self.model, "temperature": 0, "max_tokens": max_tokens,
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()}},
-                {"type": "text", "text": PROMPT},
+                {"type": "text", "text": text},
             ]}],
         }
         try:
@@ -112,7 +124,40 @@ class VlmLabeller:
             raise LabelError(f"{self.base_url} did not answer ({type(e).__name__})") from e
         if r.status_code >= 400:
             raise LabelError(f"{self.base_url} returned {r.status_code}")
-        return parse_labels(r.json()["choices"][0]["message"].get("content") or "")
+        return r.json()["choices"][0]["message"].get("content") or ""
+
+    def label(self, crop: np.ndarray) -> dict[str, Any]:
+        return parse_labels(self._ask(crop, PROMPT, 260))
+
+    def teacher_in_scene(self, frame: np.ndarray, boxes: list[list[float]]) -> int:
+        """Which of the numbered boxes on the whole frame is the teacher: an index into ``boxes``,
+        or -1 when none is."""
+        return parse_teacher(self._ask(mark_boxes(frame, boxes), SCENE_PROMPT.format(n=len(boxes)), 40), len(boxes))
+
+
+def mark_boxes(frame: np.ndarray, boxes: list[list[float]]) -> np.ndarray:
+    """A copy of the frame, scaled to ``SCENE_WIDTH``, with each box drawn and numbered from 1."""
+    import cv2
+
+    img = frame.copy()
+    for i, (x1, y1, x2, y2) in enumerate(boxes, 1):
+        cv2.rectangle(img, (int(x1), int(y1)), (int(x2), int(y2)), (0, 255, 255), 3)
+        for colour, width in (((0, 0, 0), 6), ((0, 255, 255), 2)):
+            cv2.putText(img, str(i), (int(x1) + 4, int(y1) + 34), cv2.FONT_HERSHEY_SIMPLEX, 1.3, colour, width)
+    if img.shape[1] > SCENE_WIDTH:
+        img = cv2.resize(img, (SCENE_WIDTH, int(img.shape[0] * SCENE_WIDTH / img.shape[1])))
+    return img
+
+
+def parse_teacher(text: str, n: int) -> int:
+    """The box the scene answer names, as an index into the boxes, or -1 for none; a number outside
+    the boxes counts as none, so a confused answer never makes someone a teacher."""
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
+    m = re.search(r'"teacher"\s*:\s*"?(\d+)', text)
+    if not m:
+        raise LabelError("the scene answer named no box")
+    k = int(m.group(1))
+    return k - 1 if 1 <= k <= n else -1
 
 
 def people_at(ctx: Any, camera_id: str, ts: float) -> list[tuple[str, list[float]]]:
@@ -138,6 +183,38 @@ def crop(img: np.ndarray, box: list[float], scale: float = 1.0) -> Optional[np.n
     return img[b:d, a:c] if c - a >= 8 and d - b >= 8 else None
 
 
+def decide_teacher(ctx: Any, cam: str, ts: float, img: np.ndarray, scale: float, done: list[tuple[str, list[float], dict[str, Any]]],
+                   labeller: Any, counts: dict[str, int]) -> str:
+    """Settle, in place, who in one frame is the teacher, and return how the roles were decided.
+
+    The people the crops show standing or walking, or call a teacher, are asked about on the whole
+    frame; the one the model names is the teacher and everyone else a student. A labeller without
+    the scene question keeps the crop roles ("crop"). When the scene question fails, nobody in the
+    frame is made a teacher, since the crop role is known to follow posture ("scene_failed")."""
+    if not hasattr(labeller, "teacher_in_scene"):
+        return "crop"
+    cands = [i for i, (_p, _b, lab) in enumerate(done) if lab["role"] == "teacher" or lab["posture"] in ("standing", "walking")]
+    chosen = -1
+    status = "scene"
+    if cands:
+        try:
+            pick = labeller.teacher_in_scene(img, [[v * scale for v in done[i][1]] for i in cands])
+            chosen = cands[pick] if pick >= 0 else -1
+        except LabelError as e:
+            status = "scene_failed"
+            counts["scene_failed"] = counts.get("scene_failed", 0) + 1
+            ctx.log.append("behaviour_scene_failed", "analytics", {"camera_id": cam, "ts": ts, "error": str(e)})
+        counts["scene_asked"] = counts.get("scene_asked", 0) + 1
+    for i, (_p, _b, lab) in enumerate(done):
+        if i == chosen:
+            lab["role"], lab["activity"] = "teacher", "none"
+        elif lab["role"] == "teacher":
+            lab["role"], lab["teacher_activity"] = "student", "none"
+    if chosen >= 0:
+        counts["teachers"] = counts.get("teachers", 0) + 1
+    return status
+
+
 def label_range(ctx: Any, cameras: list[str], ts_from: float, ts_to: float, every_s: float,
                 frame_at: Callable[[str, float], Optional[tuple[np.ndarray, float]]], labeller,
                 say: Callable[[str], None] = lambda _m: None) -> dict[str, int]:
@@ -161,6 +238,7 @@ def label_range(ctx: Any, cameras: list[str], ts_from: float, ts_to: float, ever
                     counts["no_frame"] += 1
                 else:
                     img, scale = got
+                    done: list[tuple[str, list[float], dict[str, Any]]] = []
                     for person, box in todo:
                         counts["people"] += 1
                         c = crop(img, box, scale)
@@ -172,8 +250,12 @@ def label_range(ctx: Any, cameras: list[str], ts_from: float, ts_to: float, ever
                             counts["failed"] += 1
                             ctx.log.append("behaviour_label_failed", "analytics", {"camera_id": cam, "ts": t, "error": str(e)})
                             continue
+                        done.append((person, box, lab))
+                    role_by = decide_teacher(ctx, cam, t, img, scale, done, labeller, counts)
+                    for person, _box, lab in done:
                         campus.record_behaviour(ctx, cam, float(t), person, lab["role"], lab["posture"], lab["activity"],
-                                                lab["teacher_activity"], lab["objects"], producer="model", attire=lab.get("attire") or None)
+                                                lab["teacher_activity"], lab["objects"], producer="model", attire=lab.get("attire") or None,
+                                                role_by=role_by)
                         counts["labelled"] += 1
             t += every_s
         say(f"{cam}: {counts}")

@@ -75,3 +75,51 @@ def test_attire_is_read_in_the_ground_truth_vocabulary_and_anything_else_is_left
                           '"face_covering": "none", "lower_colour": "sparkly"}')
     assert lab["attire"] == {"upper_type": "kameez", "upper_colour": "white", "lower_type": "shalwar", "outer_layer": "dupatta",
                              "head_covering": "hijab", "face_covering": "none"}
+
+
+class StandingModel:
+    """Every crop is a standing person the crop calls a teacher, as the model did on campus; the
+    scene question names box ``pick`` (0 for none)."""
+
+    model = "stand-in"
+
+    def __init__(self, pick: str):
+        self.pick, self.scenes = pick, []
+
+    def label(self, crop):
+        return bv.parse_labels('{"role": "teacher", "posture": "standing", "teacher_activity": "explaining"}')
+
+    def teacher_in_scene(self, frame, boxes):
+        self.scenes.append(len(boxes))
+        return bv.parse_teacher('{"teacher": %s}' % self.pick, len(boxes))
+
+
+def _two_standing(tmp_path):
+    ctx = _ctx(tmp_path)
+    for tid, gid, box in (("cam_a:1:0", "P1", [10, 10, 60, 120]), ("cam_a:2:0", "P2", [100, 10, 150, 120])):
+        ctx.store.put("tracklet", tid, {"tracklet_id": tid, "camera_id": "cam_a", "start_ts": 1000.0, "end_ts": 1100.0, "global_id": gid},
+                      camera_id="cam_a", ts=1000.0, global_id=gid)
+        ctx.store.put("track_boxes", tid, {"tracklet_id": tid, "camera_id": "cam_a", "ts": [1000.0 + k for k in range(0, 101, 2)],
+                                           "boxes": [box] * 51}, camera_id="cam_a", ts=1000.0)
+    return ctx
+
+
+def test_the_whole_frame_decides_who_is_the_teacher_and_other_standing_people_are_students(tmp_path):
+    ctx = _two_standing(tmp_path)
+    model = StandingModel("2")
+    frame = np.zeros((240, 320, 3), np.uint8)
+    counts = bv.label_range(ctx, ["cam_a"], 1000.0, 1000.0, 120.0, lambda cam, ts: (frame, 1.0), model)
+    roles = {r["person"]: (r["role"], r["teacher_activity"], r["role_by"]) for r in ctx.store.query("behaviour", limit=10)}
+    assert model.scenes == [2] and counts["teachers"] == 1
+    assert roles == {"P1": ("student", "none", "scene"), "P2": ("teacher", "explaining", "scene")}
+
+
+def test_when_the_scene_names_nobody_no_one_is_a_teacher_and_a_confused_answer_names_nobody(tmp_path):
+    ctx = _two_standing(tmp_path)
+    frame = np.zeros((240, 320, 3), np.uint8)
+    bv.label_range(ctx, ["cam_a"], 1000.0, 1000.0, 120.0, lambda cam, ts: (frame, 1.0), StandingModel("0"))
+    assert {r["role"] for r in ctx.store.query("behaviour", limit=10)} == {"student"}
+    assert bv.parse_teacher('{"teacher": 7}', 2) == -1
+    with pytest.raises(bv.LabelError):
+        bv.parse_teacher("the man at the front", 2)
+    assert bv.mark_boxes(np.zeros((1440, 2560, 3), np.uint8), [[0, 0, 100, 200]]).shape[1] == bv.SCENE_WIDTH

@@ -320,3 +320,22 @@ def test_the_crop_shows_only_the_person():
     c = person_only(img, [40, 40, 60, 60], pad=0.5)
     assert c.shape[:2] == (40, 40)
     assert (c[0, 0] == 127).all() and (c[20, 20] == 255).all()
+
+
+def test_a_phone_counts_only_when_the_model_can_see_the_hands_and_the_phone():
+    from parallax.modules.anomaly.classroom import parse_phone
+
+    assert parse_phone('{"hands_visible": "yes", "phone_seen": "yes", "where": "hand"}') == "yes"
+    assert parse_phone('{"hands_visible": "no", "phone_seen": "yes", "where": "hand"}') == "no"
+    assert parse_phone('{"hands_visible": "yes", "phone_seen": "no", "where": "none"}') == "no"
+    assert parse_phone('{"phone": "yes"}') == "yes", "the older answer form is still read"
+
+
+def test_a_small_box_or_one_cut_by_the_frame_edge_is_not_asked_about():
+    from parallax.modules.anomaly.classroom import phone_box_ok
+
+    shape = (1520, 2688, 3)
+    assert phone_box_ok([500, 200, 600, 400], shape)
+    assert not phone_box_ok([2631, 313, 2687.9, 700], shape), "a sliver at the right edge"
+    assert not phone_box_ok([0, 300, 120, 600], shape), "cut by the left edge"
+    assert not phone_box_ok([500, 200, 530, 400], shape), "too narrow to show a phone"
