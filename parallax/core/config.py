@@ -173,6 +173,16 @@ class ReIDConfig(BaseModel):
     seat_prior_cameras: list[str] = Field(
         default_factory=list, description="Cameras where people sit (classrooms); the seat prior applies only there. Empty means every camera"
     )
+    enrol_min_seconds: float = Field(
+        default=0.0,
+        ge=0.0,
+        description=(
+            "A tracklet shorter than this that matches nobody is left ambiguous instead of enrolling a new id, on the cameras in "
+            "enrol_min_cameras (all cameras when that list is empty). In a classroom most such glimpses are a seated student seen "
+            "for a moment between two neighbours, who already has an id. 0 turns the rule off; a site calibration file may set it"
+        ),
+    )
+    enrol_min_cameras: list[str] = Field(default_factory=list, description="Cameras where enrol_min_seconds applies; empty means every camera")
     same_camera_overlap_tolerance_seconds: float = Field(
         default=0.5,
         ge=0.0,

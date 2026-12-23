@@ -195,7 +195,8 @@ def fit_routing(gallery: Gallery, tracklets: list[TrackletData], long_gap_hours:
     }
 
 
-def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, float], window_s: float = 4.0, wrong_cost: float = WRONG_ID_COST) -> tuple[float, float, float]:
+def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, float], window_s: float = 4.0, wrong_cost: float = WRONG_ID_COST,
+             detail: bool = False):
     """Replay the gallery's decisions over the calibration tracklets with the given thresholds.
 
     Tracklets are assigned in closing order, in batches as the live module batches them, and every
@@ -203,6 +204,11 @@ def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, flo
     on the growing gallery and not only on isolated pairs. Each identity is mapped one to one to
     the labelled person it covers longest. Returns (value, correct share, wrong share) over the
     labelled seconds, where value is correct minus ``wrong_cost`` times wrong.
+
+    The wrong share mixes two different errors: a second id for a person (a split, the id is
+    owned by nobody) and an id that also covers another person (a wrong merge). With ``detail``
+    a fourth item gives them apart, ``{"split": share, "wrong_merge": share}``; a face veto can
+    only ever prevent the second kind.
     """
     from parallax.modules.reid.gallery import _day
 
@@ -256,7 +262,12 @@ def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, flo
     correct = sum(s for (gid, gt), s in overlap.items() if owner.get(gid) == gt)
     wrong = sum(s for (gid, gt), s in overlap.items() if owner.get(gid) != gt)
     total = max(total, 1e-6)
-    return (correct - wrong_cost * wrong) / total, correct / total, wrong / total
+    out = ((correct - wrong_cost * wrong) / total, correct / total, wrong / total)
+    if detail:
+        split = sum(s for (gid, gt), s in overlap.items() if gid not in owner)
+        merge = sum(s for (gid, gt), s in overlap.items() if gid in owner and owner[gid] != gt)
+        return out + ({"split": split / total, "wrong_merge": merge / total},)
+    return out
 
 
 def _tune_by_replay(gallery: Gallery, tracklets: list[TrackletData], ps: dict[str, Any]) -> tuple[float, float, float, float, float]:

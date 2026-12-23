@@ -27,6 +27,39 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 
+def face_pairs(labelled: list, levels: list[float]) -> dict:
+    """SFace cosine of labelled tracklet pairs that both carry a face, for one person and for two.
+
+    For each veto level: the share of one-person pairs it would wrongly keep apart, and the share
+    of two-person pairs it could keep apart. Also the two-person pairs that appearance alone would
+    accept (cosine at least 0.83), which are the only ones a veto could ever save.
+    """
+    import numpy as np
+
+    faced = [t for t in labelled if getattr(t, "face", None) is not None]
+    same, diff, diff_close = [], [], []
+    for i, a in enumerate(faced):
+        for b in faced[:i]:
+            f = float(a.face @ b.face)
+            if a.record.gt_identity == b.record.gt_identity:
+                same.append(f)
+            else:
+                diff.append(f)
+                if float(a.appearance @ b.appearance) >= 0.83:
+                    diff_close.append(f)
+    same_a, diff_a = np.array(same), np.array(diff)
+    if not len(same_a) or not len(diff_a):
+        return {}
+    return {
+        "one_person_pairs": len(same_a), "two_person_pairs": len(diff_a),
+        "one_person_p5_p50": np.percentile(same_a, [5, 50]).round(3).tolist(),
+        "two_person_p50_p99": np.percentile(diff_a, [50, 99]).round(3).tolist(),
+        "levels": {str(lv): {"one_person_blocked": round(float((same_a < lv).mean()), 4), "two_person_blocked": round(float((diff_a < lv).mean()), 4)}
+                   for lv in levels},
+        "two_person_pairs_appearance_would_accept": len(diff_close),
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", default="configs/sites/campus_gpu.yaml")
@@ -76,8 +109,10 @@ def main() -> None:
     with_face = sum(1 for t in labelled if getattr(t, "face", None) is not None)
 
     def row(extra: dict) -> dict:
-        value, correct, wrong = simulate(gallery, labelled, {**cal, **extra}, wrong_cost=cost)
-        return {**extra, "value": round(value, 4), "correct": round(correct, 4), "wrong": round(wrong, 4)}
+        # The wrong share is given apart as splits and wrong merges: a veto can only prevent merges.
+        value, correct, wrong, kinds = simulate(gallery, labelled, {**cal, **extra}, wrong_cost=cost, detail=True)
+        return {**extra, "value": round(value, 4), "correct": round(correct, 4), "wrong": round(wrong, 4),
+                "split": round(kinds["split"], 4), "wrong_merge": round(kinds["wrong_merge"], 4)}
 
     no_veto = row({"face_veto": False})
     vetoes = [row({"face_veto": True, "face_veto_min": lvl}) for lvl in args.levels]
@@ -92,7 +127,7 @@ def main() -> None:
         rows["veto_recalibrated"] = {"thresholds": best, "value": round(value, 4), "correct": round(correct, 4), "wrong": round(wrong, 4)}
 
     report = {"protocol": "within clip identities of D001, D002, D004 and D006, site campus_gpu; not an evaluation result",
-              "tracklets": len(labelled), "with_face": with_face, "thresholds": cal, **rows}
+              "tracklets": len(labelled), "with_face": with_face, "thresholds": cal, "face_pairs": face_pairs(labelled, args.levels), **rows}
     print(json.dumps(report, indent=1, default=str))
 
     # A veto level is kept only if it lowers wrong identifications without costing correct ones.
