@@ -3389,3 +3389,18 @@ dl.facts.compact {
   gap: 16px;
   margin-bottom: 12px;
 }
+
+/* A stay's own tracks, opened under its row on the identity page. */
+.table tr.sub-row td {
+  background: var(--raised);
+  font-size: 0.92em;
+}
+button.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent, inherit);
+  cursor: pointer;
+  text-decoration: underline;
+  text-align: left;
+}

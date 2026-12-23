@@ -1696,3 +1696,7 @@ Module 2 used thresholds tuned on the CHIRLA dataset, which accepted a match at 
 ## 2026-12-24 (PKT): Head counts that mean people in the room, and attendance that ignores brief id fragments
 
 The Analytics page added up every track seen in a quarter hour, so a classroom of about thirty showed 141 people at its busiest moment, and the class head count and the identified count disagreed because Module 2 splits one student into several ids over an hour. Occupancy and the class head count now report the most people in view of a camera at the same moment, and attendance counts only identified people seen in the room for at least two minutes, showing the brief ids apart as likely splits. A person is called "left early" only once the room's own cameras have been watched into the last stretch of the class, so a class still under way no longer lists early leavers.
+
+## 2026-12-24 (PKT): One row per visit in a person's sightings
+
+A person's page said one sighting but listed 42 rows, because the tracker cuts a seated student into a new track every time they are hidden for a moment, and the table showed every track. The Sightings table now groups tracks on the same camera less than a minute apart into one visit, the same rule the server uses for the Sightings figure, and each visit opens to show its tracks with their own crops and clips.

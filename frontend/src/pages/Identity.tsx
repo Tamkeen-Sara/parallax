@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type Tracklet } from "../api";
 import { useSite } from "../cameras";
@@ -115,6 +115,9 @@ export default function IdentityPage() {
 // cuts a long stay into chunks (so a person who sits in view still gets an id), so several chunks in a
 // row mean "still there", not "moved". Only a change of camera, or a long gap, starts a new step.
 const STAY_GAP_S = 10;
+// The Sightings table groups tracks with the same gap the server uses to count visits
+// (analytics.visit_gap_seconds, 60 s by default), so its rows match the Sightings figure above it.
+const VISIT_GAP_S = 60;
 const COL = 96;
 const LANE_H = 56;
 const PAD_X = 28;
@@ -127,11 +130,25 @@ interface Stay {
   end: number;
 }
 
-function buildStays(traj: Tracklet[]): Stay[] {
+function attrTerms(t: Tracklet) {
+  return (
+    <div className="terms">
+      {Object.entries(t.attributes ?? {})
+        .slice(0, 5)
+        .map(([k, v]) => (
+          <span key={k} className="term">
+            {typeof v === "string" || typeof v === "number" ? `${k.replace(/_/g, " ")}: ${v}` : k.replace(/_/g, " ")}
+          </span>
+        ))}
+    </div>
+  );
+}
+
+function buildStays(traj: Tracklet[], gap: number = STAY_GAP_S): Stay[] {
   const out: Stay[] = [];
   traj.forEach((t, i) => {
     const last = out[out.length - 1];
-    if (last && last.camera === t.camera_id && t.start_ts - last.end <= STAY_GAP_S) {
+    if (last && last.camera === t.camera_id && t.start_ts - last.end <= gap) {
       last.items.push({ t, seq: i + 1 });
       last.end = Math.max(last.end, t.end_ts);
     } else out.push({ key: t.tracklet_id, camera: t.camera_id, items: [{ t, seq: i + 1 }], start: t.start_ts, end: t.end_ts });
@@ -145,6 +162,14 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
   const [box, setBox] = useState<Tracklet | null>(null);
   const [clip, setClip] = useState<Tracklet | null>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const rows = useMemo(() => {
     const seen = new Set(traj.map((t) => t.camera_id));
@@ -153,6 +178,7 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
   }, [traj, cameraOrder, cameras.data]);
   const rowIndex = (cam: string) => rows.indexOf(cam);
   const stays = useMemo(() => buildStays(traj), [traj]);
+  const visits = useMemo(() => buildStays(traj, VISIT_GAP_S), [traj]);
   const height = rows.length * LANE_H;
   const width = stays.length * COL + PAD_X * 2;
   const cx = (i: number) => PAD_X + i * COL + COL / 2;
@@ -287,6 +313,10 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
 
       <section className="panel">
         <h2 className="panel-title">Sightings</h2>
+        <p className="small muted">
+          One row per stay: tracks on the same camera less than {fmtDuration(VISIT_GAP_S)} apart are one visit, because the tracker cuts a person who sits still
+          or is briefly hidden into several tracks. Open a stay to see its tracks.
+        </p>
         <div className="table-wrap">
           <table className="table tracklets">
             <thead>
@@ -304,56 +334,96 @@ function TrajectoryView({ traj, cameraOrder }: { traj: Tracklet[]; cameraOrder: 
               </tr>
             </thead>
             <tbody>
-              {traj.map((t, i) => (
-                <tr
-                  key={t.tracklet_id}
-                  ref={(el) => {
-                    if (el) rowRefs.current.set(t.tracklet_id, el);
-                    else rowRefs.current.delete(t.tracklet_id);
-                  }}
-                  className={hover === t.tracklet_id ? "lit" : undefined}
-                  onMouseEnter={() => setHover(t.tracklet_id)}
-                  onMouseLeave={() => setHover(null)}
-                >
-                  <td className="col-num num">{i + 1}</td>
-                  <td className="col-thumb">
-                    <Thumb refId={t.thumb_ref} alt={`Crop from sighting ${i + 1}`} className="thumb-person" onClick={t.thumb_ref ? () => setBox(t) : undefined} />
-                  </td>
-                  <td>
-                    {cameraName(t.camera_id)}
-                    <span className="row-sub mono">{t.tracklet_id}</span>
-                  </td>
-                  <td className="num">
-                    {fmtDay(t.start_ts)}
-                    <span className="row-sub">
-                      {fmtTime(t.start_ts)} to {fmtTime(t.end_ts)}
-                    </span>
-                  </td>
-                  <td className="num">{fmtDuration(t.end_ts - t.start_ts)}</td>
-                  <td>
-                    <span className="verdict-cell">
-                      <IdVerdictDot verdict={t.verdict} />
-                      {humanize(t.verdict ?? "unknown")}
-                    </span>
-                  </td>
-                  <td className="col-num num">{fmtPct(t.mean_score)}</td>
-                  <td className="col-num num">{fmtPct(t.visibility)}</td>
-                  <td>
-                    <div className="terms">
-                      {Object.entries(t.attributes ?? {})
-                        .slice(0, 5)
-                        .map(([k, v]) => (
-                          <span key={k} className="term">
-                            {typeof v === "string" || typeof v === "number" ? `${k.replace(/_/g, " ")}: ${v}` : k.replace(/_/g, " ")}
-                          </span>
-                        ))}
-                    </div>
-                  </td>
-                  <td>
-                    <ClipButton label="Watch" onClick={() => setClip(t)} />
-                  </td>
-                </tr>
-              ))}
+              {visits.map((st, si) => {
+                const parts = st.items.map((x) => x.t);
+                const best = [...parts].sort((x, y) => (y.thumb_ref ? 1 : 0) - (x.thumb_ref ? 1 : 0) || (y.visibility ?? 0) - (x.visibility ?? 0))[0];
+                const longest = [...parts].sort((x, y) => y.end_ts - y.start_ts - (x.end_ts - x.start_ts))[0];
+                const tally: Record<string, number> = {};
+                parts.forEach((t) => (tally[t.verdict ?? "unknown"] = (tally[t.verdict ?? "unknown"] ?? 0) + 1));
+                const verdict = Object.entries(tally).sort((x, y) => y[1] - x[1])[0][0] as Tracklet["verdict"];
+                const scores = parts.map((t) => t.mean_score).filter((v): v is number => typeof v === "number");
+                const lit = parts.some((t) => t.tracklet_id === hover);
+                const isOpen = open.has(st.key);
+                return (
+                  <Fragment key={st.key}>
+                    <tr
+                      ref={(el) => {
+                        parts.forEach((t) => {
+                          if (el) rowRefs.current.set(t.tracklet_id, el);
+                          else rowRefs.current.delete(t.tracklet_id);
+                        });
+                      }}
+                      className={lit ? "lit" : undefined}
+                      onMouseEnter={() => setHover(best.tracklet_id)}
+                      onMouseLeave={() => setHover(null)}
+                    >
+                      <td className="col-num num">{si + 1}</td>
+                      <td className="col-thumb">
+                        <Thumb refId={best.thumb_ref} alt={`Crop from sighting ${si + 1}`} className="thumb-person" onClick={best.thumb_ref ? () => setBox(best) : undefined} />
+                      </td>
+                      <td>
+                        {cameraName(st.camera)}
+                        {parts.length > 1 ? (
+                          <button type="button" className="row-sub linklike" aria-expanded={isOpen} onClick={() => toggle(st.key)}>
+                            {isOpen ? "Hide" : "Show"} the {parts.length} tracks in this stay
+                          </button>
+                        ) : (
+                          <span className="row-sub mono">{best.tracklet_id}</span>
+                        )}
+                      </td>
+                      <td className="num">
+                        {fmtDay(st.start)}
+                        <span className="row-sub">
+                          {fmtTime(st.start)} to {fmtTime(st.end)}
+                        </span>
+                      </td>
+                      <td className="num">{fmtDuration(st.end - st.start)}</td>
+                      <td>
+                        <span className="verdict-cell" title={Object.entries(tally).map(([k, n]) => `${n} ${humanize(k)}`).join(", ")}>
+                          <IdVerdictDot verdict={verdict} />
+                          {humanize(verdict ?? "unknown")}
+                          {parts.length > 1 ? ` (${tally[verdict ?? "unknown"]} of ${parts.length})` : ""}
+                        </span>
+                      </td>
+                      <td className="col-num num">{scores.length ? fmtPct(scores.reduce((x, y) => x + y, 0) / scores.length) : "n/a"}</td>
+                      <td className="col-num num">{fmtPct(best.visibility)}</td>
+                      <td>{attrTerms(best)}</td>
+                      <td>
+                        <ClipButton label="Watch" onClick={() => setClip(longest)} />
+                      </td>
+                    </tr>
+                    {isOpen
+                      ? parts.map((t, k) => (
+                          <tr key={t.tracklet_id} className={`sub-row${hover === t.tracklet_id ? " lit" : ""}`} onMouseEnter={() => setHover(t.tracklet_id)} onMouseLeave={() => setHover(null)}>
+                            <td className="col-num num muted">{`${si + 1}.${k + 1}`}</td>
+                            <td className="col-thumb">
+                              <Thumb refId={t.thumb_ref} alt={`Crop from track ${k + 1} of sighting ${si + 1}`} className="thumb-person" onClick={t.thumb_ref ? () => setBox(t) : undefined} />
+                            </td>
+                            <td>
+                              <span className="row-sub mono">{t.tracklet_id}</span>
+                            </td>
+                            <td className="num">
+                              {fmtTime(t.start_ts)} to {fmtTime(t.end_ts)}
+                            </td>
+                            <td className="num">{fmtDuration(t.end_ts - t.start_ts)}</td>
+                            <td>
+                              <span className="verdict-cell">
+                                <IdVerdictDot verdict={t.verdict} />
+                                {humanize(t.verdict ?? "unknown")}
+                              </span>
+                            </td>
+                            <td className="col-num num">{fmtPct(t.mean_score)}</td>
+                            <td className="col-num num">{fmtPct(t.visibility)}</td>
+                            <td>{attrTerms(t)}</td>
+                            <td>
+                              <ClipButton label="Watch" onClick={() => setClip(t)} />
+                            </td>
+                          </tr>
+                        ))
+                      : null}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
