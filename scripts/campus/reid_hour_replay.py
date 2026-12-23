@@ -198,6 +198,7 @@ def summarise(reid, verdicts: list[dict[str, Any]], peak: dict[str, list[int]]) 
             "seat_spread_ids": seat_spread(vs) if cam in CLASSROOMS else None,
         }
     return {
+        "cross_camera": cross_camera(verdicts, reid),
         "face_audit": face_audit(verdicts),
         "identities": len(reid.gallery.ids),
         "stats": {k: v for k, v in reid.stats.items() if k != "embed_ms"},
@@ -205,6 +206,48 @@ def summarise(reid, verdicts: list[dict[str, Any]], peak: dict[str, list[int]]) 
         "d001": d001_score(verdicts),
         "thresholds": {"tau_accept": reid.gallery.tau_accept, "tau_reject": reid.gallery.tau_reject, "margin": reid.gallery.margin},
     }
+
+
+def cross_camera(verdicts: list[dict[str, Any]], reid, window=("09:50", "10:10"), hop_floor_s: float = 60.0) -> dict[str, Any]:
+    """Ids seen on more than one camera, links between a classroom and the corridor, and impossible hops.
+
+    A hop is two time-consecutive sightings of one id on two different cameras. A classroom to
+    classroom hop with a gap under ``hop_floor_s`` seconds (or overlapping in time) cannot be one
+    person. Classroom and corridor links are written out (``links``) so a sample can be checked by eye.
+    """
+    from parallax.core.sitetime import local
+
+    by_id: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    for v in verdicts:
+        if v["final"]:
+            by_id[v["final"]].append(v)
+    multi = both = both_window = impossible = 0
+    links = []
+    hop_counts: collections.Counter = collections.Counter()
+    for gid, vs in by_id.items():
+        cams = {v["camera_id"] for v in vs}
+        if len(cams) > 1:
+            multi += 1
+        if cams & set(CLASSROOMS) and "ug01" in cams:
+            both += 1
+            hhmm = {local(v["start"]).strftime("%H:%M") for v in vs if v["camera_id"] == "ug01"}
+            if any(window[0] <= h <= window[1] for h in hhmm):
+                both_window += 1
+        vs.sort(key=lambda v: v["start"])
+        for a, b in zip(vs, vs[1:]):
+            if a["camera_id"] == b["camera_id"]:
+                continue
+            gap = b["start"] - a["end"]
+            hop_counts[f"{a['camera_id']}->{b['camera_id']}"] += 1
+            if a["camera_id"] in CLASSROOMS and b["camera_id"] in CLASSROOMS and gap < hop_floor_s:
+                impossible += 1
+            if "ug01" in (a["camera_id"], b["camera_id"]):
+                links.append({"id": gid, "from": [a["tracklet_id"], a["camera_id"], a["end"], a["box"]],
+                              "to": [b["tracklet_id"], b["camera_id"], b["start"], b["box"]], "gap_s": round(gap, 1),
+                              "score": b["score"], "route": b.get("route")})
+    return {"ids_on_2plus_cameras": multi, "ids_on_classroom_and_ug01": both,
+            f"ids_on_classroom_and_ug01_with_ug01_sighting_{window[0]}_{window[1]}": both_window,
+            "impossible_classroom_hops_under_60s": impossible, "hops": dict(hop_counts), "links": links}
 
 
 def face_audit(verdicts: list[dict[str, Any]], same: float = 0.7, differ: float = 0.15) -> dict[str, Any]:
@@ -341,7 +384,8 @@ def main() -> None:
         rep = run_variant(args.site, ROOT / args.work / f"v{i}", copy.deepcopy(v), frames, gt_rows)
         rep = {"variant": v, "site_id": settings.site, **rep}
         reports.append(rep)
-        print(json.dumps(rep, indent=1, default=str), flush=True)
+        shown = {**rep, "cross_camera": {k: x for k, x in rep["cross_camera"].items() if k != "links"}}
+        print(json.dumps(shown, indent=1, default=str), flush=True)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(json.dumps(reports, indent=1, default=str))

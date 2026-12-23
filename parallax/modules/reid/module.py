@@ -135,7 +135,8 @@ class ReIDModule(Module):
                 calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max", "face_weight_max", "face_veto", "face_veto_min",
                                                                    "seat_prior_bonus", "seat_prior_iou", "seat_prior_gap_seconds", "seat_prior_min_score",
                                                                    "seat_prior_cameras", "same_camera_overlap_tolerance_seconds",
-                                                                   "enrol_min_seconds", "enrol_min_cameras")})
+                                                                   "enrol_min_seconds", "enrol_min_cameras", "topology_links",
+                                                                   "topology_indirect_min_seconds", "topology_bonus", "topology_min_score")})
                 self.calibration_source = f"site:{cfg.site_calibration}"
             # A learned gait encoder's score mapping applies only to the encoder it was fitted for.
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
@@ -626,7 +627,9 @@ class ReIDModule(Module):
     def _reserved_for_tracklet(self, tracklet_id: str) -> Optional[str]:
         """The id reserved for this tracklet or for an earlier chunk of the same stay."""
         t: Optional[str] = tracklet_id
-        while t:
+        seen: set[str] = set()
+        while t and t not in seen:
+            seen.add(t)
             if t in self.reserved:
                 return self.reserved[t]
             t = self._chunk_parent.get(t)
@@ -637,7 +640,9 @@ class ReIDModule(Module):
 
     def _inherited_gid(self, tracklet_id: str) -> Optional[str]:
         prev = self._chunk_parent.get(tracklet_id)
-        while prev:
+        seen: set[str] = set()
+        while prev and prev not in seen:
+            seen.add(prev)
             if prev in self.tracklet_gid:
                 return self.tracklet_gid[prev]
             prev = self._chunk_parent.get(prev)
@@ -646,7 +651,9 @@ class ReIDModule(Module):
     def _decided_gid(self, seg) -> Optional[str]:
         """The id of the closest earlier chunk of this stay that has been assigned, if any."""
         prev = seg.prev_tracklet
-        while prev:
+        seen: set[str] = set()
+        while prev and prev not in seen:
+            seen.add(prev)
             if prev in self.tracklet_gid:
                 return self.tracklet_gid[prev]
             prev = self._chunk_parent.get(prev)

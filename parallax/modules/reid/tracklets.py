@@ -69,6 +69,9 @@ class _Segment:
     tentative: Optional[dict] = None
     last_label_ts: float = 0.0
     prev_tracklet: Optional[str] = None  # the chunk this one continues, when a long stay was cut
+    # Added to the id only when camera, track and start frame repeat an id already given out, as
+    # on a corridor camera recorded as many short clips whose frame numbers restart at zero.
+    id_suffix: str = ""
     # The last gait vector a live label computed and how many keypoint frames it used (see finalize).
     live_gait: Optional[np.ndarray] = None
     live_gait_n: int = 0
@@ -78,7 +81,7 @@ class _Segment:
 
     @property
     def tracklet_id(self) -> str:
-        return f"{self.camera_id}:{self.local_track_id}:{self.start_frame}"
+        return f"{self.camera_id}:{self.local_track_id}:{self.start_frame}{self.id_suffix}"
 
     def mean_emb(self) -> Optional[np.ndarray]:
         if self.clean_emb_sum is None or self.clean_n == 0:
@@ -124,11 +127,20 @@ class TrackletBuilder:
         self.min_clean = min_clean
         self.active: dict[tuple[str, int], _Segment] = {}
         self.seg_counter: Counter = Counter()
+        self.issued: set[str] = set()
 
     def _new_segment(self, o: Observation, prev_tracklet: Optional[str] = None) -> _Segment:
         key = (o.camera_id, o.local_track_id)
         self.seg_counter[key] += 1
-        return _Segment(o.camera_id, o.local_track_id, self.seg_counter[key], o.frame_idx, o.ts, o.ts, prev_tracklet=prev_tracklet)
+        seg = _Segment(o.camera_id, o.local_track_id, self.seg_counter[key], o.frame_idx, o.ts, o.ts, prev_tracklet=prev_tracklet)
+        # Tracklet ids must be unique: a repeated id made a chunk its own parent, and the walk up
+        # the chunk chain in Module 2 then never ended, which froze the replay.
+        n = 1
+        while seg.tracklet_id in self.issued:
+            n += 1
+            seg.id_suffix = f"r{n}"
+        self.issued.add(seg.tracklet_id)
+        return seg
 
     def update(self, obs: list[Observation], crops: list[np.ndarray], embs, faces=None) -> list[_Segment]:
         """Add one frame's observations. Returns segments that the purity check just closed.

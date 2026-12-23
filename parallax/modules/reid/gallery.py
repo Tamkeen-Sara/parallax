@@ -203,6 +203,12 @@ class Gallery:
         self.seat_gap_s = float(cal.get("seat_prior_gap_seconds", cfg.seat_prior_gap_seconds))
         self.seat_min_score = float(cal.get("seat_prior_min_score", cfg.seat_prior_min_score))
         self.seat_cameras = set(cal.get("seat_prior_cameras", cfg.seat_prior_cameras) or [])
+        from parallax.modules.reid.topology import Topology
+
+        self.topology = Topology(cal.get("topology_links", cfg.topology_links),
+                                 float(cal.get("topology_indirect_min_seconds", cfg.topology_indirect_min_seconds)))
+        self.topology_bonus_value = float(cal.get("topology_bonus", cfg.topology_bonus))
+        self.topology_min_score = float(cal.get("topology_min_score", cfg.topology_min_score))
         self.enrol_min_s = float(cal.get("enrol_min_seconds", cfg.enrol_min_seconds))
         self.enrol_min_cameras = set(cal.get("enrol_min_cameras", cfg.enrol_min_cameras) or [])
         self.same_cam_tol = float(cal.get("same_camera_overlap_tolerance_seconds", cfg.same_camera_overlap_tolerance_seconds))
@@ -229,17 +235,43 @@ class Gallery:
         return False
 
     def too_fast(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
-        """The identity would have had to cross between two cameras faster than anyone was seen to."""
-        if self.transit is None:
+        """The identity would have had to cross between two cameras faster than anyone was seen to,
+        or faster than the site's camera topology allows. Where the topology links two cameras
+        directly, its window replaces the learned or hand-written transit floor of that pair."""
+        topo = self.topology if self.topology.active else None
+        if self.transit is None and topo is None:
             return False
         for s, e, cam in ident.intervals:
             if cam == camera_id:
+                continue
+            if topo is not None and cam in topo.cameras and camera_id in topo.cameras:
+                gap = start - e if start >= e else (s - end if s >= end else -1.0)
+                if topo.too_fast(cam, camera_id, gap):
+                    return True
+                if topo.linked(cam, camera_id):
+                    continue
+            if self.transit is None:
                 continue
             if start >= e and self.transit.impossible(cam, camera_id, start - e):
                 return True
             if s >= end and self.transit.impossible(camera_id, cam, s - end):
                 return True
         return False
+
+    def transit_bonus(self, t: TrackletData, ident: Identity, raw: float) -> float:
+        """Score added because the identity was last seen on a camera directly linked to this one,
+        and the gap fits the link's transit window: someone who left a classroom and appears on the
+        corridor a few seconds later. Only a candidate whose own score is already at least
+        ``topology_min_score`` gets it, and it never overrides the feasibility check."""
+        if self.topology_bonus_value <= 0 or raw < self.topology_min_score or not ident.intervals:
+            return 0.0
+        r = t.record
+        s, e, cam = max(ident.intervals, key=lambda iv: iv[1])
+        win = self.topology.window(cam, r.camera_id)
+        if win is None:
+            return 0.0
+        gap = r.start_ts - e
+        return self.topology_bonus_value if win[0] <= gap <= win[1] else 0.0
 
     def feasible(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """Whether this identity could be the person seen on ``camera_id`` between ``start`` and ``end``."""
@@ -484,6 +516,10 @@ class Gallery:
                 bonus = self.seat_bonus(t, ident, sc.score)
                 if bonus > 0:
                     sc.channels.route = f"{sc.channels.route}+seat"
+                hop = self.transit_bonus(t, ident, sc.score)
+                if hop > 0:
+                    sc.channels.route = f"{sc.channels.route}+transit"
+                    bonus += hop
                 scored[(i, j)] = sc
                 S[i, j] = sc.score + bonus
             S[i, m + i] = self.tau_reject

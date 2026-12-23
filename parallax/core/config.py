@@ -183,6 +183,19 @@ class ReIDConfig(BaseModel):
         ),
     )
     enrol_min_cameras: list[str] = Field(default_factory=list, description="Cameras where enrol_min_seconds applies; empty means every camera")
+    topology_links: list[list[Any]] = Field(
+        default_factory=list,
+        description=(
+            "Direct links between cameras as [camera_a, camera_b, shortest_s, longest_s] (parallax/modules/reid/topology.py). A "
+            "match that needs a faster move than the shortest path through the links is ruled out, and a match across a direct link "
+            "inside its transit window gets topology_bonus. Empty turns the topology off; a site calibration file may set it too"
+        ),
+    )
+    topology_indirect_min_seconds: float = Field(
+        default=0.0, ge=0.0, description="Least time between two topology cameras that are not directly linked, whatever the path sum says"
+    )
+    topology_bonus: float = Field(default=0.0, ge=0.0, description="Score added to a candidate last seen on a directly linked camera within the link's window")
+    topology_min_score: float = Field(default=0.7, description="Raw score a candidate needs before the topology bonus may add to it")
     same_camera_overlap_tolerance_seconds: float = Field(
         default=0.5,
         ge=0.0,
