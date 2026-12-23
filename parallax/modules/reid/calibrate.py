@@ -42,6 +42,11 @@ def _as_identity(t: TrackletData, app: Optional[np.ndarray]) -> Identity:
         ident.outfits.append(Outfit(app, 1, r.start_ts, r.end_ts))
     if t.gait is not None:
         ident.gait, ident.gait_count = t.gait.copy(), 1
+    # The face too, so pairwise scores include the face channel when its weight is above zero,
+    # as the live score does.
+    face = getattr(t, "face", None)
+    if face is not None:
+        ident.face, ident.face_count = face.copy(), 1
     ident.intervals.append((r.start_ts, r.end_ts, r.camera_id))
     return ident
 
@@ -204,6 +209,7 @@ def simulate(gallery: Gallery, tracklets: list[TrackletData], cal: dict[str, flo
     g = Gallery(gallery.cfg, gallery.gait, cal)
     g.cam_mean, g.cam_n = gallery.cam_mean, gallery.cam_n
     g.gait_weight_max = gallery.gait_weight_max
+    g.face_weight_max = gallery.face_weight_max
     order = sorted(tracklets, key=lambda t: t.record.end_ts)
     gid_of: dict[str, str] = {}
     k = 0
@@ -287,15 +293,22 @@ def calibrate(gallery: Gallery, tracklets: list[TrackletData]) -> dict[str, Any]
     if routing:
         gallery.gait_weight_max = routing["gait_weight_max"]
     # Per-camera normalisation helps weak embedders and can hurt a trained one, so the site keeps
-    # whichever setting gives better replayed decisions on the calibration data.
+    # whichever setting gives better replayed decisions on the calibration data. When the labelled
+    # tracklets carry faces, the face channel's weight is chosen the same way, from a small grid
+    # that includes 0 (channel off), so faces are used only where they improve the decisions.
+    with_face = sum(1 for t in tracklets if t.record.gt_identity and getattr(t, "face", None) is not None)
+    face_grid = sorted({0.0, 0.5, 1.0, 2.0}) if with_face >= 5 else [gallery.face_weight_max]
     trials = []
-    for lam in sorted({gallery.lam, 0.0}, reverse=True):
-        gallery.lam = lam
-        ps = pair_scores(gallery, tracklets)
-        if len(ps["genuine"]) < 5 or len(ps["impostor"]) < 5:
-            raise ValueError(f"not enough labelled pairs to calibrate (genuine {len(ps['genuine'])}, impostor {len(ps['impostor'])})")
-        trials.append((_tune_by_replay(gallery, tracklets, ps), lam, ps))
-    (value, tau_accept, tau_reject, correct, wrong), gallery.lam, ps = max(trials, key=lambda x: (x[0][0], x[1]))
+    for fw in face_grid:
+        gallery.face_weight_max = fw
+        for lam in sorted({gallery.lam, 0.0}, reverse=True):
+            gallery.lam = lam
+            ps = pair_scores(gallery, tracklets)
+            if len(ps["genuine"]) < 5 or len(ps["impostor"]) < 5:
+                raise ValueError(f"not enough labelled pairs to calibrate (genuine {len(ps['genuine'])}, impostor {len(ps['impostor'])})")
+            trials.append((_tune_by_replay(gallery, tracklets, ps), lam, ps, fw))
+    # Ties go to the larger normalisation and then to the smaller face weight, the more cautious choice.
+    (value, tau_accept, tau_reject, correct, wrong), gallery.lam, ps, gallery.face_weight_max = max(trials, key=lambda x: (x[0][0], x[1], -x[3]))
     g, i = ps["genuine"], ps["impostor"]
     eer_th, eer = eer_threshold(g, i)
     # Calibration days rarely contain the hard cases of later days (new clothes), so the accept
@@ -310,6 +323,12 @@ def calibrate(gallery: Gallery, tracklets: list[TrackletData]) -> dict[str, Any]
         "tau_reject": round(tau_reject, 4),
         "margin_ambiguous": round(margin, 4),
         "camera_norm_lambda": gallery.lam,
+        "face_weight_max": gallery.face_weight_max,
+        "face_tracklets": int(with_face),
+        # The best replay value for each face weight and normalisation tried, so a site can see how
+        # much the face channel changed the decisions and not only the weight that won.
+        "face_weight_trials": [{"face_weight_max": fw, "camera_norm_lambda": lam, "value": round(float(r[0]), 4),
+                                "correct": round(float(r[3]), 4), "wrong": round(float(r[4]), 4)} for r, lam, _, fw in trials],
         "eer": round(eer, 4),
         "replay_correct": round(correct, 4),
         "replay_wrong": round(wrong, 4),
