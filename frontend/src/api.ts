@@ -55,6 +55,9 @@ export interface TimetableSlot {
   course_code: string;
   course_title: string;
   teacher?: string;
+  semester?: string;
+  valid_from?: string | null;
+  valid_to?: string | null;
   label: string;
 }
 
@@ -851,6 +854,7 @@ export interface ClassKey {
   course_code: string;
   course_title?: string;
   teacher?: string;
+  semester?: string;
   start: number;
   end: number;
   cameras: string[];

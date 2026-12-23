@@ -1676,3 +1676,7 @@ Continuous integration had failed on main since 21 December, because the two V-J
 ## 2026-12-23 (PKT): Tracklet names from a live camera no longer repeat after a restart
 
 A tracklet is named by camera, local track and start frame. A live stream counted its frames from zero at every connection, so a restarted server produced the same names as the run before it and new people overwrote stored ones, the same failure that made older alerts lose their evidence. A live stream now numbers its frames on its own clock, which never repeats, while a recorded file still counts from zero so a replay finds the same frames and names again.
+
+## 2026-12-24 (PKT): Timetables per semester, with rooms, sections and teachers that change
+
+The timetable was one file for one semester, so the next semester, with its own rooms, sections and partly different teachers, would have replaced it and filed old footage under the new classes. A site now lists one timetable per semester with its first and last day, each class is read from the semester that covers its date, a weekly class only occurs inside its own semester, and two semesters with overlapping dates are refused. The room map stays one per site because it describes which room each physical camera watches; a new semester's file is built from the university workbook with the existing offerings importer, and a single timetable file still works for sites that have one.

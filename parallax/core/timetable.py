@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Optional
 from zoneinfo import ZoneInfo
@@ -40,6 +40,14 @@ class Slot:
     course_code: str
     course_title: str = ""
     teacher: str = ""
+    # The semester this slot belongs to and the dates it runs between, inclusive. A slot without
+    # dates runs every week, as in a site with a single timetable file.
+    semester: str = ""
+    valid_from: Optional[date] = None
+    valid_to: Optional[date] = None
+
+    def active_on(self, d: date) -> bool:
+        return (self.valid_from is None or d >= self.valid_from) and (self.valid_to is None or d <= self.valid_to)
 
     @property
     def label(self) -> str:
@@ -49,7 +57,9 @@ class Slot:
         return {
             "room": self.room, "weekday": WEEKDAYS[self.weekday], "start": self.start.strftime("%H:%M"),
             "end": self.end.strftime("%H:%M"), "section": self.section, "course_code": self.course_code,
-            "course_title": self.course_title, "teacher": self.teacher, "label": self.label,
+            "course_title": self.course_title, "teacher": self.teacher, "label": self.label, "semester": self.semester,
+            "valid_from": self.valid_from.isoformat() if self.valid_from else None,
+            "valid_to": self.valid_to.isoformat() if self.valid_to else None,
         }
 
     def contains(self, weekday: int, at: time) -> bool:
@@ -86,7 +96,7 @@ class Timetable:
     def session_at(self, room: str, when: datetime) -> Optional[Slot]:
         """The slot running in a room at a local wall-clock time, or None when the room is empty on the timetable."""
         for s in self.slots:
-            if s.room == room and s.contains(when.weekday(), when.time()):
+            if s.room == room and s.active_on(when.date()) and s.contains(when.weekday(), when.time()):
                 return s
         return None
 
@@ -116,7 +126,7 @@ class Timetable:
         out: list[tuple[float, float]] = []
         day = first_day
         while day.date() <= last_day.date():
-            if day.weekday() == slot.weekday:
+            if day.weekday() == slot.weekday and slot.active_on(day.date()):
                 out.append(self.window(slot, day))
             day += timedelta(days=1)
         return out
@@ -126,7 +136,7 @@ class Timetable:
         problems: list[str] = []
         for i, a in enumerate(self.slots):
             for b in self.slots[i + 1:]:
-                if a.room == b.room and a.weekday == b.weekday and a.start < b.end and b.start < a.end:
+                if a.semester == b.semester and a.room == b.room and a.weekday == b.weekday and a.start < b.end and b.start < a.end:
                     problems.append(f"overlap in {a.room} on {WEEKDAYS[a.weekday]}: {a.label} {a.start:%H:%M}-{a.end:%H:%M} and {b.label} {b.start:%H:%M}-{b.end:%H:%M}")
         known = set(self.rooms.rooms())
         for s in self.slots:
@@ -202,3 +212,30 @@ def load_timetable(timetable_csv: str | Path, rooms_csv: Optional[str | Path] = 
         slots.append(Slot(r["room"], _weekday(r["weekday"], where), a, b, r["section"], r["course_code"], r.get("course_title", ""),
                           (r.get("teacher") or "").strip()))
     return Timetable(slots=slots, rooms=load_rooms(rooms_csv) if rooms_csv else RoomMap(), tz=tz, ignored_columns=ignored)
+
+
+def load_site_timetable(cfg) -> Optional[Timetable]:
+    """The timetable of a site's ``timetable`` settings, or None when it has none.
+
+    A site lists one entry per semester (``timetable.semesters``: name, start and end dates and the
+    semester's timetable file), so a new semester's timetable, with its own rooms, sections and
+    teachers, is added by adding an entry, and each class is read from the semester that covers its
+    date. The room map stays one per site, because it describes which room each physical camera
+    watches. A site with a single ``timetable_file`` keeps working: its slots run every week."""
+    rooms = load_rooms(cfg.rooms_file) if cfg.rooms_file else RoomMap()
+    if cfg.semesters:
+        ordered = sorted(cfg.semesters, key=lambda s: s.start)
+        for a, b in zip(ordered, ordered[1:]):
+            if b.start <= a.end:
+                raise TimetableError(f"semesters {a.name} and {b.name} overlap ({a.start} to {a.end} and {b.start} to {b.end})")
+        slots: list[Slot] = []
+        ignored: list[str] = []
+        for sem in ordered:
+            tt = load_timetable(sem.timetable_file, None, cfg.timezone)
+            ignored += [c for c in tt.ignored_columns if c not in ignored]
+            slots += [Slot(s.room, s.weekday, s.start, s.end, s.section, s.course_code, s.course_title, s.teacher,
+                           sem.name, sem.start, sem.end) for s in tt.slots]
+        return Timetable(slots=slots, rooms=rooms, tz=cfg.timezone, ignored_columns=ignored)
+    if cfg.timetable_file:
+        return load_timetable(cfg.timetable_file, cfg.rooms_file, cfg.timezone)
+    return None

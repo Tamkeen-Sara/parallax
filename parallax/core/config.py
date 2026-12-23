@@ -8,6 +8,7 @@ overridden with environment variables of the form ``PARALLAX__SECTION__KEY``.
 from __future__ import annotations
 
 import os
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -422,10 +423,24 @@ class AnnotationConfig(BaseModel):
     )
 
 
+class SemesterConfig(BaseModel):
+    """One semester's timetable. Each class is read from the semester whose dates cover it."""
+
+    name: str = Field(description="Semester name shown with its classes, such as Fall 2026")
+    start: date = Field(description="First day of the semester's timetable")
+    end: date = Field(description="Last day of the semester's timetable")
+    timetable_file: str = Field(description="CSV of room, weekday, start, end, section, course_code, course_title and optionally teacher")
+
+
 class TimetableConfig(BaseModel):
+    semesters: list[SemesterConfig] = Field(default_factory=list, description="One timetable per semester; takes the place of timetable_file")
     timetable_file: Optional[str] = Field(default=None, description="CSV of room, weekday, start, end, section, course_code, course_title")
     rooms_file: Optional[str] = Field(default=None, description="CSV of camera_id, room, kind that says which room each camera watches")
     timezone: str = Field(default="Asia/Karachi", description="Time zone the timetable's wall-clock times are in")
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.semesters or self.timetable_file)
 
 
 class AlertsConfig(BaseModel):

@@ -25,7 +25,7 @@ def analytics_router(ctx: Context) -> APIRouter:
     def catalogue() -> dict[str, Any]:
         # The campus range covers tracklets and the campus record kinds, so a site of classes only has a range too.
         lo, hi = campus.data_range(ctx)
-        has_timetable = bool(ctx.settings.timetable.timetable_file)
+        has_timetable = ctx.settings.timetable.configured
         items = [{"name": k, "set": "public", **v, "ground_truth": public.ground_truth(ctx, k)} for k, v in public.CATALOGUE.items()]
         items += [{"name": k, "set": "campus", "needs_timetable": k in campus.CLASS_BASED, **v}
                   for k, v in campus.CATALOGUE.items() if k not in public.CATALOGUE]

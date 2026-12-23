@@ -142,3 +142,48 @@ def test_site_without_a_timetable_says_so(tmp_path):
     client = TestClient(create_app(ctx, runtime=rt, start_live=False))
     assert client.get("/api/timetable").json()["configured"] is False
     assert client.get("/api/timetable/now").status_code == 404
+
+
+def test_each_semester_has_its_own_rooms_sections_and_teachers(tmp_path):
+    """A new semester is a new timetable file with its own dates: the same room holds another course
+    with another teacher, and each class is read from the semester that covers its date."""
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    from parallax.core.config import TimetableConfig
+    from parallax.core.timetable import load_site_timetable
+
+    fall = write(tmp_path, "fall.csv", "room,weekday,start,end,section,course_code,teacher\nCR1,Mon,09:00,10:00,CS-15E,CS101,Dr A\n")
+    spring = write(tmp_path, "spring.csv", "room,weekday,start,end,section,course_code,teacher\nCR1,Mon,09:00,10:00,CS-16A,CS202,Dr B\n"
+                                           "CR2,Tue,11:00,12:00,CS-15E,CS250,Dr A\n")
+    rooms = write(tmp_path, "rooms.csv", "camera_id,room,kind\ncam1,CR1,classroom\ncam2,CR2,classroom\n")
+    cfg = TimetableConfig(rooms_file=str(rooms), semesters=[
+        {"name": "Spring 2027", "start": "2027-02-01", "end": "2027-06-15", "timetable_file": str(spring)},
+        {"name": "Fall 2026", "start": "2026-09-07", "end": "2027-01-15", "timetable_file": str(fall)},
+    ])
+    assert cfg.configured
+    tt = load_site_timetable(cfg)
+    z = ZoneInfo("Asia/Karachi")
+    in_fall = datetime(2026, 12, 7, 9, 30, tzinfo=z).timestamp()  # a Monday
+    in_spring = datetime(2027, 3, 1, 9, 30, tzinfo=z).timestamp()  # a Monday
+    between = datetime(2027, 1, 25, 9, 30, tzinfo=z).timestamp()  # a Monday in the break
+    a, b = tt.session_for_camera("cam1", in_fall), tt.session_for_camera("cam1", in_spring)
+    assert (a.course_code, a.teacher, a.semester) == ("CS101", "Dr A", "Fall 2026")
+    assert (b.course_code, b.teacher, b.semester) == ("CS202", "Dr B", "Spring 2027")
+    assert tt.session_for_camera("cam1", between) is None
+    # A weekly slot occurs only on dates inside its semester.
+    slot = next(s for s in tt.slots if s.course_code == "CS101")
+    days = tt.occurrences(slot, datetime(2027, 1, 1, tzinfo=z), datetime(2027, 3, 1, tzinfo=z))
+    assert [datetime.fromtimestamp(x, z).date() for x, _ in days] == [date(2027, 1, 4), date(2027, 1, 11)]
+    assert tt.check() == [], "the same room in two semesters is not a clash"
+
+
+def test_overlapping_semesters_are_refused(tmp_path):
+    from parallax.core.config import TimetableConfig
+    from parallax.core.timetable import load_site_timetable
+
+    f = write(tmp_path, "t.csv", "room,weekday,start,end,section,course_code\nCR1,Mon,09:00,10:00,A,X\n")
+    cfg = TimetableConfig(semesters=[{"name": "One", "start": "2026-09-01", "end": "2027-01-31", "timetable_file": str(f)},
+                                     {"name": "Two", "start": "2027-01-15", "end": "2027-06-01", "timetable_file": str(f)}])
+    with pytest.raises(TimetableError, match="overlap"):
+        load_site_timetable(cfg)

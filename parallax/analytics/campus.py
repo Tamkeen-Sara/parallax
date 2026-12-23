@@ -11,7 +11,7 @@ which accept only the label values of ``parallax/pipelines/gt/labels.py`` (the a
 * ``passage``: a person entering or leaving through a camera's view, with the direction.
 * ``notable``: an unusual event a person or model marked, with its family.
 
-Class based analytics read the site timetable (``timetable.timetable_file``) and its room map, so
+Class based analytics read the site timetable (``timetable.semesters`` or ``timetable.timetable_file``) and its room map, so
 "a class" is one occurrence of a timetable slot on one date in the cameras of its room. People are
 pseudonymous ids throughout; roll numbers are never involved. No analytic infers emotion,
 attention or intent: "heads down" and "phone out" are the visible activity labels of the guide,
@@ -26,7 +26,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from parallax.analytics import public
 from parallax.core.sitetime import local
-from parallax.core.timetable import Timetable, load_timetable
+from parallax.core.timetable import Timetable, load_site_timetable
 from parallax.pipelines.gt.labels import (
     ACTIVITY,
     LIGHTING,
@@ -168,9 +168,9 @@ def _q(ctx: Any, kind: str, ts_from: Optional[float], ts_to: Optional[float], ca
 
 def timetable_of(ctx: Any) -> Optional[Timetable]:
     cfg = ctx.settings.timetable
-    if not cfg.timetable_file:
+    if not cfg.configured:
         return None
-    return load_timetable(cfg.timetable_file, cfg.rooms_file, cfg.timezone)
+    return load_site_timetable(cfg)
 
 
 def classes(tt: Timetable, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None) -> list[dict[str, Any]]:
@@ -187,7 +187,7 @@ def classes(tt: Timetable, ts_from: float, ts_to: float, section: Optional[str] 
 
 def _class_key(c: dict[str, Any]) -> dict[str, Any]:
     return {"class": c["class"], "room": c["room"], "section": c["slot"].section, "course_code": c["slot"].course_code,
-            "course_title": c["slot"].course_title, "teacher": c["slot"].teacher,
+            "course_title": c["slot"].course_title, "teacher": c["slot"].teacher, "semester": c["slot"].semester,
             "start": c["start"], "end": c["end"], "cameras": c["cameras"]}
 
 
@@ -204,7 +204,7 @@ def _frame(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional[float]
 
 def _no_timetable(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional[float]) -> dict[str, Any]:
     return _frame(ctx, name, ts_from, ts_to, rows=[], rows_note=(
-        "This site has no timetable (timetable.timetable_file), so there are no classes to measure. "
+        "This site has no timetable (timetable.semesters or timetable.timetable_file), so there are no classes to measure. "
         "The analytic appears once the timetable and room map are configured."))
 
 
