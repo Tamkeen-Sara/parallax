@@ -43,10 +43,14 @@ CONF = 0.3
 # The second look's question. The first wording ("Is the person holding or using a mobile phone?")
 # made Qwen3-VL-2B answer yes to 19 of 40 sampled campus phone events, nearly all of them a chin
 # or mouth resting on a hand, so the question now names the poses that are not a phone.
+# The question both phone looks ask, about a crop of one person with everything around them greyed
+# out (``person_only``). Earlier wordings on padded crops answered yes for almost anyone, because a
+# neighbour's phone was in the crop and a chin resting on a hand looked like a call; on person only
+# crops of campus students this wording said yes to 1 of 28 people labelled as writing.
 PHONE_PROMPT = (
-    "The image is one person cut from a classroom CCTV frame. Is this person using a mobile phone, holding it in their hand "
-    "or looking at it in their lap or hands? Resting the chin, cheek or head on a hand, covering the mouth or touching the "
-    "face is not using a phone, and neither is holding a pen or writing. "
+    "The image shows one student from a classroom CCTV frame; everything outside the student is greyed out. "
+    "Is this student holding or using a mobile phone, in their hands, at their ear or in their lap? Writing with a pen, "
+    "resting the chin or face on a hand, or a phone lying on the desk is not using a phone. "
     'Reply with one line of JSON only: {"hands": what is in their hands, "phone": "yes" or "no" or "unsure"}.'
 )
 # Share of the box width and height added around a person, so the model sees the hands and desk.
@@ -137,12 +141,30 @@ def parse_phone(text: str) -> str:
     return "yes" if low.startswith("yes") else "no" if low.startswith("no") else "unsure"
 
 
+def person_only(img: np.ndarray, box: list[float], pad: float = 0.15) -> Optional[np.ndarray]:
+    """A crop around one person in which everything outside their own box is grey, so the vision
+    model judges that person and not the neighbour beside them."""
+    if img is None:
+        return None
+    H, W = img.shape[:2]
+    x1, y1, x2, y2 = (float(v) for v in box)
+    w, h = x2 - x1, y2 - y1
+    a, b, c, d = max(0, int(x1 - pad * w)), max(0, int(y1 - pad * h)), min(W, int(x2 + pad * w)), min(H, int(y2 + pad * h))
+    if c - a < 8 or d - b < 8:
+        return None
+    out = np.full((d - b, c - a, 3), 127, np.uint8)
+    ix1, iy1, ix2, iy2 = max(int(x1), a), max(int(y1), b), min(int(x2), c), min(int(y2), d)
+    out[iy1 - b:iy2 - b, ix1 - a:ix2 - a] = img[iy1:iy2, ix1:ix2]
+    return out
+
+
 class VlmCheck:
     """Asks the local vision model one question about a crop, on a background thread, so a second
     look never holds up the frame loop. The host is checked with ``check_egress`` first, so on a
     campus site no crop can leave the lab network."""
 
-    def __init__(self, base_url: str, model: str, data_class: str, lab_hosts: tuple[str, ...] = (), timeout: float = 30.0):
+    def __init__(self, base_url: str, model: str, data_class: str, lab_hosts: tuple[str, ...] = (), timeout: float = 30.0,
+                 workers: int = 3):
         from parallax.orchestrator.llm import check_egress
 
         check_egress("openai_compatible", base_url, data_class, lab_hosts)
@@ -150,7 +172,8 @@ class VlmCheck:
         self.model = model
         self.timeout = timeout
         self.name = f"vlm:{model}"
-        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="anomaly-vlm")
+        # The model server answers a few requests at once; Tier 1 phone looks need more than one at a time.
+        self.pool = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="anomaly-vlm")
 
     def ask(self, image: np.ndarray, prompt: str) -> str:
         import cv2
@@ -160,7 +183,7 @@ class VlmCheck:
         if not ok:
             raise RuntimeError("could not encode the crop")
         body = {
-            "model": self.model, "temperature": 0, "max_tokens": 40,
+            "model": self.model, "temperature": 0, "max_tokens": 80,
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()}},
                 {"type": "text", "text": prompt},

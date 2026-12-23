@@ -85,16 +85,17 @@ def test_the_vision_model_drops_the_other_sex_among_the_best_rows(tmp_path, monk
     from parallax.modules.search.module import SearchModule
 
     store = SimpleNamespace(evidence_path=lambda ref: tmp_path / ref)
-    for name in ("a", "b", "c"):
-        cv2.imwrite(str(tmp_path / f"{name}.jpg"), np.zeros((40, 20, 3), np.uint8))
-    answers = {"a": "female", "b": "male", "c": "unsure"}
+    # Each image carries its own grey level, so the stand-in answers by image and not by call order.
+    for level, name in enumerate("abc"):
+        cv2.imwrite(str(tmp_path / f"{name}.png"), np.full((40, 20, 3), 50 * (level + 1), np.uint8))
+    answers = {50: "female", 100: "male", 150: "unsure"}
 
     class StandIn:
         def __init__(self, *a, **k):
             pass
 
-        def ask(self, img, _order=iter("abc")):
-            return answers[next(_order)]
+        def ask(self, img):
+            return answers[int(img[0, 0, 0])]
 
     monkeypatch.setattr(search_module, "SexCheck", StandIn)
     m = SearchModule()
@@ -102,8 +103,38 @@ def test_the_vision_model_drops_the_other_sex_among_the_best_rows(tmp_path, monk
     m.ctx = SimpleNamespace(store=store, log=SimpleNamespace(append=lambda *a: logs.append(a)),
                             settings=SimpleNamespace(agent=SimpleNamespace(vlm_base_url="http://localhost:8081/v1", vlm_model="stand-in", lab_hosts=[]),
                                                      data_class="campus", search=SimpleNamespace(sex_vlm_top=10)))
-    rows = [{"tracklet_id": n, "thumb_ref": f"{n}.jpg", "score": 1.0} for n in "abc"]
+    rows = [{"tracklet_id": n, "thumb_ref": f"{n}.png", "score": 1.0} for n in "abc"]
     info = {}
     kept = m._sex_vlm(rows, "female", info)
     assert [r["tracklet_id"] for r in kept] == ["a", "c"]
     assert info["vlm"] == "done" and info["vlm_dropped"] == 1 and info["vlm_checked"] == 3
+
+
+def test_the_vision_model_keeps_asking_until_a_full_page_of_the_right_sex_survives(tmp_path, monkeypatch):
+    import cv2
+
+    from parallax.modules.search import module as search_module
+    from parallax.modules.search.module import SearchModule
+
+    # Twelve rows, best first: the first eight are men and the last four are women. With a page
+    # of three, the check must reach past the first batch of men to fill the page with women.
+    for i in range(12):
+        cv2.imwrite(str(tmp_path / f"{i}.png"), np.full((40, 20, 3), 10 * (i + 1), np.uint8))
+
+    class StandIn:
+        def __init__(self, *a, **k):
+            pass
+
+        def ask(self, img):
+            return "male" if int(img[0, 0, 0]) <= 80 else "female"
+
+    monkeypatch.setattr(search_module, "SexCheck", StandIn)
+    m = SearchModule()
+    m.ctx = SimpleNamespace(store=SimpleNamespace(evidence_path=lambda ref: tmp_path / ref), log=SimpleNamespace(append=lambda *a: None),
+                            settings=SimpleNamespace(agent=SimpleNamespace(vlm_base_url="http://localhost:8081/v1", vlm_model="stand-in", lab_hosts=[]),
+                                                     data_class="campus", search=SimpleNamespace(sex_vlm_top=40)))
+    rows = [{"tracklet_id": str(i), "thumb_ref": f"{i}.png", "score": 1.0 - i / 100} for i in range(12)]
+    info = {}
+    kept = m._sex_vlm(rows, "female", info, k=3)
+    assert [r["tracklet_id"] for r in kept] == ["8", "9", "10"]
+    assert info["vlm_dropped"] == 8 and info["vlm_checked"] == 12

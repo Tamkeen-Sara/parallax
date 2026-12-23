@@ -251,6 +251,10 @@ class CascadeConfig(BaseModel):
     # Phone use in class: a pose cue at Tier 1, the local vision model on the person's crop at Tier 2.
     phone_use: bool = Field(default=True, description="Flag phone use during a timetabled class")
     phone_class_only: bool = Field(default=True, description="Flag phone use only while the timetable has a class in the camera's room")
+    phone_tier1: Literal["vlm", "pose"] = Field(default="vlm", description="What raises a phone event: the local vision model looking at each person in a class on a crop of that person alone, or the older pose rule (used anyway when no vision model is configured)")
+    phone_scan_seconds: float = Field(default=60.0, description="Seconds between the vision model's looks at one person in a class")
+    phone_recheck_seconds: float = Field(default=3.0, description="Seconds after a first yes before the second look, on a later frame of the same person")
+    phone_max_inflight: int = Field(default=6, description="Most Tier 1 phone looks waiting for the model at once; more are put off to a later frame")
     phone_sustain_seconds: float = Field(default=5.0, description="Seconds of the person's history the phone pose must cover")
     phone_hand_at_face: bool = Field(default=False, description="Also treat a wrist at the face as a phone cue. Off: in 40 sampled campus phone events this cue raised 30 and none was a phone, because students rest a chin or cheek on a hand")
     phone_min_share: float = Field(default=0.7, description="Share of those samples that must show the phone pose")
@@ -465,7 +469,7 @@ class SearchConfig(BaseModel):
     group_min_similarity: Optional[float] = Field(default=None, description="Appearance cosine an unidentified result needs to join a row; None uses Module 2's accept threshold")
     sex_margin: float = Field(default=0.3, description="A query naming a sex drops a person only when the Female probability is this far beyond its threshold on the wrong side (0.3 measured on the annotated campus clips)")
     sex_vlm_check: bool = Field(default=True, description="When a query names a sex, ask the local vision model (agent.vlm_base_url) about the best results and drop the other sex")
-    sex_vlm_top: int = Field(default=10, description="How many of the best results the vision model checks for sex, one call each")
+    sex_vlm_top: int = Field(default=40, description="At most this many of the best results are checked for sex by the vision model, one call each, stopping once a full page survives")
 
 
 class CvatConfig(BaseModel):

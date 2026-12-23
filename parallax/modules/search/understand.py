@@ -35,6 +35,9 @@ PROMPT = (
     "Query: {query}"
 )
 
+# Words the model puts in a field when the query says nothing about it.
+FILLERS = {"any", "none", "unknown", "n/a", "null", "clothing", "clothes"}
+
 _cache: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 
@@ -55,11 +58,15 @@ def parse_reading(text: str) -> dict[str, Any]:
 
     def words(key: str) -> list[str]:
         v = raw.get(key) or []
-        return [str(x).strip().lower() for x in (v if isinstance(v, list) else [v]) if str(x).strip()]
+        out = [str(x).strip().lower() for x in (v if isinstance(v, list) else [v]) if str(x).strip()]
+        return [w for w in out if w not in FILLERS]
 
     things = []
-    for g in raw.get("things") or []:
-        group = [str(w).strip().lower() for w in (g if isinstance(g, list) else [g]) if str(w).strip()]
+    raw_things = raw.get("things") or []
+    if isinstance(raw_things, str):
+        raw_things = [raw_things]
+    for g in raw_things:
+        group = [str(w).strip().lower() for w in (g if isinstance(g, list) else [g]) if str(w).strip() and str(w).strip().lower() not in FILLERS]
         if group:
             things.append(group[:4])
     sex = str(raw.get("sex", "any")).strip().lower()

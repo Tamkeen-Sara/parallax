@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Optional
 
@@ -31,6 +32,7 @@ from parallax.modules.search.attributes import OnnxAttributes, attribute_filter,
 from parallax.modules.search.grouping import group_results
 from parallax.modules.search.captions import KIND as CAPTION_KIND
 from parallax.modules.search.captions import match as caption_match
+from parallax.modules.search.image_query import ImageSearcher, ImageSearchError
 from parallax.modules.search.sex import SexCheck, person_female, query_sex, sex_gate
 
 # A word for a person's sex matches here (team decision DEC-11, v0.6), but its threshold is
@@ -38,7 +40,11 @@ from parallax.modules.search.sex import SexCheck, person_female, query_sex, sex_
 # labelled split the way an attire threshold is, so it never gates a tracklet out or in on its
 # own; it only nudges the score, the same way a named colour does.
 SEX_ATTRIBUTES = ("Female", "Male")
-from parallax.modules.search.image_query import ImageSearcher, ImageSearchError
+# Up to this many candidate tracklets are scored one by one against the query; beyond it the vector
+# index's nearest neighbours are used.
+SCORE_ALL_LIMIT = 50_000
+# The sex check asks the local vision model this many rows at once, which matches its server slots.
+SEX_VLM_WORKERS = 4
 
 # Reference colours in HSV-friendly BGR, named the way operators describe clothing.
 COLOUR_BGR = {
@@ -249,6 +255,13 @@ class SearchModule(Module):
                 wanted.append("Male")
             things = clean_things(reading["things"])
         parsed["attributes"] = wanted
+        # Colours and garments the query names are matched against the descriptions too: a colour
+        # read from pixels counts a white desk or white paper behind a person, while the vision
+        # model's description says what the person is wearing.
+        described = [list(g) for g in things]
+        if reading is not None:
+            described += [[c] for c in dict.fromkeys(parsed["upper"] + parsed["lower"] + parsed["any"])]
+            described += [[g] for g in reading["garments"] if g not in NOT_THINGS and not any(g in d for d in described)]
         parsed["things"] = things
         camera_id = camera_id or parsed["camera_id"]
         docs = self.ctx.store.query("tracklet", camera_id=camera_id, ts_from=ts_from, ts_to=ts_to, limit=5000)
@@ -294,18 +307,29 @@ class SearchModule(Module):
                     colour_match[d["tracklet_id"]] = (p, words)
             docs = kept
         results = []
-        caption_of = self._captions(docs) if things and self.ctx.settings.search.captions else {}
+        caption_of = self._captions(docs) if described and self.ctx.settings.search.captions else {}
         if self.text_image is not None:
             q = self.text_image.embed_text(query)
             by_id = {d["tracklet_id"]: d for d in docs}
             scored: dict[str, float] = {}
-            for hit in self.ctx.store.search("search_tracklet", q, k=200):
-                if hit["key"] in by_id:
-                    scored[hit["key"]] = float(hit["score"])
+            # Every tracklet left after the filters is scored, not only the 200 nearest of the whole
+            # site: taking the nearest 200 first and filtering them by colour and sex afterwards left
+            # a handful of candidates, or none, for a query such as "woman in white".
+            if len(by_id) <= SCORE_ALL_LIMIT:
+                vecs = self.ctx.store.vectors("search_tracklet")
+                qn = q / (np.linalg.norm(q) + 1e-9)
+                for tid in by_id:
+                    v = vecs.get(tid)
+                    if v is not None:
+                        scored[tid] = float(np.dot(v, qn) / (np.linalg.norm(v) + 1e-9))
+            else:
+                for hit in self.ctx.store.search("search_tracklet", q, k=max(200, 20 * k)):
+                    if hit["key"] in by_id:
+                        scored[hit["key"]] = float(hit["score"])
             # A tracklet whose description names what the query asks for is a candidate even when
             # the text-image matcher, which knows clothing but not cats or umbrellas, ranked it low.
             for tid, cap in caption_of.items():
-                if tid in by_id and tid not in scored and caption_match(cap, things)[0]:
+                if tid in by_id and tid not in scored and things and caption_match(cap, things)[0]:
                     v = self.ctx.store.get_vector("search_tracklet", tid)
                     scored[tid] = float(np.dot(v, q) / (np.linalg.norm(v) * np.linalg.norm(q) + 1e-9)) if v is not None else 0.0
             for tid, score in scored.items():
@@ -329,10 +353,10 @@ class SearchModule(Module):
                 p, words = sex_match[r["tracklet_id"]]
                 r["score"] = (r["score"] + p) / 2
                 r["matched"] = list(dict.fromkeys(r["matched"] + words))
-        if things and caption_of:
+        if described and caption_of:
             w = float(self.ctx.settings.search.caption_weight)
             for r in results:
-                share, found = caption_match(caption_of.get(r["tracklet_id"]), things)
+                share, found = caption_match(caption_of.get(r["tracklet_id"]), described)
                 cap = caption_of.get(r["tracklet_id"])
                 # Not yet described counts as half a match, so a tracklet the captioner has not
                 # reached is neither favoured nor buried.
@@ -354,16 +378,16 @@ class SearchModule(Module):
         else:
             want_sex = query_sex(query) or ("female" if "Female" in sex_attrs else "male" if "Male" in sex_attrs else None)
         sex_info = self._sex_filter(rows, want_sex, {d["tracklet_id"]: d for d in docs})
+        if want_sex and sex_info.get("vlm") == "pending":
+            rows = self._sex_vlm(rows, want_sex, sex_info, k)
         rows = rows[:k]
         out = {"parsed": parsed, "backend": self.backend, "results": rows, "sex_filter": sex_info, "understanding": reading_info,
-               "captions": {"used": bool(things and caption_of), "described": len(caption_of), "of": len(docs)} if things else {"used": False},
+               "captions": {"used": bool(described and caption_of), "described": len(caption_of), "of": len(docs)} if described else {"used": False},
                "attribute_filters": {"applied": wanted, "model": self.attributes.name if self.attributes is not None else None,
                                      "thresholds": {n: self.attributes.threshold(n) for n in wanted} if self.attributes is not None else {},
                                      "note": None if self.attributes is not None or not wanted else
                                      "no search/attributes bundle is promoted, so no tracklet can pass an attribute filter"}}
         out["rerank"] = self._rerank(query, rows, out)
-        if want_sex and sex_info.get("vlm") == "pending":
-            out["results"] = self._sex_vlm(out["results"], want_sex, sex_info)
         return out
 
     def _read(self, query: str) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
@@ -427,39 +451,53 @@ class SearchModule(Module):
         self.ctx.log.append("search_sex_filter", "search", {k: v for k, v in info.items() if k != "note"})
         return info
 
-    def _sex_vlm(self, rows: list[dict[str, Any]], want: str, info: dict[str, Any]) -> list[dict[str, Any]]:
-        """Ask the local vision model about the best few rows; one it calls the other sex is dropped."""
+    def _sex_vlm(self, rows: list[dict[str, Any]], want: str, info: dict[str, Any], k: Optional[int] = None) -> list[dict[str, Any]]:
+        """Ask the local vision model about the best rows until ``k`` of them survive; a row it
+        calls the other sex is dropped, and at most ``search.sex_vlm_top`` rows are asked."""
         cfg = self.ctx.settings
         try:
             check = SexCheck(cfg.agent.vlm_base_url, cfg.agent.vlm_model, cfg.data_class, tuple(cfg.agent.lab_hosts))
         except Exception as e:  # refused by the egress check: reported, never hidden
             info["vlm"] = f"refused: {e}"
             return rows
-        kept, dropped, asked = [], 0, 0
+        k = len(rows) if k is None else k
+        order = [i for i, r in enumerate(rows[: cfg.search.sex_vlm_top]) if r.get("thumb_ref")]
+        answers: dict[int, Optional[str]] = {}
+        status = "done"
+
+        def ask(i: int) -> Optional[str]:
+            img = cv2.imread(str(self.ctx.store.evidence_path(rows[i]["thumb_ref"])))
+            return None if img is None else check.ask(img)
+
+        # Rows are asked a few at a time, best first, until a full page of rows survives or the
+        # cap is reached, so the page shown is checked rather than only its first few rows.
+        with ThreadPoolExecutor(max_workers=SEX_VLM_WORKERS) as pool:
+            pos = 0
+            while pos < len(order) and status == "done":
+                if sum(1 for a in answers.values() if not (a in ("female", "male") and a != want)) >= k:
+                    break
+                batch = order[pos: pos + SEX_VLM_WORKERS]
+                pos += len(batch)
+                for i, fut in [(i, pool.submit(ask, i)) for i in batch]:
+                    try:
+                        answers[i] = fut.result()
+                    except Exception as e:
+                        status = f"failed: {type(e).__name__}"
+                        self.ctx.log.append("search_sex_vlm_failed", "search", {"error": str(e)})
+                        break
+        kept, dropped = [], 0
         for i, r in enumerate(rows):
-            ref = r.get("thumb_ref")
-            if i >= cfg.search.sex_vlm_top or not ref:
-                kept.append(r)
-                continue
-            img = cv2.imread(str(self.ctx.store.evidence_path(ref)))
-            if img is None:
-                kept.append(r)
-                continue
-            try:
-                answer = check.ask(img)
-            except Exception as e:
-                info["vlm"] = f"failed: {type(e).__name__}"
-                self.ctx.log.append("search_sex_vlm_failed", "search", {"error": str(e)})
-                return kept + rows[i:]
-            asked += 1
-            r.setdefault("sex", {})["vlm"] = answer
-            if answer in ("female", "male") and answer != want:
-                dropped += 1
-                continue
+            answer = answers.get(i)
+            if i in answers and answer is not None:
+                r.setdefault("sex", {})["vlm"] = answer
+                if answer in ("female", "male") and answer != want:
+                    dropped += 1
+                    continue
             kept.append(r)
-        info.update({"vlm": "done", "vlm_model": cfg.agent.vlm_model, "vlm_checked": asked, "vlm_dropped": dropped})
+        asked = sum(1 for a in answers.values() if a is not None)
+        info.update({"vlm": status, "vlm_model": cfg.agent.vlm_model, "vlm_checked": asked, "vlm_dropped": dropped})
         self.ctx.log.append("search_sex_vlm", "search", {"model": cfg.agent.vlm_model, "checked": asked, "dropped": dropped})
-        return kept
+        return kept[:k]
 
     def _by_name(self, query: str, camera_id: Optional[str], ts_from: Optional[float], ts_to: Optional[float], k: int) -> Optional[dict[str, Any]]:
         from parallax.analytics import teachers

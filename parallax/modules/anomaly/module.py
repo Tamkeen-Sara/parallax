@@ -46,7 +46,7 @@ import numpy as np
 from parallax.core.ids import stable_id
 from parallax.core.onnx import onnx_providers
 from parallax.core.schemas import Event, EventStatus, Severity
-from parallax.modules.anomaly.classroom import PHONE_PROMPT, CrowdWatch, VlmCheck, crop, parse_phone, phone_pose
+from parallax.modules.anomaly.classroom import PHONE_PROMPT, CrowdWatch, VlmCheck, crop, parse_phone, person_only, phone_pose
 from parallax.modules.base import FrameContext, Module, ToolSpec
 
 LSH, RSH, LHIP, RHIP, LANK, RANK = 5, 6, 11, 12, 15, 16
@@ -257,13 +257,18 @@ class AnomalyModule(Module):
         self.events: dict[str, Event] = {}
         self.tier2_due: list[tuple[float, str]] = []
         self.tracklet_resolver: Callable[[str, int], Optional[str]] = lambda cam, tid: None
-        self.counters = {"tier1": 0, "tier2": 0, "confirmed": 0, "closed_normal": 0, "escalated": 0}
+        self.counters = {"tier1": 0, "tier2": 0, "confirmed": 0, "closed_normal": 0, "escalated": 0, "phone_scans": 0}
         self.crowd = CrowdWatch(self.cfg, self.fps)
         self.phone_flagged: dict[tuple[str, int], float] = {}
         # Where on each camera a phone was last flagged (box centre and width) and when. The tracker
         # cuts a seated student into a new track every time they are hidden for a moment, so a
         # cooldown per track alone flags the same student at the same desk again and again.
         self.phone_places: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+        # The vision model's Tier 1 looks: the look in flight per track, when each track is next
+        # looked at, and the later frame each raised event waits for its second look.
+        self.phone_scans: dict[tuple[str, int], tuple[Any, float]] = {}
+        self.phone_next: dict[tuple[str, int], float] = {}
+        self.phone_recheck: dict[tuple[str, int], tuple[str, float]] = {}
         # Tier 2 inputs kept from the Tier 1 moment: the person's crop and the vision model's pending answer.
         self.crops: dict[str, np.ndarray] = {}
         self.pending: dict[str, Any] = {}
@@ -326,9 +331,22 @@ class AnomalyModule(Module):
     def _phone_check(self, key, fc: FrameContext, o) -> Optional[Event]:
         if not self.cfg.phone_use:
             return None
+        # The second look of a raised event is taken on a later frame of the same person, during the
+        # cooldown that keeps them from being raised again.
+        recheck = self.phone_recheck.get(key)
+        if recheck is not None and fc.ts >= recheck[1] and fc.image is not None and self.vlm is not None:
+            c = person_only(fc.image, o.bbox.as_list())
+            if c is not None and recheck[0] not in self.pending:
+                self.pending[recheck[0]] = self.vlm.submit(c, PHONE_PROMPT)
+            self.phone_recheck.pop(key, None)
         last = self.phone_flagged.get(key)
         if last is not None and fc.ts - last < self.cfg.phone_cooldown_seconds:
             return None
+        if self.cfg.phone_tier1 == "vlm" and self.vlm is not None and fc.image is not None:
+            return self._phone_scan(key, fc, o)
+        # The pose rule: kept as an option for a site without the vision model. On campus footage
+        # it mistook writing and a chin resting on a hand for a phone and missed students holding
+        # one, so it is not the default.
         h = [x for x in self.hist[key] if fc.ts - x[0] <= self.cfg.phone_sustain_seconds]
         if not h or fc.ts - h[0][0] < 0.8 * self.cfg.phone_sustain_seconds or len(h) < 3:
             return None
@@ -336,6 +354,50 @@ class AnomalyModule(Module):
         share = sum(c is not None for c in cues) / len(cues)
         if share < self.cfg.phone_min_share or cues[-1] is None:
             return None
+        cue = max(set(c for c in cues if c), key=lambda c: cues.count(c))
+        return self._phone_event(key, fc, o, h[0][0], round(share, 3),
+                                 {"pose_cue": cue, "pose_share": round(share, 2), "tier1": "phone pose held during a class"}, later_look=False)
+
+    def _phone_scan(self, key, fc: FrameContext, o) -> Optional[Event]:
+        """Tier 1 by the vision model: every ``phone_scan_seconds`` each person in a class is shown to
+        Qwen3-VL on a crop of that person alone, with everything around them greyed out so a
+        neighbour's phone cannot be read as theirs. A yes raises the event; Tier 2 asks again on a
+        later frame of the same person."""
+        scan = self.phone_scans.get(key)
+        if scan is not None:
+            fut, t_scan = scan
+            if not fut.done():
+                if fc.ts - t_scan > self.cfg.tier2_vlm_wait_seconds:
+                    fut.cancel()
+                    self.phone_scans.pop(key, None)
+                return None
+            self.phone_scans.pop(key, None)
+            try:
+                answer = parse_phone(fut.result())
+            except Exception:  # the model failed on this look; the next scan tries again
+                answer = "unsure"
+            self.counters["phone_scans"] += 1
+            if answer != "yes":
+                return None
+            return self._phone_event(key, fc, o, t_scan, 0.7, {"tier1": "the vision model saw a phone in use", "tier1_look_ts": t_scan},
+                                     later_look=True)
+        if key not in self.phone_next:
+            # The first look at each person is spread over the scan interval, so a room full of
+            # newly seen students does not reach the model all at once.
+            self.phone_next[key] = fc.ts + (hash(key) % max(1, int(self.cfg.phone_scan_seconds)))
+            return None
+        if fc.ts < self.phone_next[key] or len(self.phone_scans) >= self.cfg.phone_max_inflight:
+            return None
+        if self._in_class(fc.camera_id, fc.ts) is None:
+            self.phone_next[key] = fc.ts + self.cfg.phone_scan_seconds
+            return None
+        c = person_only(fc.image, o.bbox.as_list())
+        self.phone_next[key] = fc.ts + self.cfg.phone_scan_seconds
+        if c is not None:
+            self.phone_scans[key] = (self.vlm.submit(c, PHONE_PROMPT), fc.ts)
+        return None
+
+    def _phone_event(self, key, fc: FrameContext, o, ts_start: float, score: float, found: dict, later_look: bool) -> Optional[Event]:
         slot = self._in_class(fc.camera_id, fc.ts)
         if slot is None:
             return None
@@ -360,32 +422,32 @@ class AnomalyModule(Module):
                 severity = class_mode.phone_severity(m["mode"])
                 if severity is None:
                     return None
-        box = o.bbox.as_list()
-        cue = max(set(c for c in cues if c), key=lambda c: cues.count(c))
         tracklet = self.tracklet_resolver(key[0], key[1])
         ev = Event(
-            event_id=stable_id("ev", key[0], "phone_use", float(fc.ts), _cell(box)),
+            event_id=stable_id("ev", key[0], "phone_use", float(fc.ts), _cell(b)),
             kind="phone_use",
             camera_id=key[0],
-            ts_start=h[0][0],
+            ts_start=ts_start,
             ts_end=fc.ts,
             frame_idx=fc.frame_idx,
             tracklet_ids=[tracklet] if tracklet else [],
-            score=round(share, 3),
+            score=score,
             severity=severity,
             tier=1,
             source_module="anomaly",
-            payload={"local_track_id": key[1], "bbox": box, "pose_cue": cue, "pose_share": round(share, 2),
-                     "class": None if slot == "any" else slot.label, "class_mode": mode, "tier1": "phone pose held during a class"},
+            payload={"local_track_id": key[1], "bbox": b, **found, "class": None if slot == "any" else slot.label, "class_mode": mode},
         )
-        if not self._register(ev, due=fc.ts + 2.0):
+        due = fc.ts + (self.cfg.phone_recheck_seconds + 1.0 if later_look else 2.0)
+        if not self._register(ev, due=due):
             return None
         if fc.image is not None:
-            c = crop(fc.image, box)
+            c = person_only(fc.image, b) if later_look else crop(fc.image, b)
             if c is not None:
                 self.crops[ev.event_id] = c
-                if self.vlm is not None:
+                if self.vlm is not None and not later_look:
                     self.pending[ev.event_id] = self.vlm.submit(c, PHONE_PROMPT)
+        if later_look:
+            self.phone_recheck[key] = (ev.event_id, fc.ts + self.cfg.phone_recheck_seconds)
         return ev
 
     def _crowd_check(self, fc: FrameContext) -> Optional[Event]:
@@ -651,6 +713,11 @@ class AnomalyModule(Module):
             ev.payload["tier2"] = {"specialist": self.vlm.name if self.vlm else "vlm", "answer": answer}
             ev.score = {"yes": 0.9, "no": 0.1}.get(answer, 0.5)
             return self._decide(ev, confirmed=answer == "yes", closed=answer == "no", escalate=answer == "unsure")
+        if "pose_share" not in ev.payload:
+            # Raised by the vision model but its second look never came (the person left the view
+            # or the model was busy): neither confirmed nor cleared, so an operator decides.
+            ev.payload["tier2"] = {"specialist": self.vlm.name if self.vlm else "vlm", "error": error or "no second look was taken"}
+            return self._decide(ev, confirmed=False, closed=False, escalate=True)
         # Without the model, only a pose held for almost the whole window confirms; a weak share clears.
         share = float(ev.payload.get("pose_share") or 0.0)
         ev.payload["tier2"] = {"specialist": "rule:pose-share (no vision model)", "pose_share": share, "error": error or "no vision model configured"}

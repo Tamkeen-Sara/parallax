@@ -166,7 +166,7 @@ def test_phone_use_is_flagged_only_during_a_class():
 def test_phone_use_second_look_follows_the_vision_model_stand_in():
     for answer, status in (('{"phone": "yes"}', EventStatus.confirmed), ('{"phone": "no"}', EventStatus.closed_normal),
                            ("I cannot tell", EventStatus.escalated)):
-        m = module()
+        m = module(phone_tier1="pose")
         m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
         m.vlm = SimpleNamespace(name="vlm:stand-in", submit=lambda img, prompt, a=answer: _done(a))
         ev = _phone_run(m)[0]
@@ -177,7 +177,7 @@ def test_phone_use_second_look_follows_the_vision_model_stand_in():
 
 
 def test_phone_use_waits_for_a_slow_model_and_then_decides_from_the_pose():
-    m = module()
+    m = module(phone_tier1="pose")
     m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
     pending = Future()
     m.vlm = SimpleNamespace(name="vlm:stand-in", submit=lambda img, prompt: pending)
@@ -269,3 +269,54 @@ def test_a_hand_at_the_face_is_not_a_phone_cue_unless_turned_on():
     m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
     flags = _phone_run(m, "face")
     assert len(flags) == 1 and flags[0].payload["pose_cue"] == "hand_at_face"
+
+
+
+def _scan_run(m: AnomalyModule, answers, seconds: float = 120.0, kind: str = "upright"):
+    """One seated person for ``seconds``; the vision model stand-in answers in turn from ``answers``."""
+    asked = []
+
+    def submit(img, prompt):
+        asked.append(img.shape)
+        return _done(answers[min(len(asked) - 1, len(answers) - 1)])
+
+    m.vlm = SimpleNamespace(name="vlm:stand-in", submit=submit)
+    k, b = pose(kind)
+    out = []
+    for i in range(int(seconds * 2)):
+        out += frame(m, i, i / 2, [person(i, i / 2, b, k)])
+    return [e for e in out if e.kind == "phone_use"], asked
+
+
+def test_the_vision_model_raises_phone_use_without_any_phone_pose_and_a_later_look_confirms_it():
+    # The person sits upright with no phone pose at all: the pose rule would never fire, the model does.
+    m = module()
+    m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
+    flags, asked = _scan_run(m, ['{"hands": "a phone", "phone": "yes"}'])
+    assert len(flags) == 1 and flags[0].payload["tier1"].startswith("the vision model")
+    assert len(asked) >= 2  # the first look and the later second look
+    done = m.due_second_looks(1000.0)
+    assert done == [flags[0]] and flags[0].status == EventStatus.confirmed
+
+
+def test_a_no_from_the_vision_model_raises_nothing_and_looks_are_spaced_out():
+    m = module(phone_scan_seconds=60.0)
+    m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
+    flags, asked = _scan_run(m, ['{"hands": "a pen", "phone": "no"}'], seconds=240.0)
+    assert flags == [] and 2 <= len(asked) <= 5
+
+
+def test_the_vision_model_is_not_asked_outside_a_class():
+    m = module()
+    m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: None)
+    flags, asked = _scan_run(m, ['{"phone": "yes"}'])
+    assert flags == [] and asked == []
+
+
+def test_the_crop_shows_only_the_person():
+    from parallax.modules.anomaly.classroom import person_only
+
+    img = np.full((100, 100, 3), 255, np.uint8)
+    c = person_only(img, [40, 40, 60, 60], pad=0.5)
+    assert c.shape[:2] == (40, 40)
+    assert (c[0, 0] == 127).all() and (c[20, 20] == 255).all()
