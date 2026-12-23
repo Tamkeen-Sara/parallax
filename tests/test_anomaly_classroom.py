@@ -236,3 +236,36 @@ def test_the_class_mode_sets_how_serious_a_phone_is():
             assert flags[0].payload["class_mode"]["mode"] == (mode or "lecture")
     # Unset is a lecture at the configured severity; a closed-book quiz is high; open book raises nothing.
     assert severities == {None: Severity.low, "lecture": Severity.low, "closed_book": Severity.high, "open_book": None}
+
+
+def test_a_student_whose_track_is_cut_is_not_flagged_again_at_the_same_desk():
+    m = module()
+    m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
+    k, b = pose("phone")
+    out = []
+    # The same student at the same desk, as three tracks one after another (the tracker lost them twice).
+    for tid, t0 in ((1, 0.0), (2, 20.0), (3, 40.0)):
+        for i in range(16):
+            ts = t0 + i / 2
+            out += frame(m, int(ts * 2), ts, [person(int(ts * 2), ts, b, k, tid=tid)])
+    assert len([e for e in out if e.kind == "phone_use"]) == 1
+    # Someone at another desk is still flagged.
+    far = [b[0] + 300, b[1], b[2] + 300, b[3]]
+    k2 = k.copy()
+    k2[:, 0] += 300
+    out = []
+    for i in range(16):
+        ts = 60 + i / 2
+        out += frame(m, int(ts * 2), ts, [person(int(ts * 2), ts, far, k2, tid=9)])
+    assert len([e for e in out if e.kind == "phone_use"]) == 1
+
+
+def test_a_hand_at_the_face_is_not_a_phone_cue_unless_turned_on():
+    # On campus, a chin or cheek resting on a hand raised most phone events and none was a phone.
+    m = module()
+    m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
+    assert _phone_run(m, "face") == []
+    m = module(phone_hand_at_face=True)
+    m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
+    flags = _phone_run(m, "face")
+    assert len(flags) == 1 and flags[0].payload["pose_cue"] == "hand_at_face"

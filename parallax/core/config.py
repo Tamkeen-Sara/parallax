@@ -156,6 +156,32 @@ class ReIDConfig(BaseModel):
             "observation seen again (the recording was played again): it takes the stored id and teaches the gallery nothing"
         ),
     )
+    seat_prior_bonus: float = Field(
+        default=0.0,
+        ge=0.0,
+        description=(
+            "Score added to a candidate identity that was last seen on the same camera in the same place in the picture (a seated "
+            "person whose track broke), within seat_prior_gap_seconds. 0 turns the seat prior off. A site calibration file may set "
+            "it too (seat_prior_bonus and the other seat_prior keys), which wins over this value"
+        ),
+    )
+    seat_prior_iou: float = Field(default=0.5, ge=0.0, le=1.0, description="Overlap of the two boxes at which two sightings count as the same seat")
+    seat_prior_gap_seconds: float = Field(default=600.0, ge=0.0, description="Longest gap after which the seat prior still applies")
+    seat_prior_min_score: float = Field(
+        default=0.7, description="Raw score a candidate needs before the seat prior may add to it, so a seat never matches a stranger alone"
+    )
+    seat_prior_cameras: list[str] = Field(
+        default_factory=list, description="Cameras where people sit (classrooms); the seat prior applies only there. Empty means every camera"
+    )
+    same_camera_overlap_tolerance_seconds: float = Field(
+        default=0.5,
+        ge=0.0,
+        description=(
+            "Overlap in time on the same camera that does not count as being seen twice at once. Two ids of one person whose "
+            "tracks flicker overlap by a second or two, which ruled out their merge for the rest of the hour. 0.5 is the old "
+            "behaviour; a site calibration file may set it too (same_camera_overlap_tolerance_seconds)"
+        ),
+    )
     consolidate_margin: float = Field(default=0.05,description="Lead over the runner-up an ambiguous tracklet needs to join an identity")
     consolidate_merge: Optional[float] = Field(
         default=None, description="Linkage at which two identities are merged; defaults to the calibrated accept threshold"
@@ -216,6 +242,7 @@ class CascadeConfig(BaseModel):
     phone_use: bool = Field(default=True, description="Flag phone use during a timetabled class")
     phone_class_only: bool = Field(default=True, description="Flag phone use only while the timetable has a class in the camera's room")
     phone_sustain_seconds: float = Field(default=5.0, description="Seconds of the person's history the phone pose must cover")
+    phone_hand_at_face: bool = Field(default=False, description="Also treat a wrist at the face as a phone cue. Off: in 40 sampled campus phone events this cue raised 30 and none was a phone, because students rest a chin or cheek on a hand")
     phone_min_share: float = Field(default=0.7, description="Share of those samples that must show the phone pose")
     phone_cooldown_seconds: float = Field(default=300.0, description="Seconds before the same person is flagged for phone use again")
     phone_severity: Severity = Severity.low

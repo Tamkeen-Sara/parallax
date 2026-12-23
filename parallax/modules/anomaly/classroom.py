@@ -40,10 +40,14 @@ import numpy as np
 NOSE, LSH, RSH, LWR, RWR, LHIP, RHIP = 0, 5, 6, 9, 10, 11, 12
 CONF = 0.3
 
+# The second look's question. The first wording ("Is the person holding or using a mobile phone?")
+# made Qwen3-VL-2B answer yes to 19 of 40 sampled campus phone events, nearly all of them a chin
+# or mouth resting on a hand, so the question now names the poses that are not a phone.
 PHONE_PROMPT = (
-    "The image is one person cut from a classroom CCTV frame. Is the person holding or using a mobile phone? "
-    'Reply with one line of JSON only, no other text: {"phone": "yes" or "no" or "unsure"}. '
-    "Say yes only when a phone is clearly visible in the person's hand."
+    "The image is one person cut from a classroom CCTV frame. Is this person using a mobile phone, holding it in their hand "
+    "or looking at it in their lap or hands? Resting the chin, cheek or head on a hand, covering the mouth or touching the "
+    "face is not using a phone, and neither is holding a pen or writing. "
+    'Reply with one line of JSON only: {"hands": what is in their hands, "phone": "yes" or "no" or "unsure"}.'
 )
 # Share of the box width and height added around a person, so the model sees the hands and desk.
 PAD = 0.25
@@ -55,7 +59,7 @@ def _pt(k: np.ndarray, j: int) -> Optional[np.ndarray]:
     return k[j, :2]
 
 
-def phone_pose(k: Optional[np.ndarray], box: list[float]) -> Optional[str]:
+def phone_pose(k: Optional[np.ndarray], box: list[float], hand_at_face: bool = True) -> Optional[str]:
     """The phone cue a pose shows, or None.
 
     ``hands_in_front``: the head is bowed (the nose at or below a quarter of a shoulder width above
@@ -73,7 +77,7 @@ def phone_pose(k: Optional[np.ndarray], box: list[float]) -> Optional[str]:
     sh_y = (ls[1] + rs[1]) / 2
     sw = max(abs(float(ls[0] - rs[0])), 0.2 * max(1.0, box[3] - box[1]))
     lw, rw = _pt(k, LWR), _pt(k, RWR)
-    for w in (lw, rw):
+    for w in (lw, rw) if hand_at_face else ():
         if w is not None and float(np.linalg.norm(w - nose)) < 0.6 * sw:
             return "hand_at_face"
     if lw is None or rw is None:

@@ -260,6 +260,10 @@ class AnomalyModule(Module):
         self.counters = {"tier1": 0, "tier2": 0, "confirmed": 0, "closed_normal": 0, "escalated": 0}
         self.crowd = CrowdWatch(self.cfg, self.fps)
         self.phone_flagged: dict[tuple[str, int], float] = {}
+        # Where on each camera a phone was last flagged (box centre and width) and when. The tracker
+        # cuts a seated student into a new track every time they are hidden for a moment, so a
+        # cooldown per track alone flags the same student at the same desk again and again.
+        self.phone_places: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
         # Tier 2 inputs kept from the Tier 1 moment: the person's crop and the vision model's pending answer.
         self.crops: dict[str, np.ndarray] = {}
         self.pending: dict[str, Any] = {}
@@ -328,7 +332,7 @@ class AnomalyModule(Module):
         h = [x for x in self.hist[key] if fc.ts - x[0] <= self.cfg.phone_sustain_seconds]
         if not h or fc.ts - h[0][0] < 0.8 * self.cfg.phone_sustain_seconds or len(h) < 3:
             return None
-        cues = [phone_pose(k, b) for _, b, k in h]
+        cues = [phone_pose(k, b, self.cfg.phone_hand_at_face) for _, b, k in h]
         share = sum(c is not None for c in cues) / len(cues)
         if share < self.cfg.phone_min_share or cues[-1] is None:
             return None
@@ -336,6 +340,13 @@ class AnomalyModule(Module):
         if slot is None:
             return None
         self.phone_flagged[key] = fc.ts
+        b = o.bbox.as_list()
+        cx, cy, w = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, max(1.0, b[2] - b[0])
+        places = [p for p in self.phone_places[fc.camera_id] if fc.ts - p[0] < self.cfg.phone_cooldown_seconds]
+        self.phone_places[fc.camera_id] = places
+        if any(abs(cx - px) < 0.6 * max(w, pw) and abs(cy - py) < 0.6 * max(w, pw) for _, px, py, pw in places):
+            return None
+        places.append((fc.ts, cx, cy, w))
         # How serious a phone is depends on what the class is doing, which a teacher or operator
         # sets on the class page (parallax.analytics.class_mode): a quiet note in a lecture, a high
         # alert in a closed-book quiz or exam, and nothing at all in an open-book activity.
