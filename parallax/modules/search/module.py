@@ -28,8 +28,10 @@ from parallax.core.sitetime import local
 from parallax.modules.base import Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import HistogramEmbedder
 from parallax.modules.search.attributes import OnnxAttributes, attribute_filter, parse_attributes
+from parallax.modules.search.grouping import group_results
+from parallax.modules.search.sex import SexCheck, person_female, query_sex, sex_gate
 
-# A word for a person's sex matches here (team decision, 21 December 2026), but its threshold is
+# A word for a person's sex matches here (team decision DEC-11, v0.6), but its threshold is
 # the untuned PA-100K default (CLAUDE.md, decision DEC-11, v0.6), not one checked on a
 # labelled split the way an attire threshold is, so it never gates a tracklet out or in on its
 # own; it only nudges the score, the same way a named colour does.
@@ -287,22 +289,95 @@ class SearchModule(Module):
                 r["score"] = (r["score"] + p) / 2
                 r["matched"] = list(dict.fromkeys(r["matched"] + words))
         results.sort(key=lambda r: -r["score"])
-        # One row per person: keep each person's best sighting, list the others.
-        grouped: dict[str, dict[str, Any]] = {}
-        for r in results:
-            key = r["global_id"] or r["tracklet_id"]
-            if key not in grouped:
-                grouped[key] = {**r, "other_sightings": []}
-            else:
-                grouped[key]["other_sightings"].append({"tracklet_id": r["tracklet_id"], "camera_id": r["camera_id"], "ts": r["ts"]})
-        rows = list(grouped.values())[:k]
-        out = {"parsed": parsed, "backend": self.backend, "results": rows,
+        # One row per person: tracklets with the same person id, and unidentified tracklets that
+        # look the same on the same camera close in time, become one row with the others under it.
+        sc = self.ctx.settings.search
+        sim = sc.group_min_similarity
+        if sim is None:
+            sim = float(self.reid.gallery.tau_accept) if self.reid is not None and getattr(self.reid, "gallery", None) is not None else 0.85
+        rows = group_results(results[: max(200, 10 * k)], self._appearance_vector, sc.group_window_s, sim)
+        want_sex = query_sex(query) or ("female" if "Female" in sex_attrs else "male" if "Male" in sex_attrs else None)
+        sex_info = self._sex_filter(rows, want_sex, {d["tracklet_id"]: d for d in docs})
+        rows = rows[:k]
+        out = {"parsed": parsed, "backend": self.backend, "results": rows, "sex_filter": sex_info,
                "attribute_filters": {"applied": wanted, "model": self.attributes.name if self.attributes is not None else None,
                                      "thresholds": {n: self.attributes.threshold(n) for n in wanted} if self.attributes is not None else {},
                                      "note": None if self.attributes is not None or not wanted else
                                      "no search/attributes bundle is promoted, so no tracklet can pass an attribute filter"}}
         out["rerank"] = self._rerank(query, rows, out)
+        if want_sex and sex_info.get("vlm") == "pending":
+            out["results"] = self._sex_vlm(out["results"], want_sex, sex_info)
         return out
+
+    def _appearance_vector(self, tracklet_id: str) -> Optional[np.ndarray]:
+        """The tracklet's Module 2 appearance vector, or its search vector when Module 2 stored none."""
+        v = self.ctx.store.get_vector("reid_tracklet", tracklet_id)
+        return v if v is not None else self.ctx.store.get_vector("search_tracklet", tracklet_id)
+
+    def _sex_filter(self, rows: list[dict[str, Any]], want: Optional[str], doc_of: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """Drop, in place, the rows whose person is clearly the other sex by the attributes bundle.
+
+        The person's probability is the mean "Female" output over every tracklet of the row. The
+        threshold is the untuned PA-100K default (DEC-11), so a row is dropped only beyond
+        ``search.sex_margin`` on the wrong side; rows near the threshold, or never scored, stay."""
+        if not want:
+            return {"wanted": None}
+        sc = self.ctx.settings.search
+        info: dict[str, Any] = {"wanted": want, "note": "The sex attribute's threshold is the untuned PA-100K default, not checked on a "
+                                "labelled campus split like the attire thresholds, so it is less reliable than the other attributes."}
+        if self.attributes is None:
+            info["attribute"] = "no search/attributes bundle, nothing filtered"
+        else:
+            thr = self.attributes.threshold("Female")
+            kept, dropped, unknown = [], 0, 0
+            for r in rows:
+                p = person_female([doc_of[t] for t in r.get("members", [r["tracklet_id"]]) if t in doc_of])
+                verdict = sex_gate(p, want, thr, sc.sex_margin)
+                r["sex"] = {"p_female": None if p is None else round(p, 3), "attribute": verdict}
+                if verdict == "drop":
+                    dropped += 1
+                    continue
+                unknown += verdict == "unknown"
+                kept.append(r)
+            rows[:] = kept
+            info.update({"attribute": self.attributes.name, "threshold": thr, "margin": sc.sex_margin, "dropped": dropped, "not_scored": unknown})
+        info["vlm"] = "pending" if sc.sex_vlm_check and self.ctx.settings.agent.vlm_base_url else "off"
+        self.ctx.log.append("search_sex_filter", "search", {k: v for k, v in info.items() if k != "note"})
+        return info
+
+    def _sex_vlm(self, rows: list[dict[str, Any]], want: str, info: dict[str, Any]) -> list[dict[str, Any]]:
+        """Ask the local vision model about the best few rows; one it calls the other sex is dropped."""
+        cfg = self.ctx.settings
+        try:
+            check = SexCheck(cfg.agent.vlm_base_url, cfg.agent.vlm_model, cfg.data_class, tuple(cfg.agent.lab_hosts))
+        except Exception as e:  # refused by the egress check: reported, never hidden
+            info["vlm"] = f"refused: {e}"
+            return rows
+        kept, dropped, asked = [], 0, 0
+        for i, r in enumerate(rows):
+            ref = r.get("thumb_ref")
+            if i >= cfg.search.sex_vlm_top or not ref:
+                kept.append(r)
+                continue
+            img = cv2.imread(str(self.ctx.store.evidence_path(ref)))
+            if img is None:
+                kept.append(r)
+                continue
+            try:
+                answer = check.ask(img)
+            except Exception as e:
+                info["vlm"] = f"failed: {type(e).__name__}"
+                self.ctx.log.append("search_sex_vlm_failed", "search", {"error": str(e)})
+                return kept + rows[i:]
+            asked += 1
+            r.setdefault("sex", {})["vlm"] = answer
+            if answer in ("female", "male") and answer != want:
+                dropped += 1
+                continue
+            kept.append(r)
+        info.update({"vlm": "done", "vlm_model": cfg.agent.vlm_model, "vlm_checked": asked, "vlm_dropped": dropped})
+        self.ctx.log.append("search_sex_vlm", "search", {"model": cfg.agent.vlm_model, "checked": asked, "dropped": dropped})
+        return kept
 
     def _by_name(self, query: str, camera_id: Optional[str], ts_from: Optional[float], ts_to: Optional[float], k: int) -> Optional[dict[str, Any]]:
         from parallax.analytics import teachers
@@ -359,6 +434,7 @@ class SearchModule(Module):
             "global_id": d.get("global_id"),
             "camera_id": d["camera_id"],
             "ts": d["start_ts"],
+            "end_ts": d.get("end_ts"),
             "score": round(float(score), 4),
             "thumb_ref": d.get("thumb_ref"),
             "matched": matched,

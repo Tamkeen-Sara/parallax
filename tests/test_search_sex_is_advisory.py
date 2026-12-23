@@ -1,6 +1,7 @@
-"""A word for a person's sex ("woman", "man") nudges a search's ranking but never excludes a
-tracklet, because its threshold is the untuned PA-100K default (CLAUDE.md, decisions of 21
-December 2026), unlike a calibrated attire attribute such as a hat."""
+"""A word for a person's sex ("woman", "man") ranks a search and drops a person only when the
+"Female" probability is clearly on the other side of its threshold, by ``search.sex_margin``.
+The threshold is the untuned PA-100K default (CLAUDE.md, decision DEC-11, v0.6), unlike a
+calibrated attire attribute such as a hat, so a person near it is kept."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -60,14 +61,25 @@ def test_the_untuned_sex_threshold_is_never_promoted_to_a_tuned_one(module):
     assert module.attributes.threshold("Hat") == 0.6
 
 
-def test_a_low_scoring_tracklet_is_ranked_down_not_excluded(module):
+def test_a_clearly_other_sex_person_is_dropped_and_a_borderline_one_kept(module):
     low = module.ctx.store.get("tracklet", "cam01:low")
-    assert low["attributes"]["pedestrian"]["Female"] < 0.5  # would have failed a hard gate at 0.5
+    p = low["attributes"]["pedestrian"]["Female"]
+    assert p < 0.5 - module.ctx.settings.search.sex_margin  # clearly not "Female" by the model
+    out = module.search("a woman")
+    assert [r["tracklet_id"] for r in out["results"]] == ["cam01:high"]
+    assert out["sex_filter"]["wanted"] == "female" and out["sex_filter"]["dropped"] == 1
+    assert "less reliable" in out["sex_filter"]["note"]
+    assert "woman" in out["results"][0]["matched"]
+    # With a margin wider than the model's distance from the threshold, the same person is kept.
+    module.ctx.settings.search.sex_margin = 0.49
     out = module.search("a woman")
     ids = [r["tracklet_id"] for r in out["results"]]
-    assert set(ids) == {"cam01:high", "cam01:low"}, "the low scoring sighting must still be returned"
-    assert ids[0] == "cam01:high", "the higher scoring sighting still ranks first"
-    assert "woman" in out["results"][0]["matched"]
+    assert set(ids) == {"cam01:high", "cam01:low"} and ids[0] == "cam01:high"
+
+
+def test_a_man_query_drops_the_clear_woman(module):
+    out = module.search("a man")
+    assert [r["tracklet_id"] for r in out["results"]] == ["cam01:low"]
 
 
 def test_a_tuned_attribute_still_gates_as_before(module):

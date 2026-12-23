@@ -1425,3 +1425,33 @@ export interface PersonLook {
   pedestrian_model?: string | null;
   phone_share_last_hour?: number | null;
 }
+
+// Search results grouped by person (Module 3): the sightings listed under a row, and the sex
+// filter a query naming a sex applies.
+export interface SearchSighting {
+  tracklet_id: string;
+  camera_id: string;
+  ts: number;
+  grouped_by?: "person id" | "similar look, same camera";
+  similarity?: number;
+}
+
+export interface SearchSexFilter {
+  wanted: "female" | "male" | null;
+  note?: string;
+  attribute?: string;
+  dropped?: number;
+  not_scored?: number;
+  vlm?: string;
+  vlm_checked?: number;
+  vlm_dropped?: number;
+}
+
+export interface GroupedSearchHit extends SearchHit {
+  other_sightings?: SearchSighting[];
+}
+
+export interface GroupedSearchResponse extends SearchResponse {
+  results: GroupedSearchHit[];
+  sex_filter?: SearchSexFilter;
+}

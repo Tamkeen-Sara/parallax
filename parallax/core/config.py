@@ -420,6 +420,11 @@ class SearchConfig(BaseModel):
     vlm_rerank_top: int = Field(default=8, description="How many of the best results the vision model looks at, one call each")
     vlm_rerank_weight: float = Field(default=0.5, description="Share of the final score that comes from the vision model's answer, 0 to 1")
     allow_unmasked: bool = Field(default=True, description="Let an operator turn the mask off for one search. The choice is written to the event log with the search")
+    group_window_s: float = Field(default=120.0, description="An unidentified result joins a person's row when seen on the same camera within this many seconds of one of its tracklets")
+    group_min_similarity: Optional[float] = Field(default=None, description="Appearance cosine an unidentified result needs to join a row; None uses Module 2's accept threshold")
+    sex_margin: float = Field(default=0.3, description="A query naming a sex drops a person only when the Female probability is this far beyond its threshold on the wrong side (0.3 measured on the annotated campus clips)")
+    sex_vlm_check: bool = Field(default=True, description="When a query names a sex, ask the local vision model (agent.vlm_base_url) about the best results and drop the other sex")
+    sex_vlm_top: int = Field(default=10, description="How many of the best results the vision model checks for sex, one call each")
 
 
 class CvatConfig(BaseModel):

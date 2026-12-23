@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api, type SearchResponse } from "../api";
+import { api, type GroupedSearchResponse, type SearchResponse, type SearchSexFilter } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, GidChip, Loading, PageHeader, Thumb } from "../components/ui";
 import { fmtDateTime, fmtPct, toTs } from "../util";
@@ -10,6 +10,20 @@ function matchedTerms(m: unknown): string[] {
   if (Array.isArray(m)) return m.map(String);
   if (m && typeof m === "object") return Object.entries(m as Record<string, unknown>).map(([k, v]) => (v === true ? k : `${k}: ${String(v)}`));
   return [];
+}
+
+function sexNote(f: SearchSexFilter | undefined) {
+  if (!f || !f.wanted) return null;
+  const who = f.wanted === "female" ? "women" : "men";
+  const parts: string[] = [];
+  if (f.dropped) parts.push(`${f.dropped} removed by the attribute model`);
+  if (f.vlm === "done" && f.vlm_dropped) parts.push(`${f.vlm_dropped} removed by the local vision model`);
+  if (f.vlm && f.vlm.startsWith("failed")) parts.push("the vision model check failed");
+  return (
+    <p className="small muted" role="status">
+      Showing {who}{parts.length ? ` (${parts.join(", ")})` : ""}. {f.note}
+    </p>
+  );
 }
 
 function parsedTerms(p: SearchResponse["parsed"]): string[] {
@@ -143,11 +157,12 @@ function DescriptionSearch() {
             </div>
           ) : null}
           {res.name_match?.note ? <p className="small muted" role="status">{res.name_match.note}</p> : null}
+          {sexNote((res as GroupedSearchResponse).sex_filter)}
           {res.results.length === 0 ? (
             res.name_match ? null : <Empty title="No sightings match this description.">Try fewer details, a wider time range, or all cameras.</Empty>
           ) : (
             <div className="results">
-              {res.results.map((r) => (
+              {(res as GroupedSearchResponse).results.map((r) => (
                 <article
                   key={r.tracklet_id}
                   className={`result${r.global_id ? " clickable" : ""}`}
@@ -171,6 +186,23 @@ function DescriptionSearch() {
                         </span>
                       ))}
                     </div>
+                    {r.other_sightings && r.other_sightings.length > 0 ? (
+                      <details className="small" onClick={(e) => e.stopPropagation()}>
+                        <summary>
+                          {r.other_sightings.length} more sighting{r.other_sightings.length === 1 ? "" : "s"} of this person
+                        </summary>
+                        <ul className="plain">
+                          {r.other_sightings.map((s) => (
+                            <li key={s.tracklet_id}>
+                              {cameraName(s.camera_id)}, <span className="num">{fmtDateTime(s.ts)}</span>
+                              {s.grouped_by === "similar look, same camera" ? (
+                                <span className="muted"> (not identified; grouped by a similar look on the same camera)</span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                   </div>
                 </article>
               ))}

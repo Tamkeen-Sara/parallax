@@ -7,7 +7,7 @@ chosen on the validation split. A tracklet keeps the mean probability over its c
 can be applied later with any threshold, and the stored value says how sure the model was.
 
 Attire is a search attribute. Nothing in this file raises an alert. The bundle also carries a sex
-attribute, "Female" (team decision, 21 December 2026, to let a query such as "a woman in a white
+attribute, "Female" (team decision DEC-11, v0.6, to let a query such as "a woman in a white
 shirt" match on the person described): its threshold is the untuned PA-100K default of 0.5, not
 grid-searched on a validation split the way the attire thresholds are, because that split was never
 labelled for sex when the attire thresholds were chosen; see eval.json's per_attribute for which
