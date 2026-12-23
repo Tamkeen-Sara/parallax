@@ -1449,9 +1449,14 @@ export interface SearchSexFilter {
 
 export interface GroupedSearchHit extends SearchHit {
   other_sightings?: SearchSighting[];
+  /** The vision model's description of this sighting, when it has one. */
+  caption?: string;
 }
 
 export interface GroupedSearchResponse extends SearchResponse {
   results: GroupedSearchHit[];
   sex_filter?: SearchSexFilter;
+  /** Who read the query: the local reasoning model, or the word rules and why. */
+  understanding?: { by: string; reason?: string; sex?: string; things?: string[][] };
+  captions?: { used: boolean; described?: number; of?: number };
 }

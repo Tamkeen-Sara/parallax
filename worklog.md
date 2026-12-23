@@ -1731,3 +1731,7 @@ Clearing a site's live results empties the gallery, so the next run hands the sa
 ## 2026-12-24 (PKT): A failing check no longer stops the live pipeline
 
 On the restarted campus run, the first phone event of a class read the timetable slot's label the wrong way and raised an error, and that one error stopped the live thread for every camera. The label is now read correctly, and the test that missed it uses a real timetable slot instead of a stand-in that behaved differently. The live loop also now catches an error in any one frame, counts it and writes it to the event log at most once a minute, and carries on with the next frame, so one faulty check can no longer take the whole pipeline down.
+
+## 2026-12-24 (PKT): Search reads the query with the local model and finds things no attribute list names
+
+Searching "a person holding a cat" returned seated women in dark clothes, because the text-image matcher was tuned on clothing words and has no idea of a cat, so the right sighting never reached the candidate list, and the sex a query asked for came from a fixed list of words. The local vision model now describes every tracklet once (what the person wears, holds, carries and is doing) and search matches the things a query names against those descriptions, while the local reasoning model reads each query for the sex it asks for, so "a lady" or "a guy" narrows the results and "a person" or "students" keeps everyone. Both models run on the lab machine only; when the reasoning model does not answer, the word rules are used and the page says so.

@@ -29,6 +29,8 @@ from parallax.modules.base import Module, ToolSpec, TrackletData
 from parallax.modules.reid.embedders import HistogramEmbedder
 from parallax.modules.search.attributes import OnnxAttributes, attribute_filter, parse_attributes
 from parallax.modules.search.grouping import group_results
+from parallax.modules.search.captions import KIND as CAPTION_KIND
+from parallax.modules.search.captions import match as caption_match
 from parallax.modules.search.sex import SexCheck, person_female, query_sex, sex_gate
 
 # A word for a person's sex matches here (team decision DEC-11, v0.6), but its threshold is
@@ -142,6 +144,23 @@ def parse_query(q: str) -> dict[str, Any]:
     return parsed
 
 
+# Words the reasoning model sometimes lists as "things" that are the person, a place or a pose,
+# not something held or carried; a description match on them would only add noise.
+NOT_THINGS = {"person", "people", "someone", "somebody", "student", "students", "teacher", "teachers", "man", "men", "woman", "women",
+              "girl", "boy", "lady", "guy", "any", "none", "clothing", "clothes", "corridor", "hallway", "classroom", "room",
+              "sitting", "standing", "walking", "running", "seated"}
+
+
+def clean_things(groups: list[list[str]]) -> list[list[str]]:
+    """The things a reading names, without people, places, poses or empty fillers."""
+    out = []
+    for g in groups:
+        words = [w for w in dict.fromkeys(g) if w and w not in NOT_THINGS and not w.startswith("[")]
+        if words and g and g[0] not in NOT_THINGS:
+            out.append(words)
+    return out
+
+
 def colour_score(doc: dict[str, Any], want: list[tuple[str, str]]) -> tuple[float, list[str]]:
     """Mean match, 0 to 1, of a tracklet's own stored dominant colours against ``want`` (slot,
     colour) pairs such as ``("upper", "white")``, and the words that matched. 0 when the
@@ -217,7 +236,20 @@ class SearchModule(Module):
         parsed = parse_query(query)
         terms = self.attributes.search_terms if self.attributes is not None else {}
         wanted = list(dict.fromkeys([a for a in (attributes or []) if a in terms or self.attributes is None] + parse_attributes(query, terms)))
+        reading, reading_info = self._read(query)
+        things: list[list[str]] = []
+        if reading is not None:
+            # The model decides the sex the query asks for, so "person" or "students" asks for
+            # both and "lady" or "guy" asks for one, without a word list. The attribute names
+            # for sex that the word rules found are replaced by the model's answer.
+            wanted = [a for a in wanted if a not in SEX_ATTRIBUTES]
+            if reading["sex"] == "female" and "Female" in terms:
+                wanted.append("Female")
+            elif reading["sex"] == "male" and "Male" in terms:
+                wanted.append("Male")
+            things = clean_things(reading["things"])
         parsed["attributes"] = wanted
+        parsed["things"] = things
         camera_id = camera_id or parsed["camera_id"]
         docs = self.ctx.store.query("tracklet", camera_id=camera_id, ts_from=ts_from, ts_to=ts_to, limit=5000)
         if parsed["day"] is not None and docs:
@@ -262,16 +294,25 @@ class SearchModule(Module):
                     colour_match[d["tracklet_id"]] = (p, words)
             docs = kept
         results = []
+        caption_of = self._captions(docs) if things and self.ctx.settings.search.captions else {}
         if self.text_image is not None:
             q = self.text_image.embed_text(query)
-            allowed = {d["tracklet_id"] for d in docs}
+            by_id = {d["tracklet_id"]: d for d in docs}
+            scored: dict[str, float] = {}
             for hit in self.ctx.store.search("search_tracklet", q, k=200):
-                if hit["key"] in allowed:
-                    d = next(x for x in docs if x["tracklet_id"] == hit["key"])
-                    score = hit["score"]
-                    if want_colours:
-                        score = (score + colour_match[d["tracklet_id"]][0]) / 2
-                    results.append(self._row(d, score, ["text-image similarity"]))
+                if hit["key"] in by_id:
+                    scored[hit["key"]] = float(hit["score"])
+            # A tracklet whose description names what the query asks for is a candidate even when
+            # the text-image matcher, which knows clothing but not cats or umbrellas, ranked it low.
+            for tid, cap in caption_of.items():
+                if tid in by_id and tid not in scored and caption_match(cap, things)[0]:
+                    v = self.ctx.store.get_vector("search_tracklet", tid)
+                    scored[tid] = float(np.dot(v, q) / (np.linalg.norm(v) * np.linalg.norm(q) + 1e-9)) if v is not None else 0.0
+            for tid, score in scored.items():
+                d = by_id[tid]
+                if want_colours:
+                    score = (score + colour_match[tid][0]) / 2
+                results.append(self._row(d, score, ["text-image similarity"]))
         else:
             for d in docs:
                 if not want_colours:
@@ -288,6 +329,18 @@ class SearchModule(Module):
                 p, words = sex_match[r["tracklet_id"]]
                 r["score"] = (r["score"] + p) / 2
                 r["matched"] = list(dict.fromkeys(r["matched"] + words))
+        if things and caption_of:
+            w = float(self.ctx.settings.search.caption_weight)
+            for r in results:
+                share, found = caption_match(caption_of.get(r["tracklet_id"]), things)
+                cap = caption_of.get(r["tracklet_id"])
+                # Not yet described counts as half a match, so a tracklet the captioner has not
+                # reached is neither favoured nor buried.
+                r["score"] = (1 - w) * r["score"] + w * (0.5 if share is None else share)
+                if found:
+                    r["matched"] = list(dict.fromkeys(r["matched"] + [f"described: {', '.join(found)}"]))
+                if cap is not None:
+                    r["caption"] = cap["caption"]
         results.sort(key=lambda r: -r["score"])
         # One row per person: tracklets with the same person id, and unidentified tracklets that
         # look the same on the same camera close in time, become one row with the others under it.
@@ -296,10 +349,14 @@ class SearchModule(Module):
         if sim is None:
             sim = float(self.reid.gallery.tau_accept) if self.reid is not None and getattr(self.reid, "gallery", None) is not None else 0.85
         rows = group_results(results[: max(200, 10 * k)], self._appearance_vector, sc.group_window_s, sim)
-        want_sex = query_sex(query) or ("female" if "Female" in sex_attrs else "male" if "Male" in sex_attrs else None)
+        if reading is not None:
+            want_sex = reading["sex"]
+        else:
+            want_sex = query_sex(query) or ("female" if "Female" in sex_attrs else "male" if "Male" in sex_attrs else None)
         sex_info = self._sex_filter(rows, want_sex, {d["tracklet_id"]: d for d in docs})
         rows = rows[:k]
-        out = {"parsed": parsed, "backend": self.backend, "results": rows, "sex_filter": sex_info,
+        out = {"parsed": parsed, "backend": self.backend, "results": rows, "sex_filter": sex_info, "understanding": reading_info,
+               "captions": {"used": bool(things and caption_of), "described": len(caption_of), "of": len(docs)} if things else {"used": False},
                "attribute_filters": {"applied": wanted, "model": self.attributes.name if self.attributes is not None else None,
                                      "thresholds": {n: self.attributes.threshold(n) for n in wanted} if self.attributes is not None else {},
                                      "note": None if self.attributes is not None or not wanted else
@@ -308,6 +365,31 @@ class SearchModule(Module):
         if want_sex and sex_info.get("vlm") == "pending":
             out["results"] = self._sex_vlm(out["results"], want_sex, sex_info)
         return out
+
+    def _read(self, query: str) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+        """The local reasoning model's reading of the query, or None with the reason the word
+        rules were used instead."""
+        cfg = self.ctx.settings
+        if not cfg.search.understand_query:
+            return None, {"by": "word rules", "reason": "search.understand_query is off"}
+        from parallax.modules.search.understand import UnderstandError, read_query
+
+        try:
+            reading = read_query(query, cfg.agent.base_url, cfg.agent.model, cfg.data_class, tuple(cfg.agent.lab_hosts),
+                                 timeout=cfg.search.understand_timeout_s)
+        except (UnderstandError, PermissionError, ValueError) as e:
+            self.ctx.log.append("search_understand_failed", "search", {"error": str(e)})
+            return None, {"by": "word rules", "reason": f"the reasoning model gave no reading ({e})"}
+        return reading, {"by": cfg.agent.model, "sex": reading["sex"] or "any", "things": clean_things(reading["things"])}
+
+    def _captions(self, docs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """The stored descriptions of these tracklets, by tracklet id."""
+        if not docs:
+            return {}
+        lo = min(d["start_ts"] for d in docs) - 1
+        hi = max(d["start_ts"] for d in docs) + 1
+        wanted = {d["tracklet_id"] for d in docs}
+        return {c["tracklet_id"]: c for c in self.ctx.store.query(CAPTION_KIND, ts_from=lo, ts_to=hi, limit=100_000) if c["tracklet_id"] in wanted}
 
     def _appearance_vector(self, tracklet_id: str) -> Optional[np.ndarray]:
         """The tracklet's Module 2 appearance vector, or its search vector when Module 2 stored none."""

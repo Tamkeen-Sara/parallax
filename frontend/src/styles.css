@@ -3431,3 +3431,10 @@ button.linklike {
 .look-fields dd {
   margin: 0;
 }
+
+/* The vision model's description under a search result. */
+.result-caption {
+  margin: 0.2rem 0;
+  color: var(--ink-2);
+  line-height: 1.3;
+}

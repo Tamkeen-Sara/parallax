@@ -6,6 +6,21 @@ import { Empty, ErrorNote, GidChip, Loading, PageHeader, Thumb } from "../compon
 import { fmtDateTime, fmtPct, toTs } from "../util";
 import PhotoSearch from "./PhotoSearch";
 
+// How the query was read, and whether the vision model's descriptions were searched.
+function UnderstandingNote({ res }: { res: GroupedSearchResponse }) {
+  const u = res.understanding!;
+  const things = (u.things ?? []).map((g) => g[0]);
+  const c = res.captions;
+  return (
+    <p className="small muted" role="status">
+      {u.by === "word rules" ? `Read by the word rules: ${u.reason ?? "the reasoning model was not used"}.` : `Read by ${u.by}: sex ${u.sex === "any" ? "any" : u.sex}`}
+      {u.by !== "word rules" && things.length ? `; looking for ${things.join(", ")}` : ""}
+      {u.by !== "word rules" ? "." : ""}
+      {c?.used ? ` Searched the vision model's descriptions of ${c.described} of ${c.of} sightings; the rest have not been described yet.` : ""}
+    </p>
+  );
+}
+
 function matchedTerms(m: unknown): string[] {
   if (Array.isArray(m)) return m.map(String);
   if (m && typeof m === "object") return Object.entries(m as Record<string, unknown>).map(([k, v]) => (v === true ? k : `${k}: ${String(v)}`));
@@ -110,8 +125,10 @@ function DescriptionSearch() {
   return (
     <>
       <p className="muted small">
-        Matches clothing, carried objects, build, and a word for a person's sex such as "woman" or "man" (team decision, 21 December 2026); there is still no age attribute here. The sex
-        attribute uses the untuned default threshold, not one checked on a labelled validation split the way clothing attributes are, so it is less reliable.
+        Matches clothing, colours, things a person holds or carries, and the sex a query asks for (team decision DEC-11, v0.6). The local reasoning model reads the
+        query, so "a woman", "a lady" or "a guy" narrows the results while "a person", "people" or "students" includes everyone; there is still no age attribute.
+        The sex attribute uses the untuned default threshold, not one checked on a labelled validation split the way clothing attributes are, so it is less
+        reliable, and the local vision model checks the best results.
       </p>
       <form className="search-form" onSubmit={run}>
         <label className="field grow">
@@ -156,6 +173,7 @@ function DescriptionSearch() {
               ))}
             </div>
           ) : null}
+          {(res as GroupedSearchResponse).understanding ? <UnderstandingNote res={res as GroupedSearchResponse} /> : null}
           {res.name_match?.note ? <p className="small muted" role="status">{res.name_match.note}</p> : null}
           {sexNote((res as GroupedSearchResponse).sex_filter)}
           {res.results.length === 0 ? (
@@ -179,6 +197,7 @@ function DescriptionSearch() {
                     </div>
                     <span className="small">{cameraName(r.camera_id)}</span>
                     <span className="small muted num">{fmtDateTime(r.ts)}</span>
+                    {r.caption ? <p className="small result-caption">{r.caption}</p> : null}
                     <div className="terms">
                       {matchedTerms(r.matched).map((t) => (
                         <span key={t} className="term">
