@@ -1779,3 +1779,7 @@ Module 2 only knew where a person had been from tracklets that had already close
 ## 2026-12-24 04:55 (PKT): Module 2 settings for the demo and the v0.6 record
 
 The settings that reduce split ids are now on for site campus_gpu: the overlap tolerance, the seat prior, the minimum length before a new id, and the camera topology without its transit bonus. Over the cached hour they brought the ids from 361 to 234. In the first minutes of the clean live run, each classroom held about 30 ids, close to the number of people in view. The versions record now lists what v0.6 delivered, ahead of the merge and the tag.
+
+## 2026-12-24 12:10 (PKT): Dashboards on the Insights, Monitor and Investigate landing pages
+
+The area landing pages only listed their screens with one or two counts, so an operator had to open several pages to see how classes or alerts were going. The Insights page now opens with a class dashboard: filters for class, teacher and room, tiles for the classes in range, the peak head count of the busiest class (not a sum across classes), identified people, phone and crowding alerts and the share of class time on task, and bar charts of on task versus off task share, phone use share and peak head count per class. The Monitor page shows events and alerts by kind, open alerts by severity and phone use and crowding per camera, and the Investigate page shows cases by verdict and recent events by kind and status; every number from the vision model's behaviour labels is marked as a model reading, not ground truth.

@@ -5,6 +5,7 @@ import { areaByKey, type Area } from "../areas";
 import { Reveal } from "../motion";
 import { useSession } from "../session";
 import { PipelineStatus } from "../shell";
+import { InsightsDashboard, InvestigateDashboard, MonitorDashboard } from "./Dashboards";
 
 // The page an area opens on: one line on what the area is for, its screens with one line each, and
 // a small live summary read from the server. A number that could not be read says so instead of
@@ -123,8 +124,17 @@ export function AreaLanding({ area, children, summary = true }: { area: Area["ke
 
 export const MonitorLanding = () => (
   <AreaLanding area="monitor">
+    <MonitorDashboard />
     <PipelineStatus />
   </AreaLanding>
 );
-export const InvestigateLanding = () => <AreaLanding area="investigate" />;
-export const InsightsLanding = () => <AreaLanding area="insights" />;
+export const InvestigateLanding = () => (
+  <AreaLanding area="investigate">
+    <InvestigateDashboard />
+  </AreaLanding>
+);
+export const InsightsLanding = () => (
+  <AreaLanding area="insights">
+    <InsightsDashboard />
+  </AreaLanding>
+);
