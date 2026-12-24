@@ -123,7 +123,10 @@ class Runtime:
         self.latest_frame: dict[str, np.ndarray] = {}
         self.frame_cond = threading.Condition()
         self.cases: "queue.Queue[tuple[str, Optional[str]]]" = queue.Queue()
-        self.metrics: dict[str, Any] = {"fps": {}, "frames": defaultdict(int), "latency_ms": {}, "tier_counts": {}, "api_cost_usd": 0.0, "queue": 0, "sim_time": None, "cases": 0, "alerts": 0, "dropped": 0, "mode": self.mode}
+        self.metrics: dict[str, Any] = {"fps": {}, "frames": defaultdict(int), "latency_ms": {}, "tier_counts": {}, "api_cost_usd": 0.0, "queue": 0, "sim_time": None, "cases": 0, "alerts": 0, "dropped": 0, "frame_errors": 0, "mode": self.mode}
+        # When each kind of frame failure was last written to the event log, so a fault that repeats
+        # on every frame is logged once a minute instead of flooding the log.
+        self._error_logged: dict[tuple[str, str], float] = {}
         self._fps_t: dict[str, float] = {}
         self.running = False
         self.finished = False
@@ -142,6 +145,22 @@ class Runtime:
     def sessions(self) -> list[list[Camera]]:
         s = self.ctx.settings
         return group_sessions(s.cameras, s.perception.sample_fps, s.live.session_gap_s)
+
+    def _frame_failed(self, fr: Any, e: Exception) -> None:
+        """One frame failed inside a module. Every other camera, and the next frame of this one, carry
+        on: a bug in one check must not stop the whole live pipeline, as it once did. The failure is
+        counted and written to the event log with where it happened, at most once a minute per kind."""
+        import traceback
+
+        self.metrics["frame_errors"] += 1
+        where = traceback.extract_tb(e.__traceback__)[-1]
+        sig = (fr.camera_id, f"{type(e).__name__} at {Path(where.filename).name}:{where.lineno}")
+        now = time.time()
+        if now - self._error_logged.get(sig, 0.0) >= 60.0:
+            self._error_logged[sig] = now
+            self.ctx.log.append("live_frame_failed", "live", {"camera_id": fr.camera_id, "ts": fr.ts, "error": f"{type(e).__name__}: {e}",
+                                                             "where": sig[1], "frame_errors": self.metrics["frame_errors"]})
+            traceback.print_exception(e)
 
     def run(self) -> None:
         self.running = True
@@ -164,11 +183,14 @@ class Runtime:
             self.ctx.log.append("live_stop", "live", {"frames": dict(self.metrics["frames"]), "passes": passes, "gait_memo": memo_stats})
 
     def _play_once(self, live_cfg, passes: int) -> None:
-        """One pass over the footage. On a looped replay each later pass is shifted in time, so the modules
-        see a recording that carries on instead of the same minutes arriving twice."""
-        shift = 0.0
-        if passes and live_cfg.window_s and len(live_cfg.window_s) == 2:
-            shift = passes * (float(live_cfg.window_s[1]) - float(live_cfg.window_s[0]) + 600.0)
+        """One pass over the footage. Every pass keeps the recording's real time. A later pass of a looped
+        replay shows the same minutes again, so Module 2 treats what it stored on the earlier pass as
+        footage already seen: a repeated person keeps their id and is not counted twice, and a repeated
+        event keeps its alert and case (the anomaly module skips an event it has stored). Shifting each
+        pass forward in time, as this loop once did, put alerts at times no recording covers, moved
+        stored tracklets away from their events and filed people under the wrong timetabled class."""
+        if passes:
+            self.reid.start_replay_pass()
         if True:
             for cams in self.sessions():
                 if self.stop_flag.is_set():
@@ -190,10 +212,6 @@ class Runtime:
                 for fr in merged_feeds(feeds):
                     if self.stop_flag.is_set():
                         break
-                    if shift:
-                        # The recorder time stays the same, so the perception cache still finds the frame.
-                        fr.ts += shift
-                        fr.clock_offset_s += shift
                     if sim0 is None:
                         sim0 = fr.ts
                     if live_cfg.realtime:
@@ -205,7 +223,11 @@ class Runtime:
                             self.metrics["dropped"] += 1
                             self._signals(self.health.on_drop(fr.camera_id, fr.ts))
                             continue
-                    self.process(fr)
+                    try:
+                        self.process(fr)
+                    except Exception as e:  # noqa: BLE001
+                        self._frame_failed(fr, e)
+                        continue
                     self._run_ready_cases(fr.ts)
                     last_ts = fr.ts
                 for f in feeds:
@@ -343,7 +365,10 @@ class Runtime:
         self.ctx.log.append("tier2", "anomaly", {"event_id": ev.event_id, "status": ev.status.value, "score": ev.score, "tier2": ev.payload.get("tier2")})
         if ev.status == EventStatus.confirmed:
             self._alert(ev, "Tier 2 confident")
-            self._queue_case(ev.event_id)
+            # The agent writes the case of a confirmed harm; a confirmed classroom kind (crowding,
+            # phone use) is settled by Tier 2 and goes to the agent only when uncertain.
+            if ev.kind in self.ctx.settings.cascade.protected_harms:
+                self._queue_case(ev.event_id)
         elif ev.status == EventStatus.escalated:
             self._queue_case(ev.event_id)
         self._save_event(ev, "event_update")

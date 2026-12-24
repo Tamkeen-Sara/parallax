@@ -94,6 +94,10 @@ def find_merges(gallery: Gallery, seen: dict[str, Seen], merge: float, k: int = 
         ia, ib = gallery.ids[a], gallery.ids[b]
         if any(not gallery.feasible(ib, cam, s, e) for s, e, cam in ia.intervals):
             continue
+        # Appearance alone cannot tell apart two people dressed alike; with the face channel or
+        # the face veto on, two identities whose faces differ are not merged.
+        if gallery.face_blocks(ia.face, ib.face):
+            continue
         out.append((a, b, round(link, 4)))
         merged.update((a, b))
     return out

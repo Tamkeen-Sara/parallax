@@ -25,12 +25,23 @@ def analytics_router(ctx: Context) -> APIRouter:
     def catalogue() -> dict[str, Any]:
         # The campus range covers tracklets and the campus record kinds, so a site of classes only has a range too.
         lo, hi = campus.data_range(ctx)
-        has_timetable = bool(ctx.settings.timetable.timetable_file)
+        has_timetable = ctx.settings.timetable.configured
         items = [{"name": k, "set": "public", **v, "ground_truth": public.ground_truth(ctx, k)} for k, v in public.CATALOGUE.items()]
         items += [{"name": k, "set": "campus", "needs_timetable": k in campus.CLASS_BASED, **v}
                   for k, v in campus.CATALOGUE.items() if k not in public.CATALOGUE]
         return {"site_id": ctx.settings.site, "data_from": lo, "data_to": hi, "has_truth": bool(ctx.settings.analytics.truth_dir),
                 "has_timetable": has_timetable, "synthetic": ctx.settings.analytics.synthetic, "analytics": items}
+
+    @r.get("/api/analytics/class")
+    def class_detail(room: str, start: float) -> dict[str, Any]:
+        """One class in detail: who was in the room, when, doing what, and a suggestion for the register."""
+        try:
+            d = campus.class_detail(ctx, room, start)
+        except (TimetableError, OSError) as e:
+            raise HTTPException(409, f"the site timetable could not be read: {e}") from e
+        if not d["found"]:
+            raise HTTPException(404, d["note"])
+        return {"site_id": ctx.settings.site, **d}
 
     @r.get("/api/analytics/{name}")
     def analytic(name: str, ts_from: Optional[float] = None, ts_to: Optional[float] = None, camera_id: Optional[str] = None,

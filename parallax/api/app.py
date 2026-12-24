@@ -336,6 +336,9 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         return ctx.store.get("case", c.case_id) or c.model_dump(mode="json")
 
     # People.
+    from parallax.analytics import look
+    from parallax.analytics import teachers as teacher_links
+
     @app.get("/api/identities")
     def identities(limit: int = 500) -> list[dict[str, Any]]:
         gap = ctx.settings.analytics.visit_gap_seconds
@@ -345,7 +348,49 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
             d.pop("gait_vector", None)
             d["visits"] = count_visits([tuple(iv) for iv in d.get("intervals", [])], gap)
         docs.sort(key=lambda d: int(d["global_id"][1:]) if d["global_id"][1:].isdigit() else 0)
+        names = teacher_links.names_by_person(ctx)
+        for d in docs:
+            if d["global_id"] in names:
+                d["name"] = names[d["global_id"]]
         return docs
+
+    # Teacher names linked to person ids (DEC-13). Every review is logged.
+    @app.get("/api/teachers/links")
+    def teacher_link_list(global_id: Optional[str] = None) -> dict[str, Any]:
+        return {"teachers": teacher_links.teacher_names(ctx), "links": teacher_links.links(ctx, global_id, include_rejected=True)}
+
+    @app.post("/api/teachers/links/refresh")
+    def teacher_link_refresh() -> dict[str, Any]:
+        out = teacher_links.infer_links(ctx)
+        audit("teacher_links_refreshed", "operator", out)
+        return out
+
+    @app.post("/api/teachers/links/review")
+    def teacher_link_review(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            return teacher_links.review(ctx, str(body.get("global_id") or ""), str(body.get("name") or ""), str(body.get("status") or ""))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.put("/api/classes/mode")
+    def put_class_mode(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """Set what a class is running (lecture, closed-book quiz or exam, open-book activity), which
+        decides how serious a phone in it is. A person sets it; the footage only suggests it."""
+        from parallax.analytics import class_mode
+
+        try:
+            return class_mode.set_mode(ctx, str(body.get("room", "")), float(body.get("start", 0)), str(body.get("mode", "")),
+                                       caller(request), str(body.get("note", ""))[:300])
+        except (class_mode.ModeError, ValueError) as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/identities/{global_id}/look")
+    def identity_look(global_id: str) -> dict[str, Any]:
+        """Ground truth style attire and the latest behaviour of one person, for the live hover card."""
+        d = look.person_look(ctx, global_id)
+        if d["seen_at"] is not None:
+            d["phone_share_last_hour"] = look.phone_share(ctx, global_id, d["seen_at"] - 3600, d["seen_at"])
+        return d
 
     @app.get("/api/identities/{global_id}")
     def identity(global_id: str) -> dict[str, Any]:
@@ -370,7 +415,10 @@ def create_app(ctx: Context, runtime: Optional[Runtime] = None, start_live: bool
         d["visits"] = count_visits([tuple(iv) for iv in d.get("intervals", [])], ctx.settings.analytics.visit_gap_seconds)
         traj = ctx.store.query("tracklet", global_id=d["global_id"], limit=1000, newest_first=False)
         audit("identity_viewed", "operator", {"global_id": global_id, "resolved_to": d["global_id"] if merged_from else None})
-        return {"identity": d, "trajectory": traj}
+        name_links = teacher_links.links(ctx, d["global_id"])
+        if name_links:
+            d["name"] = teacher_links.names_by_person(ctx).get(d["global_id"])
+        return {"identity": d, "trajectory": traj, "name_links": name_links}
 
     @app.get("/api/tracklets")
     def tracklets(camera_id: Optional[str] = None, global_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:

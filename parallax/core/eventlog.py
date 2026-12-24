@@ -167,6 +167,19 @@ class EventLog:
 
     def records(self, case_id: Optional[str] = None, kind: Optional[str] = None) -> list[dict[str, Any]]:
         out = []
+        if case_id is not None:
+            # A record of this case contains its id, so the other lines are skipped before they are
+            # parsed: on a long log that is most of the time a case page spends waiting.
+            if not self.path.exists():
+                return out
+            with self.path.open("r", encoding="utf-8") as f:
+                for line in f:
+                    if case_id not in line:
+                        continue
+                    rec = json.loads(line)
+                    if rec.get("case_id") == case_id and (kind is None or rec.get("kind") == kind):
+                        out.append(rec)
+            return out
         for rec in self._read_raw():
             if case_id is not None and rec.get("case_id") != case_id:
                 continue

@@ -159,7 +159,7 @@ export default function ClassesPage() {
   const teacher = find(d?.teacher.rows);
   const late = d ? d.punctuality.rows.reduce((n, r) => n + r.late.length, 0) : 0;
   const early = d ? d.punctuality.rows.reduce((n, r) => n + r.early_exit.length, 0) : 0;
-  const present = d ? d.attendance.rows.reduce((n, r) => n + r.present, 0) : 0;
+  const present = d ? d.attendance.rows.reduce((n, r) => n + r.peak_visible, 0) : 0;
   const lo = chosen?.start ?? cat.data?.data_from ?? 0;
   const hi = chosen?.end ?? cat.data?.data_to ?? 0;
   const synthetic = cat.data?.synthetic === true;
@@ -239,7 +239,7 @@ export default function ClassesPage() {
             <>
               <div className="an-tiles">
                 <Tile label="Classes" value={String(classes.length)} sub={`${classes.filter((c) => c.observed).length} with anyone seen`} />
-                <Tile label="Attendance" value={String(present)} sub="people seen across these classes, teachers included" />
+                <Tile label="Attendance" value={String(present)} sub="head count: most people in view at once, summed over these classes, teachers included" />
                 <Tile label="Late arrivals" value={String(late)} sub={`first seen over ${fmtDuration(d.punctuality.late_after_seconds ?? 600)} after the start`} />
                 <Tile label="Early exits" value={String(early)} sub={`last seen over ${fmtDuration(d.punctuality.early_exit_seconds ?? 600)} before the end`} />
               </div>
@@ -254,9 +254,11 @@ export default function ClassesPage() {
                       <thead>
                         <tr>
                           <th scope="col">Class</th>
+                          <th scope="col">Teacher</th>
                           <th scope="col">Room</th>
                           <th scope="col">When</th>
-                          <th scope="col">Present</th>
+                          <th scope="col">Head count</th>
+                          <th scope="col">Identified, 2 min or more</th>
                           <th scope="col">Late</th>
                           <th scope="col">Left early</th>
                           <th scope="col">Laptop</th>
@@ -274,12 +276,17 @@ export default function ClassesPage() {
                                 <button type="button" className="linklike" aria-pressed={on} onClick={() => setPicked(c.class)}>
                                   {classLabel(c)}
                                 </button>
+                                <Link className="row-sub" to={`/insights/classes/${encodeURIComponent(c.room)}/${c.start}`}>
+                                  Open the class
+                                </Link>
                               </td>
+                              <td className="small">{c.teacher || <span className="muted">not listed</span>}</td>
                               <td>{c.room}</td>
                               <td className="num small">
                                 {fmtDay(c.start)}, {fmtShortTime(c.start)} to {fmtShortTime(c.end)}
                               </td>
-                              <td className="num">{c.observed ? c.present : <span className="muted">nobody seen</span>}</td>
+                              <td className="num">{c.observed ? c.peak_visible : <span className="muted">nobody seen</span>}</td>
+                              <td className="num">{c.observed ? c.present : ""}</td>
                               <td className="num">{p && !p.late_ready ? <span className="muted">not yet known</span> : (p?.late.length ?? 0)}</td>
                               <td className="num">{p && !p.early_exit_ready ? <span className="muted">not yet known</span> : (p?.early_exit.length ?? 0)}</td>
                               <td className="num">{o?.laptop_share == null ? "" : fmtPct(o.laptop_share)}</td>
@@ -299,8 +306,18 @@ export default function ClassesPage() {
                   <h2 id="cls-one">
                     {classLabel(current)}, {current.room}, {fmtDay(current.start)} {fmtShortTime(current.start)}
                   </h2>
+                  <p className="small">
+                    <Link to={`/insights/classes/${encodeURIComponent(current.room)}/${current.start}`}>
+                      Open this class: each person's arrival, time in view, phone and writing, and a register suggestion
+                    </Link>
+                  </p>
                   <p className="small muted">
-                    Cameras: {current.cameras.map(cameraName).join(", ")}. {current.present} people seen, at most {current.peak_visible} in view at once.
+                    {current.course_title ? `${current.course_title}. ` : ""}
+                    {current.teacher ? `Teacher: ${current.teacher}. ` : ""}
+                    Cameras: {current.cameras.map(cameraName).join(", ")}. At most {current.peak_visible} people in view at once (head count);{" "}
+                    {current.present} identified people in the room for at least two minutes
+                    {current.brief_ids ? `, plus ${current.brief_ids} ids seen only briefly, likely the same people split by Module 2` : ""}
+                    {current.unidentified_fragments ? `, plus ${current.unidentified_fragments} short tracks it could not name, not counted as people` : ""}.
                   </p>
                   {phones ? (
                     <div className="cls-pair">

@@ -414,7 +414,7 @@ def finish(args: argparse.Namespace) -> int:
         result["applied_to_site"] = True
         result["site_calibration"] = args.calibration_out.resolve().relative_to(ROOT.resolve()).as_posix()
         write_site_calibration(args.calibration_out, result, Path(plan["bundle_thresholds"]["bundle"]))
-        result["notes"].append(f"The thresholds refitted on all reviewed pairs are applied to the site through {result['site_calibration']} (team decision of 15 December 2026).")
+        result["notes"].append(f"The thresholds refitted on all reviewed pairs are applied to the site through {result['site_calibration']} (team decision DEC-08, v0.5).")
     result = with_tables(result)
     ctx.store.put("retraining_loop", f"p4-{plan['study_id']}", result, ts=time.time())
     ctx.log.append("annotation.retraining_loop", "annotation_engine", {"study_id": plan["study_id"], "release_id": release["release_id"],

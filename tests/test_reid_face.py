@@ -96,6 +96,80 @@ def test_the_tracklet_keeps_only_clear_faces_and_needs_enough_of_them():
     assert td.face is None and td.face_reliability == 0.0
 
 
+def test_a_site_calibration_turns_the_face_channel_on():
+    g = Gallery(ReIDConfig(), HeuristicGait(), {"tau_accept": 0.7, "tau_reject": 0.5, "face_weight_max": 2.0})
+    assert g.face_weight_max == 2.0
+    ident = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+    sc = g.score(make("b", 100, [1, 0, 0, 0], face=FACE_B), unit([1, 0, 0, 0]), ident)
+    assert sc.channels.face_weight > 0.5 and sc.channels.route == "face-led"
+
+
+def _labelled(tid, person, t0, app, face):
+    rec = Tracklet(tracklet_id=tid, camera_id="c1", local_track_id=int(t0), start_ts=t0, end_ts=t0 + 5, n_frames=20, gt_identity=person)
+    return TrackletData(rec, [], unit(app), None, 0.0, 1.0, [], [], [], face=face, face_reliability=1.0)
+
+
+def test_calibration_chooses_a_face_weight_where_faces_tell_lookalikes_apart():
+    from parallax.modules.reid.calibrate import calibrate
+
+    rng = np.random.default_rng(0)
+    tracklets = []
+    # Ten people whose clothes look almost the same, each seen four times; only the face differs.
+    for p in range(10):
+        face = unit(rng.normal(size=16))
+        for k in range(4):
+            app = [1.0, 0.05 * rng.normal(), 0.05 * rng.normal(), 0.05 * rng.normal()]
+            tracklets.append(_labelled(f"p{p}k{k}", f"P{p}", 100.0 * (4 * p + k), app, unit(face + 0.05 * rng.normal(size=16))))
+    g = Gallery(ReIDConfig(), HeuristicGait(), {"tau_accept": 0.7, "tau_reject": 0.5, "margin_ambiguous": 0.05, "camera_norm_lambda": 0.0})
+    cal = calibrate(g, tracklets)
+    assert cal["face_weight_max"] > 0 and cal["face_tracklets"] == len(tracklets)
+    assert cal["replay_correct"] > 0.5 and cal["replay_wrong"] < 0.2
+
+
+def test_calibration_without_faces_keeps_the_configured_face_weight():
+    from parallax.modules.reid.calibrate import calibrate
+
+    rng = np.random.default_rng(1)
+    tracklets = [_labelled(f"p{p}k{k}", f"P{p}", 100.0 * (4 * p + k), unit(np.eye(8)[p] + 0.05 * rng.normal(size=8)), None)
+                 for p in range(8) for k in range(3)]
+    g = Gallery(ReIDConfig(), HeuristicGait(), {"tau_accept": 0.7, "tau_reject": 0.5, "margin_ambiguous": 0.05, "camera_norm_lambda": 0.0})
+    cal = calibrate(g, tracklets)
+    assert cal["face_weight_max"] == 0.0 and cal["face_tracklets"] == 0
+
+
+def test_a_face_augmented_cache_serves_its_faces_to_module_2(tmp_path):
+    import pickle
+
+    from parallax.perception.cache import CachedPerception, PerceptionCache
+    from parallax.perception.video import Frame
+
+    person = _obs(1000.0, 3).model_dump()
+    frame = {"camera_id": "cam01", "frame_idx": 3, "src_frame_idx": 3, "ts": 1000.0, "shape": (480, 640), "persons": [person], "objects": [],
+             "embs": np.zeros((1, 4), np.float16),
+             "channels": {"face": {"rows": [0], "vecs": np.stack([FACE_A]).astype(np.float16), "boxes": [[20, 15, 40, 40]], "scores": [0.93]}}}
+    path = tmp_path / "cache_face.pkl"
+    with open(path, "wb") as fh:
+        pickle.dump({"meta": {"embedder": "test", "timezone": "Asia/Karachi", "sample_fps": 5.0,
+                              "channels": {"face": {"model": "yunet+sface", "every_s": 1.0}}}, "sessions": [[frame]]}, fh)
+    res = CachedPerception(PerceptionCache(path))(Frame("cam01", 3, 1000.0, np.zeros((480, 640, 3), np.uint8), 5.0))
+    fc = FrameContext("cam01", 3, 1000.0, np.zeros((480, 640, 3), np.uint8), res.persons, res.objects, channels=res.channels)
+    got = frame_faces(fc)
+    assert got is not None and np.allclose(got[0][0], FACE_A, atol=1e-3) and got[0][1] == 0.93
+
+
+def test_two_lookalikes_with_different_faces_are_not_merged():
+    from parallax.modules.reid.consolidate import Seen, find_merges
+
+    for fw, merged in ((0.0, True), (1.0, False)):
+        g = gallery(face_weight_max=fw)
+        a = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+        b = enrol(g, make("b", 100, [1, 0, 0, 0], face=FACE_B))
+        assert bool(g.merge_provisional()) == merged
+        if not merged:
+            seen = {"a": Seen(unit([1, 0, 0, 0]), "c1", 0, 5, a.gid), "b": Seen(unit([1, 0, 0, 0]), "c1", 100, 105, b.gid)}
+            assert find_merges(g, seen, merge=0.8) == []
+
+
 def test_the_frame_face_records_are_matched_to_their_people():
     persons = [_obs(0, 0), _obs(0, 0)]
     fc = FrameContext("cam01", 0, 0.0, np.zeros((4, 4, 3), np.uint8), persons, [],
@@ -103,3 +177,30 @@ def test_the_frame_face_records_are_matched_to_their_people():
     got = frame_faces(fc)
     assert got[0] is None and np.allclose(got[1][0], FACE_B, atol=1e-3) and got[1][1] == 0.9
     assert frame_faces(FrameContext("cam01", 0, 0.0, fc.image, persons, [])) is None
+
+
+def test_the_face_veto_blocks_a_lookalike_match_without_scoring_the_face():
+    cal = {"tau_accept": 0.7, "tau_reject": 0.5, "margin_ambiguous": 0.05, "camera_norm_lambda": 0.0, "face_weight_max": 0.0}
+    for veto, known in ((False, True), (True, False)):
+        g = Gallery(ReIDConfig(), HeuristicGait(), {**cal, "face_veto": veto})
+        ident = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+        t = make("b", 100, [0.98, 0.1, 0, 0], face=FACE_B)
+        v = g.assign([(t, t.appearance)])[0]
+        assert (v.verdict == IdentityVerdictKind.known) == known
+    # The same face, or a tracklet without a face, is matched on appearance as before.
+    g = Gallery(ReIDConfig(), HeuristicGait(), {**cal, "face_veto": True})
+    ident = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+    for t in (make("c", 100, [0.98, 0.1, 0, 0], face=FACE_A), make("d", 200, [0.98, 0.1, 0, 0])):
+        v = g.assign([(t, t.appearance)])[0]
+        assert v.verdict == IdentityVerdictKind.known and v.channels.face_weight == 0.0
+
+
+def test_the_face_veto_keeps_lookalikes_apart_when_merging():
+    from parallax.modules.reid.consolidate import Seen, find_merges
+
+    g = Gallery(ReIDConfig(), HeuristicGait(), {"tau_accept": 0.7, "tau_reject": 0.5, "face_weight_max": 0.0, "face_veto": True})
+    a = enrol(g, make("a", 0, [1, 0, 0, 0], face=FACE_A))
+    b = enrol(g, make("b", 100, [1, 0, 0, 0], face=FACE_B))
+    assert not g.merge_provisional()
+    seen = {"a": Seen(unit([1, 0, 0, 0]), "c1", 0, 5, a.gid), "b": Seen(unit([1, 0, 0, 0]), "c1", 100, 105, b.gid)}
+    assert find_merges(g, seen, merge=0.8) == []

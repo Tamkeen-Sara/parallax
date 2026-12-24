@@ -54,6 +54,10 @@ export interface TimetableSlot {
   section: string;
   course_code: string;
   course_title: string;
+  teacher?: string;
+  semester?: string;
+  valid_from?: string | null;
+  valid_to?: string | null;
   label: string;
 }
 
@@ -163,6 +167,8 @@ export interface ReplayResult {
 
 export interface IdentitySummary {
   global_id: string;
+  /** A teacher's name linked to this id from the timetable and the teacher role labels (DEC-13). */
+  name?: string | null;
   provisional: boolean;
   sightings: number;
   /** Visits (contiguous presence), not raw tracklet count: a long stay cut into several tracklets is one visit. */
@@ -195,9 +201,20 @@ export interface Tracklet {
   attributes: Record<string, unknown>;
 }
 
+export interface TeacherLink {
+  id: string;
+  global_id: string;
+  name: string;
+  status: "inferred" | "confirmed" | "rejected";
+  teacher_labels: number;
+  classes: { class: string; room: string; start: number; end: number; teacher_labels: number; of: number }[];
+  source: string;
+}
+
 export interface IdentityDetail {
   identity: IdentitySummary;
   trajectory: Tracklet[];
+  name_links?: TeacherLink[];
 }
 
 export interface SearchRequest {
@@ -216,11 +233,14 @@ export interface SearchHit {
   score: number;
   thumb_ref: string | null;
   matched: string[] | Record<string, unknown>;
+  name?: string;
+  name_status?: string;
 }
 
 export interface SearchResponse {
   parsed: Record<string, unknown> | string | null;
   results: SearchHit[];
+  name_match?: { teachers: string[]; note: string | null };
 }
 
 export interface ImageSearchHit {
@@ -848,13 +868,16 @@ export interface ClassKey {
   room: string;
   section: string;
   course_code: string;
+  course_title?: string;
+  teacher?: string;
+  semester?: string;
   start: number;
   end: number;
   cameras: string[];
 }
 
 export type CampusFrame<R> = AnalyticFrame<R> & { set: "campus"; rows_note?: string | null };
-export type Attendance = CampusFrame<ClassKey & { present: number; peak_visible: number; observed: boolean }> & { bin_seconds?: number };
+export type Attendance = CampusFrame<ClassKey & { present: number; brief_ids?: number; unidentified_fragments?: number; peak_visible: number; observed: boolean }> & { bin_seconds?: number };
 export type Punctuality = CampusFrame<ClassKey & {
   present: number; late: string[]; early_exit: string[]; late_share: number | null; early_exit_share: number | null;
   late_ready: boolean; early_exit_ready: boolean;
@@ -1254,6 +1277,8 @@ export const api = {
   ask: (question: string) => request<Case>("/api/ask", post({ question })),
   identities: (limit = 200) => request<IdentitySummary[]>(`/api/identities${qs({ limit })}`),
   identity: (gid: string) => request<IdentityDetail>(`/api/identities/${enc(gid)}`),
+  reviewTeacherLink: (global_id: string, name: string, status: "confirmed" | "rejected") =>
+    request<TeacherLink>("/api/teachers/links/review", post({ global_id, name, status })),
   tracklets: (p: { camera_id?: string; global_id?: string; limit?: number } = {}) =>
     request<Tracklet[]>(`/api/tracklets${qs(p)}`),
   search: (body: SearchRequest) => request<SearchResponse>("/api/search", post(body)),
@@ -1306,6 +1331,10 @@ export const api = {
   labelQuality: () => request<LabelQuality>("/api/label/quality"),
   timetable: () => request<TimetableOverview>("/api/timetable"),
   analyticsCatalogue: () => request<AnalyticsCatalogue>("/api/analytics"),
+  personLook: (gid: string) => request<PersonLook>(`/api/identities/${enc(gid)}/look`),
+  setClassMode: (room: string, start: number, mode: ClassMode["mode"]) =>
+    request<ClassMode>("/api/classes/mode", { method: "PUT", body: JSON.stringify({ room, start, mode }) }),
+  classDetail: (room: string, start: number) => request<ClassDetail>(`/api/analytics/class${qs({ room, start })}`),
   analytic: <T,>(name: string, q: AnalyticsQuery = {}) => request<T>(`/api/analytics/${enc(name)}${qs({ ...q })}`),
   watchlist: () => request<Watchlist>("/api/watchlist"),
   watchlistHistory: () => request<WatchChange[]>("/api/watchlist/history"),
@@ -1336,4 +1365,114 @@ export function sentenceCites(s: ExplanationSentence | string): string[] {
 export function sentenceText(s: ExplanationSentence | string): string {
   if (typeof s === "string") return s;
   return typeof s.text === "string" ? s.text : String(s.sentence ?? "");
+}
+
+/** One person in one class: when they came and went, what they were seen doing, and a register suggestion. */
+export interface ClassPerson {
+  person: string;
+  name?: string | null;
+  role: "student" | "teacher" | null;
+  first_seen: number;
+  last_seen: number;
+  time_in_s: number;
+  observed_share: number | null;
+  late: boolean;
+  left_early: boolean;
+  samples: number;
+  activity_shares: Record<string, number>;
+  posture_shares: Record<string, number>;
+  on_task_share: number | null;
+  objects: string[];
+  recommendation: "present" | "review" | "ignore";
+  recommendation_reason: string;
+}
+
+/** One class in detail, from /api/analytics/class. */
+export type ClassDetail = ClassKey & {
+  site_id: string;
+  found: true;
+  head_count: number;
+  observed_from: number | null;
+  observed_to: number | null;
+  late_ready: boolean;
+  early_exit_ready: boolean;
+  suggest_present: number;
+  suggest_review: number;
+  brief_ids: number;
+  unidentified_fragments: number;
+  students_with_samples: number;
+  on_task_students: number;
+  phone_share: number | null;
+  writing_share: number | null;
+  on_task_share: number | null;
+  teacher_ids: string[];
+  teacher_activity_shares: Record<string, number>;
+  series: { bin_start: number; seen: number; on_task: number; phones: number; writing: number }[];
+  bin_seconds: number;
+  rows: ClassPerson[];
+  late_after_seconds: number;
+  early_exit_seconds: number;
+  min_presence_seconds: number;
+  off_task_activities: string[];
+  mode: ClassMode;
+  mode_labels: Record<ClassMode["mode"], string>;
+  mode_suggestion: { mode: ClassMode["mode"]; bins: number; from: number; to: number; reason: string } | null;
+};
+
+/** What a class is running, set by a teacher or operator; it decides how serious a phone is. */
+export interface ClassMode {
+  key: string;
+  room: string;
+  start: number;
+  mode: "lecture" | "closed_book" | "open_book";
+  set_by: string | null;
+  ts: number | null;
+  note?: string;
+}
+
+/** A person in the ground truth's own words, for the live hover card. */
+export interface PersonLook {
+  global_id: string;
+  seen_at: number | null;
+  camera_id: string | null;
+  attire: Record<string, { value: string; source: "attribute model" | "behaviour labeller" }>;
+  carried: string[];
+  behaviour: { ts: number; role: string; posture: string; activity: string; teacher_activity: string; producer?: string | null } | null;
+  pedestrian_model?: string | null;
+  phone_share_last_hour?: number | null;
+}
+
+// Search results grouped by person (Module 3): the sightings listed under a row, and the sex
+// filter a query naming a sex applies.
+export interface SearchSighting {
+  tracklet_id: string;
+  camera_id: string;
+  ts: number;
+  grouped_by?: "person id" | "similar look, same camera";
+  similarity?: number;
+}
+
+export interface SearchSexFilter {
+  wanted: "female" | "male" | null;
+  note?: string;
+  attribute?: string;
+  dropped?: number;
+  not_scored?: number;
+  vlm?: string;
+  vlm_checked?: number;
+  vlm_dropped?: number;
+}
+
+export interface GroupedSearchHit extends SearchHit {
+  other_sightings?: SearchSighting[];
+  /** The vision model's description of this sighting, when it has one. */
+  caption?: string;
+}
+
+export interface GroupedSearchResponse extends SearchResponse {
+  results: GroupedSearchHit[];
+  sex_filter?: SearchSexFilter;
+  /** Who read the query: the local reasoning model, or the word rules and why. */
+  understanding?: { by: string; reason?: string; sex?: string; things?: string[][] };
+  captions?: { used: boolean; described?: number; of?: number };
 }

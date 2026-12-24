@@ -84,6 +84,45 @@ def test_cache_built_in_another_time_zone_still_matches(tmp_path):
     assert cached.misses == 0 and seen > 0
 
 
+def test_a_rebuilt_recording_whose_frame_times_drifted_still_matches(tmp_path):
+    import pickle
+
+    from parallax.perception.cache import PerceptionCache
+
+    src = _recording(tmp_path)
+    settings = Settings(site="t", cameras=[Camera(camera_id="cam01", name="Gate", source=str(src), start_time=datetime(2026, 9, 1, 9))], perception=PerceptionConfig(detector="sidecar", pose="none", sample_fps=FPS))
+    data = pickle.load(open(build_cache(settings, tmp_path / "d.pkl", log_every=0), "rb"))
+    # A recording concatenated again reports a slightly different frame rate, so each frame's time
+    # drifts a little further from the cached one while its frame number stays the same.
+    for s in data["sessions"]:
+        for f in s:
+            f["ts"] += 0.037 * (f["frame_idx"] + 1)
+    drifted = tmp_path / "drifted.pkl"
+    pickle.dump(data, open(drifted, "wb"))
+    cached = CachedPerception(PerceptionCache(drifted))
+    feed = Feed(settings.cameras[0], FPS)
+    served = [len(cached(fr).persons) for fr in iter(feed.read, None)]
+    assert cached.misses == 0 and len(served) == 30 and sum(served) > 0
+
+
+def test_a_cache_with_fewer_frames_serves_the_nearest_one(tmp_path):
+    import pickle
+
+    from parallax.perception.cache import PerceptionCache
+
+    src = _recording(tmp_path)
+    settings = Settings(site="t", cameras=[Camera(camera_id="cam01", name="Gate", source=str(src), start_time=datetime(2026, 9, 1, 9))], perception=PerceptionConfig(detector="sidecar", pose="none", sample_fps=FPS))
+    data = pickle.load(open(build_cache(settings, tmp_path / "h.pkl", log_every=0), "rb"))
+    data["sessions"] = [[f for f in s if f["frame_idx"] % 2 == 0] for s in data["sessions"]]
+    half = tmp_path / "half.pkl"
+    pickle.dump(data, open(half, "wb"))
+    cached = CachedPerception(PerceptionCache(half))
+    feed = Feed(settings.cameras[0], FPS)
+    for fr in iter(feed.read, None):
+        cached(fr)
+    assert cached.misses == 0
+
+
 def test_unknown_frames_are_counted_as_misses(tmp_path):
     src = _recording(tmp_path)
     settings = Settings(site="t", cameras=[Camera(camera_id="cam01", name="Gate", source=str(src), start_time=datetime(2026, 9, 1, 9))], perception=PerceptionConfig(detector="sidecar", pose="none", sample_fps=FPS))

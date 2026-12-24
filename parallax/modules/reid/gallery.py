@@ -88,6 +88,8 @@ class Identity:
     days: set[str] = field(default_factory=set)
     thumb_ref: Optional[str] = None
     merged_from: list[str] = field(default_factory=list)
+    # Where the person was last seen on each camera: camera id to (end time, box), for the seat prior.
+    seats: dict[str, tuple[float, list[float]]] = field(default_factory=dict)
 
     @property
     def last_ts(self) -> float:
@@ -97,9 +99,19 @@ class Identity:
     def first_ts(self) -> float:
         return min((iv[0] for iv in self.intervals), default=self.created_ts)
 
-    def overlaps(self, start: float, end: float, tol: float = 0.5, camera_id: Optional[str] = None, coexist=None) -> bool:
-        """Seen somewhere at an overlapping time, ignoring cameras that can see the same person at once."""
-        return any(s < end - tol and start < e - tol and not (coexist and camera_id and coexist(cam, camera_id)) for s, e, cam in self.intervals)
+    def overlaps(self, start: float, end: float, tol: float = 0.5, camera_id: Optional[str] = None, coexist=None,
+                 same_camera_tol: Optional[float] = None) -> bool:
+        """Seen somewhere at an overlapping time, ignoring cameras that can see the same person at once.
+
+        ``same_camera_tol`` (default ``tol``) is the overlap ignored on the same camera, where a
+        track that flickers between two ids of one person makes their time spans overlap by a
+        second or two without the two boxes ever being on screen together.
+        """
+        def tol_for(cam: str) -> float:
+            return same_camera_tol if same_camera_tol is not None and cam == camera_id else tol
+
+        return any(s < end - tol_for(cam) and start < e - tol_for(cam) and not (coexist and camera_id and coexist(cam, camera_id))
+                   for s, e, cam in self.intervals)
 
     def to_doc(self) -> dict[str, Any]:
         return {
@@ -123,6 +135,7 @@ class Identity:
             "face_vector": self.face.round(5).tolist() if self.face is not None else None,
             "face_count": self.face_count,
             "intervals": self.intervals[-200:],
+            "seats": {c: [round(e, 3), [round(v, 1) for v in b]] for c, (e, b) in self.seats.items()},
         }
 
     @classmethod
@@ -151,6 +164,7 @@ class Identity:
             days=set(doc.get("days", [])),
             thumb_ref=doc.get("thumb_ref"),
             merged_from=list(doc.get("merged_from", [])),
+            seats={str(c): (float(v[0]), [float(x) for x in v[1]]) for c, v in (doc.get("seats") or {}).items()},
         )
 
 
@@ -172,7 +186,38 @@ class Gallery:
         # The largest share gait may take of the decision: fitted at calibration when labelled
         # pairs with both channels exist, otherwise the configured value.
         self.gait_weight_max = float(cal.get("gait_weight_max", cfg.gait_weight_max))
+        # The largest weight of the face channel: chosen at site calibration when the labelled
+        # tracklets carry faces, otherwise the configured value (0 keeps the channel off).
+        self.face_weight_max = float(cal.get("face_weight_max", cfg.face_weight_max))
+        # The face veto: faces take no part in the score, but a tracklet is never matched to, and
+        # two identities are never merged with, an identity whose face clearly differs from its own
+        # (both sides have a face and the SFace cosine is below FACE_SAME_MIN). Chosen at site
+        # calibration; off unless the calibration file turns it on.
+        self.face_veto = bool(cal.get("face_veto", False))
+        # The cosine below which two faces count as different people. OpenCV's SFace level by
+        # default; a site calibration may set a stricter (lower) one when its faces are small.
+        self.face_veto_min = float(cal.get("face_veto_min", FACE_SAME_MIN))
+        # The seat prior (see seat_bonus): off unless the configuration or the calibration sets a bonus.
+        self.seat_bonus_value = float(cal.get("seat_prior_bonus", cfg.seat_prior_bonus))
+        self.seat_iou = float(cal.get("seat_prior_iou", cfg.seat_prior_iou))
+        self.seat_gap_s = float(cal.get("seat_prior_gap_seconds", cfg.seat_prior_gap_seconds))
+        self.seat_min_score = float(cal.get("seat_prior_min_score", cfg.seat_prior_min_score))
+        self.seat_cameras = set(cal.get("seat_prior_cameras", cfg.seat_prior_cameras) or [])
+        from parallax.modules.reid.topology import Topology
+
+        self.topology = Topology(cal.get("topology_links", cfg.topology_links),
+                                 float(cal.get("topology_indirect_min_seconds", cfg.topology_indirect_min_seconds)))
+        self.topology_bonus_value = float(cal.get("topology_bonus", cfg.topology_bonus))
+        self.topology_min_score = float(cal.get("topology_min_score", cfg.topology_min_score))
+        self.enrol_min_s = float(cal.get("enrol_min_seconds", cfg.enrol_min_seconds))
+        self.enrol_min_cameras = set(cal.get("enrol_min_cameras", cfg.enrol_min_cameras) or [])
+        self.same_cam_tol = float(cal.get("same_camera_overlap_tolerance_seconds", cfg.same_camera_overlap_tolerance_seconds))
         self.ids: dict[str, Identity] = {}
+        # Identities on screen right now through an open chunk that inherited their id, as
+        # gid -> [(camera, start, last seen)]; set by the module before each assignment. A closed
+        # interval list alone missed them, so a seated student whose current chunk was still open
+        # could be matched to someone walking on the corridor at the same moment.
+        self.in_view: dict[str, list[tuple[str, float, float]]] = {}
         self.next_no = 1
         self.cam_mean: dict[str, np.ndarray] = {}
         self.cam_n: dict[str, int] = {}
@@ -195,11 +240,22 @@ class Gallery:
         return False
 
     def too_fast(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
-        """The identity would have had to cross between two cameras faster than anyone was seen to."""
-        if self.transit is None:
+        """The identity would have had to cross between two cameras faster than anyone was seen to,
+        or faster than the site's camera topology allows. Where the topology links two cameras
+        directly, its window replaces the learned or hand-written transit floor of that pair."""
+        topo = self.topology if self.topology.active else None
+        if self.transit is None and topo is None:
             return False
         for s, e, cam in ident.intervals:
             if cam == camera_id:
+                continue
+            if topo is not None and cam in topo.cameras and camera_id in topo.cameras:
+                gap = start - e if start >= e else (s - end if s >= end else -1.0)
+                if topo.too_fast(cam, camera_id, gap):
+                    return True
+                if topo.linked(cam, camera_id):
+                    continue
+            if self.transit is None:
                 continue
             if start >= e and self.transit.impossible(cam, camera_id, start - e):
                 return True
@@ -207,9 +263,28 @@ class Gallery:
                 return True
         return False
 
+    def transit_bonus(self, t: TrackletData, ident: Identity, raw: float) -> float:
+        """Score added because the identity was last seen on a camera directly linked to this one,
+        and the gap fits the link's transit window: someone who left a classroom and appears on the
+        corridor a few seconds later. Only a candidate whose own score is already at least
+        ``topology_min_score`` gets it, and it never overrides the feasibility check."""
+        if self.topology_bonus_value <= 0 or raw < self.topology_min_score or not ident.intervals:
+            return 0.0
+        r = t.record
+        s, e, cam = max(ident.intervals, key=lambda iv: iv[1])
+        win = self.topology.window(cam, r.camera_id)
+        if win is None:
+            return 0.0
+        gap = r.start_ts - e
+        return self.topology_bonus_value if win[0] <= gap <= win[1] else 0.0
+
     def feasible(self, ident: Identity, camera_id: str, start: float, end: float) -> bool:
         """Whether this identity could be the person seen on ``camera_id`` between ``start`` and ``end``."""
-        return (not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist) and not self.too_far(ident, camera_id, start, end)
+        for cam, s, e in self.in_view.get(ident.gid, ()):
+            if cam != camera_id and not self.coexist(cam, camera_id) and s < end - 0.5 and start < e - 0.5:
+                return False
+        return (not ident.overlaps(start, end, camera_id=camera_id, coexist=self.coexist, same_camera_tol=self.same_cam_tol)
+                and not self.too_far(ident, camera_id, start, end)
                 and not self.too_fast(ident, camera_id, start, end))
 
     def coexist(self, cam_a: str, cam_b: str) -> bool:
@@ -228,6 +303,42 @@ class Gallery:
         if self.cam_n.get(camera_id, 0) < 5 or self.lam <= 0:
             return vec
         return l2n(vec - self.lam * self.cam_mean[camera_id])
+
+    def faces_differ(self, a: Optional[np.ndarray], b: Optional[np.ndarray]) -> bool:
+        """True when both faces exist and their SFace cosine says they are different people."""
+        return a is not None and b is not None and len(a) == len(b) and float(a @ b) < self.face_veto_min
+
+    def face_blocks(self, a: Optional[np.ndarray], b: Optional[np.ndarray]) -> bool:
+        """Whether a face difference forbids a match or merge: with the face channel on or the veto set."""
+        return (self.face_veto or self.face_weight_max > 0) and self.faces_differ(a, b)
+
+    def seat_bonus(self, t: TrackletData, ident: Identity, raw: float) -> float:
+        """Score added because this identity was last seen in the same seat of the same camera.
+
+        In a classroom people sit still for most of an hour, and the tracker loses a seated
+        student whenever someone walks in front or they lean behind a neighbour. The new track
+        then starts where the old one ended, but its appearance score against the old identity
+        can fall below the reject threshold (a different posture, a partly hidden body), and the
+        student receives a second id. When the identity's last sighting on this camera ended at
+        most ``seat_gap_s`` seconds before this tracklet starts, and its box there overlaps this
+        tracklet's first boxes by ``seat_iou`` or more, the candidate gets ``seat_bonus_value``.
+        The bonus is given only to a candidate whose own score is already at least
+        ``seat_min_score``, so a seat never matches a stranger on its own, and it never makes a
+        match that the feasibility check ruled out.
+        """
+        if self.seat_bonus_value <= 0 or raw < self.seat_min_score:
+            return 0.0
+        r = t.record
+        if self.seat_cameras and r.camera_id not in self.seat_cameras:
+            return 0.0
+        seat = ident.seats.get(r.camera_id)
+        if seat is None or not t.boxes:
+            return 0.0
+        end, box = seat
+        gap = r.start_ts - end
+        if gap < -0.5 or gap > self.seat_gap_s:
+            return 0.0
+        return self.seat_bonus_value if _box_iou(_seat_box(t.boxes, first=True), box) >= self.seat_iou else 0.0
 
     def score(self, t: TrackletData, app: Optional[np.ndarray], ident: Identity) -> Scored:
         r = t.record
@@ -248,7 +359,7 @@ class Gallery:
         g_w = (t.gait_reliability * self.gait_weight_max * (1.0 - 0.5 * w_t)) if s_gait is not None else 0.0
         # A face does not change with clothes, so unlike appearance its weight does not fade with
         # the time since the person was last seen. With face_weight_max at 0 the channel is off.
-        f_w = (float(getattr(t, "face_reliability", 0.0)) * self.cfg.face_weight_max) if s_face is not None else 0.0
+        f_w = (float(getattr(t, "face_reliability", 0.0)) * self.face_weight_max) if s_face is not None else 0.0
         ch.appearance, ch.gait, ch.face = s_app, s_gait, s_face
         total = a_w + g_w + f_w
         if total < 1e-3:
@@ -337,6 +448,10 @@ class Gallery:
                 ident.face = l2n(ident.face * ident.face_count + face)
                 ident.face_count += 1
         ident.intervals.append((r.start_ts, r.end_ts, r.camera_id))
+        if t.boxes:
+            prev = ident.seats.get(r.camera_id)
+            if prev is None or r.end_ts >= prev[0]:
+                ident.seats[r.camera_id] = (r.end_ts, _seat_box(t.boxes, first=False))
         ident.sightings += 1
         ident.cameras.add(r.camera_id)
         ident.days.add(day)
@@ -401,9 +516,20 @@ class Gallery:
             for j, ident in enumerate(ids):
                 if not self.feasible(ident, r.camera_id, r.start_ts, r.end_ts):
                     continue
+                # With the veto set, a clearly different face rules the candidate out, as a time
+                # overlap does; the face still adds nothing to the score of the others.
+                if self.face_veto and self.faces_differ(getattr(t, "face", None), ident.face):
+                    continue
                 sc = self.score(t, app, ident)
+                bonus = self.seat_bonus(t, ident, sc.score)
+                if bonus > 0:
+                    sc.channels.route = f"{sc.channels.route}+seat"
+                hop = self.transit_bonus(t, ident, sc.score)
+                if hop > 0:
+                    sc.channels.route = f"{sc.channels.route}+transit"
+                    bonus += hop
                 scored[(i, j)] = sc
-                S[i, j] = sc.score
+                S[i, j] = sc.score + bonus
             S[i, m + i] = self.tau_reject
         rows, cols = linear_sum_assignment(-S)
         for i, j in zip(rows, cols):
@@ -459,15 +585,20 @@ class Gallery:
                 abstained = bool(tried) and all(sc.channels.route == "abstain" for sc in tried)
                 if abstained:
                     ch = ChannelScores(route="abstain")
+                # A short glimpse that matches nobody is not enough to enrol a new person where the
+                # site says so: it stays ambiguous, and consolidation may still give it an id later.
+                too_short = (not abstained and self.enrol_min_s > 0 and r.end_ts - r.start_ts < self.enrol_min_s
+                             and (not self.enrol_min_cameras or r.camera_id in self.enrol_min_cameras))
                 verdicts[r.tracklet_id] = IdentityVerdict(
                     tracklet_id=r.tracklet_id,
-                    verdict=IdentityVerdictKind.ambiguous if abstained else IdentityVerdictKind.unknown,
+                    verdict=IdentityVerdictKind.ambiguous if (abstained or too_short) else IdentityVerdictKind.unknown,
                     global_id=None,
                     score=float(b1) if b1 is not None else 0.0,
                     margin=float(b1 - b2) if (b1 is not None and b2 is not None) else 0.0,
                     channels=ch,
                     candidates=cands,
-                    reason="no reliable channel" if abstained else ("no identity above the reject threshold" if feas else "gallery empty or all candidates seen elsewhere at the same time"),
+                    reason="no reliable channel" if abstained else (f"too short to enrol a new id (under {self.enrol_min_s:g} s)" if too_short else
+                                                                    ("no identity above the reject threshold" if feas else "gallery empty or all candidates seen elsewhere at the same time")),
                     reliability=0.0 if abstained else _reliability(t, app),
                 )
         self._companion_pass(items, ids, S, verdicts)
@@ -575,6 +706,11 @@ class Gallery:
                 s_app = max(float(x.vec @ y.vec) for x in a.outfits for y in b.outfits)
                 s_gait = self.gait.similarity(a.gait, b.gait) if (a.gait is not None and b.gait is not None) else None
                 sim = s_app if s_gait is None else 0.5 * s_app + 0.5 * s_gait
+                # Two people in near identical clothes (a classroom in uniform colours) look the
+                # same to appearance; when the face channel or the face veto is on and both have
+                # a face, different faces keep them apart.
+                if self.face_blocks(a.face, b.face):
+                    continue
                 if sim >= self.cfg.provisional_merge_sim and (s_gait is None or s_gait >= 0.6):
                     self._merge(a, b)
                     merges.append((a.gid, b.gid, round(sim, 4)))
@@ -594,6 +730,9 @@ class Gallery:
             keep.face = gone.face if keep.face is None else l2n(keep.face * keep.face_count + gone.face * gone.face_count)
             keep.face_count += gone.face_count
         keep.intervals += gone.intervals
+        for cam, seat in gone.seats.items():
+            if cam not in keep.seats or seat[0] > keep.seats[cam][0]:
+                keep.seats[cam] = seat
         keep.sightings += gone.sightings
         self.companions.remap(gone.gid, keep.gid)
         keep.cameras |= gone.cameras
@@ -603,11 +742,30 @@ class Gallery:
         del self.ids[gone.gid]
 
 
+# The cosine similarity of two SFace vectors at and above which OpenCV's model card calls them the
+# same person (0.363 on LFW). Below it, two identities are not merged on appearance alone.
+FACE_SAME_MIN = 0.363
+
+
 def _reliability(t: TrackletData, app: Optional[np.ndarray]) -> float:
     """The better of the two channels' reliability for this tracklet, between 0 and 1."""
     a = float(t.appearance_reliability) if app is not None else 0.0
     g = float(t.gait_reliability) if t.gait is not None else 0.0
     return round(max(0.0, min(1.0, max(a, g))), 4)
+
+
+def _seat_box(boxes, first: bool, n: int = 5) -> list[float]:
+    """The median box of a tracklet's first (or last) ``n`` frames: where the person sat then."""
+    part = boxes[:n] if first else boxes[-n:]
+    return [float(v) for v in np.median(np.asarray(part, dtype=np.float64), axis=0)]
+
+
+def _box_iou(a: list[float], b: list[float]) -> float:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
 
 
 def _overlap(a0: float, a1: float, b0: float, b1: float, tol: float = 0.2) -> bool:

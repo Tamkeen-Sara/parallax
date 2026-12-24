@@ -99,3 +99,11 @@ p4_retraining_loop_meva_a.json:
   sites: [meva_a]
   run_id: study s-p4-site-a-1797016880625, label release lrel-7bc7ec3fed5b52a1; scripts/p4_site_a_loop.py finish, 15 December 2026
   commit: 162d889 (the finish step needs the site A store with the reviews, so it is not rerun by the evaluation)
+jepa_campus_normality.json:
+  sites: [campus_gpu]
+  run_id: not recorded; local run of scripts/jepa/vjepa_campus.py on the lab workstation, output work/vjepa/run1/result.json, 22 December 2026
+  commit: 59845bf (commit that recorded the file)
+jepa_campus_outliers.json:
+  sites: [campus_gpu]
+  run_id: not recorded; features of work/vjepa/run1 rescored by an ad hoc local script, 22 December 2026
+  commit: b52a726 (commit that recorded the file)

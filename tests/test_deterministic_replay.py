@@ -88,6 +88,34 @@ def test_replaying_stored_footage_changes_nothing(tmp_path, calibration):
     ctx.store.engine.dispose()
 
 
+def test_a_looped_replay_keeps_real_time_and_adds_nothing_on_its_second_pass(tmp_path, calibration):
+    from parallax.live.runtime import Runtime
+
+    settings = load_settings(_site(tmp_path / "loop", calibration, mode="replay", realtime=False, loop=True))
+    ctx = Context.from_settings(settings)
+    rt = Runtime(ctx)
+    settings.cameras = rt.sessions()[0][:1]
+    ends: list[float] = []
+    snapshots: list[dict] = []
+    play = rt._play_once
+
+    def two_passes(live_cfg, passes):
+        play(live_cfg, passes)
+        ends.append(rt.sim_time)
+        snapshots.append(run_digest(ctx.store))
+        if passes >= 1:
+            rt.stop()
+
+    rt._play_once = two_passes
+    rt.run()
+    assert len(ends) == 2 and snapshots[0]["tracklets"] > 0
+    # The second pass ends at the same recorder time as the first: no time shift.
+    assert ends[1] == pytest.approx(ends[0])
+    assert snapshots[1] == snapshots[0], "the second pass of a loop stored new people or events"
+    assert ctx.log.records(kind="reid_replay_pass")
+    ctx.store.engine.dispose()
+
+
 def _frames(site: str) -> tuple[int, int, dict]:
     from parallax.live.runtime import Runtime
 
@@ -175,3 +203,28 @@ def test_event_digest_ignores_operator_acknowledgement():
             return self.docs if kind == "event" else []
 
     assert event_rows(Fake("op1")) == event_rows(Fake(None))
+
+
+def test_a_module_that_fails_on_one_frame_does_not_stop_the_live_pipeline(tmp_path, calibration):
+    from parallax.live.runtime import Runtime
+
+    settings = load_settings(_site(tmp_path / "fail", calibration, mode="replay", realtime=False, loop=False))
+    ctx = Context.from_settings(settings)
+    rt = Runtime(ctx)
+    settings.cameras = rt.sessions()[0][:1]
+    real = rt.anomaly.on_frame
+    calls = {"n": 0}
+
+    def flaky(fc):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise TypeError("a bug in one check")
+        return real(fc)
+
+    rt.anomaly.on_frame = flaky
+    rt.run()
+    assert rt.metrics["frame_errors"] == 1
+    assert calls["n"] > 3, "frames after the failing one were not processed"
+    failed = ctx.log.records(kind="live_frame_failed")
+    assert len(failed) == 1 and "TypeError" in failed[0]["payload"]["error"]
+    ctx.store.engine.dispose()

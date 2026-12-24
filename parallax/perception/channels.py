@@ -10,7 +10,7 @@ laptop to load.
   embedding of the architecture, for Module 3 search and open-set descriptions.
 - ``face``: the face in the upper part of the person crop, found with YuNet (MIT) and embedded
   with SFace (Apache 2.0), both from the OpenCV model zoo. Face recognition is one channel of
-  Module 2 (team decision of 6 December 2026); identities stay pseudonymous. Small or turned away
+  Module 2 (team decision DEC-03, v0.3); identities stay pseudonymous. Small or turned away
   faces give no record, which is the usual case on outdoor cameras.
 
 Both run on public data on Kaggle. They never run on campus data outside the lab workstation,

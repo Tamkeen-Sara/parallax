@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, rawSnapshotUrl, sessionToken, withSite, type IdentityDetail, type ParallaxEvent } from "../api";
+import { api, rawSnapshotUrl, sessionToken, withSite, type ParallaxEvent, type PersonLook } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, EventStatusBadge, KeyValue, Loading, PageHeader, SeverityBadge } from "../components/ui";
 import { useLive, type LiveTrack } from "../useLive";
-import { fmtDateTime, humanize, useAsync } from "../util";
+import { fmtDateTime, fmtPct, fmtTime, humanize, useAsync } from "../util";
 
 // Monitor, one camera (/monitor/cameras/:id): its live feed, the events it raised on a timeline,
 // and its health from the live pipeline. Reached from a tile on the live wall or from the 3D view.
@@ -89,52 +89,84 @@ interface HoverState {
   y: number;
 }
 
-type AttrState = { status: "loading" } | { status: "ready"; detail: IdentityDetail } | { status: "none" };
+type LookState = { status: "loading" } | { status: "ready"; look: PersonLook } | { status: "none" };
 
-// What hovering a box shows: the id (or "not yet identified"), the verdict, and the most recent
-// attributes recorded for that identity, the same appearance_terms shown on the Identity page.
+// The ground truth sheet's fields, in its order, with the words an annotator would read.
+const LOOK_FIELDS: [string, string][] = [
+  ["upper_type", "Upper"],
+  ["upper_colour", "Upper colour"],
+  ["lower_type", "Lower"],
+  ["lower_colour", "Lower colour"],
+  ["outer_layer", "Outer layer"],
+  ["head_covering", "Head"],
+  ["face_covering", "Face covering"],
+];
+
+// What hovering a box shows: the id (or "not yet identified"), the verdict, and the person in the
+// ground truth's own words: attire, carried items, and the latest posture and activity the
+// behaviour labeller recorded. Model internals (crop quality, match scores) stay on the Identity page.
 function PersonTooltip({ hover }: { hover: HoverState }) {
-  const [attr, setAttr] = useState<AttrState>({ status: "none" });
+  const [state, setState] = useState<LookState>({ status: "none" });
   const gid = hover.track.global_id;
   useEffect(() => {
     if (!gid) {
-      setAttr({ status: "none" });
+      setState({ status: "none" });
       return;
     }
-    setAttr({ status: "loading" });
+    setState({ status: "loading" });
     let cancelled = false;
     api
-      .identity(gid)
-      .then((detail) => {
-        if (!cancelled) setAttr({ status: "ready", detail });
+      .personLook(gid)
+      .then((look) => {
+        if (!cancelled) setState({ status: "ready", look });
       })
       .catch(() => {
-        if (!cancelled) setAttr({ status: "none" });
+        if (!cancelled) setState({ status: "none" });
       });
     return () => {
       cancelled = true;
     };
   }, [gid]);
 
-  const tracklet = attr.status === "ready" ? attr.detail.trajectory[attr.detail.trajectory.length - 1] : undefined;
-  const terms = Object.entries(tracklet?.attributes ?? {}).slice(0, 6);
+  const look = state.status === "ready" ? state.look : undefined;
+  const fields = look ? LOOK_FIELDS.filter(([k]) => look.attire[k] && look.attire[k].value !== "none") : [];
+  const b = look?.behaviour;
+  const doing = b ? (b.role === "teacher" ? b.teacher_activity : b.activity) : null;
 
   return (
     <div className="cam-tooltip" style={{ left: hover.x, top: hover.y }} role="status">
       <strong>{gid ?? "Not yet identified"}</strong>
       {hover.track.verdict ? <span className="muted small"> · {humanize(hover.track.verdict)}</span> : null}
-      {attr.status === "loading" ? <p className="muted small">Loading attributes</p> : null}
-      {terms.length ? (
-        <div className="terms">
-          {terms.map(([k, v]) => (
-            <span key={k} className="term">
-              {typeof v === "string" || typeof v === "number" ? `${k.replace(/_/g, " ")}: ${v}` : k.replace(/_/g, " ")}
-            </span>
-          ))}
-        </div>
-      ) : attr.status === "ready" ? (
-        <p className="muted small">No attributes recorded yet.</p>
+      {state.status === "loading" ? <p className="muted small">Loading</p> : null}
+      {b ? (
+        <p className="small">
+          {humanize(b.role)}, {humanize(b.posture)}
+          {doing && doing !== "none" ? `, ${humanize(doing)}` : ""}
+          <span className="muted"> at {fmtTime(b.ts)}</span>
+        </p>
       ) : null}
+      {look?.phone_share_last_hour != null ? (
+        <p className="small muted">Phone in use in {fmtPct(look.phone_share_last_hour)} of the last hour's samples</p>
+      ) : null}
+      {fields.length ? (
+        <dl className="look-fields small">
+          {fields.map(([k, label]) => (
+            <Fragment key={k}>
+              <dt>{label}</dt>
+              <dd title={`From the ${look!.attire[k].source}`}>{humanize(look!.attire[k].value)}</dd>
+            </Fragment>
+          ))}
+          {look!.carried.length ? (
+            <>
+              <dt>Carrying</dt>
+              <dd>{look!.carried.map(humanize).join(", ")}</dd>
+            </>
+          ) : null}
+        </dl>
+      ) : look ? (
+        <p className="muted small">No attire recorded yet.</p>
+      ) : null}
+      {look && !b ? <p className="muted small">No posture or activity labelled yet.</p> : null}
     </div>
   );
 }

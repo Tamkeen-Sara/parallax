@@ -132,7 +132,11 @@ class ReIDModule(Module):
         if cfg.site_calibration and Path(cfg.site_calibration).exists():
             site_cal = json.loads(Path(cfg.site_calibration).read_text())
             if site_cal.get("embedder") in (None, self.embedder.name):
-                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max")})
+                calibration.update({k: v for k, v in site_cal.items() if k in ("tau_accept", "tau_reject", "margin_ambiguous", "camera_norm_lambda", "gait_weight_max", "face_weight_max", "face_veto", "face_veto_min",
+                                                                   "seat_prior_bonus", "seat_prior_iou", "seat_prior_gap_seconds", "seat_prior_min_score",
+                                                                   "seat_prior_cameras", "same_camera_overlap_tolerance_seconds",
+                                                                   "enrol_min_seconds", "enrol_min_cameras", "topology_links",
+                                                                   "topology_indirect_min_seconds", "topology_bonus", "topology_min_score")})
                 self.calibration_source = f"site:{cfg.site_calibration}"
             # A learned gait encoder's score mapping applies only to the encoder it was fitted for.
             if self.gait.calibratable and "gait_centre" in site_cal and site_cal.get("gait") == self.gait.name:
@@ -150,6 +154,8 @@ class ReIDModule(Module):
         # only repeat stored footage if it starts before this.
         self._stored_until: dict[str, float] = {}
         self._replay_cache: dict[str, tuple[float, float, list[dict[str, Any]]]] = {}
+        # Latest end time of the tracklets this run has stored, per camera (see start_replay_pass).
+        self._written_until: dict[str, float] = {}
         restored = self._restore_gallery(ctx)
         self.builder = TrackletBuilder(cfg, self.gait, ctx.settings.perception.sample_fps)
         self.pending: list[tuple[TrackletData, Optional[np.ndarray], float]] = []
@@ -166,7 +172,7 @@ class ReIDModule(Module):
         self._due: list[int] = []
         self.last_segment: dict[tuple[str, int], str] = {}
         self._last_consolidation: Optional[float] = None
-        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin}, "restored_identities": restored, "restored_tracklets": len(self.seen), "next_id_number": self.gallery.next_no})
+        ctx.log.append("module_loaded", "reid", {"embedder": self.embedder.name, "gait": self.gait.name, "calibration_source": self.calibration_source, "calibration": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin, "face_weight_max": self.gallery.face_weight_max}, "restored_identities": restored, "restored_tracklets": len(self.seen), "next_id_number": self.gallery.next_no})
 
     @staticmethod
     def _id_number(gid: Optional[str]) -> int:
@@ -270,6 +276,15 @@ class ReIDModule(Module):
         self.stats["replayed"] = self.stats.get("replayed", 0) + 1
         self.ctx.log.append("reid_replay_recognised", "reid", {"tracklet_id": r.tracklet_id, "repeats": original, "global_id": gid, "frames_matched": frames})
 
+    def start_replay_pass(self) -> None:
+        """The same recordings are about to play again, as on a looped replay. Everything this run
+        has stored so far now counts as footage already seen, so each repeated person takes the id
+        stored the first time instead of becoming a second sighting or a second person."""
+        for cam, end in self._written_until.items():
+            self._stored_until[cam] = max(self._stored_until.get(cam, float("-inf")), end)
+        self._replay_cache.clear()
+        self.ctx.log.append("reid_replay_pass", "reid", {"stored_until": {c: round(v, 3) for c, v in sorted(self._stored_until.items())}})
+
     # Tier 1, every frame.
     def on_frame(self, fc: FrameContext) -> list:
         now = fc.ts
@@ -361,6 +376,13 @@ class ReIDModule(Module):
             if inherited[i] and inherited[i] in self.gallery.ids:
                 parent = self._chunk_parent[t.record.tracklet_id]
                 self._apply(t, app, IdentityVerdict(tracklet_id=t.record.tracklet_id, verdict=IdentityVerdictKind.known, global_id=inherited[i], score=1.0, reason=f"continues {parent} in the same camera"))
+        # People still in view whose open chunk already carries an id count as seen there now.
+        in_view: dict[str, list[tuple[str, float, float]]] = {}
+        for seg in self.builder.active.values():
+            gid = self._decided_gid(seg)
+            if gid:
+                in_view.setdefault(gid, []).append((seg.camera_id, seg.start_ts, seg.last_ts))
+        self.gallery.in_view = in_view
         # Components are decided one after another and each enters the gallery before the next is
         # matched, so a person seen at once on two overlapping cameras can take one id on both.
         for comp in self.gallery.components(fresh):
@@ -414,6 +436,7 @@ class ReIDModule(Module):
             camera_id=r.camera_id,
             ts=r.start_ts,
         )
+        self._written_until[r.camera_id] = max(self._written_until.get(r.camera_id, float("-inf")), float(r.end_ts))
         if app is not None:
             self.ctx.store.add_vector("reid_tracklet", r.tracklet_id, app, owner=r.global_id, camera_id=r.camera_id, ts=r.start_ts)
             self.seen[r.tracklet_id] = Seen(app, r.camera_id, r.start_ts, r.end_ts, v.global_id, float(r.attributes.get("crop_quality", 1.0)))
@@ -611,7 +634,9 @@ class ReIDModule(Module):
     def _reserved_for_tracklet(self, tracklet_id: str) -> Optional[str]:
         """The id reserved for this tracklet or for an earlier chunk of the same stay."""
         t: Optional[str] = tracklet_id
-        while t:
+        seen: set[str] = set()
+        while t and t not in seen:
+            seen.add(t)
             if t in self.reserved:
                 return self.reserved[t]
             t = self._chunk_parent.get(t)
@@ -622,7 +647,9 @@ class ReIDModule(Module):
 
     def _inherited_gid(self, tracklet_id: str) -> Optional[str]:
         prev = self._chunk_parent.get(tracklet_id)
-        while prev:
+        seen: set[str] = set()
+        while prev and prev not in seen:
+            seen.add(prev)
             if prev in self.tracklet_gid:
                 return self.tracklet_gid[prev]
             prev = self._chunk_parent.get(prev)
@@ -631,7 +658,9 @@ class ReIDModule(Module):
     def _decided_gid(self, seg) -> Optional[str]:
         """The id of the closest earlier chunk of this stay that has been assigned, if any."""
         prev = seg.prev_tracklet
-        while prev:
+        seen: set[str] = set()
+        while prev and prev not in seen:
+            seen.add(prev)
             if prev in self.tracklet_gid:
                 return self.tracklet_gid[prev]
             prev = self._chunk_parent.get(prev)

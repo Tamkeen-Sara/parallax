@@ -1,15 +1,44 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api, type SearchResponse } from "../api";
+import { api, type GroupedSearchResponse, type SearchResponse, type SearchSexFilter } from "../api";
 import { useSite } from "../cameras";
 import { Empty, ErrorNote, GidChip, Loading, PageHeader, Thumb } from "../components/ui";
 import { fmtDateTime, fmtPct, toTs } from "../util";
 import PhotoSearch from "./PhotoSearch";
 
+// How the query was read, and whether the vision model's descriptions were searched.
+function UnderstandingNote({ res }: { res: GroupedSearchResponse }) {
+  const u = res.understanding!;
+  const things = (u.things ?? []).map((g) => g[0]);
+  const c = res.captions;
+  return (
+    <p className="small muted" role="status">
+      {u.by === "word rules" ? `Read by the word rules: ${u.reason ?? "the reasoning model was not used"}.` : `Read by ${u.by}: sex ${u.sex === "any" ? "any" : u.sex}`}
+      {u.by !== "word rules" && things.length ? `; looking for ${things.join(", ")}` : ""}
+      {u.by !== "word rules" ? "." : ""}
+      {c?.used ? ` Searched the vision model's descriptions of ${c.described} of ${c.of} sightings; the rest have not been described yet.` : ""}
+    </p>
+  );
+}
+
 function matchedTerms(m: unknown): string[] {
   if (Array.isArray(m)) return m.map(String);
   if (m && typeof m === "object") return Object.entries(m as Record<string, unknown>).map(([k, v]) => (v === true ? k : `${k}: ${String(v)}`));
   return [];
+}
+
+function sexNote(f: SearchSexFilter | undefined) {
+  if (!f || !f.wanted) return null;
+  const who = f.wanted === "female" ? "women" : "men";
+  const parts: string[] = [];
+  if (f.dropped) parts.push(`${f.dropped} removed by the attribute model`);
+  if (f.vlm === "done" && f.vlm_dropped) parts.push(`${f.vlm_dropped} removed by the local vision model`);
+  if (f.vlm && f.vlm.startsWith("failed")) parts.push("the vision model check failed");
+  return (
+    <p className="small muted" role="status">
+      Showing {who}{parts.length ? ` (${parts.join(", ")})` : ""}. {f.note}
+    </p>
+  );
 }
 
 function parsedTerms(p: SearchResponse["parsed"]): string[] {
@@ -96,8 +125,10 @@ function DescriptionSearch() {
   return (
     <>
       <p className="muted small">
-        Matches clothing, carried objects, build, and a word for a person's sex such as "woman" or "man" (team decision, 21 December 2026); there is still no age attribute here. The sex
-        attribute uses the untuned default threshold, not one checked on a labelled validation split the way clothing attributes are, so it is less reliable.
+        Matches clothing, colours, things a person holds or carries, and the sex a query asks for (team decision DEC-11, v0.6). The local reasoning model reads the
+        query, so "a woman", "a lady" or "a guy" narrows the results while "a person", "people" or "students" includes everyone; there is still no age attribute.
+        The sex attribute uses the untuned default threshold, not one checked on a labelled validation split the way clothing attributes are, so it is less
+        reliable, and the local vision model checks the best results.
       </p>
       <form className="search-form" onSubmit={run}>
         <label className="field grow">
@@ -142,11 +173,14 @@ function DescriptionSearch() {
               ))}
             </div>
           ) : null}
+          {(res as GroupedSearchResponse).understanding ? <UnderstandingNote res={res as GroupedSearchResponse} /> : null}
+          {res.name_match?.note ? <p className="small muted" role="status">{res.name_match.note}</p> : null}
+          {sexNote((res as GroupedSearchResponse).sex_filter)}
           {res.results.length === 0 ? (
-            <Empty title="No sightings match this description.">Try fewer details, a wider time range, or all cameras.</Empty>
+            res.name_match ? null : <Empty title="No sightings match this description.">Try fewer details, a wider time range, or all cameras.</Empty>
           ) : (
             <div className="results">
-              {res.results.map((r) => (
+              {(res as GroupedSearchResponse).results.map((r) => (
                 <article
                   key={r.tracklet_id}
                   className={`result${r.global_id ? " clickable" : ""}`}
@@ -156,12 +190,14 @@ function DescriptionSearch() {
                   <div className="result-body">
                     <div className="result-top">
                       <GidChip gid={r.global_id} />
+                      {r.name ? <span className="small">{r.name}{r.name_status === "inferred" ? " (inferred)" : ""}</span> : null}
                       <span className="score num" title="Match score">
                         {fmtPct(r.score)}
                       </span>
                     </div>
                     <span className="small">{cameraName(r.camera_id)}</span>
                     <span className="small muted num">{fmtDateTime(r.ts)}</span>
+                    {r.caption ? <p className="small result-caption">{r.caption}</p> : null}
                     <div className="terms">
                       {matchedTerms(r.matched).map((t) => (
                         <span key={t} className="term">
@@ -169,6 +205,23 @@ function DescriptionSearch() {
                         </span>
                       ))}
                     </div>
+                    {r.other_sightings && r.other_sightings.length > 0 ? (
+                      <details className="small" onClick={(e) => e.stopPropagation()}>
+                        <summary>
+                          {r.other_sightings.length} more sighting{r.other_sightings.length === 1 ? "" : "s"} of this person
+                        </summary>
+                        <ul className="plain">
+                          {r.other_sightings.map((s) => (
+                            <li key={s.tracklet_id}>
+                              {cameraName(s.camera_id)}, <span className="num">{fmtDateTime(s.ts)}</span>
+                              {s.grouped_by === "similar look, same camera" ? (
+                                <span className="muted"> (not identified; grouped by a similar look on the same camera)</span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                   </div>
                 </article>
               ))}

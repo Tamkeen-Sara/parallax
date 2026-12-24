@@ -8,13 +8,14 @@ overridden with environment variables of the form ``PARALLAX__SECTION__KEY``.
 from __future__ import annotations
 
 import os
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal, Optional
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from parallax.core.schemas import Camera
+from parallax.core.schemas import Camera, Severity
 
 
 class PerceptionConfig(BaseModel):
@@ -155,6 +156,55 @@ class ReIDConfig(BaseModel):
             "observation seen again (the recording was played again): it takes the stored id and teaches the gallery nothing"
         ),
     )
+    seat_prior_bonus: float = Field(
+        default=0.0,
+        ge=0.0,
+        description=(
+            "Score added to a candidate identity that was last seen on the same camera in the same place in the picture (a seated "
+            "person whose track broke), within seat_prior_gap_seconds. 0 turns the seat prior off. A site calibration file may set "
+            "it too (seat_prior_bonus and the other seat_prior keys), which wins over this value"
+        ),
+    )
+    seat_prior_iou: float = Field(default=0.5, ge=0.0, le=1.0, description="Overlap of the two boxes at which two sightings count as the same seat")
+    seat_prior_gap_seconds: float = Field(default=600.0, ge=0.0, description="Longest gap after which the seat prior still applies")
+    seat_prior_min_score: float = Field(
+        default=0.7, description="Raw score a candidate needs before the seat prior may add to it, so a seat never matches a stranger alone"
+    )
+    seat_prior_cameras: list[str] = Field(
+        default_factory=list, description="Cameras where people sit (classrooms); the seat prior applies only there. Empty means every camera"
+    )
+    enrol_min_seconds: float = Field(
+        default=0.0,
+        ge=0.0,
+        description=(
+            "A tracklet shorter than this that matches nobody is left ambiguous instead of enrolling a new id, on the cameras in "
+            "enrol_min_cameras (all cameras when that list is empty). In a classroom most such glimpses are a seated student seen "
+            "for a moment between two neighbours, who already has an id. 0 turns the rule off; a site calibration file may set it"
+        ),
+    )
+    enrol_min_cameras: list[str] = Field(default_factory=list, description="Cameras where enrol_min_seconds applies; empty means every camera")
+    topology_links: list[list[Any]] = Field(
+        default_factory=list,
+        description=(
+            "Direct links between cameras as [camera_a, camera_b, shortest_s, longest_s] (parallax/modules/reid/topology.py). A "
+            "match that needs a faster move than the shortest path through the links is ruled out, and a match across a direct link "
+            "inside its transit window gets topology_bonus. Empty turns the topology off; a site calibration file may set it too"
+        ),
+    )
+    topology_indirect_min_seconds: float = Field(
+        default=0.0, ge=0.0, description="Least time between two topology cameras that are not directly linked, whatever the path sum says"
+    )
+    topology_bonus: float = Field(default=0.0, ge=0.0, description="Score added to a candidate last seen on a directly linked camera within the link's window")
+    topology_min_score: float = Field(default=0.7, description="Raw score a candidate needs before the topology bonus may add to it")
+    same_camera_overlap_tolerance_seconds: float = Field(
+        default=0.5,
+        ge=0.0,
+        description=(
+            "Overlap in time on the same camera that does not count as being seen twice at once. Two ids of one person whose "
+            "tracks flicker overlap by a second or two, which ruled out their merge for the rest of the hour. 0.5 is the old "
+            "behaviour; a site calibration file may set it too (same_camera_overlap_tolerance_seconds)"
+        ),
+    )
     consolidate_margin: float = Field(default=0.05,description="Lead over the runner-up an ambiguous tracklet needs to join an identity")
     consolidate_merge: Optional[float] = Field(
         default=None, description="Linkage at which two identities are merged; defaults to the calibrated accept threshold"
@@ -199,6 +249,32 @@ class CascadeConfig(BaseModel):
     fall_aspect_ratio: float = 1.15
     fall_drop_fraction: float = 0.25
     protected_harms: list[str] = Field(default_factory=lambda: ["fall", "fight", "assault", "abandoned_object", "weapon"])
+    abandoned_recheck_seconds: float = Field(default=5.0, description="Seconds after the Tier 1 flag at which Tier 2 checks the object is still there")
+    # Crowding: more people in view than a camera's capacity, or than a multiple of its usual count.
+    crowding: bool = Field(default=True, description="Flag crowding on every camera")
+    crowding_capacity: dict[str, int] = Field(default_factory=dict, description="Camera id to the most people it should show at once; a camera without one uses its running median")
+    crowding_median_multiple: float = Field(default=1.8, description="Flag when the people in view reach this multiple of the camera's running median count")
+    crowding_min_people: int = Field(default=10, description="Never flag fewer people than this on the median rule")
+    crowding_baseline_seconds: float = Field(default=1800.0, description="Footage seconds of occupied frames the running median covers")
+    crowding_warmup_seconds: float = Field(default=300.0, description="Occupied footage seconds a camera needs before its median rule is used")
+    crowding_sustain_seconds: float = Field(default=20.0, description="Seconds the count must stay above the limit before Tier 1 flags")
+    crowding_min_score: float = Field(default=0.5, description="Detector score a box needs to count in the Tier 2 recount")
+    crowding_cooldown_seconds: float = Field(default=600.0, description="Seconds before the same camera is flagged for crowding again")
+    crowding_severity: Severity = Severity.medium
+    # Phone use in class: a pose cue at Tier 1, the local vision model on the person's crop at Tier 2.
+    phone_use: bool = Field(default=True, description="Flag phone use during a timetabled class")
+    phone_class_only: bool = Field(default=True, description="Flag phone use only while the timetable has a class in the camera's room")
+    phone_tier1: Literal["vlm", "pose"] = Field(default="vlm", description="What raises a phone event: the local vision model looking at each person in a class on a crop of that person alone, or the older pose rule (used anyway when no vision model is configured)")
+    phone_scan_seconds: float = Field(default=60.0, description="Seconds between the vision model's looks at one person in a class")
+    phone_recheck_seconds: float = Field(default=3.0, description="Seconds after a first yes before the second look, on a later frame of the same person")
+    phone_max_inflight: int = Field(default=6, description="Most Tier 1 phone looks waiting for the model at once; more are put off to a later frame")
+    phone_sustain_seconds: float = Field(default=5.0, description="Seconds of the person's history the phone pose must cover")
+    phone_hand_at_face: bool = Field(default=False, description="Also treat a wrist at the face as a phone cue. Off: in 40 sampled campus phone events this cue raised 30 and none was a phone, because students rest a chin or cheek on a hand")
+    phone_min_share: float = Field(default=0.7, description="Share of those samples that must show the phone pose")
+    phone_cooldown_seconds: float = Field(default=300.0, description="Seconds before the same person is flagged for phone use again")
+    phone_severity: Severity = Severity.low
+    tier2_vlm: bool = Field(default=True, description="Use the local vision model (agent.vlm_base_url) for Tier 2 second looks that need one")
+    tier2_vlm_wait_seconds: float = Field(default=20.0, description="Footage seconds a second look waits for the vision model before deciding without it")
 
 
 class AgentConfig(BaseModel):
@@ -398,6 +474,15 @@ class SearchConfig(BaseModel):
     vlm_rerank_top: int = Field(default=8, description="How many of the best results the vision model looks at, one call each")
     vlm_rerank_weight: float = Field(default=0.5, description="Share of the final score that comes from the vision model's answer, 0 to 1")
     allow_unmasked: bool = Field(default=True, description="Let an operator turn the mask off for one search. The choice is written to the event log with the search")
+    understand_query: bool = Field(default=False, description="Have the local reasoning model (agent.base_url) read each query for the sex it asks for and the things the person holds or carries, instead of fixed word lists; the word rules remain the fallback")
+    understand_timeout_s: float = Field(default=20.0, description="Seconds to wait for the reasoning model's reading of a query before the word rules are used")
+    captions: bool = Field(default=True, description="Match the things a query names against the vision model's stored description of each tracklet (scripts/campus/caption_tracklets.py)")
+    caption_weight: float = Field(default=0.5, description="Share of the score that comes from the description match when a query names things a person holds or carries")
+    group_window_s: float = Field(default=120.0, description="An unidentified result joins a person's row when seen on the same camera within this many seconds of one of its tracklets")
+    group_min_similarity: Optional[float] = Field(default=None, description="Appearance cosine an unidentified result needs to join a row; None uses Module 2's accept threshold")
+    sex_margin: float = Field(default=0.3, description="A query naming a sex drops a person only when the Female probability is this far beyond its threshold on the wrong side (0.3 measured on the annotated campus clips)")
+    sex_vlm_check: bool = Field(default=True, description="When a query names a sex, ask the local vision model (agent.vlm_base_url) about the best results and drop the other sex")
+    sex_vlm_top: int = Field(default=40, description="At most this many of the best results are checked for sex by the vision model, one call each, stopping once a full page survives")
 
 
 class CvatConfig(BaseModel):
@@ -422,10 +507,24 @@ class AnnotationConfig(BaseModel):
     )
 
 
+class SemesterConfig(BaseModel):
+    """One semester's timetable. Each class is read from the semester whose dates cover it."""
+
+    name: str = Field(description="Semester name shown with its classes, such as Fall 2026")
+    start: date = Field(description="First day of the semester's timetable")
+    end: date = Field(description="Last day of the semester's timetable")
+    timetable_file: str = Field(description="CSV of room, weekday, start, end, section, course_code, course_title and optionally teacher")
+
+
 class TimetableConfig(BaseModel):
+    semesters: list[SemesterConfig] = Field(default_factory=list, description="One timetable per semester; takes the place of timetable_file")
     timetable_file: Optional[str] = Field(default=None, description="CSV of room, weekday, start, end, section, course_code, course_title")
     rooms_file: Optional[str] = Field(default=None, description="CSV of camera_id, room, kind that says which room each camera watches")
     timezone: str = Field(default="Asia/Karachi", description="Time zone the timetable's wall-clock times are in")
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.semesters or self.timetable_file)
 
 
 class AlertsConfig(BaseModel):
@@ -437,7 +536,7 @@ class AlertsConfig(BaseModel):
     push_on_campus: bool = Field(
         default=True,
         description=(
-            "Push on a campus site (allowed by the team decision of 7 December 2026). The notification carries no text from "
+            "Push on a campus site (allowed by the team decision DEC-04, v0.4). The notification carries no text from "
             "footage, only a fixed message and the alert id. Set false to keep a campus site's alerts in the web app only"
         ),
     )

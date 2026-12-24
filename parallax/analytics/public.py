@@ -33,7 +33,7 @@ CATALOGUE: dict[str, dict[str, str]] = {
     "occupancy": {
         "title": "Occupancy per camera and peak hours",
         "unit": "people",
-        "source": "Module 2 tracklets: distinct people in view of each camera per time bin, by id or tracklet",
+        "source": "Module 2 tracklets: the most people in view of each camera at the same moment in each time bin (overlapping tracks)",
         "ground_truth": "MEVA activity labels give a lower bound per clip (labelled actors); compared in truth_check",
     },
     "flows": {
@@ -165,25 +165,56 @@ def _in(ts_from: Optional[float], ts_to: Optional[float]) -> Callable[[float], b
 # The analytics.
 
 
+def peak_in_view(spans: list[tuple[float, float]], bin_s: float) -> dict[int, int]:
+    """Most tracks in view at the same moment, per time bin, from (start, end) spans on one camera.
+
+    A person is one box at a time, so the number of tracks that overlap at one moment is a head
+    count. Counting the different ids or tracks seen anywhere in a bin instead counts every
+    fragment the tracker or Module 2 split a person into, which made a room of fifty read 141."""
+    events = sorted([(a, 1) for a, b in spans if b >= a] + [(b, -1) for a, b in spans if b >= a], key=lambda e: (e[0], e[1]))
+    out: dict[int, int] = {}
+    cur, prev = 0, None
+    for t, d in events:
+        if prev is not None and cur > 0:
+            for b in range(int(prev // bin_s), int(max(prev, t - 1e-6) // bin_s) + 1):
+                out[b] = max(out.get(b, 0), cur)
+        cur += d
+        prev = t
+        if cur > 0:
+            b = int(t // bin_s)
+            out[b] = max(out.get(b, 0), cur)
+    return out
+
+
 def occupancy(ctx: Any, ts_from: Optional[float] = None, ts_to: Optional[float] = None, camera_id: Optional[str] = None,
               bin_s: Optional[float] = None) -> dict[str, Any]:
     bin_s = float(bin_s or ctx.settings.analytics.bin_seconds)
     rows = _tracklets(ctx, ts_from, ts_to, camera_id)
-    present: dict[tuple[str, int], set[str]] = defaultdict(set)
-    hourly: dict[int, set[str]] = defaultdict(set)
+    spans: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for t in rows:
         lo = max(t["start_ts"], ts_from) if ts_from is not None else t["start_ts"]
         hi = min(t["end_ts"], ts_to) if ts_to is not None else t["end_ts"]
-        for b in range(int(lo // bin_s), int(hi // bin_s) + 1):
-            present[(t["camera_id"], b)].add(person_key(t))
-        for h in range(int(lo // 3600), int(hi // 3600) + 1):
-            hourly[local(h * 3600).hour].add(person_key(t))
-    series = [{"camera_id": cam, "bin_start": b * bin_s, "bin_end": (b + 1) * bin_s, "people": len(p)} for (cam, b), p in sorted(present.items())]
+        spans[t["camera_id"]].append((lo, hi))
+    # People per bin is the most people in view at once; per hour of the day, the largest of those
+    # peaks summed over cameras at any one moment would need a joint sweep, so each hour reports
+    # the sum of each camera's own peak in that hour, which is an upper bound and says so.
+    series = []
+    hourly: dict[int, int] = defaultdict(int)
+    for cam, sp in sorted(spans.items()):
+        peaks_cam = peak_in_view(sp, bin_s)
+        for b, n in sorted(peaks_cam.items()):
+            series.append({"camera_id": cam, "bin_start": b * bin_s, "bin_end": (b + 1) * bin_s, "people": n})
+        per_hour: dict[int, int] = {}
+        for b, n in peak_in_view(sp, 3600.0).items():
+            h = local(b * 3600).hour
+            per_hour[h] = max(per_hour.get(h, 0), n)
+        for h, n in per_hour.items():
+            hourly[h] += n
     peaks = {}
     for r in series:
         if r["people"] > peaks.get(r["camera_id"], {"people": -1})["people"]:
             peaks[r["camera_id"]] = r
-    hours = sorted(({"hour": h, "people": len(p)} for h, p in hourly.items()), key=lambda r: (-r["people"], r["hour"]))
+    hours = sorted(({"hour": h, "people": n} for h, n in hourly.items()), key=lambda r: (-r["people"], r["hour"]))
     return _frame(ctx, "occupancy", ts_from, ts_to, bin_seconds=bin_s, rows=series, peak_per_camera=list(peaks.values()),
                   peak_hours=hours[:3], hours=sorted(hours, key=lambda r: r["hour"]), truth_check=_occupancy_truth(ctx, rows, ts_from, ts_to, camera_id))
 

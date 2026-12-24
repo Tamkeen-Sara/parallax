@@ -16,7 +16,7 @@ to the path given, which must not be inside a footage folder.
 this script did not run until now, unlike ``parallax.perception.cache.build_cache`` used for a
 full Kaggle cache: a window cache built here with no channels has no face record for anyone,
 whatever the site's face weight is set to. The face channel is one of Module 2's identity
-channels (team decision of 6 December 2026) and is allowed on campus footage on this machine,
+channels (team decision DEC-03, v0.3) and is allowed on campus footage on this machine,
 since a cache is always built where its footage is allowed to be.
 """
 

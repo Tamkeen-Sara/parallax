@@ -3389,3 +3389,52 @@ dl.facts.compact {
   gap: 16px;
   margin-bottom: 12px;
 }
+
+/* A stay's own tracks, opened under its row on the identity page. */
+.table tr.sub-row td {
+  background: var(--raised);
+  font-size: 0.92em;
+}
+button.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent, inherit);
+  cursor: pointer;
+  text-decoration: underline;
+  text-align: left;
+}
+
+/* A panel heading with its controls on the same line, used by the class detail page. */
+.panel-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.an-tick {
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+/* The live hover card's attire fields, two columns like the ground truth sheet. */
+.look-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.1rem 0.6rem;
+  margin: 0.35rem 0 0;
+}
+.look-fields dt {
+  color: var(--muted);
+}
+.look-fields dd {
+  margin: 0;
+}
+
+/* The vision model's description under a search result. */
+.result-caption {
+  margin: 0.2rem 0;
+  color: var(--ink-2);
+  line-height: 1.3;
+}

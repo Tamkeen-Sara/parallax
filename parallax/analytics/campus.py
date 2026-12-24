@@ -11,7 +11,7 @@ which accept only the label values of ``parallax/pipelines/gt/labels.py`` (the a
 * ``passage``: a person entering or leaving through a camera's view, with the direction.
 * ``notable``: an unusual event a person or model marked, with its family.
 
-Class based analytics read the site timetable (``timetable.timetable_file``) and its room map, so
+Class based analytics read the site timetable (``timetable.semesters`` or ``timetable.timetable_file``) and its room map, so
 "a class" is one occurrence of a timetable slot on one date in the cameras of its room. People are
 pseudonymous ids throughout; roll numbers are never involved. No analytic infers emotion,
 attention or intent: "heads down" and "phone out" are the visible activity labels of the guide,
@@ -26,16 +26,22 @@ from typing import Any, Callable, Iterable, Optional
 
 from parallax.analytics import public
 from parallax.core.sitetime import local
-from parallax.core.timetable import Timetable, load_timetable
+from parallax.core.timetable import Timetable, load_site_timetable
 from parallax.pipelines.gt.labels import (
     ACTIVITY,
+    COLOURS,
+    FACE_COVERING,
+    HEAD_COVERING,
     LIGHTING,
+    LOWER_GARMENT,
     NOTABLE_FAMILY,
     OBJECT_CLASS,
+    OUTER_LAYER,
     POSTURE,
     QUALITY,
     ROOM_STATE,
     TEACHER_ACTIVITY,
+    UPPER_GARMENT,
 )
 
 ROLES = ("student", "teacher")
@@ -45,6 +51,9 @@ LIMIT = public.LIMIT
 # The clothing attributes recognition quality is sliced by. Attire is an evaluation slice and a
 # search attribute only; it never feeds an alert rule.
 ATTIRE_KEYS = ("upper_type", "lower_type", "outer_layer", "head_covering", "face_covering")
+# The ground truth vocabulary of each attire field a behaviour record may carry.
+ATTIRE_VOCAB = {"upper_type": UPPER_GARMENT, "upper_colour": COLOURS, "lower_type": LOWER_GARMENT, "lower_colour": COLOURS,
+                "outer_layer": OUTER_LAYER, "head_covering": HEAD_COVERING, "face_covering": FACE_COVERING}
 
 CAMPUS_TRUTH = "The frozen manual campus ground truth (docs/gt) in Phase B; until then this is computed from the records as given"
 
@@ -98,7 +107,8 @@ def _rid(*parts: Any) -> str:
 
 
 def record_behaviour(ctx: Any, camera_id: str, ts: float, person: str, role: str, posture: str, activity: str = "none",
-                     teacher_activity: str = "none", objects: Iterable[str] = (), producer: str = "model", ref: Optional[str] = None) -> dict[str, Any]:
+                     teacher_activity: str = "none", objects: Iterable[str] = (), producer: str = "model", ref: Optional[str] = None,
+                     attire: Optional[dict[str, str]] = None, role_by: Optional[str] = None) -> dict[str, Any]:
     _check("role", role, ROLES)
     _check("posture", posture, POSTURE)
     _check("activity", activity, ACTIVITY)
@@ -109,6 +119,16 @@ def record_behaviour(ctx: Any, camera_id: str, ts: float, person: str, role: str
         _check("object", o, OBJECT_CLASS)
     doc = {"id": _rid("b", camera_id, ts, person), "camera_id": camera_id, "ts": float(ts), "person": person, "role": role, "posture": posture,
            "activity": activity, "teacher_activity": teacher_activity, "objects": objs, "producer": producer, "ref": ref}
+    if role_by:
+        # How the role was decided, for example "scene" when the vision model chose the teacher on
+        # the whole frame rather than on one person's crop.
+        doc["role_by"] = str(role_by)
+    if attire:
+        for k, v in attire.items():
+            if k not in ATTIRE_VOCAB:
+                raise RecordError(f"attire field {k!r} is not one of {', '.join(ATTIRE_VOCAB)}")
+            _check(k, v, ATTIRE_VOCAB[k])
+        doc["attire"] = dict(attire)
     ctx.store.put("behaviour", doc["id"], doc, camera_id=camera_id, ts=doc["ts"], global_id=person)
     return doc
 
@@ -168,9 +188,9 @@ def _q(ctx: Any, kind: str, ts_from: Optional[float], ts_to: Optional[float], ca
 
 def timetable_of(ctx: Any) -> Optional[Timetable]:
     cfg = ctx.settings.timetable
-    if not cfg.timetable_file:
+    if not cfg.configured:
         return None
-    return load_timetable(cfg.timetable_file, cfg.rooms_file, cfg.timezone)
+    return load_site_timetable(cfg)
 
 
 def classes(tt: Timetable, ts_from: float, ts_to: float, section: Optional[str] = None, room: Optional[str] = None) -> list[dict[str, Any]]:
@@ -187,6 +207,7 @@ def classes(tt: Timetable, ts_from: float, ts_to: float, section: Optional[str] 
 
 def _class_key(c: dict[str, Any]) -> dict[str, Any]:
     return {"class": c["class"], "room": c["room"], "section": c["slot"].section, "course_code": c["slot"].course_code,
+            "course_title": c["slot"].course_title, "teacher": c["slot"].teacher, "semester": c["slot"].semester,
             "start": c["start"], "end": c["end"], "cameras": c["cameras"]}
 
 
@@ -203,12 +224,21 @@ def _frame(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional[float]
 
 def _no_timetable(ctx: Any, name: str, ts_from: Optional[float], ts_to: Optional[float]) -> dict[str, Any]:
     return _frame(ctx, name, ts_from, ts_to, rows=[], rows_note=(
-        "This site has no timetable (timetable.timetable_file), so there are no classes to measure. "
+        "This site has no timetable (timetable.semesters or timetable.timetable_file), so there are no classes to measure. "
         "The analytic appears once the timetable and room map are configured."))
 
 
+UNIDENTIFIED = "tracklet:"
+# Seconds a person must be seen in a class before they can count as a late arrival or an early exit.
+# A short fragment says nothing about when someone came or went, only that the tracker lost them.
+MIN_PRESENCE_S = 120.0
+
+
 def _sightings(ctx: Any, c: dict[str, Any]) -> dict[str, list[float]]:
-    """Every moment each person was seen in the class room: tracklet spans, behaviour samples and passages."""
+    """Every moment each person was seen in the class room: tracklet spans, behaviour samples and passages.
+
+    A tracklet without an identity is keyed by its own id (``tracklet:...``). Such a key is a fragment
+    of some person, not a person, so the class analytics count it apart from the identified people."""
     seen: dict[str, list[float]] = defaultdict(list)
     for cam in c["cameras"]:
         for t in public._tracklets(ctx, c["start"], c["end"], cam):
@@ -217,6 +247,32 @@ def _sightings(ctx: Any, c: dict[str, Any]) -> dict[str, list[float]]:
             for r in _q(ctx, kind, c["start"], c["end"], cam):
                 seen[r["person"]].append(r["ts"])
     return seen
+
+
+def _presence(ctx: Any, c: dict[str, Any]) -> dict[str, float]:
+    """Seconds each identified person was in view during the class, summed over their tracklets."""
+    out: dict[str, float] = defaultdict(float)
+    for cam in c["cameras"]:
+        for t in public._tracklets(ctx, c["start"], c["end"], cam):
+            key = public.person_key(t)
+            if not key.startswith(UNIDENTIFIED):
+                out[key] += max(0.0, min(t["end_ts"], c["end"]) - max(t["start_ts"], c["start"]))
+    return out
+
+
+def _identified(seen: dict[str, list[float]]) -> dict[str, list[float]]:
+    return {p: ts for p, ts in seen.items() if not str(p).startswith(UNIDENTIFIED)}
+
+
+def _headcount(ctx: Any, c: dict[str, Any], bin_s: float) -> int:
+    """Most people in view at once during the class: the largest number of tracks on each of the
+    room's cameras that overlap at one moment. This counts boxes, not identities, so it does not
+    depend on Module 2 getting every id right, and it is the closest figure to a head count."""
+    best = 0
+    for cam in c["cameras"]:
+        spans = [(max(t["start_ts"], c["start"]), min(t["end_ts"], c["end"])) for t in public._tracklets(ctx, c["start"], c["end"], cam)]
+        best += max(public.peak_in_view(spans, c["end"] - c["start"] + 1).values(), default=0)
+    return best
 
 
 # The analytics. Each takes the context, a range and options, and returns one result frame.
@@ -231,11 +287,20 @@ def attendance(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] = 
     rows = []
     for c in classes(tt, ts_from, ts_to, section, room):
         seen = _sightings(ctx, c)
+        people = _identified(seen)
         visible: dict[int, set[str]] = defaultdict(set)
         for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c):
             visible[int((r["ts"] - c["start"]) // bin_s)].add(r["person"])
-        rows.append({**_class_key(c), "present": len(seen), "peak_visible": max((len(v) for v in visible.values()), default=0),
-                     "observed": bool(seen)})
+        peak = max(max((len(v) for v in visible.values()), default=0), _headcount(ctx, c, bin_s))
+        # "present" counts identified people only; every tracklet Module 2 could not name is a
+        # fragment of someone, and counting each as a person inflated a class of 50 to several hundred.
+        # An id seen only briefly is most often one person split by Module 2 or a passer-by, so the
+        # attendance counts people in view for at least MIN_PRESENCE_S and reports the rest apart.
+        time_in = _presence(ctx, c)
+        settled = [p for p, ts in people.items() if time_in.get(p, 0.0) >= MIN_PRESENCE_S or
+                   (p not in time_in and max(ts) - min(ts) >= MIN_PRESENCE_S)]
+        rows.append({**_class_key(c), "present": len(settled), "brief_ids": len(people) - len(settled),
+                     "unidentified_fragments": len(seen) - len(people), "peak_visible": peak, "observed": bool(seen)})
     return _frame(ctx, "attendance", ts_from, ts_to, rows=rows, bin_seconds=bin_s,
                   rows_note=None if rows else "No timetabled class falls in this range")
 
@@ -248,18 +313,25 @@ def punctuality(ctx: Any, ts_from: float, ts_to: float, section: Optional[str] =
     lo, hi = data_range(ctx)
     rows = []
     for c in classes(tt, ts_from, ts_to, section, room):
-        seen = _sightings(ctx, c)
+        seen = _identified(_sightings(ctx, c))
+        # Only people seen for a while can be called late or early; a short fragment cannot.
+        time_in = _presence(ctx, c)
+        settled = {p: ts for p, ts in seen.items() if time_in.get(p, 0.0) >= MIN_PRESENCE_S or
+                   (p not in time_in and max(ts) - min(ts) >= MIN_PRESENCE_S)}
         # A class still in progress, or one that starts before the cameras' own footage does, has
         # not yet been seen in full: calling someone "late" or "left early" from a partial window
         # would read a gap in the footage as a fact about the person. Each verdict waits until the
         # window it depends on has actually been observed, and says so instead of guessing.
         late_ready = lo is not None and lo <= c["start"] + late_s
-        early_ready = hi is not None and hi >= c["end"] - early_s
-        late = sorted(p for p, ts in seen.items() if min(ts) > c["start"] + late_s) if late_ready else []
-        early = sorted(p for p, ts in seen.items() if max(ts) < c["end"] - early_s) if early_ready else []
-        rows.append({**_class_key(c), "present": len(seen), "late": late, "early_exit": early,
-                     "late_share": (len(late) / len(seen) if seen else None) if late_ready else None,
-                     "early_exit_share": (len(early) / len(seen) if seen else None) if early_ready else None,
+        # Leaving early is only known once the room's own cameras have been watched into the last
+        # stretch of the class: another camera's later footage says nothing about this room.
+        room_hi = max((t for ts in _sightings(ctx, c).values() for t in ts), default=None)
+        early_ready = room_hi is not None and room_hi >= c["end"] - early_s
+        late = sorted(p for p, ts in settled.items() if min(ts) > c["start"] + late_s) if late_ready else []
+        early = sorted(p for p, ts in settled.items() if max(ts) < c["end"] - early_s) if early_ready else []
+        rows.append({**_class_key(c), "present": len(settled), "late": late, "early_exit": early,
+                     "late_share": (len(late) / len(settled) if settled else None) if late_ready else None,
+                     "early_exit_share": (len(early) / len(settled) if settled else None) if early_ready else None,
                      "late_ready": late_ready, "early_exit_ready": early_ready})
     return _frame(ctx, "punctuality", ts_from, ts_to, rows=rows, late_after_seconds=late_s, early_exit_seconds=early_s)
 
@@ -439,6 +511,116 @@ ANALYTICS: dict[str, Callable[..., dict[str, Any]]] = {
 # Analytics over classes take a section or a room; the others take a camera.
 CLASS_BASED = {"attendance", "punctuality", "phones_and_heads_down", "teacher_activity", "object_share"}
 BINNED = {"attendance", "phones_and_heads_down", "corridor_flows"}
+
+
+# One class in detail: every person seen in the room, when they came and went, what they were seen
+# doing, and a rule based suggestion for the register that an operator confirms or overrides.
+
+# Activities that count as off task. This is a description of what the camera saw a person doing,
+# not a judgement of what they were thinking: "on task" means only that none of these was seen.
+OFF_TASK = ("using_phone", "head_down", "talking")
+
+
+def class_detail(ctx: Any, room: str, start: float) -> dict[str, Any]:
+    """Per person rows and class level figures for the class in ``room`` that starts at ``start``."""
+    from parallax.analytics import class_mode, teachers
+
+    tt = timetable_of(ctx)
+    if tt is None:
+        return {"found": False, "note": "This site has no timetable"}
+    found = [c for c in classes(tt, start - 1, start + 1, room=room) if abs(c["start"] - start) < 1]
+    if not found:
+        return {"found": False, "note": f"No timetabled class in {room} starts at that time"}
+    c = found[0]
+    late_s = float(ctx.settings.analytics.late_after_seconds)
+    early_s = float(ctx.settings.analytics.early_exit_seconds)
+    bin_s = float(ctx.settings.analytics.class_bin_seconds)
+    seen = _sightings(ctx, c)
+    time_in = _presence(ctx, c)
+    people = _identified(seen)
+    stamps = [t for ts in seen.values() for t in ts]
+    obs_from, obs_to = (min(stamps), max(stamps)) if stamps else (None, None)
+    observed_s = (obs_to - obs_from) if stamps else 0.0
+    behaviour = [r for r in _in_class(_q(ctx, "behaviour", c["start"], c["end"]), c) if not str(r["person"]).startswith(UNIDENTIFIED)]
+    per: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in behaviour:
+        per[r["person"]].append(r)
+    names = teachers.names_by_person(ctx)
+    early_ready = obs_to is not None and obs_to >= c["end"] - early_s
+    late_ready = obs_from is not None and obs_from <= c["start"] + late_s
+    rows = []
+    for p, ts in people.items():
+        recs = per.get(p, [])
+        role = Counter(r["role"] for r in recs).most_common(1)[0][0] if recs else None
+        acts = Counter(r["activity"] for r in recs if r["role"] == "student")
+        n_act = sum(acts.values())
+        postures = Counter(r["posture"] for r in recs)
+        secs = time_in.get(p, max(ts) - min(ts))
+        first, last = min(ts), max(ts)
+        late = late_ready and first > c["start"] + late_s
+        left = early_ready and last < c["end"] - early_s
+        share = secs / observed_s if observed_s else None
+        if secs < MIN_PRESENCE_S:
+            advice, why = "ignore", "Seen for under two minutes: most likely a piece of another person's id, not a separate person"
+        elif share is not None and share >= 0.5 and not late and not left:
+            advice, why = "present", f"In view for {share:.0%} of the observed class"
+        else:
+            reasons = [f"in view for only {share:.0%} of the observed class" if share is not None and share < 0.5 else None,
+                       "arrived late" if late else None, "left early" if left else None]
+            advice, why = "review", "Check before marking: " + ", ".join(r for r in reasons if r)
+        rows.append({"person": p, "name": names.get(p), "role": role, "first_seen": first, "last_seen": last, "time_in_s": secs,
+                     "observed_share": share, "late": late, "left_early": left, "samples": len(recs),
+                     "activity_shares": {a: acts[a] / n_act for a in ACTIVITY if acts[a]} if n_act else {},
+                     "posture_shares": {k: v / len(recs) for k, v in postures.items()} if recs else {},
+                     "on_task_share": (sum(v for a, v in acts.items() if a not in OFF_TASK) / n_act) if n_act else None,
+                     "objects": sorted({o for r in recs for o in r.get("objects", [])}),
+                     "recommendation": advice, "recommendation_reason": why})
+    rows.sort(key=lambda r: (r["recommendation"] == "ignore", r["first_seen"]))
+    series = []
+    bins: dict[int, dict[str, set[str]]] = defaultdict(lambda: {"seen": set(), "on_task": set(), "phones": set(), "writing": set(),
+                                                                "writing_or_down": set()})
+    for r in behaviour:
+        if r["role"] != "student":
+            continue
+        b = bins[int((r["ts"] - c["start"]) // bin_s)]
+        b["seen"].add(r["person"])
+        if r["activity"] not in OFF_TASK:
+            b["on_task"].add(r["person"])
+        if r["activity"] == "using_phone":
+            b["phones"].add(r["person"])
+        if r["activity"] == "writing":
+            b["writing"].add(r["person"])
+        if r["activity"] in ("writing", "head_down"):
+            b["writing_or_down"].add(r["person"])
+    for k, v in sorted(bins.items()):
+        series.append({"bin_start": c["start"] + k * bin_s, **{name: len(ids) for name, ids in v.items()}})
+    students = [r for r in rows if r["role"] == "student" and r["on_task_share"] is not None]
+    teacher_rows = [r for r in rows if r["role"] == "teacher"]
+    tshares = Counter(r["teacher_activity"] for r in behaviour if r["role"] == "teacher")
+    ttotal = sum(tshares.values())
+    return {"found": True, **_class_key(c), "head_count": _headcount(ctx, c, bin_s),
+            "observed_from": obs_from, "observed_to": obs_to, "late_ready": late_ready, "early_exit_ready": early_ready,
+            "suggest_present": sum(r["recommendation"] == "present" for r in rows),
+            "suggest_review": sum(r["recommendation"] == "review" for r in rows),
+            "brief_ids": sum(r["recommendation"] == "ignore" for r in rows),
+            "unidentified_fragments": len(seen) - len(people),
+            "students_with_samples": len(students),
+            "on_task_students": sum(r["on_task_share"] >= 0.5 for r in students),
+            "phone_share": _share(behaviour, "using_phone"), "writing_share": _share(behaviour, "writing"),
+            "on_task_share": (sum(1 for r in behaviour if r["role"] == "student" and r["activity"] not in OFF_TASK) /
+                              max(1, sum(1 for r in behaviour if r["role"] == "student"))) if behaviour else None,
+            "teacher_ids": [r["person"] for r in teacher_rows],
+            "teacher_activity_shares": {a: tshares[a] / ttotal for a in TEACHER_ACTIVITY if tshares[a]} if ttotal else {},
+            "series": series, "bin_seconds": bin_s, "rows": rows,
+            "mode": class_mode.get_mode(ctx, c["room"], c["start"]), "mode_labels": class_mode.LABELS,
+            "mode_suggestion": class_mode.suggest(series, series),
+            "late_after_seconds": late_s, "early_exit_seconds": early_s, "min_presence_seconds": MIN_PRESENCE_S,
+            "off_task_activities": list(OFF_TASK)}
+
+
+def _share(behaviour: list[dict[str, Any]], activity: str) -> Optional[float]:
+    students = [r for r in behaviour if r["role"] == "student"]
+    return sum(r["activity"] == activity for r in students) / len(students) if students else None
 
 
 def compute(ctx: Any, name: str, ts_from: float, ts_to: float, camera_id: Optional[str] = None, section: Optional[str] = None,

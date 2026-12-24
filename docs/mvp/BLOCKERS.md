@@ -5,8 +5,8 @@ instead, and the decision that is still open. Newest first.
 
 ## Module tasks on site A (proposed 12 December 2026, M1 and M3 accepted 13 December 2026, P3 accepted 15 December 2026)
 
-Team decision of 13 December 2026, given by Tamkeen Sara as team leader: the M1 and M3 decisions below are
-accepted. Team decision of 15 December 2026: the P3 decision is accepted.
+Team decision DEC-06 (v0.4), given by Tamkeen Sara as team leader: the M1 and M3 decisions below are
+accepted. Team decision DEC-08 (v0.5): the P3 decision is accepted.
 
 ### M1: identity truth per clip on site A
 

@@ -361,8 +361,8 @@ function CameraTile({ cam, live, fps }: { cam: CameraInfo; live?: TracksMessage;
           {frameTs ? `Frame ${fmtDateTime(frameTs)}` : "No frame yet"}
         </span>
         {cam.room && (
-          <span className={`tile-session ${cam.session ? "on" : ""}`} title={cam.session ? `${cam.session.course_title || cam.session.course_code}, ${cam.session.start} to ${cam.session.end}` : "Nothing is timetabled here now"}>
-            {cam.session ? `${cam.session.label} ${cam.session.start} to ${cam.session.end}` : "No class now"}
+          <span className={`tile-session ${cam.session ? "on" : ""}`} title={cam.session ? `${cam.session.course_title || cam.session.course_code}${cam.session.teacher ? `, ${cam.session.teacher}` : ""}, ${cam.session.start} to ${cam.session.end}` : "Nothing is timetabled here now"}>
+            {cam.session ? `${cam.session.label}${cam.session.teacher ? `, ${cam.session.teacher}` : ""} ${cam.session.start} to ${cam.session.end}` : "No class now"}
           </span>
         )}
         <span className="tile-count" title="People tracked in the latest frame">

@@ -14,6 +14,7 @@ import EventsPage from "./pages/EventsPage";
 import WatchlistPage from "./pages/WatchlistPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import ClassesPage from "./pages/ClassesPage";
+import ClassDetailPage from "./pages/ClassDetailPage";
 import LabelQualityPage from "./pages/LabelQualityPage";
 import LabelReleasesPage from "./pages/LabelReleasesPage";
 import CasesPage from "./pages/Cases";
@@ -103,6 +104,7 @@ export default function App() {
             <Route path="/insights" element={operator(<InsightsLanding />)} />
             <Route path="/insights/analytics" element={operator(<AnalyticsPage />)} />
             <Route path="/insights/classes" element={operator(<ClassesPage />)} />
+            <Route path="/insights/classes/:room/:start" element={operator(<ClassDetailPage />)} />
             <Route path="/insights/activity" element={operator(<ActivityPage />)} />
             <Route path="/insights/attire" element={admin(<ConcealingPage />)} />
             <Route path="/label" element={labeller(<LabelLanding />)} />

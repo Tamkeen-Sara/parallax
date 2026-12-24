@@ -33,6 +33,50 @@ class ClipError(Exception):
         self.status = status
 
 
+class _ClipWriter:
+    """Writes the annotated clip frames to WebM (VP8). OpenCV's built-in VP8 writer has no speed
+    knob and encodes far slower than real time, which is what made cutting a clip so slow; ffmpeg's
+    libvpx, given a fast deadline, encodes the same VP8 stream in a fraction of the time. Falls back
+    to the OpenCV writer when ffmpeg is not installed, so a workstation without it still gets clips."""
+
+    def __init__(self, path: Path, fps: float, size: tuple[int, int]):
+        import shutil
+
+        self.path, self.fps, self.size = path, fps, size
+        self.proc = None
+        self.writer = None
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            import subprocess
+
+            cmd = [ffmpeg, "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{size[0]}x{size[1]}",
+                   "-r", f"{fps:g}", "-i", "-", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "5", "-b:v", "2M",
+                   str(path)]
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        else:
+            self.writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"VP80"), fps, size)
+            if not self.writer.isOpened():
+                raise ClipError(500, "This OpenCV build cannot write WebM video, so clips are unavailable.")
+
+    def write(self, img) -> None:
+        if self.proc is not None:
+            self.proc.stdin.write(img.tobytes())
+        else:
+            self.writer.write(img)
+
+    def close(self) -> bool:
+        """Releases the writer; returns whether anything was written."""
+        if self.proc is not None:
+            self.proc.stdin.close()
+            if self.proc.wait() != 0:
+                raise ClipError(500, "ffmpeg failed writing the clip.")
+            return self.path.exists() and self.path.stat().st_size > 0
+        if self.writer is not None:
+            self.writer.release()
+            return True
+        return False
+
+
 def resolve_window(ctx: Context, ref: Optional[str] = None, event_id: Optional[str] = None, tracklet_id: Optional[str] = None) -> dict[str, Any]:
     """Turn an evidence reference, an event id or a tracklet id into a camera and a time window."""
     if ref and ref.startswith("events/"):
@@ -75,7 +119,10 @@ def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highli
     """
     if ts_to <= ts_from:
         raise ClipError(400, "The clip must end after it starts.")
-    feed = _recording_for(ctx, camera_id, (ts_from + ts_to) / 2)
+    # Only the first ``max_seconds`` of the window are cut, so the recording is chosen for the middle
+    # of that part. The middle of the whole window can fall in another recording, or in none, when
+    # an event lasts long, such as a bag left in place for hours.
+    feed = _recording_for(ctx, camera_id, ts_from + min(ts_to - ts_from, max_seconds) / 2)
     try:
         start_ts = max(ts_from, feed.start_ts)
         end_ts = min(ts_to, feed.start_ts + feed.duration, start_ts + max_seconds)
@@ -116,14 +163,11 @@ def make_clip(ctx: Context, camera_id: str, ts_from: float, ts_to: float, highli
                 _draw_tracks(img, tracks, ts, scale, active, (view[0], view[1]))
                 _stamp(img, camera_id, ts, active)
                 if writer is None:
-                    writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"VP80"), feed.fps, (img.shape[1], img.shape[0]))
-                    if not writer.isOpened():
-                        raise ClipError(500, "This OpenCV build cannot write WebM video, so clips are unavailable.")
+                    writer = _ClipWriter(tmp, feed.fps, (img.shape[1], img.shape[0]))
                 writer.write(img)
         finally:
-            if writer is not None:
-                writer.release()
-        if writer is None:
+            wrote = writer.close() if writer is not None else False
+        if not wrote:
             tmp.unlink(missing_ok=True)
             raise ClipError(404, "The recording has no frames in this time window.")
         tmp.replace(path)

@@ -81,17 +81,17 @@ order (Rank-1 51.2, mAP 9.8 for the paper C2 compares with). The suite stays fai
 
 ## Scope of the site A measures
 
-By the decision of 13 December 2026 (`docs/mvp/BLOCKERS.md`), M1's face channel is measured on site B
+By decision DEC-06, v0.4 (`docs/mvp/BLOCKERS.md`), M1's face channel is measured on site B
 (`m1_face_channel_chirla_b.json`) and on MEVID's protocol (`components.json`, C2). Site A reports only
 the wrong identity rate on the P4 reviewed pairs (`p4_retraining_loop_meva_a.json`).
 
 M3's attribute measure is the PA-100K suite, by the same decision. No attribute score is claimed for site A.
 
 P3's transition time error on site A is reported with its count: 3 held out moves, none confirmed by GPS,
-so it is not read as accuracy. The travel time prior stays off in Module 2 (decision of 15 December 2026).
+so it is not read as accuracy. The travel time prior stays off in Module 2 (decision DEC-08, v0.5).
 
 Module 2 on site A uses the accept and reject thresholds refitted on the P4 review
-(`configs/calibration/meva_a_reid_p4.json`, decision of 15 December 2026). The P4 file reports the whole
+(`configs/calibration/meva_a_reid_p4.json`, decision DEC-08, v0.5). The P4 file reports the whole
 trade-off, not one number: on 79 held out pairs the chosen point gives 7.6% wrong identities with 46.8%
 abstention, and the curve shows what a lower or higher cost of a wrong identity would give instead.
 

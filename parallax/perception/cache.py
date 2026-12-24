@@ -206,13 +206,55 @@ class PerceptionCache:
         tz = self.meta.get("timezone")
         offset = None if tz else float(self.meta.get("utc_offset_s", 0.0))
         self.index = {frame_key(f["camera_id"], f["ts"], offset, tz): f for s in self.sessions for f in s}
+        # The fallbacks below compare cached times with live ones directly, which is only right when
+        # the cache stores true Unix times, as every cache that names its zone does.
+        self.by_frame: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        self.by_camera: dict[str, tuple[np.ndarray, list[dict[str, Any]]]] = {}
+        if tz:
+            per_cam: dict[str, list[dict[str, Any]]] = {}
+            for s in self.sessions:
+                for f in s:
+                    self.by_frame.setdefault((f["camera_id"], int(f["frame_idx"])), []).append(f)
+                    per_cam.setdefault(f["camera_id"], []).append(f)
+            for cam, frames in per_cam.items():
+                frames.sort(key=lambda f: f["ts"])
+                self.by_camera[cam] = (np.array([f["ts"] for f in frames], np.float64), frames)
         self.current_embs: np.ndarray = np.zeros((0, 1), np.float32)
         # The cached frame being served, so consumers of the extra channels (face, SigLIP) read
         # the records of the same frame as perception.
         self.current_frame: Optional[dict[str, Any]] = None
 
-    def get(self, camera_id: str, ts: float) -> Optional[dict[str, Any]]:
-        return self.index.get(frame_key(camera_id, ts))
+    def get(self, camera_id: str, ts: float, frame_idx: Optional[int] = None) -> Optional[dict[str, Any]]:
+        """The cached frame for this camera at this time.
+
+        The exact time key is tried first. A recording rebuilt after the cache was made (for example
+        concatenated again to cover a longer span) can report a slightly different frame rate, so its
+        frame times drift from the cached ones by up to a few seconds over an hour while its frame
+        numbers still match; the same frame number on the same camera close in time is the next
+        choice. Last, the nearest cached frame within ``NEAREST_S`` covers a cache that holds fewer
+        frames of a camera than the live feed samples."""
+        f = self.index.get(frame_key(camera_id, ts))
+        if f is not None or not self.by_camera:
+            return f
+        if frame_idx is not None:
+            near = [c for c in self.by_frame.get((camera_id, int(frame_idx)), []) if abs(c["ts"] - ts) <= FRAME_MATCH_S]
+            if near:
+                return min(near, key=lambda c: abs(c["ts"] - ts))
+        cam = self.by_camera.get(camera_id)
+        if cam is None:
+            return None
+        times, frames = cam
+        i = int(np.searchsorted(times, ts))
+        best = min((j for j in (i - 1, i) if 0 <= j < len(times)), key=lambda j: abs(times[j] - ts), default=None)
+        return frames[best] if best is not None and abs(times[best] - ts) <= NEAREST_S else None
+
+
+# How far apart in time a live frame and a cached frame with the same frame number may be and still
+# be the same frame: well above the drift of a rebuilt recording, far below the gap between two
+# recordings of one camera, whose frame numbers both start at zero.
+FRAME_MATCH_S = 30.0
+# How far the nearest cached frame may be from a live frame it stands in for.
+NEAREST_S = 0.6
 
 
 _LOADED: dict[str, PerceptionCache] = {}
@@ -234,7 +276,7 @@ class CachedPerception:
         self.misses = 0
 
     def __call__(self, frame: Frame) -> PerceptionResult:
-        f = self.cache.get(frame.camera_id, frame.recorded_ts)
+        f = self.cache.get(frame.camera_id, frame.recorded_ts, frame.frame_idx)
         if f is None:
             # The recording differs from the one the cache was built from (for example a new clip).
             self.misses += 1

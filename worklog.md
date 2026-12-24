@@ -2,7 +2,9 @@
 
 One entry per finished task, newest at the bottom. Each entry gives the date and time, the task, and two
 or three plain sentences on the problem and what was done about it, in conceptual terms rather than
-code details.
+code details. Entries are grouped under the version they belong to; `docs/VERSIONS.md` maps versions to dates.
+
+# v0.4: Phase A (7 to 13 December 2026)
 
 ## 2026-12-07 00:25 - F1 Persistent identities
 
@@ -602,6 +604,8 @@ On site A the boxes were measured on the full size video but drawn on half size 
 
 During the review of the site A pairs, one pair turned out to be a fire hydrant and a parked bicycle that the detector had taken for people, and no answer fitted it. Reviewers can now say "Not a person". Such pairs are counted as detector mistakes and are kept out of the matching scores and the retraining.
 
+# v0.5: Mid defense, FYP-I (14 to 18 December 2026)
+
 ## 2026-12-14 13:44 (PKT): Workstation move guide, GPU model servers and frontend speed committed
 
 The guide and scripts for moving the platform to the lab workstation existed only on the laptop, so nobody else could use them. They are now in the repository with the Docker file that runs the two local models on the GPU; the campus script takes the recording and its start time from the person running it, so no recording name is stored. The web app speed measurement of 11 December is also kept: pages load the 3D part only after the first paint, but the 3D scenes run at 13 to 30 frames per second on the laptop, below the target of 50.
@@ -1181,6 +1185,8 @@ Removed the "Evaluation" entry from the admin rail, its route and the old `/admi
 redirect that pointed at it, the same way the replay page was hidden earlier today: the page's
 own code is untouched, so it is one nav entry and one route away from coming back.
 
+# v0.6: Live campus demo (21 December 2026 onward)
+
 ## 2026-12-21 (PKT): Restored the replay page, and found and fixed why D-15 kept coming back
 
 The mid defence is postponed, which gives room to properly fix the pages deferred for it instead
@@ -1513,3 +1519,263 @@ all, but on this sample what it found was benign administrative and incidental a
 safety anomaly; a production use of this technique would need to separate quiz handout moments
 from the normal lecture baseline so they stop being flagged. The twenty frames were written only to
 the work area for this review and were not committed.
+
+## 2026-12-22 (PKT): Cutting an evidence clip is now about eight times faster
+
+Cutting a clip from a recording (an event, a sighting, a review pair) was slow enough to feel stuck,
+sometimes taking minutes for a one minute clip. The cause was OpenCV's own VP8 encoder, which has no
+speed setting and writes far slower than real time. Clips now go through ffmpeg's VP8 encoder with a
+fast setting when ffmpeg is installed, falling back to the old OpenCV writer otherwise so a
+workstation without ffmpeg still gets clips, the same pattern already used for the perception
+cache's display proxies. A timed comparison on a sixty second clip's worth of frames measured twenty
+seconds with the old path against two and a half with the new one, with the file ending up smaller
+too. The clip format and player are unchanged. All existing clip tests pass.
+
+## 2026-12-22 (PKT): Found why the live wall's classroom cameras stopped showing boxes
+
+Restarting the live server did not bring the boxes back, and a hard refresh of the page made no
+difference either, which ruled out a stale frontend connection. The event log showed the opposite
+of a dead pipeline: cameras were still being tracked correctly, with real ids, just very
+infrequently. A live stack dump of the running server (py-spy) confirmed the processing thread was
+genuinely busy, not stuck. The real cause was throughput: five classroom cameras share one GPU and
+one processing thread, and the site's tiled detection setting (`slice_grid: 3x2`) ran the detector
+seven times a frame to catch small or far away people in a packed room. With five rooms doing that
+at once, any one camera's turn could come around only once every few minutes, so its tile looked
+frozen even though the system was working. Turned tiling off for the live run
+(`configs/sites/campus_gpu.yaml`), which cuts detector cost about sevenfold; after restarting, all
+eight cameras produced fresh detections within the same minute instead of some going twenty minutes
+without an update. Turning tiling off entirely made this worse in a different way: a quick, direct measurement on one
+real, packed classroom frame found the detector alone finds only 15 of the people a 3x2 tiled pass
+finds 44 of, because most of a packed, wide classroom shot is small and far from a ceiling camera,
+which is exactly what tiling exists to catch. Settled on 2x2 tiling with the sample rate halved to
+1 frame a second instead: on the same frame 2x2 finds 37 people (most of 3x2's recall) at three
+quarters of its cost, and the combined change cuts total compute load to roughly a third of the
+original 3x2-at-2fps setting. Restarting on this confirmed real, non-zero counts across every
+classroom camera within a couple of minutes (24, 28, 23, 11, 6 people in separate one minute
+windows), not just one camera at a time. This trades some recall and update frequency for a live
+view that actually shows people, and is marked in the config as a temporary measure for today's
+demo. The real fix is running camera processing in parallel instead of one frame at a time on a
+single thread, which needs its own thread-safe handling of the shared identity gallery and the
+hash-chained log and was not attempted today; tracked as follow-up work.
+
+Also reduced live load by dropping cr02, cr04 and the two entrance cameras from the live run,
+keeping cr01, cr03, cr05 and the corridor, which gave headroom to raise the sample rate back up
+somewhat (`sample_fps: 0.5`) for a more responsive demo.
+
+## 2026-12-22 (PKT): Fixed boxes flickering on and off once they started appearing
+
+With the sample rate lowered, boxes started appearing and then vanishing again after about a
+second, even in rooms confirmed to be full of people. Checked detection directly against a real
+recording: it found 42 to 46 people consistently across six samples two seconds apart, so the
+detector was not the problem. The cause was a side effect of the same sample rate change:
+ByteTrack's own setting for how long a track can go unmatched before it is dropped is computed from
+`track_lost_seconds * sample_fps`, in samples, not seconds, so halving the sample rate without
+raising `track_lost_seconds` to match cut that tolerance down to one or two samples, a few seconds
+of real time. A track lost that quickly has to prove itself again before it is drawn, which looks
+exactly like flicker. Raised `track_lost_seconds` from 3.0 to 15.0 in `configs/sites/campus_gpu.yaml`
+to restore a sensible tolerance at the slower sample rate.
+
+## 2026-12-22 (PKT): Checked classroom camera CR5 directly after the flicker fix
+
+CR5 had been reported as showing no boxes at all, not even briefly, unlike the other classrooms.
+Checked the live event log after the `track_lost_seconds` fix and the reduced camera set: CR5 was
+producing fresh, per-frame tracking activity, more of it than CR1 in the same window, so the
+pipeline was not failing for that camera specifically. Re-ran the detector, tracker and pose stage
+directly against CR5's own recording outside the live server, at the exact settings now in
+`configs/sites/campus_gpu.yaml`: after the first frame (a one-off cold start while the tracker
+confirms its first tracks), every following sample found 30 to 35 people, as steady as the other
+classrooms. This points to the earlier report predating the `track_lost_seconds` fix and the
+smaller camera set, rather than a problem specific to CR5; asked for a fresh look at the live wall
+to confirm boxes now stay up on CR5 for as long as the footage plays, the same bar as the other
+rooms.
+
+## 2026-12-22 (PKT): Hid the attire analysis page from navigation
+
+The attire analysis page under Insights does not yet have enough tracklets with both comparison
+groups to show a useful finding, so it was cluttering the page list for today's demonstration.
+Removed its entry from the Insights navigation list; the page and its route still work for anyone
+who opens it directly, and nothing about the underlying analysis changed. Rebuilt the web app so
+the change takes effect; the running server reads the built files straight off disk, so a hard
+refresh is enough to pick it up without restarting the server.
+
+## 2026-12-22 (PKT): Removed stale alerts and evidence for the cameras taken out of the live run
+
+Dropping CR2, CR4 and the two entrance cameras from the live run to free up GPU headroom left
+their old alerts on the Monitor page: opening one tried to cut a clip or load evidence for a
+camera the site configuration no longer lists, and failed with "camera is not in the site
+configuration" instead of showing anything useful. Rather than put those cameras back, which
+would have brought back the original load problem, their cases, events, tracklets, sampled boxes,
+activity summaries, push alerts and reidentification vectors were deleted from the store, so the
+Monitor page only shows alerts it can actually open. This does not touch the cameras still live
+(CR1, CR3, CR5, the UG corridor) or their evidence.
+## 2026-12-22 (PKT): Found the real reason the live wall lost its boxes, and made it run at full rate
+
+The earlier entries today blamed the missing boxes on detector load and tracker settings; that was
+wrong. This site runs live from a perception cache built on 17 December, so the server never runs
+the detector: it looks up each frame's stored people by camera and exact time. The recordings were
+rebuilt on 21 December to cover a longer span, which slightly changed the frame rate each file
+reports, so live frame times drifted up to two seconds away from the cached ones and only 2 to 7
+percent of classroom frames found their stored people, which is exactly the brief flash of boxes
+followed by nothing. Lowering the sample rate today made it worse still. The cache lookup now falls
+back to the same frame number on the same camera when the exact time misses, which matches 99 to
+100 percent of classroom frames against the real cache; the sample rate is back at the cache's 2
+frames a second, the live window is limited to 09:30 to 10:30, the hour the cache covers, and the
+corridor clips after that hour are left out until the cache is rebuilt.
+
+The live wall was also slow, about 0.9 frames a second per camera. A profile of the running server
+showed two causes: every skipped video frame was fully decoded and colour converted before being
+thrown away, and the live identity labels re-scored every person in view on every frame. Skipped
+frames are now only grabbed (about 110 ms down to 30 ms per sampled frame on a 4 megapixel
+recording), labels refresh every 2 seconds, and the metrics endpoint, which Prometheus now reaches
+again because the server had been started without its scrape token, counts dropped-feed records
+incrementally instead of parsing the whole 110 MB event log on every scrape. Each camera now
+processes about 3 frames a second, faster than the footage needs.
+
+## 2026-12-22 (PKT): Alerts open their evidence and clips again, including the agent's cases
+
+Two separate faults made alerts fail to open. First, a clip was cut from the recording covering the
+middle of its event, but only the first minute of an event is ever cut; a bag left in a corridor
+for two hours has its middle in a recording that is no longer configured, so the clip was refused
+even though its start was covered. The recording is now chosen for the part that is actually cut.
+Second, 187 events behind the reasoning agent's cases, mostly from the 18 December run, were no
+longer in the store, so their evidence, clips and links could not open even though the cases and
+the evidence frames were intact. Each case keeps a copy of its event from the moment it opened, so
+the events were restored from those copies and the restore was recorded in the event log; 266 of
+269 cases now link to their event (the other three are operator questions with no event). A case
+page also no longer parses every line of the event log to find its records, which cut that step
+from about one second to a tenth of one.
+
+## 2026-12-23 (PKT): A looped replay keeps the recording's real time
+
+The live wall replays one hour of classroom footage on a loop, and every later pass moved all times forward by seventy minutes so the modules would see "new" footage. That one shift caused most of the demo's breakage: alerts from later passes had no recording at their time, stored tracklets were overwritten with shifted times so older alerts lost their boxes and clips, the same people piled up as new sightings, and attendance filed people under whichever class the timetable held at the false time. Every pass now keeps the real recorder time; at the start of a later pass Module 2 treats everything this run already stored as footage seen before, so repeated people keep their stored id, and the anomaly module already skips an event it has stored. A test plays the demo footage twice on a loop and checks that the second pass ends at the same time and stores nothing new.
+
+## 2026-12-23 (PKT): Class attendance counts people, not track fragments
+
+A class of about fifty showed an attendance of almost three hundred, because every tracklet that Module 2 could not name was counted as a separate person, and with the old looped replay the same minutes were counted again under the wrong class. Attendance now leads with a head count, the most people in view at once in any two minute bin, which depends only on the boxes and not on identity quality, and beside it the number of people Module 2 identified; unnamed fragments are reported separately and never counted as people. Late arrival and early exit are judged only for identified people seen for at least two minutes, since a short fragment says when the tracker lost someone, not when they left.
+
+## 2026-12-23 (PKT): Classes show their course title and teacher
+
+The owner asked for each class's teacher to be visible, and the university's timetable already names the instructor for every section. The timetable reader now keeps a teacher column alongside course and section, the campus site reads the lab machine's git ignored offerings file that carries those names, and the Classes page and live wall show the course title and teacher with each class. The name belongs to the class and is never attached to a tracked person's pseudonymous id; the decision is recorded in CLAUDE.md.
+
+## 2026-12-23 (PKT): The vision model labels classroom behaviour for the class analytics
+
+The phone, heads down, teacher activity, posture and laptop panels were empty, because nothing in the live platform wrote the behaviour records they read; only the synthetic demo did. A new labeller samples each classroom camera every two minutes, crops every person Module 2 tracked at that moment from the recording, and asks the local vision model on the lab network (Qwen3-VL-2B) for role, posture, activity, teacher activity and objects, keeping only answers inside the ground truth vocabulary and storing each under the person's pseudonymous key. The labels are a model's reading of a small crop, never used for alerts, and a run can be resumed without labelling anyone twice; a first check on CR5 took two to three seconds per person.
+
+## 2026-12-23 (PKT): Versions and numbered decisions replace dated revisions
+
+Changes and team decisions were named by date ("the decision of 15 December"), which is hard to follow in meetings and cannot be shown as a release on GitHub. The project now has six milestone versions, v0.1 Foundations to v0.6 Live campus demo, each tagged on the commit that closes it, and twelve numbered decisions, DEC-01 to DEC-12, each belonging to a version. `docs/VERSIONS.md` maps every version and decision to its dates and commits, every dated decision reference in the code and documents now names the decision number and version, and the work log groups its dated entries under their versions; the frozen mid defense copy of CLAUDE.md is left as it was.
+
+## 2026-12-23 (PKT): A safe way to start a site's live results from empty
+
+The campus store had collected the results of twenty five live runs, including the runs whose looped replay shifted time, and every new run built its gallery on them. A maintenance script now exports all live results of one site (people, boxes, identities, vectors, events, alerts, cases, activity, analysis and behaviour records) to a JSON lines archive in the work area and only then deletes them, keeping configuration such as alert rules and never touching the event log, footage or evidence files. Without an explicit confirmation it only counts what it would archive.
+
+## 2026-12-23 (PKT): CI passes again: the V-JEPA result tables are in the results catalogue
+
+Continuous integration had failed on main since 21 December, because the two V-JEPA campus result tables were committed without the catalogue entry that says which run and commit produced each recorded table. Both now have entries naming the local run on the lab workstation and the commit that recorded them, so the check that no result table is without a source passes again.
+
+## 2026-12-23 (PKT): Tracklet names from a live camera no longer repeat after a restart
+
+A tracklet is named by camera, local track and start frame. A live stream counted its frames from zero at every connection, so a restarted server produced the same names as the run before it and new people overwrote stored ones, the same failure that made older alerts lose their evidence. A live stream now numbers its frames on its own clock, which never repeats, while a recorded file still counts from zero so a replay finds the same frames and names again.
+
+## 2026-12-24 (PKT): Timetables per semester, with rooms, sections and teachers that change
+
+The timetable was one file for one semester, so the next semester, with its own rooms, sections and partly different teachers, would have replaced it and filed old footage under the new classes. A site now lists one timetable per semester with its first and last day, each class is read from the semester that covers its date, a weekly class only occurs inside its own semester, and two semesters with overlapping dates are refused. The room map stays one per site because it describes which room each physical camera watches; a new semester's file is built from the university workbook with the existing offerings importer, and a single timetable file still works for sites that have one.
+
+## 2026-12-24 (PKT): A teacher's name is linked to their person id and can be searched (DEC-13)
+
+The team leader decided that a teacher seen by the cameras may be named and found by name, since the timetable already says who teaches each class. A person labelled teacher by the vision model again and again during one teacher's own classes now has that teacher's name linked to their person id; the link is made only for identified people, needs several teacher labels holding most of that class's teacher labels, records the classes it rests on and starts as inferred. The name appears with the id on the People list, the person page (where an operator can confirm the link or reject it, and a rejected link is never inferred again) and in search, where typing a teacher's name, even misspelt such as "Dr. Mozam", returns that person's sightings; every name search and review goes to the event log, and students are never named.
+
+## 2026-12-24 (PKT): Faces added to the campus perception cache, and lookalikes kept apart by their faces
+
+The live wall reads its people from a perception cache that was built without the face channel, so Module 2 never saw a face and decided every match on clothing alone. A script now adds face records (YuNet and SFace) to a copy of that cache from the same local recordings, matched frame by frame as the live path matches them, and leaves the original cache untouched; about three quarters of the classroom stays now carry enough clear faces to form a face vector, the corridor far fewer. The face weight can now come from a site calibration, the calibration measures it with the same replay as the thresholds, and two identities whose faces clearly differ are no longer merged on clothing alone when the face channel is on.
+
+## 2026-12-24 (PKT): First campus calibration of Module 2 on the annotated classroom clips
+
+Module 2 used thresholds tuned on the CHIRLA dataset, which accepted a match at a similarity of 0.40 and so joined many seated students who merely looked alike. A script now runs the site's own perception, face channel and Module 2 on the four annotated clips (D001, D002, D004, D006), gives each detected person the annotated identity of the box it overlaps, and chooses the thresholds by replaying the gallery's decisions; the accept threshold rose to 0.85. This uses identities within each 30 second clip only, so it is a first calibration for the demo and not an evaluation result; on these clips a face weight above zero made decisions worse, so the calibration keeps the face channel off until cross-day ground truth can test it.
+
+## 2026-12-24 (PKT): Head counts that mean people in the room, and attendance that ignores brief id fragments
+
+The Analytics page added up every track seen in a quarter hour, so a classroom of about thirty showed 141 people at its busiest moment, and the class head count and the identified count disagreed because Module 2 splits one student into several ids over an hour. Occupancy and the class head count now report the most people in view of a camera at the same moment, and attendance counts only identified people seen in the room for at least two minutes, showing the brief ids apart as likely splits. A person is called "left early" only once the room's own cameras have been watched into the last stretch of the class, so a class still under way no longer lists early leavers.
+
+## 2026-12-24 (PKT): One row per visit in a person's sightings
+
+A person's page said one sighting but listed 42 rows, because the tracker cuts a seated student into a new track every time they are hidden for a moment, and the table showed every track. The Sightings table now groups tracks on the same camera less than a minute apart into one visit, the same rule the server uses for the Sightings figure, and each visit opens to show its tracks with their own crops and clips.
+
+## 2026-12-24 (PKT): A page for each class, with a register suggestion per person
+
+The Classes page gave one line per class, so there was no way to see who was in a lecture, when each person came and went, or what they were doing. Each class now opens its own page listing every identified person with their arrival, last sighting, time in view, the share of samples with a phone out, writing and on task, and a rule based suggestion for the register (mark present, check first, or a brief id that is likely a split), with the class over time and the teacher's activity above it. "On task" only describes what the camera saw (no phone, head not down, not talking) and the suggestion is for the operator to decide, which the page says.
+
+
+## 2026-12-24 (PKT): The face channel tried as a veto only, measured and left off
+
+The face channel was being computed on every classroom stay while its weight in the decision was zero, so the question was whether faces could at least stop a wrong match without voting. Module 2 can now use faces purely as a veto (a tracklet is not matched to, and two identities are not merged with, an identity whose face clearly differs), switched on only by a site calibration, and a script measures it by replaying the gallery's decisions over the labelled tracklets of the four annotated clips. On those clips the veto made decisions slightly worse at every face similarity level tried (wrong identifications rose from 1.4 to 1.8 percent of labelled seconds even where no same person pair was vetoed), so the site calibration keeps it off and these within clip numbers are a guide, not an evaluation result.
+
+## 2026-12-24 (PKT): The live hover card speaks the ground truth's language
+
+Hovering a person on a camera showed the model's internals (crop quality, face counts, match scores, raw PA-100K outputs), which say little to an operator. The card now describes the person with the ground truth sheet's own fields: upper and lower garment and colour, outer layer, head and face covering, carried items, and the latest posture and activity with how often a phone was out in the last hour. The behaviour labeller on the lab machine now also names attire in the ground truth vocabulary, including kameez, shalwar, dupatta and hijab, which the Western attribute model has no word for; where it has not labelled a person yet, the colours and garments the attribute model can name are shown, each marked with its source.
+
+
+## 2026-12-24 (PKT): Crowding and phone use as anomalies, and a real second look for every kind
+
+Only falls had a proper two stage check: an abandoned object always went to the agent with a fixed score, and the platform had no anomaly for an overcrowded room or a phone out in class. Crowding is now flagged when the people in view stay above a camera's capacity, or well above its usual count, for a sustained time, and a strict recount over the window's frames confirms or clears it; phone use is flagged during a timetabled class when a person's pose shows a phone held in front or at the face, and the local vision model then looks at the person's crop to confirm it. An abandoned object is now looked at again a few seconds later and cleared if it has gone, confirmed classroom kinds alert at their own configured severity (a phone stays low) without taking the agent's time, and the stand-in models in the new tests are only there to test the cascade's logic.
+
+
+## 2026-12-24 (PKT): Search that returns the sex asked for, and one row per person
+
+A search for "a woman in white" returned men as well, because the sex attribute only nudged the ranking, and the same seated student could fill most of the results as one identified row plus many unidentified tracklets. On the four annotated clips, with 94 people labelled female or male by eye, the attribute model's Female output was weak (about a quarter wrong at its threshold) while the local vision model, shown the result's thumbnail, told 92 of 94 apart, so a query naming a sex now asks the vision model about the best results and drops the other sex, and the attribute model drops a person only when it is clearly on the other side of its untuned threshold; the page still says the attribute is less reliable. Unidentified results seen on the same camera close in time with a near identical look are now listed under the person they match, or under each other, and marked as grouped by look rather than by Module 2; these within clip numbers guide the rule and are not an evaluation result.
+
+## 2026-12-24 (PKT): A clean run also forgets the teacher name links
+
+Clearing a site's live results empties the gallery, so the next run hands the same person ids to different people. A teacher's name linked to an old id would then name whoever receives that id, so the reset script now archives and clears the name links along with the people, and they are worked out again from the new run's teacher labels.
+
+## 2026-12-24 (PKT): A failing check no longer stops the live pipeline
+
+On the restarted campus run, the first phone event of a class read the timetable slot's label the wrong way and raised an error, and that one error stopped the live thread for every camera. The label is now read correctly, and the test that missed it uses a real timetable slot instead of a stand-in that behaved differently. The live loop also now catches an error in any one frame, counts it and writes it to the event log at most once a minute, and carries on with the next frame, so one faulty check can no longer take the whole pipeline down.
+
+## 2026-12-24 (PKT): Search reads the query with the local model and finds things no attribute list names
+
+Searching "a person holding a cat" returned seated women in dark clothes, because the text-image matcher was tuned on clothing words and has no idea of a cat, so the right sighting never reached the candidate list, and the sex a query asked for came from a fixed list of words. The local vision model now describes every tracklet once (what the person wears, holds, carries and is doing) and search matches the things a query names against those descriptions, while the local reasoning model reads each query for the sex it asks for, so "a lady" or "a guy" narrows the results and "a person" or "students" keeps everyone. Both models run on the lab machine only; when the reasoning model does not answer, the word rules are used and the page says so.
+
+## 2026-12-24 (PKT): A class's activity decides how serious a phone is
+
+A phone out in a lecture, in a closed-book quiz and in an open-book activity need three different responses, and the footage alone cannot tell the last two apart because the papers look the same. Each class now has a mode set by the teacher or an operator on its class page (lecture by default, closed-book quiz or exam, or open-book activity): a phone raises a low alert in a lecture, a high alert in a closed-book assessment, and no alert in an open-book one. When the behaviour labels show nearly every student writing or with their head down for several stretches, the page suggests that a written test may be under way, but it only suggests; the mode is always set by a person and written to the event log.
+
+## 2026-12-24 (PKT): Fewer false phone alerts in class
+
+The campus run raised 91 phone alerts in about 13 minutes of footage, and a check by eye of 40 sampled phone events found at most one phone in use: the first look counted a chin or cheek resting on a hand as a phone held to the face (30 of the 40 events, none a phone), the vision model's second look agreed with nearly anything, and a student whose track the tracker kept cutting was flagged again at the same desk. The hand at the face no longer counts as a phone cue unless a site turns it on, the second look now names the resting and writing poses that are not a phone (on the same 40 crops it said yes to 4 instead of 19, two of them with a phone in view), and a desk already flagged is not flagged again within the cooldown. These checks used my own labels on small local samples, so they are a sanity check, not an evaluation result.
+
+## 2026-12-24 (PKT): The PostgreSQL CI job no longer fails on a slow evaluation run
+
+One test starts an evaluation suite through the API and waited 90 seconds for it to finish; on the shared PostgreSQL CI runner the suite sometimes needs longer, so the job failed on and off although nothing was wrong. The test now waits up to five minutes and checks the same result once the run ends.
+
+## 2026-12-24 02:59 (PKT): Why the face veto did not help, and fewer split ids in class
+
+The face veto looked slightly worse on the annotated clips because the score it was judged on counted a second id for one person as a wrong id: on those clips every wrong second was either such a split (1.22 percent) or a wrong merge with no face on one side (0.22 percent), so there was no merge a face could block, and taking a lookalike candidate away only pushed a few tracklets from "ambiguous" to a new id. The calibration replay now reports splits and wrong merges apart. Over the cached hour of site campus_gpu, most extra ids came from two ids of one person that could never be merged because their tracks overlapped by a second or two on the same camera, which also left about 28 percent of tracklets without an id as a near tie between the two; a same-camera overlap tolerance, a seat prior for a seated student whose track broke, and a minimum length before a glimpse enrols a new id were added, all off unless a site turns them on, with an offline hour replay (scripts/campus/reid_hour_replay.py) and a face-based audit of splits and merges to measure them.
+
+## 2026-12-24 03:19 (PKT): Search finds people for plain queries such as "a man" or "woman in white"
+
+A query that named only a person or a sex, such as "a man", often came back empty because search took the 200 people closest to the query across the whole store and only then applied the camera, time and sex filters, so the filters could remove everyone. Search now scores every person who passes the filters. The reading by the local reasoning model no longer turns a filler word such as "any" into letters to search for. Colours and garments in the query are now matched against the vision model's stored description of each person. When a query names a sex, the vision model's check keeps going, a few people at a time, until a full page of results passes, instead of stopping after the first ten. On site campus_gpu, "woman in white" now returns twelve women where it used to mix in men in white shirts. This was checked by eye on one query, so it is a sanity check and not an evaluation result.
+
+## 2026-12-24 03:19 (PKT): Phone use in class is first seen by the vision model, not by a pose rule
+
+A pose rule cannot tell a student writing or resting a chin on a hand from a student holding a phone. Students who were writing were flagged, while a neighbour who clearly held a phone was not. The first look at phone use is now the local vision model. About once a minute it looks at each person in a timetabled class, on a crop where everything outside that person is greyed out, so a neighbour's phone is not counted. A yes is checked again on a later frame before the alert stands, and a desk that was already flagged is not flagged again within the cooldown. On a small local sample checked by eye, the model said yes to three of four clear phone holders and to one of 28 students who were writing. That is a sanity check, not an evaluation result. The pose rule remains as an option a site can switch back to.
+
+## 2026-12-24 03:45 (PKT): The teacher is chosen on the whole classroom frame, not on one person's crop
+
+No teacher name was ever linked to a person because the teacher labels were wrong. On one person's crop the vision model called anyone standing a teacher: in the archived run of site campus_gpu, every teacher label was a standing sample and they were spread over about fifteen students per room. The crop label now only proposes. Everyone standing or walking is numbered on the whole frame, and the model is asked which of them, if any, is teaching from the front of the room. On archived frames checked by eye this picked the teacher at the cr03 podium and turned down most standing students. It still made one wrong pick. In cr01 the teacher stands at the near edge of the frame and is never tracked, so no label can reach her there.
+
+## 2026-12-24 03:45 (PKT): A phone alert needs the model to see the hands and the phone
+
+The first live run with the vision model raised phone alerts for students whose hands were hidden behind a desk, and for a sliver of a person at the frame edge. The question now asks the model to say whether the hands can be seen and whether it can see the phone itself, and boxes that are too small or cut by the frame edge are not asked about. On small local samples checked by eye, it still said yes to both clear phone holders, to none of 25 writers, and to none of the earlier false alerts once the edge sliver was skipped. These are sanity checks, not evaluation results.
+
+## 2026-12-24 03:50 (PKT): Camera topology for Module 2, and a frozen replay
+
+Module 2 treated every pair of cameras alike, so it could put one person in two classrooms less than a minute apart, and it had no idea that a student leaving a classroom shows up on the corridor a few seconds later. A site can now list which cameras connect and how long the walk takes; a match that needs a faster move than the shortest path is ruled out, and a match across a direct link inside its time window gets a small bonus when the appearance score is already plausible. Testing it also exposed a real fault: on the corridor camera, recorded as many short clips whose frame numbers restart, two tracklets could get the same id, a chunk became its own parent and Module 2 looped forever; ids are now kept unique and the chunk walk stops on a repeat.
+
+## 2026-12-24 04:30 (PKT): A person still in view on one camera is no longer matched on another
+
+Module 2 only knew where a person had been from tracklets that had already closed, so a seated student whose current 40 second chunk was still open looked absent, and someone walking on the corridor at that moment could take the student's id. The module now tells the gallery which ids are on screen through an open chunk before each assignment, and such an id is ruled out on any other camera at an overlapping time. The offline hour replay showed this hole when the new transit prior was switched on, which is also why that prior stays off for now.
+
+## 2026-12-24 04:55 (PKT): Module 2 settings for the demo and the v0.6 record
+
+The settings that reduce split ids are now on for site campus_gpu: the overlap tolerance, the seat prior, the minimum length before a new id, and the camera topology without its transit bonus. Over the cached hour they brought the ids from 361 to 234. In the first minutes of the clean live run, each classroom held about 30 ids, close to the number of people in view. The versions record now lists what v0.6 delivered, ahead of the merge and the tag.

@@ -11,17 +11,17 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException
 
 from parallax.core.context import Context
-from parallax.core.timetable import WEEKDAYS, Timetable, TimetableError, load_timetable
+from parallax.core.timetable import WEEKDAYS, Timetable, TimetableError, load_site_timetable
 
 
 def load_for(ctx: Context) -> tuple[Optional[Timetable], Optional[str]]:
     if ctx is None:
         return None, None
     cfg = ctx.settings.timetable
-    if not cfg.timetable_file:
+    if not cfg.configured:
         return None, None
     try:
-        return load_timetable(cfg.timetable_file, cfg.rooms_file, cfg.timezone), None
+        return load_site_timetable(cfg), None
     except (TimetableError, OSError) as e:
         ctx.log.append("timetable_load_failed", "api", {"error": str(e)})
         return None, str(e)
