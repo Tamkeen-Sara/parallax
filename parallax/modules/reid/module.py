@@ -801,9 +801,9 @@ class ReIDModule(Module):
         }
 
 
-def visits(sightings: list[dict[str, Any]], gap_s: float = 120.0) -> list[dict[str, Any]]:
+def visits(sightings: list[dict[str, Any]], gap_s: float = 600.0) -> list[dict[str, Any]]:
     """Consecutive sightings on one camera joined into one stop, so a trajectory reads as a route
-    such as cr03 then ug01 then cr01. A new stop starts on another camera or after ``gap_s``."""
+    such as cr03 then ug01 then cr01. A new stop starts on another camera or after ``gap_s`` out of view."""
     out: list[dict[str, Any]] = []
     for s in sorted(sightings, key=lambda s: s["start_ts"]):
         last = out[-1] if out else None
