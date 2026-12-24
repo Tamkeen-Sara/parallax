@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -687,7 +688,7 @@ class ReIDModule(Module):
             ),
             ToolSpec(
                 "m2_where_else",
-                "Module 2. List every sighting of a global id across cameras and days, in time order, optionally within a time range (unix seconds).",
+                "Module 2. The trajectory of a person: every sighting across cameras and days in time order, and the route as the cameras visited one after another. global_id is a person id such as P51 or a teacher's name from the timetable (for example Dr. Moazam), optionally within a time range (unix seconds).",
                 {"type": "object", "properties": {"global_id": {"type": "string"}, "ts_from": {"type": "number"}, "ts_to": {"type": "number"}}, "required": ["global_id"]},
                 self.tool_where_else,
                 "reid",
@@ -726,24 +727,53 @@ class ReIDModule(Module):
         }
 
     def tool_where_else(self, global_id: str, ts_from: Optional[float] = None, ts_to: Optional[float] = None) -> dict[str, Any]:
-        docs = self.ctx.store.query("tracklet", global_id=global_id, ts_from=ts_from, ts_to=ts_to, limit=200, newest_first=False)
+        who, ids, note = self._resolve_person(global_id)
+        if not ids:
+            return {"result": {"query": global_id, "error": note}, "claims": [{"text": note, "topic": f"trajectory:{global_id}", "confidence": 1.0,
+                                                                                "direct_data": True, "evidence_refs": []}]}
+        docs = sorted((d for g in ids for d in self.ctx.store.query("tracklet", global_id=g, ts_from=ts_from, ts_to=ts_to, limit=5000, newest_first=False)),
+                      key=lambda d: d["start_ts"])
         sightings = [{"tracklet_id": d["tracklet_id"], "camera_id": d["camera_id"], "start_ts": d["start_ts"], "end_ts": d["end_ts"]} for d in docs]
+        route = visits(sightings)
         claims = []
         if sightings:
             cameras = sorted({s["camera_id"] for s in sightings})
-            span = f"{_fmt(sightings[0]['start_ts'])} to {_fmt(sightings[-1]['start_ts'])}" if len(sightings) > 1 else _fmt(sightings[0]["start_ts"])
-            text = f"{global_id} was seen {len(sightings)} times across {len(cameras)} camera{'s' if len(cameras) != 1 else ''}, {span}. See the timeline below."
+            span = f"{_fmt(sightings[0]['start_ts'])} to {_fmt(sightings[-1]['end_ts'])}" if len(sightings) > 1 else _fmt(sightings[0]["start_ts"])
+            path = " then ".join(f"{v['camera_id']} ({_fmt(v['start_ts'])} to {_fmt(v['end_ts'])})" for v in route[:12])
+            more = f" and {len(route) - 12} more stops" if len(route) > 12 else ""
+            text = (f"{who} was seen {len(sightings)} times across {len(cameras)} camera{'s' if len(cameras) != 1 else ''}, {span}. "
+                    f"Route: {path}{more}. See the timeline below.")
             claims.append({
                 "text": text,
-                "topic": f"trajectory:{global_id}",
+                "topic": f"trajectory:{'+'.join(ids)}",
                 "confidence": 1.0,
                 "direct_data": True,
                 "evidence_refs": [d["thumb_ref"] for d in docs[:6] if d.get("thumb_ref")],
-                "detail": {"sightings": sightings},
+                "detail": {"sightings": sightings[:500], "route": route},
             })
         else:
-            claims.append({"text": f"No sightings of {global_id} in the requested range.", "topic": f"trajectory:{global_id}", "confidence": 1.0, "direct_data": True, "evidence_refs": []})
-        return {"result": {"global_id": global_id, "sightings": sightings}, "claims": claims}
+            claims.append({"text": f"No sightings of {who} in the requested range.", "topic": f"trajectory:{'+'.join(ids)}", "confidence": 1.0,
+                           "direct_data": True, "evidence_refs": []})
+        self.ctx.log.append("trajectory_asked", "reid", {"query": global_id, "ids": ids, "sightings": len(sightings), "stops": len(route)})
+        return {"result": {"global_id": ids[0] if len(ids) == 1 else ids, "person": who, "sightings": sightings[:500], "route": route}, "claims": claims}
+
+    def _resolve_person(self, query: str) -> tuple[str, list[str], str]:
+        """The display name, the person ids and a note for a trajectory question. A person id is
+        used as it is; any other text is read as a teacher's name and resolved through the teacher
+        links (decision DEC-13), so only a timetable teacher can ever be found by name."""
+        q = (query or "").strip()
+        if re.fullmatch(r"[A-Za-z]{0,3}\d+", q):
+            return q.upper(), [q.upper()], ""
+        from parallax.analytics import teachers
+
+        found = teachers.find_by_name(self.ctx, q)
+        if found is None:
+            return q, [], f"{q} is neither a person id nor a teacher named in the timetable."
+        ids = sorted({d["global_id"] for d in found["people"]})
+        names = ", ".join(found["teachers"])
+        if not ids:
+            return names, [], f"{names} is a timetable teacher but is not linked to any tracked person yet."
+        return f"{names} ({', '.join(ids)})", ids, ""
 
     def tool_who_was_near(self, camera_id: str, ts: float, seconds: float = 30.0) -> dict[str, Any]:
         docs = self.ctx.store.query("tracklet", camera_id=camera_id, ts_from=ts - seconds - 600, ts_to=ts + seconds, limit=500)
@@ -769,6 +799,20 @@ class ReIDModule(Module):
             "thresholds": {"tau_accept": self.gallery.tau_accept, "tau_reject": self.gallery.tau_reject, "margin": self.gallery.margin},
             **self.stats,
         }
+
+
+def visits(sightings: list[dict[str, Any]], gap_s: float = 120.0) -> list[dict[str, Any]]:
+    """Consecutive sightings on one camera joined into one stop, so a trajectory reads as a route
+    such as cr03 then ug01 then cr01. A new stop starts on another camera or after ``gap_s``."""
+    out: list[dict[str, Any]] = []
+    for s in sorted(sightings, key=lambda s: s["start_ts"]):
+        last = out[-1] if out else None
+        if last and last["camera_id"] == s["camera_id"] and s["start_ts"] - last["end_ts"] <= gap_s:
+            last["end_ts"] = max(last["end_ts"], s["end_ts"])
+            last["sightings"] += 1
+        else:
+            out.append({"camera_id": s["camera_id"], "start_ts": s["start_ts"], "end_ts": s["end_ts"], "sightings": 1})
+    return out
 
 
 def _fmt(ts: float) -> str:

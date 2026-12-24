@@ -339,3 +339,15 @@ def test_a_small_box_or_one_cut_by_the_frame_edge_is_not_asked_about():
     assert not phone_box_ok([2631, 313, 2687.9, 700], shape), "a sliver at the right edge"
     assert not phone_box_ok([0, 300, 120, 600], shape), "cut by the left edge"
     assert not phone_box_ok([500, 200, 530, 400], shape), "too narrow to show a phone"
+
+
+def test_looks_of_people_who_left_do_not_block_later_looks():
+    # Six finished looks belong to tracks that are no longer in view. They must not count as
+    # waiting for the model, or no one else would ever be looked at again.
+    m = module(phone_max_inflight=6)
+    m.timetable = SimpleNamespace(session_for_camera=lambda cam, ts: Slot())
+    for j in range(6):
+        m.phone_scans[("cam", 900 + j)] = (_done('{"phone": "no"}'), 0.0)
+    flags, asked = _scan_run(m, ['{"hands_visible": "yes", "phone_seen": "no"}'], seconds=120.0)
+    assert len(asked) >= 1
+    assert all(k[1] < 900 for k in m.phone_scans), "the stale looks were swept"

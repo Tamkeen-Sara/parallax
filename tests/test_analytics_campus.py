@@ -263,3 +263,14 @@ def test_a_class_mode_is_set_by_a_person_and_the_footage_only_suggests_it(tmp_pa
     assert client.put("/api/classes/mode", json={"room": "A-101", "start": START, "mode": "open_book"}).status_code == 200
     assert campus.class_detail(ctx, "A-101", START)["mode"]["mode"] == "open_book"
     assert ctx.log.records(kind="class_mode_set")
+
+
+def test_a_class_page_lists_the_phone_and_crowding_alerts_of_its_room_only(tmp_path):
+    ctx = _ctx(tmp_path)
+    _class(ctx)
+    for eid, kind, cam, ts in (("e1", "phone_use", "cam_a", START + 300), ("e2", "crowding", "cam_a", START + 900),
+                               ("e3", "phone_use", "cor_1", START + 400), ("e4", "phone_use", "cam_a", START + 4000)):
+        ctx.store.put("event", eid, {"event_id": eid, "kind": kind, "camera_id": cam, "ts_start": ts, "severity": "low", "status": "confirmed",
+                                     "payload": {}}, camera_id=cam, ts=ts)
+    alerts = campus.class_detail(ctx, "A-101", START)["alerts"]
+    assert [(a["event_id"], a["kind"]) for a in alerts] == [("e1", "phone_use"), ("e2", "crowding")]

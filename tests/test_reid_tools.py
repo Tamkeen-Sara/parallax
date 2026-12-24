@@ -52,3 +52,23 @@ def test_where_else_with_no_sightings_has_no_detail(tmp_path):
     [claim] = out["claims"]
     assert claim["text"] == "No sightings of P9 in the requested range."
     assert "detail" not in claim
+
+
+def test_a_trajectory_names_the_cameras_in_the_order_they_were_visited(tmp_path):
+    ctx = ctx_for(tmp_path)
+    put(ctx, "t1", "P1", "cr03", 0, 30)
+    put(ctx, "t2", "P1", "cr03", 40, 60)
+    put(ctx, "t3", "P1", "ug01", 300, 320)
+    put(ctx, "t4", "P1", "cr01", 400, 900)
+    m = module_for(ctx)
+    out = m.tool_where_else("P1")
+    assert [v["camera_id"] for v in out["result"]["route"]] == ["cr03", "ug01", "cr01"]
+    text = out["claims"][0]["text"]
+    assert text.index("cr03 (") < text.index("ug01 (") < text.index("cr01 (")
+
+
+def test_a_name_that_is_not_a_timetable_teacher_finds_nobody(tmp_path):
+    ctx = ctx_for(tmp_path)
+    m = module_for(ctx)
+    out = m.tool_where_else("Someone Else")
+    assert out["result"]["error"] and "detail" not in out["claims"][0]

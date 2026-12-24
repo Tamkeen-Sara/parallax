@@ -181,6 +181,8 @@ function Detail({ d, cameraName, showBrief, setShowBrief }: { d: ClassDetail; ca
 
       <ModePanel d={d} />
 
+      <ClassAlerts d={d} />
+
       <div className="an-tiles">
         <Tile label="Head count" value={String(d.head_count)} sub="most people in view at once, teacher included" />
         <Tile label="Suggested present" value={String(d.suggest_present)} sub={`in view for at least half the observed class; ${d.suggest_review} more to check`} />
@@ -288,5 +290,48 @@ function Detail({ d, cameraName, showBrief, setShowBrief }: { d: ClassDetail; ca
         )}
       </section>
     </>
+  );
+}
+
+/** The alerts raised in this room during the class: phone use, crowding, falls and left bags. */
+function ClassAlerts({ d }: { d: ClassDetail }) {
+  const rows = d.alerts ?? [];
+  const phones = rows.filter((a) => a.kind === "phone_use").length;
+  const crowd = rows.filter((a) => a.kind === "crowding").length;
+  return (
+    <section className="panel an-block" aria-labelledby="cls-alerts">
+      <h2 id="cls-alerts">Alerts in this class</h2>
+      <p className="muted">
+        {rows.length === 0
+          ? "No alert was raised in this room during the class."
+          : `${phones} phone use, ${crowd} crowding and ${rows.length - phones - crowd} other. Phone use is the vision model's reading, confirmed by a second look.`}
+      </p>
+      {rows.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Alert</th>
+              <th>Camera</th>
+              <th>Severity</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.event_id}>
+                <td>{fmtShortTime(a.ts)}</td>
+                <td>
+                  <Link to={`/investigate/events/${encodeURIComponent(a.event_id)}`}>{humanize(a.kind)}</Link>
+                </td>
+                <td>{a.camera_id}</td>
+                <td>{humanize(a.severity)}</td>
+                <td>{humanize(a.status)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }

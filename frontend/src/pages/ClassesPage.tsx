@@ -159,7 +159,8 @@ export default function ClassesPage() {
   const teacher = find(d?.teacher.rows);
   const late = d ? d.punctuality.rows.reduce((n, r) => n + r.late.length, 0) : 0;
   const early = d ? d.punctuality.rows.reduce((n, r) => n + r.early_exit.length, 0) : 0;
-  const present = d ? d.attendance.rows.reduce((n, r) => n + r.peak_visible, 0) : 0;
+  // The busiest single class, not a sum: two classes in one room would count the same people twice.
+  const present = d ? d.attendance.rows.reduce((n, r) => Math.max(n, r.peak_visible), 0) : 0;
   const lo = chosen?.start ?? cat.data?.data_from ?? 0;
   const hi = chosen?.end ?? cat.data?.data_to ?? 0;
   const synthetic = cat.data?.synthetic === true;
@@ -239,7 +240,7 @@ export default function ClassesPage() {
             <>
               <div className="an-tiles">
                 <Tile label="Classes" value={String(classes.length)} sub={`${classes.filter((c) => c.observed).length} with anyone seen`} />
-                <Tile label="Attendance" value={String(present)} sub="head count: most people in view at once, summed over these classes, teachers included" />
+                <Tile label="Attendance" value={String(present)} sub="head count of the busiest class: most people in view at once, teachers included" />
                 <Tile label="Late arrivals" value={String(late)} sub={`first seen over ${fmtDuration(d.punctuality.late_after_seconds ?? 600)} after the start`} />
                 <Tile label="Early exits" value={String(early)} sub={`last seen over ${fmtDuration(d.punctuality.early_exit_seconds ?? 600)} before the end`} />
               </div>

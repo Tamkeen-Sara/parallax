@@ -90,3 +90,16 @@ def test_search_by_a_teachers_name_finds_the_linked_person(tmp_path):
     assert [r["global_id"] for r in found["results"]] == ["P7"]
     assert found["results"][0]["name"] == "Dr. Muhammad Moazam Fraz" and len(found["results"][0]["other_sightings"]) == 1
     assert ctx.log.records(kind="name_search")
+
+
+def test_the_agent_finds_a_linked_teachers_trajectory_by_name(tmp_path):
+    from parallax.modules.reid.module import ReIDModule
+
+    ctx = _ctx(tmp_path)
+    _labels(ctx, MON, "P7", 6)
+    teachers.infer_links(ctx)
+    m = ReIDModule()
+    m.load(ctx)
+    out = m.tool_where_else("Dr. Mozam")
+    assert out["result"]["global_id"] == "P7" and out["result"]["person"].startswith("Dr. Muhammad Moazam Fraz (P7)")
+    assert out["claims"][0]["text"].startswith("Dr. Muhammad Moazam Fraz (P7) was seen 2 times")

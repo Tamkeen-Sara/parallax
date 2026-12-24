@@ -615,7 +615,19 @@ def class_detail(ctx: Any, room: str, start: float) -> dict[str, Any]:
             "mode": class_mode.get_mode(ctx, c["room"], c["start"]), "mode_labels": class_mode.LABELS,
             "mode_suggestion": class_mode.suggest(series, series),
             "late_after_seconds": late_s, "early_exit_seconds": early_s, "min_presence_seconds": MIN_PRESENCE_S,
-            "off_task_activities": list(OFF_TASK)}
+            "off_task_activities": list(OFF_TASK), "alerts": _class_alerts(ctx, c)}
+
+
+# Event kinds a class page lists: phone use and crowding are raised in class, falls and left bags too.
+CLASS_ALERT_KINDS = ("phone_use", "crowding", "fall", "abandoned_object", "aggression")
+
+
+def _class_alerts(ctx: Any, c: dict[str, Any]) -> list[dict[str, Any]]:
+    """The anomaly events raised on the class's cameras during the class, newest last."""
+    rows = [e for e in _q(ctx, "event", c["start"], c["end"]) if e.get("kind") in CLASS_ALERT_KINDS and e.get("camera_id") in set(c["cameras"])]
+    return [{"event_id": e.get("event_id") or e.get("id"), "kind": e["kind"], "camera_id": e["camera_id"], "ts": e.get("ts_start", e.get("ts")),
+             "severity": str(e.get("severity", "")), "status": str(e.get("status", "")),
+             "person": (e.get("payload") or {}).get("global_id")} for e in sorted(rows, key=lambda e: e.get("ts_start", 0))]
 
 
 def _share(behaviour: list[dict[str, Any]], activity: str) -> Optional[float]:

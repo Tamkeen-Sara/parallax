@@ -386,7 +386,7 @@ class AnomalyModule(Module):
             # newly seen students does not reach the model all at once.
             self.phone_next[key] = fc.ts + (hash(key) % max(1, int(self.cfg.phone_scan_seconds)))
             return None
-        if fc.ts < self.phone_next[key] or len(self.phone_scans) >= self.cfg.phone_max_inflight:
+        if fc.ts < self.phone_next[key] or self._phone_inflight(fc.ts) >= self.cfg.phone_max_inflight:
             return None
         if self._in_class(fc.camera_id, fc.ts) is None:
             self.phone_next[key] = fc.ts + self.cfg.phone_scan_seconds
@@ -398,6 +398,18 @@ class AnomalyModule(Module):
         if c is not None:
             self.phone_scans[key] = (self.vlm.submit(c, PHONE_PROMPT), fc.ts)
         return None
+
+    def _phone_inflight(self, ts: float) -> int:
+        """Looks still waiting for the model. A look is collected only when its track is seen again,
+        so the look of a person who left would otherwise count forever and, once six had piled up,
+        stop all scanning; finished or expired looks of tracks no longer in view are dropped here."""
+        wait = self.cfg.tier2_vlm_wait_seconds
+        for k, (fut, t_scan) in list(self.phone_scans.items()):
+            if ts - t_scan > 2 * wait or (fut.done() and ts - t_scan > wait):
+                if not fut.done():
+                    fut.cancel()
+                self.phone_scans.pop(k, None)
+        return sum(1 for fut, _t in self.phone_scans.values() if not fut.done())
 
     def _phone_event(self, key, fc: FrameContext, o, ts_start: float, score: float, found: dict, later_look: bool) -> Optional[Event]:
         slot = self._in_class(fc.camera_id, fc.ts)

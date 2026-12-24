@@ -1417,6 +1417,7 @@ export type ClassDetail = ClassKey & {
   mode: ClassMode;
   mode_labels: Record<ClassMode["mode"], string>;
   mode_suggestion: { mode: ClassMode["mode"]; bins: number; from: number; to: number; reason: string } | null;
+  alerts?: { event_id: string; kind: string; camera_id: string; ts: number; severity: string; status: string; person?: string | null }[];
 };
 
 /** What a class is running, set by a teacher or operator; it decides how serious a phone is. */
